@@ -49,7 +49,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
       - uses: taiki-e/install-action@v2.90.6
         with:
-          tool: cargo-llvm-cov
+          tool: cargo-llvm-cov@0.9.1
       # `cargo coverage` is an alias defined in .cargo/config.toml. A run
       # not over in forty minutes, where it takes under ten, is
       # stopped and fails, naming the tests it was still waiting on, which

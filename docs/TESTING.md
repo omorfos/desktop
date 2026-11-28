@@ -30,6 +30,12 @@ So the gates come in tiers, each stopping at the first failure, and the
 slowest are run while the maintainer tries a change rather than before.
 `tools/gates.sh` runs each.
 
+Each tier runs the tools at the versions `tools/versions` names, which CI
+installs too, and refuses to run with one missing or at another version,
+saying how to have it: `tools/versions.sh check` (#218). A tool is moved
+to another version in that file first, and then in the workflows, where
+`tools/versions.sh workflows`, which CI runs, says.
+
 | Tier | When | What | About |
 |---|---|---|---|
 | `area <filter>...` | While writing a change, after each step | The tests of what is being changed: a crate (`-p omorfos-core`) or tests of the integration binary by name (`tiles::`) | 1–2 s, and the build |

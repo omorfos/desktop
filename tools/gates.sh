@@ -436,6 +436,8 @@ scripts() {
     [ ! -e tools/scale-survey.sh ] || step tools/scale-survey.sh check
     [ ! -e tools/unpushed.test.sh ] || step tools/unpushed.test.sh
     [ ! -e tools/message.test.sh ] || step tools/message.test.sh
+    [ ! -e tools/versions.test.sh ] || step tools/versions.test.sh
+    [ ! -e tools/versions.sh ] || step tools/versions.sh workflows
 }
 
 # The workflows, as CI checks them but for what needs the network: each
@@ -504,6 +506,12 @@ log="$top/target/gates/${tier:-none}.log"
 # What the tier runs on. A tier whose tree changes while it runs has
 # passed on neither, and is not written down as passed.
 tree=$(tree_now)
+# Each tier runs the tools at the versions tools/versions names, and none
+# runs with one missing or at another version (#218).
+case "$tier" in
+    uncovered) ;;
+    *) [ ! -e tools/versions.sh ] || step tools/versions.sh check ;;
+esac
 case "$tier" in
     area)
         shift

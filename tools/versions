@@ -1,0 +1,11 @@
+# The exact version of each tool the gates run, which CI installs too
+# (#218). `tools/versions.sh check` holds the tools a gate finds to it, and
+# `tools/versions.sh workflows` the workflows' pins: a tool moved to
+# another version is moved here first, and then where the second says.
+typos 1.52.2
+zizmor 1.32.0
+actionlint 1.7.12
+cargo-llvm-cov 0.9.1
+cargo-deny 0.20.2
+committed 1.1.12
+gh-actions-lock 0.4.1

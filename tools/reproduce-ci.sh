@@ -59,7 +59,7 @@ export CARGO_HOME=/cache/cargo RUSTUP_HOME=/cache/rustup PATH=/cache/cargo/bin:$
 [ -x /cache/cargo/bin/rustup ] || curl -sSf https://sh.rustup.rs |
     sh -s -- -y -q --profile minimal --default-toolchain none
 [ -x /cache/cargo/bin/cargo-llvm-cov ] || curl -sSfL \
-    https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz |
+    https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.1/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz |
     tar xz -C /cache/cargo/bin
 rsync -a --delete --exclude target /src/ /cache/work/
 cd /cache/work
