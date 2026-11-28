@@ -18,7 +18,7 @@ const LEFT_BUTTON: u32 = 0x110;
 /// What "About" is drawn on in the dark scheme: its glass, solid in the
 /// surface's colour where what is behind is not blurred.
 const SURFACE: u32 = 0xff14_1c38;
-const UNBLURRED: u32 = 0xff12_1934;
+const UNBLURRED: u32 = 0xff13_1934;
 /// And where a theme takes both its blur and its shadow away: the surface
 /// at 84% over the background.
 const BARE: u32 = 0xff13_1a35;

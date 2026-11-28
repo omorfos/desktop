@@ -2226,7 +2226,7 @@ mod tests {
         // without focus; what floats over windows is on the second.
         assert_eq!(shadow(Part::Window, FOCUSED), cast(8, 24, 0x47));
         assert_eq!(shadow(Part::Window, States::NONE), cast(4, 12, 0x24));
-        assert_eq!(shadow(Part::Menu, States::NONE), cast(12, 32, 0x5c));
+        assert_eq!(shadow(Part::Menu, States::NONE), cast(12, 32, 0x3d));
         for floating in [
             Part::Launcher,
             Part::Notice,
@@ -2236,7 +2236,7 @@ mod tests {
         ] {
             assert_eq!(
                 shadow(floating, States::NONE),
-                cast(12, 32, 0x5c),
+                cast(12, 32, 0x3d),
                 "{floating:?}"
             );
         }
