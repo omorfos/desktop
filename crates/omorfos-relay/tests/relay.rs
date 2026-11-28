@@ -1374,3 +1374,46 @@ fn a_sandbox_made_when_as_many_are_listened_on_as_the_session_has_room_for_is_le
         "omorfos-relay: a sandbox was let go, as 64 are listened on already\n"
     );
 }
+
+#[test]
+fn a_program_come_into_a_sandbox_while_no_compositor_is_there_is_handed_to_the_next() {
+    // On a thread of its own, so that a relay that waits for good fails
+    // the test rather than holding it up.
+    let (done, finished) = std::sync::mpsc::channel();
+    let directory = TempDir::new().unwrap();
+    let path = directory.path().join("sandbox");
+    std::thread::spawn(move || {
+        let mut held = Held::new();
+        let compositor = held.compositor();
+        let (program, connection, _) = held.connect(&compositor);
+        let listening = UnixListener::bind(&path).unwrap();
+        let (_open, closing) = UnixStream::pair().unwrap();
+        make_sandbox(&program, &listening, &closing);
+        for _ in 0..3 {
+            held.step();
+        }
+        // The compositor goes, and a program comes into the sandbox while
+        // none is there: the relay waits on the sandbox, not on what
+        // comes into it, until there is one to hand it to.
+        drop((compositor, connection));
+        held.step();
+        let _inside = UnixStream::connect(&path).unwrap();
+        for _ in 0..3 {
+            held.step();
+        }
+        let next = held.compositor();
+        let mut hands = Vec::new();
+        for _ in 0..2 {
+            hands.push(held.handed(&next).hand);
+        }
+        let _ = done.send((hands, program));
+    });
+    let handed = finished.recv_timeout(Duration::from_secs(10));
+    let (hands, _program) = handed.unwrap();
+    assert!(
+        hands
+            .iter()
+            .any(|hand| matches!(hand, Some(Hand::Sandboxed(_)))),
+        "{hands:?}"
+    );
+}
