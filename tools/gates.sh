@@ -457,6 +457,10 @@ checked() {
     step .githooks/pre-commit --tree
     step cargo fmt --all --check
     step cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    # As CI's job of formatting and clippy runs it, beside them: a test
+    # that reads a file the list of what reads what does not name fails
+    # there, as it did #220 on 28 November 2026.
+    step tools/affected.test.sh
     # `cargo coverage` is an alias defined in .cargo/config.toml. This is
     # every test, once, with the coverage gate, as CI runs it.
     explain=uncovered step tested cargo coverage --locked
