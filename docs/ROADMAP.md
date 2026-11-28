@@ -25,19 +25,6 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
-- **A window moved and resized by the keyboard (#180, finding 4; ADR
-  116).** Bind `move`, `resize` and `window_menu` in `keys.yaml`. With a
-  terminal focused, press `move`'s key: a glass card in the middle of it
-  says "Moving foot", where it is on its screen, and the keys as keys.
-  The arrows move it 10 units a press, 50 with Shift and 1 with Ctrl,
-  gliding there, the card going with it and saying where it is now;
-  Enter keeps it, Escape puts it back, and nothing typed reaches the
-  terminal meanwhile. `resize` grows and shrinks it
-  from its top left corner, no smaller than a drag makes it.
-  While it is moved, `resize`'s key changes to resizing it, and `move`'s
-  back; Esc puts it back where it was before either.
-  `window_menu`'s key opens its menu at its corner, with Move and Resize
-  at the bottom. A maximized window is not moved.
 - **A password box withdrawn keeps what is typed (#180, finding 26).**
   In a terminal, `pkexec true`, and once the box is up type a few
   letters; from another terminal end the `pkexec`. The box goes, and
