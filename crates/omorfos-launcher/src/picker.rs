@@ -1882,13 +1882,9 @@ mod tests {
             choosing: false,
         };
         picker.key(Key::Edit(home));
-        let inked = inked_columns(&picker, |_| {
-            argb(
-                Theme::default()
-                    .style(Part::Launcher, States::NONE)
-                    .background,
-            )
-        });
+        // Worked out once, not for every pixel looked at.
+        let glass = argb(theme.style(Part::Launcher, States::NONE).background);
+        let inked = inked_columns(&picker, |_| glass);
         let font = theme.font(Part::LauncherInput, States::NONE);
         let letter = usize::try_from(Text::new().measure("W", font)).unwrap();
         let last = &inked[inked.len() - letter..];
