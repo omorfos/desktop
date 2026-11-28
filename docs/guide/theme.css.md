@@ -63,6 +63,10 @@ it.
    * without it everywhere; a `border` or a `backdrop-filter` of a part's
    * own changes that part alone. */
   --edge: 1px solid rgba(255, 255, 255, 0.08);
+  /* The shadow of everything that floats, one for all as the hairline is:
+   * soft enough over a white page that it reads as depth and not as an
+   * edge of its own. */
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.24);
   --blur: 32px;
   /* A titlebar's buttons, which are the same colours in the light scheme,
    * where they have an edge to be seen by on cream. */
@@ -249,7 +253,7 @@ menu {
   color: var(--text);
   border: var(--edge);
   border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 /* A sign is 8 from the row's start, from its top and bottom, and from its
  * label. */
@@ -301,7 +305,7 @@ notice {
   color: var(--text);
   border: 1px solid var(--danger);
   border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 notice > heading { color: var(--danger); }
 
@@ -312,7 +316,7 @@ tooltip {
   color: var(--text);
   border: var(--edge);
   border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 
 /* The mark shown while a program takes pictures of the screen. */
@@ -370,7 +374,7 @@ popover {
   color: var(--text);
   border: var(--edge);
   border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 popover > item {
   color: var(--text);
@@ -421,7 +425,7 @@ launcher {
    * its field's: half as tall as the two of them, its field and its
    * border and padding. */
   border-radius: 41px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
   /* A little slower to come than the rest, and slower again to leave. */
   transition: 220ms ease-out;
 }
@@ -542,7 +546,7 @@ notification {
   color: var(--text);
   border: var(--edge);
   border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 notification:hover { border-color: var(--border-strong); }
 notification:focus { border-color: var(--accent); }
@@ -570,7 +574,7 @@ dialog.question {
   color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--shadow-float);
 }
 dialog.question > detail { color: var(--text-dim); }
 dialog.question > button {
@@ -624,7 +628,7 @@ switcher {
   backdrop-filter: blur(var(--blur));
   border: var(--edge);
   border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 switcher > item {
   min-width: 200px;
@@ -722,7 +726,7 @@ dialog.about {
   color: var(--text);
   border: var(--edge);
   border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
+  box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 dialog.about > heading {
   color: var(--text);

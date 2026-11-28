@@ -383,6 +383,12 @@ impl Pane {
     /// the theme makes it glass: blurred, and with a background that can be
     /// seen through. `key` tells it from others; `at` and `under` are as a
     /// pane's are.
+    ///
+    /// It is within the part's border, as CSS's `background-clip:
+    /// padding-box` has it: a border seen through, as the hairline is, lies
+    /// over the part's shadow and what is behind, rather than over glass
+    /// that shows what is behind without the shadow, a bright ring between
+    /// the shadow and the part.
     pub(crate) fn of(
         style: &Style,
         (area, view): (Rectangle<i32, Logical>, View),
@@ -390,15 +396,32 @@ impl Pane {
         opacity: f32,
     ) -> Option<Self> {
         let glass = style.blur > 0 && style.see_through();
-        let area = view.pixels(area);
         let pixels = |units: u32| view.scale.pixels(units.cast_signed()).unsigned_abs();
+        // Within its border, its corners as much the less round.
+        let border = style.border.widths();
+        let area = view.pixels(Rectangle::new(
+            area.loc + Point::from((border.left.cast_signed(), border.top.cast_signed())),
+            // Nothing, not less, for a part no larger than its border, as
+            // one laid out at no size yet.
+            Size::from((
+                (area.size.w - (border.left + border.right).cast_signed()).max(0),
+                (area.size.h - (border.top + border.bottom).cast_signed()).max(0),
+            )),
+        ));
+        let thinnest = border
+            .top
+            .min(border.right)
+            .min(border.bottom)
+            .min(border.left);
         glass.then(|| Self {
             key,
             at,
             under,
             area,
             shape: Shape::Rounded {
-                radius: view.scale.pixels(style.radius.cast_signed()),
+                radius: view
+                    .scale
+                    .pixels(style.radius.saturating_sub(thinnest).cast_signed()),
                 below: true,
             },
             blur: pixels(style.blur.max(LEAST_BLUR)),
@@ -911,7 +934,7 @@ fn halved(size: Size<i32, Physical>) -> Size<i32, Physical> {
 
 #[cfg(test)]
 mod tests {
-    use omorfos_config::Color;
+    use omorfos_config::{Color, Edges, Line};
 
     use super::*;
     use crate::Scale;
@@ -973,5 +996,54 @@ mod tests {
             rounded,
             "as round as before"
         );
+    }
+
+    #[test]
+    fn glass_is_within_its_parts_border_so_the_border_lies_over_the_shadow() {
+        let view = View {
+            origin: Point::from((0, 0)),
+            scale: Scale::ONE,
+        };
+        let hairline = Line {
+            width: 1,
+            color: Color::rgba(255, 255, 255, 20),
+        };
+        let style = Style {
+            background: Color::rgba(0, 0, 0, 200),
+            blur: 24,
+            radius: 12,
+            border: Edges::all(hairline),
+            ..Style::NONE
+        };
+        let area = Rectangle::new((10, 20).into(), (200, 100).into());
+        let pane = Pane::of(&style, (area, view), (3, 0, 0), 1.0).unwrap();
+        let inside = Rectangle::new((11, 21).into(), (198, 98).into());
+        assert_eq!(pane.area, inside, "within the hairline");
+        assert_eq!(
+            pane.shape.strips(pane.area),
+            corners::rounded(inside, 11),
+            "its corners as much the less round"
+        );
+        // A border thicker on one side takes that much of it.
+        let thick = Style {
+            border: Edges {
+                left: Line {
+                    width: 4,
+                    ..hairline
+                },
+                ..Edges::all(hairline)
+            },
+            ..style
+        };
+        let pane = Pane::of(&thick, (area, view), (3, 0, 0), 1.0).unwrap();
+        let inside = Rectangle::new((14, 21).into(), (195, 98).into());
+        assert_eq!(pane.area, inside);
+        // A part laid out at no size, or no larger than its border, has
+        // glass of no size, and nothing panics.
+        for size in [(0, 0), (1, 1), (2, 2)] {
+            let area = Rectangle::new((10, 20).into(), size.into());
+            let pane = Pane::of(&style, (area, view), (3, 0, 0), 1.0).unwrap();
+            assert_eq!(pane.area.size, (0, 0).into(), "{size:?}");
+        }
     }
 }

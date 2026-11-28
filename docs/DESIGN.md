@@ -243,7 +243,12 @@ straight down.
 |---|---|---|
 | 0 | The wallpaper, the top bar | none |
 | 1 | Windows, the dock | 0 8px 24px at 28%; half that for a window without focus |
-| 2 | Menus, tooltips, notifications and the notice of what is wrong, the launcher, the switcher, dialogs | 0 12px 32px at 36% |
+| 2 | Menus, tooltips, notifications and the notice of what is wrong, the launcher, the switcher, dialogs | 0 12px 32px at 24%, `--shadow-float` |
+
+What floats is told from a window by a shadow that falls further and
+spreads wider, more than by a darker one: at 36%, the second level's
+shadow was seen over a white page as a dark edge of its own, and was
+made 24% on 28 November 2026.
 
 ## Focus
 
