@@ -78,19 +78,16 @@ is the order things are done in, and what the maintainer expects to be told.
 
 ## 3. Gates
 
-In tiers, as `docs/TESTING.md` says under "Tiers". Before handing over,
-the `handover` tier, on the tree as it will be committed: `typos`,
-`cargo fmt`, clippy with all features, every test once under the
-coverage gate, with the tests that need a graphics card where this user
-may use one, and the nightly build.
+In tiers, each of which `docs/TESTING.md` says the steps of under
+"Tiers", the one place they are said. Before handing over, the
+`handover` tier, on the tree as it will be committed.
 
 ```sh
 tools/gates.sh handover
 ```
 
-The `rest` tier, clippy without features, the doctests, `cargo deny`,
-`zizmor`, `actionlint` and `cargo doc`, is started in
-the background as the build is handed over (step 5). Before a commit,
+The `rest` tier is started in the background as the build is handed
+over (step 5). Before a commit,
 the `commit` tier has to have passed; before the maintainer is told
 `main` is ready to push, the `push` tier (step 6). A tier that runs the
 coverage gate waits for one already running it, as two would share the

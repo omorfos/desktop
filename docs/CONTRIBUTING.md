@@ -32,17 +32,15 @@ Everyone taking part is expected to follow the
 [AGENTS.md](../AGENTS.md) lists what is needed to build and to run the tests,
 and [docs/TESTING.md](TESTING.md) how the tests are written: through
 a real Wayland client, asserting on what the protocol says and on the
-pixels drawn. Before you open a pull request, all of these pass:
+pixels drawn. Before you open a pull request, the gates pass:
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo coverage
-cargo test --workspace --all-features --doc
-cargo deny check
+tools/gates.sh push
 ```
 
-`tools/gates.sh` runs them in tiers, the quickest
+What each tier runs is in the table of tiers in
+[docs/TESTING.md](TESTING.md), the one place it is said, at the versions
+of the tools `tools/versions` names. `tools/gates.sh` runs them in tiers, the quickest
 first: `commit` before each commit, and `push`, every gate on the last
 commit not yet pushed and `commit`'s checks on each before it (ADR 96),
 before a push, which the push hook holds to once

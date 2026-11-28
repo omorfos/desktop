@@ -60,16 +60,15 @@ It is a fresh implementation, not a port: see
 ## Before every push
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo coverage
-cargo test --workspace --all-features --doc
-cargo deny check
+tools/gates.sh push
 ```
 
-All five must pass on the last commit that is pushed, and each commit
+What the gates are is said in one place, the table of tiers in
+[docs/TESTING.md](docs/TESTING.md), under "Tiers", and run by
+`tools/gates.sh`, at the versions of the tools `tools/versions` names:
+every gate must pass on the last commit that is pushed, and each commit
 before it must build and pass the tests of what it reaches, alone
-(ADR 96). CI runs the same commands on what is pushed.
+(ADR 96). CI runs the same on what is pushed.
 `tools/gates.sh push` runs them on the last commit, in
 a worktree of its own so that work can go on meanwhile, and checks each
 before it that is not yet pushed, and writes down what passed; the push

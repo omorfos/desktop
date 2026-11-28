@@ -22,8 +22,8 @@ might not expect. "Nothing" is an answer. -->
 
 ## Checklist
 
-- [ ] The gates pass: `cargo fmt`, `clippy` with and without all
-      features, `cargo coverage` at 100%, the doctests and `cargo deny`.
+- [ ] The gates pass: `tools/gates.sh push`, which runs what
+      `docs/TESTING.md` says under "Tiers".
 - [ ] Each commit follows Conventional Commits, builds and passes alone,
       and says why in its body.
 - [ ] What a user can set or see is in the guide, `docs/guide/`, and the
