@@ -2032,9 +2032,12 @@ stage 8, under "Accessibility":
       4.45 to 1, now in the text's colour, and a menu's sign that is on
       at 2.92 over glass at its worst in the light scheme, now with no
       square behind it.
-- [ ] Medium: dim text on glass under 4.5 to 1 at its worst
+- [x] Medium: dim text on glass under 4.5 to 1 at its worst
       ([finding 1](reviews/2026-11-26-accessibility-design-wcag.md#1-dim-text-on-glass-is-under-45-to-1-at-its-worst)): 3.6 to 1 over a
-      white window in the dark scheme, 3.8 over a black one in the light.
+      white window in the dark scheme, 3.8 over a black one in the light
+      (#226): now 4.5, the thick glass 84% and 89% where it was 80% and
+      85%, and dim text a tenth and a sixteenth of the way towards the
+      text, each a step; the contrast test holds text to 4.5 at worst.
 - [ ] Medium: an accent of one's own taking away the focus ring and every
       lit row
       ([finding 2](reviews/2026-11-26-accessibility-design-wcag.md#2-an-accent-of-ones-own-can-take-away-the-focus-ring-and-every-lit-row)).

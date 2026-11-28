@@ -1,51 +1,51 @@
 Dark-Cyan Desktop 3ffc2d7cea980c60
 Dark-Cyan Window b401fb6a5c0e4d2c
 Dark-Cyan TileLine d0c85e844b19ad20
-Dark-Cyan Offer dbc4d9fe11d7b5a0
-Dark-Cyan Titlebar a609878ea9f7bbc0
-Dark-Cyan Tab 036c3aba8bce3238
+Dark-Cyan Offer abbe2fcdb9839c00
+Dark-Cyan Titlebar a433ef89cb4cc7a0
+Dark-Cyan Tab 0239bb46e56d5ce8
 Dark-Cyan WindowControls 5403f21a84c71360
 Dark-Cyan ButtonClose 019a756651e76380
 Dark-Cyan ButtonMaximize 3050daa6fb04dcc0
 Dark-Cyan ButtonMinimize e77bfad9b25cbca0
-Dark-Cyan Menu 649a420fead161ac
+Dark-Cyan Menu 1c37fa0e85659dbc
 Dark-Cyan MenuItem a95aabe1004286d0
 Dark-Cyan MenuSeparator d0c85e844b19ad20
 Dark-Cyan MenuSign 49c8947f68243918
-Dark-Cyan MenuKeys 5e9cd8ee3c8936b0
+Dark-Cyan MenuKeys 46e290ef3fe49a70
 Dark-Cyan Notice 96025fb5de2792ec
 Dark-Cyan NoticeHeading d4bbe64b992af580
 Dark-Cyan Capture 82149f3a0d9aed60
 Dark-Cyan CaptureBorder 45a484b519a8f2e0
-Dark-Cyan Tooltip cd6c7863d528f32c
-Dark-Cyan Panel 25c9e1b46ba36afc
+Dark-Cyan Tooltip 077458cfe2e44a3c
+Dark-Cyan Panel 3ed8e5ad8b92984c
 Dark-Cyan Workspace 751fc38a3069b9e0
 Dark-Cyan Task 78ab517a281f09a0
 Dark-Cyan Clock 6a803b1b941121c0
-Dark-Cyan Popover 10d8fb5668838c80
+Dark-Cyan Popover eb43e51082d40e60
 Dark-Cyan PopoverItem 841d3dbb50e7b520
 Dark-Cyan PopoverDay 68901f90e2e05a88
-Dark-Cyan PopoverDayOutside cfadb61d6456a7c0
-Dark-Cyan Launcher 302c97a2fa73adbc
+Dark-Cyan PopoverDayOutside 332158787a34fa20
+Dark-Cyan Launcher e9e155cd32e039cc
 Dark-Cyan LauncherInput c61d3cdecebf1740
 Dark-Cyan LauncherItem b8976ca2bd4da0e0
-Dark-Cyan LauncherDescription 32e661918a8009a0
+Dark-Cyan LauncherDescription 29d51b7fe1eb7b60
 Dark-Cyan LauncherTile f424059a9fbb2420
 Dark-Cyan LauncherTop 106f5a436d630b60
-Dark-Cyan LauncherHeading 3c11926105e76240
+Dark-Cyan LauncherHeading 308a547eb5d9f940
 Dark-Cyan LauncherModes c0cd2650798e8660
 Dark-Cyan LauncherMode bb01bef717ea4c10
 Dark-Cyan LauncherModeKey 24428a9331e6dc30
 Dark-Cyan LauncherBackdrop 553023e3b770c5f8
-Dark-Cyan Notification f435f06ed81ad928
+Dark-Cyan Notification f63a57e70bae8750
 Dark-Cyan NotificationTitle 0375436c4f3831e0
-Dark-Cyan NotificationBody 1206d1050db33760
+Dark-Cyan NotificationBody e85b39f1933e13e0
 Dark-Cyan NotificationLevel dab1f58406c1c540
 Dark-Cyan Question af4361aad4ab0cfc
-Dark-Cyan QuestionDetail 1206d1050db33760
+Dark-Cyan QuestionDetail e85b39f1933e13e0
 Dark-Cyan QuestionButton 067ca846e848d9c8
 Dark-Cyan QuestionInput dd1cd85e53342180
-Dark-Cyan Switcher a60954832035a60c
+Dark-Cyan Switcher be045e7c90b4af5c
 Dark-Cyan SwitcherItem 2a06bbd6e0817d20
 Dark-Cyan SwitcherTitle dcbd77271d2e74e0
 Dark-Cyan SwitcherWindow d4a6846cc64ec200
@@ -54,65 +54,65 @@ Dark-Cyan OverviewWindow d4a6846cc64ec200
 Dark-Cyan OverviewTitle efc36be38b712640
 Dark-Cyan OverviewWorkspace b4d2e620b366f190
 Dark-Cyan OverviewAdd ba5750afd9b43240
-Dark-Cyan OverviewClose 7f9571cd630123a0
+Dark-Cyan OverviewClose ad00691ee5e792c0
 Dark-Cyan OverviewBackdrop 525250b5c85418c0
 Dark-Cyan Picker 8f8360dd997ac960
 Dark-Cyan Sealed 841b0225138bd160
-Dark-Cyan About 7f94e926cb81024c
+Dark-Cyan About a15038121a1a6edc
 Dark-Cyan AboutHeading 0375436c4f3831e0
-Dark-Cyan AboutDetail 1206d1050db33760
+Dark-Cyan AboutDetail e85b39f1933e13e0
 Dark-Cyan AboutButton 89b86575a71ff898
-Dark-Cyan Moving 12a9398924040fec
-Dark-Cyan MovingDetail 1206d1050db33760
+Dark-Cyan Moving e094e6d091e66edc
+Dark-Cyan MovingDetail e85b39f1933e13e0
 Dark-Cyan MovingKey a41ef4cd7a743e60
 Dark-Blue Desktop 3ffc2d7cea980c60
 Dark-Blue Window b401fb6a5c0e4d2c
 Dark-Blue TileLine d0c85e844b19ad20
-Dark-Blue Offer dbc4d9fe11d7b5a0
-Dark-Blue Titlebar a609878ea9f7bbc0
-Dark-Blue Tab 8e64a7bfa2705120
+Dark-Blue Offer abbe2fcdb9839c00
+Dark-Blue Titlebar a433ef89cb4cc7a0
+Dark-Blue Tab 76a4a629f977e3c0
 Dark-Blue WindowControls 5403f21a84c71360
 Dark-Blue ButtonClose 019a756651e76380
 Dark-Blue ButtonMaximize 3050daa6fb04dcc0
 Dark-Blue ButtonMinimize e77bfad9b25cbca0
-Dark-Blue Menu 649a420fead161ac
+Dark-Blue Menu 1c37fa0e85659dbc
 Dark-Blue MenuItem 15e9287fb483d310
 Dark-Blue MenuSeparator d0c85e844b19ad20
 Dark-Blue MenuSign 0f237447398e2640
-Dark-Blue MenuKeys 5e9cd8ee3c8936b0
+Dark-Blue MenuKeys 46e290ef3fe49a70
 Dark-Blue Notice 96025fb5de2792ec
 Dark-Blue NoticeHeading d4bbe64b992af580
 Dark-Blue Capture 82149f3a0d9aed60
 Dark-Blue CaptureBorder 45a484b519a8f2e0
-Dark-Blue Tooltip cd6c7863d528f32c
-Dark-Blue Panel 25c9e1b46ba36afc
+Dark-Blue Tooltip 077458cfe2e44a3c
+Dark-Blue Panel 3ed8e5ad8b92984c
 Dark-Blue Workspace 97ace53304be5b88
 Dark-Blue Task b5e23b702082f2a8
 Dark-Blue Clock b7d8811c71409620
-Dark-Blue Popover 10d8fb5668838c80
+Dark-Blue Popover eb43e51082d40e60
 Dark-Blue PopoverItem 841d3dbb50e7b520
 Dark-Blue PopoverDay b5c87ece69ab8a78
-Dark-Blue PopoverDayOutside be65233e650366d0
-Dark-Blue Launcher 302c97a2fa73adbc
+Dark-Blue PopoverDayOutside 1e9fd55503a11420
+Dark-Blue Launcher e9e155cd32e039cc
 Dark-Blue LauncherInput 584b5ad9bec69a20
 Dark-Blue LauncherItem 04fdcd423db98b00
-Dark-Blue LauncherDescription 32e661918a8009a0
+Dark-Blue LauncherDescription 29d51b7fe1eb7b60
 Dark-Blue LauncherTile f3c4885e4fdb8fb0
 Dark-Blue LauncherTop bdddbcd939458500
-Dark-Blue LauncherHeading 3c11926105e76240
+Dark-Blue LauncherHeading 308a547eb5d9f940
 Dark-Blue LauncherModes c0cd2650798e8660
 Dark-Blue LauncherMode a6d0e46e7058dd48
 Dark-Blue LauncherModeKey 24428a9331e6dc30
 Dark-Blue LauncherBackdrop 553023e3b770c5f8
-Dark-Blue Notification ea5c31f08989df08
+Dark-Blue Notification 7db39f18483857d8
 Dark-Blue NotificationTitle 0375436c4f3831e0
-Dark-Blue NotificationBody 1206d1050db33760
+Dark-Blue NotificationBody e85b39f1933e13e0
 Dark-Blue NotificationLevel 80908440e8b543e0
 Dark-Blue Question af4361aad4ab0cfc
-Dark-Blue QuestionDetail 1206d1050db33760
+Dark-Blue QuestionDetail e85b39f1933e13e0
 Dark-Blue QuestionButton 68c91dcfdb544048
 Dark-Blue QuestionInput caadc7440fe83cc0
-Dark-Blue Switcher a60954832035a60c
+Dark-Blue Switcher be045e7c90b4af5c
 Dark-Blue SwitcherItem d3c959fc8500cc20
 Dark-Blue SwitcherTitle dcbd77271d2e74e0
 Dark-Blue SwitcherWindow 1ae99bda498b78e0
@@ -121,65 +121,65 @@ Dark-Blue OverviewWindow 1ae99bda498b78e0
 Dark-Blue OverviewTitle efc36be38b712640
 Dark-Blue OverviewWorkspace f03bc451dd71a090
 Dark-Blue OverviewAdd ba5750afd9b43240
-Dark-Blue OverviewClose 7f9571cd630123a0
+Dark-Blue OverviewClose ad00691ee5e792c0
 Dark-Blue OverviewBackdrop 525250b5c85418c0
 Dark-Blue Picker 1bd8a4ec3a4c4720
 Dark-Blue Sealed 841b0225138bd160
-Dark-Blue About 7f94e926cb81024c
+Dark-Blue About a15038121a1a6edc
 Dark-Blue AboutHeading 0375436c4f3831e0
-Dark-Blue AboutDetail 1206d1050db33760
+Dark-Blue AboutDetail e85b39f1933e13e0
 Dark-Blue AboutButton 89b86575a71ff898
-Dark-Blue Moving 12a9398924040fec
-Dark-Blue MovingDetail 1206d1050db33760
+Dark-Blue Moving e094e6d091e66edc
+Dark-Blue MovingDetail e85b39f1933e13e0
 Dark-Blue MovingKey a41ef4cd7a743e60
 Dark-Teal Desktop 3ffc2d7cea980c60
 Dark-Teal Window b401fb6a5c0e4d2c
 Dark-Teal TileLine d0c85e844b19ad20
-Dark-Teal Offer dbc4d9fe11d7b5a0
-Dark-Teal Titlebar a609878ea9f7bbc0
-Dark-Teal Tab ff18765c85c9c650
+Dark-Teal Offer abbe2fcdb9839c00
+Dark-Teal Titlebar a433ef89cb4cc7a0
+Dark-Teal Tab 5fa16a5a17c0c8e0
 Dark-Teal WindowControls 5403f21a84c71360
 Dark-Teal ButtonClose 019a756651e76380
 Dark-Teal ButtonMaximize 3050daa6fb04dcc0
 Dark-Teal ButtonMinimize e77bfad9b25cbca0
-Dark-Teal Menu 649a420fead161ac
+Dark-Teal Menu 1c37fa0e85659dbc
 Dark-Teal MenuItem 242cec7dbf5c6ec0
 Dark-Teal MenuSeparator d0c85e844b19ad20
 Dark-Teal MenuSign 155d88d343c85ea0
-Dark-Teal MenuKeys 5e9cd8ee3c8936b0
+Dark-Teal MenuKeys 46e290ef3fe49a70
 Dark-Teal Notice 96025fb5de2792ec
 Dark-Teal NoticeHeading d4bbe64b992af580
 Dark-Teal Capture 82149f3a0d9aed60
 Dark-Teal CaptureBorder 45a484b519a8f2e0
-Dark-Teal Tooltip cd6c7863d528f32c
-Dark-Teal Panel 25c9e1b46ba36afc
+Dark-Teal Tooltip 077458cfe2e44a3c
+Dark-Teal Panel 3ed8e5ad8b92984c
 Dark-Teal Workspace d57346d013fbeae8
 Dark-Teal Task 978407aec168c988
 Dark-Teal Clock 5718b6415469b460
-Dark-Teal Popover 10d8fb5668838c80
+Dark-Teal Popover eb43e51082d40e60
 Dark-Teal PopoverItem 841d3dbb50e7b520
 Dark-Teal PopoverDay 7539306893ccf078
-Dark-Teal PopoverDayOutside 4db7138439be8ef0
-Dark-Teal Launcher 302c97a2fa73adbc
+Dark-Teal PopoverDayOutside c8b343e5544d7f60
+Dark-Teal Launcher e9e155cd32e039cc
 Dark-Teal LauncherInput a1dcf89b9153d480
 Dark-Teal LauncherItem 2089d348c5b2c900
-Dark-Teal LauncherDescription 32e661918a8009a0
+Dark-Teal LauncherDescription 29d51b7fe1eb7b60
 Dark-Teal LauncherTile 487c03fb9f46f1b0
 Dark-Teal LauncherTop 04fe9819eb0539a0
-Dark-Teal LauncherHeading 3c11926105e76240
+Dark-Teal LauncherHeading 308a547eb5d9f940
 Dark-Teal LauncherModes c0cd2650798e8660
 Dark-Teal LauncherMode 70a9588c4d73dd68
 Dark-Teal LauncherModeKey 24428a9331e6dc30
 Dark-Teal LauncherBackdrop 553023e3b770c5f8
-Dark-Teal Notification e98b12dddf5c23c8
+Dark-Teal Notification 1ff22a250f0bfd38
 Dark-Teal NotificationTitle 0375436c4f3831e0
-Dark-Teal NotificationBody 1206d1050db33760
+Dark-Teal NotificationBody e85b39f1933e13e0
 Dark-Teal NotificationLevel 3e76b295c6e447e0
 Dark-Teal Question af4361aad4ab0cfc
-Dark-Teal QuestionDetail 1206d1050db33760
+Dark-Teal QuestionDetail e85b39f1933e13e0
 Dark-Teal QuestionButton a442ba5fbce840c8
 Dark-Teal QuestionInput c6160a517ca876e0
-Dark-Teal Switcher a60954832035a60c
+Dark-Teal Switcher be045e7c90b4af5c
 Dark-Teal SwitcherItem befdb1db1d4b9c00
 Dark-Teal SwitcherTitle dcbd77271d2e74e0
 Dark-Teal SwitcherWindow 729042c8692556a0
@@ -188,65 +188,65 @@ Dark-Teal OverviewWindow 729042c8692556a0
 Dark-Teal OverviewTitle efc36be38b712640
 Dark-Teal OverviewWorkspace 45420fa8e783d070
 Dark-Teal OverviewAdd ba5750afd9b43240
-Dark-Teal OverviewClose 7f9571cd630123a0
+Dark-Teal OverviewClose ad00691ee5e792c0
 Dark-Teal OverviewBackdrop 525250b5c85418c0
 Dark-Teal Picker 2cd2fcbf0e0b1a20
 Dark-Teal Sealed 841b0225138bd160
-Dark-Teal About 7f94e926cb81024c
+Dark-Teal About a15038121a1a6edc
 Dark-Teal AboutHeading 0375436c4f3831e0
-Dark-Teal AboutDetail 1206d1050db33760
+Dark-Teal AboutDetail e85b39f1933e13e0
 Dark-Teal AboutButton 89b86575a71ff898
-Dark-Teal Moving 12a9398924040fec
-Dark-Teal MovingDetail 1206d1050db33760
+Dark-Teal Moving e094e6d091e66edc
+Dark-Teal MovingDetail e85b39f1933e13e0
 Dark-Teal MovingKey a41ef4cd7a743e60
 Dark-Purple Desktop 3ffc2d7cea980c60
 Dark-Purple Window b401fb6a5c0e4d2c
 Dark-Purple TileLine d0c85e844b19ad20
-Dark-Purple Offer dbc4d9fe11d7b5a0
-Dark-Purple Titlebar a609878ea9f7bbc0
-Dark-Purple Tab f818540708190d90
+Dark-Purple Offer abbe2fcdb9839c00
+Dark-Purple Titlebar a433ef89cb4cc7a0
+Dark-Purple Tab 6390445217254ab0
 Dark-Purple WindowControls 5403f21a84c71360
 Dark-Purple ButtonClose 019a756651e76380
 Dark-Purple ButtonMaximize 3050daa6fb04dcc0
 Dark-Purple ButtonMinimize e77bfad9b25cbca0
-Dark-Purple Menu 649a420fead161ac
+Dark-Purple Menu 1c37fa0e85659dbc
 Dark-Purple MenuItem de76ad3802e1bc40
 Dark-Purple MenuSeparator d0c85e844b19ad20
 Dark-Purple MenuSign 2e4bdb5688143b10
-Dark-Purple MenuKeys 5e9cd8ee3c8936b0
+Dark-Purple MenuKeys 46e290ef3fe49a70
 Dark-Purple Notice 96025fb5de2792ec
 Dark-Purple NoticeHeading d4bbe64b992af580
 Dark-Purple Capture 82149f3a0d9aed60
 Dark-Purple CaptureBorder 45a484b519a8f2e0
-Dark-Purple Tooltip cd6c7863d528f32c
-Dark-Purple Panel 25c9e1b46ba36afc
+Dark-Purple Tooltip 077458cfe2e44a3c
+Dark-Purple Panel 3ed8e5ad8b92984c
 Dark-Purple Workspace adeeb0864bef83e0
 Dark-Purple Task 76f460e36b796f60
 Dark-Purple Clock 7b4a146bfc57fae0
-Dark-Purple Popover 10d8fb5668838c80
+Dark-Purple Popover eb43e51082d40e60
 Dark-Purple PopoverItem 841d3dbb50e7b520
 Dark-Purple PopoverDay c241830d67c51098
-Dark-Purple PopoverDayOutside 54e9f093b88f5710
-Dark-Purple Launcher 302c97a2fa73adbc
+Dark-Purple PopoverDayOutside baa0419adab2aee0
+Dark-Purple Launcher e9e155cd32e039cc
 Dark-Purple LauncherInput 8c862200945cf230
 Dark-Purple LauncherItem da674bf3dd8c41f0
-Dark-Purple LauncherDescription 32e661918a8009a0
+Dark-Purple LauncherDescription 29d51b7fe1eb7b60
 Dark-Purple LauncherTile 36ab1b92fdad6690
 Dark-Purple LauncherTop 8115dbec19c977b0
-Dark-Purple LauncherHeading 3c11926105e76240
+Dark-Purple LauncherHeading 308a547eb5d9f940
 Dark-Purple LauncherModes c0cd2650798e8660
 Dark-Purple LauncherMode aaaa78e173b7b0b8
 Dark-Purple LauncherModeKey 24428a9331e6dc30
 Dark-Purple LauncherBackdrop 553023e3b770c5f8
-Dark-Purple Notification 1b46f31bc6ada030
+Dark-Purple Notification d574a66958b64590
 Dark-Purple NotificationTitle 0375436c4f3831e0
-Dark-Purple NotificationBody 1206d1050db33760
+Dark-Purple NotificationBody e85b39f1933e13e0
 Dark-Purple NotificationLevel 75d30078856e7520
 Dark-Purple Question af4361aad4ab0cfc
-Dark-Purple QuestionDetail 1206d1050db33760
+Dark-Purple QuestionDetail e85b39f1933e13e0
 Dark-Purple QuestionButton a9c598a6c1e0cf18
 Dark-Purple QuestionInput 8a31dd594aadb6c0
-Dark-Purple Switcher a60954832035a60c
+Dark-Purple Switcher be045e7c90b4af5c
 Dark-Purple SwitcherItem c712a461d0151540
 Dark-Purple SwitcherTitle dcbd77271d2e74e0
 Dark-Purple SwitcherWindow 0da056127d7772a0
@@ -255,65 +255,65 @@ Dark-Purple OverviewWindow 0da056127d7772a0
 Dark-Purple OverviewTitle efc36be38b712640
 Dark-Purple OverviewWorkspace 0766426318751eb0
 Dark-Purple OverviewAdd ba5750afd9b43240
-Dark-Purple OverviewClose 7f9571cd630123a0
+Dark-Purple OverviewClose ad00691ee5e792c0
 Dark-Purple OverviewBackdrop 525250b5c85418c0
 Dark-Purple Picker 9b6ac32a5e4160a0
 Dark-Purple Sealed 841b0225138bd160
-Dark-Purple About 7f94e926cb81024c
+Dark-Purple About a15038121a1a6edc
 Dark-Purple AboutHeading 0375436c4f3831e0
-Dark-Purple AboutDetail 1206d1050db33760
+Dark-Purple AboutDetail e85b39f1933e13e0
 Dark-Purple AboutButton 89b86575a71ff898
-Dark-Purple Moving 12a9398924040fec
-Dark-Purple MovingDetail 1206d1050db33760
+Dark-Purple Moving e094e6d091e66edc
+Dark-Purple MovingDetail e85b39f1933e13e0
 Dark-Purple MovingKey a41ef4cd7a743e60
 Dark-Pink Desktop 3ffc2d7cea980c60
 Dark-Pink Window b401fb6a5c0e4d2c
 Dark-Pink TileLine d0c85e844b19ad20
-Dark-Pink Offer dbc4d9fe11d7b5a0
-Dark-Pink Titlebar a609878ea9f7bbc0
-Dark-Pink Tab 516ded2de6233ea0
+Dark-Pink Offer abbe2fcdb9839c00
+Dark-Pink Titlebar a433ef89cb4cc7a0
+Dark-Pink Tab bb6832fd3a47de20
 Dark-Pink WindowControls 5403f21a84c71360
 Dark-Pink ButtonClose 019a756651e76380
 Dark-Pink ButtonMaximize 3050daa6fb04dcc0
 Dark-Pink ButtonMinimize e77bfad9b25cbca0
-Dark-Pink Menu 649a420fead161ac
+Dark-Pink Menu 1c37fa0e85659dbc
 Dark-Pink MenuItem f18c96d6ea388460
 Dark-Pink MenuSeparator d0c85e844b19ad20
 Dark-Pink MenuSign d54828dba15f5d60
-Dark-Pink MenuKeys 5e9cd8ee3c8936b0
+Dark-Pink MenuKeys 46e290ef3fe49a70
 Dark-Pink Notice 96025fb5de2792ec
 Dark-Pink NoticeHeading d4bbe64b992af580
 Dark-Pink Capture 82149f3a0d9aed60
 Dark-Pink CaptureBorder 45a484b519a8f2e0
-Dark-Pink Tooltip cd6c7863d528f32c
-Dark-Pink Panel 25c9e1b46ba36afc
+Dark-Pink Tooltip 077458cfe2e44a3c
+Dark-Pink Panel 3ed8e5ad8b92984c
 Dark-Pink Workspace e1ac1e954cde19a0
 Dark-Pink Task b6e1c58f563d2480
 Dark-Pink Clock cfa6f508d46f89a0
-Dark-Pink Popover 10d8fb5668838c80
+Dark-Pink Popover eb43e51082d40e60
 Dark-Pink PopoverItem 841d3dbb50e7b520
 Dark-Pink PopoverDay ccef0929de019bb8
-Dark-Pink PopoverDayOutside eb437e5a299e1a70
-Dark-Pink Launcher 302c97a2fa73adbc
+Dark-Pink PopoverDayOutside 3d1a778759489860
+Dark-Pink Launcher e9e155cd32e039cc
 Dark-Pink LauncherInput 81f58f6e00a743b0
 Dark-Pink LauncherItem bcc71709e6b4c030
-Dark-Pink LauncherDescription 32e661918a8009a0
+Dark-Pink LauncherDescription 29d51b7fe1eb7b60
 Dark-Pink LauncherTile d00357486d58c3d0
 Dark-Pink LauncherTop 366b4c7a3be22830
-Dark-Pink LauncherHeading 3c11926105e76240
+Dark-Pink LauncherHeading 308a547eb5d9f940
 Dark-Pink LauncherModes c0cd2650798e8660
 Dark-Pink LauncherMode e1141d2d4b0039b8
 Dark-Pink LauncherModeKey 24428a9331e6dc30
 Dark-Pink LauncherBackdrop 553023e3b770c5f8
-Dark-Pink Notification 35bf1b98ad422a68
+Dark-Pink Notification abb5c8f392aed8c8
 Dark-Pink NotificationTitle 0375436c4f3831e0
-Dark-Pink NotificationBody 1206d1050db33760
+Dark-Pink NotificationBody e85b39f1933e13e0
 Dark-Pink NotificationLevel 6757fb59613245e0
 Dark-Pink Question af4361aad4ab0cfc
-Dark-Pink QuestionDetail 1206d1050db33760
+Dark-Pink QuestionDetail e85b39f1933e13e0
 Dark-Pink QuestionButton 88ec797f29500b38
 Dark-Pink QuestionInput ba5121a28b0292c0
-Dark-Pink Switcher a60954832035a60c
+Dark-Pink Switcher be045e7c90b4af5c
 Dark-Pink SwitcherItem 6acf6a9fb575fac0
 Dark-Pink SwitcherTitle dcbd77271d2e74e0
 Dark-Pink SwitcherWindow 6599b44c0af4c8e0
@@ -322,65 +322,65 @@ Dark-Pink OverviewWindow 6599b44c0af4c8e0
 Dark-Pink OverviewTitle efc36be38b712640
 Dark-Pink OverviewWorkspace 3f2d929c548775f0
 Dark-Pink OverviewAdd ba5750afd9b43240
-Dark-Pink OverviewClose 7f9571cd630123a0
+Dark-Pink OverviewClose ad00691ee5e792c0
 Dark-Pink OverviewBackdrop 525250b5c85418c0
 Dark-Pink Picker 1616bbcd236d5120
 Dark-Pink Sealed 841b0225138bd160
-Dark-Pink About 7f94e926cb81024c
+Dark-Pink About a15038121a1a6edc
 Dark-Pink AboutHeading 0375436c4f3831e0
-Dark-Pink AboutDetail 1206d1050db33760
+Dark-Pink AboutDetail e85b39f1933e13e0
 Dark-Pink AboutButton 89b86575a71ff898
-Dark-Pink Moving 12a9398924040fec
-Dark-Pink MovingDetail 1206d1050db33760
+Dark-Pink Moving e094e6d091e66edc
+Dark-Pink MovingDetail e85b39f1933e13e0
 Dark-Pink MovingKey a41ef4cd7a743e60
 Dark-Orange Desktop 3ffc2d7cea980c60
 Dark-Orange Window b401fb6a5c0e4d2c
 Dark-Orange TileLine d0c85e844b19ad20
-Dark-Orange Offer dbc4d9fe11d7b5a0
-Dark-Orange Titlebar a609878ea9f7bbc0
-Dark-Orange Tab 81b4e3bc7c2747f8
+Dark-Orange Offer abbe2fcdb9839c00
+Dark-Orange Titlebar a433ef89cb4cc7a0
+Dark-Orange Tab 908cb049eac1bba8
 Dark-Orange WindowControls 5403f21a84c71360
 Dark-Orange ButtonClose 019a756651e76380
 Dark-Orange ButtonMaximize 3050daa6fb04dcc0
 Dark-Orange ButtonMinimize e77bfad9b25cbca0
-Dark-Orange Menu 649a420fead161ac
+Dark-Orange Menu 1c37fa0e85659dbc
 Dark-Orange MenuItem 4a6770092682af40
 Dark-Orange MenuSeparator d0c85e844b19ad20
 Dark-Orange MenuSign b37f9dc0ab17e968
-Dark-Orange MenuKeys 5e9cd8ee3c8936b0
+Dark-Orange MenuKeys 46e290ef3fe49a70
 Dark-Orange Notice 96025fb5de2792ec
 Dark-Orange NoticeHeading d4bbe64b992af580
 Dark-Orange Capture 82149f3a0d9aed60
 Dark-Orange CaptureBorder 45a484b519a8f2e0
-Dark-Orange Tooltip cd6c7863d528f32c
-Dark-Orange Panel 25c9e1b46ba36afc
+Dark-Orange Tooltip 077458cfe2e44a3c
+Dark-Orange Panel 3ed8e5ad8b92984c
 Dark-Orange Workspace 2249983d8e0089f0
 Dark-Orange Task d44f83a2a2da5570
 Dark-Orange Clock 7a50d80497b47b00
-Dark-Orange Popover 10d8fb5668838c80
+Dark-Orange Popover eb43e51082d40e60
 Dark-Orange PopoverItem 841d3dbb50e7b520
 Dark-Orange PopoverDay 0f16acf6525e0528
-Dark-Orange PopoverDayOutside 6ce32a5dc971c520
-Dark-Orange Launcher 302c97a2fa73adbc
+Dark-Orange PopoverDayOutside 0a25bdd1860f2880
+Dark-Orange Launcher e9e155cd32e039cc
 Dark-Orange LauncherInput e96009eb85aefd00
 Dark-Orange LauncherItem 591f05b193d8a100
-Dark-Orange LauncherDescription 32e661918a8009a0
+Dark-Orange LauncherDescription 29d51b7fe1eb7b60
 Dark-Orange LauncherTile 79fa5aae45271480
 Dark-Orange LauncherTop 6e94894dfdec6a20
-Dark-Orange LauncherHeading 3c11926105e76240
+Dark-Orange LauncherHeading 308a547eb5d9f940
 Dark-Orange LauncherModes c0cd2650798e8660
 Dark-Orange LauncherMode d0ca5ffd307a7e20
 Dark-Orange LauncherModeKey 24428a9331e6dc30
 Dark-Orange LauncherBackdrop 553023e3b770c5f8
-Dark-Orange Notification 5f5195c2a71dc0d0
+Dark-Orange Notification 9f1540584cf30b18
 Dark-Orange NotificationTitle 0375436c4f3831e0
-Dark-Orange NotificationBody 1206d1050db33760
+Dark-Orange NotificationBody e85b39f1933e13e0
 Dark-Orange NotificationLevel d8a7152c8f911080
 Dark-Orange Question af4361aad4ab0cfc
-Dark-Orange QuestionDetail 1206d1050db33760
+Dark-Orange QuestionDetail e85b39f1933e13e0
 Dark-Orange QuestionButton d0e1400fe56c7968
 Dark-Orange QuestionInput e6e819a5678463e0
-Dark-Orange Switcher a60954832035a60c
+Dark-Orange Switcher be045e7c90b4af5c
 Dark-Orange SwitcherItem 893b098928d4f3c0
 Dark-Orange SwitcherTitle dcbd77271d2e74e0
 Dark-Orange SwitcherWindow a075a7d34ff57980
@@ -389,65 +389,65 @@ Dark-Orange OverviewWindow a075a7d34ff57980
 Dark-Orange OverviewTitle efc36be38b712640
 Dark-Orange OverviewWorkspace 01171c5a9106e230
 Dark-Orange OverviewAdd ba5750afd9b43240
-Dark-Orange OverviewClose 7f9571cd630123a0
+Dark-Orange OverviewClose ad00691ee5e792c0
 Dark-Orange OverviewBackdrop 525250b5c85418c0
 Dark-Orange Picker 583a58c8c446d660
 Dark-Orange Sealed 841b0225138bd160
-Dark-Orange About 7f94e926cb81024c
+Dark-Orange About a15038121a1a6edc
 Dark-Orange AboutHeading 0375436c4f3831e0
-Dark-Orange AboutDetail 1206d1050db33760
+Dark-Orange AboutDetail e85b39f1933e13e0
 Dark-Orange AboutButton 89b86575a71ff898
-Dark-Orange Moving 12a9398924040fec
-Dark-Orange MovingDetail 1206d1050db33760
+Dark-Orange Moving e094e6d091e66edc
+Dark-Orange MovingDetail e85b39f1933e13e0
 Dark-Orange MovingKey a41ef4cd7a743e60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop 3ffc2d7cea980c60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window b401fb6a5c0e4d2c
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine d0c85e844b19ad20
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer dbc4d9fe11d7b5a0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar a609878ea9f7bbc0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab 8f38e6eaf0328898
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer abbe2fcdb9839c00
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar a433ef89cb4cc7a0
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab c39b569e4250b048
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 5403f21a84c71360
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose 019a756651e76380
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize 3050daa6fb04dcc0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMinimize e77bfad9b25cbca0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Menu 649a420fead161ac
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Menu 1c37fa0e85659dbc
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem 5be90883285ddb80
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSeparator d0c85e844b19ad20
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign c209c3897e60a5f8
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys b96470ae1a88f9e0
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys d4fada381d3139a0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notice 96025fb5de2792ec
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NoticeHeading d4bbe64b992af580
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Capture 82149f3a0d9aed60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) CaptureBorder 45a484b519a8f2e0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tooltip cd6c7863d528f32c
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Panel 25c9e1b46ba36afc
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tooltip 077458cfe2e44a3c
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Panel 3ed8e5ad8b92984c
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Workspace 697d8c0e9c399360
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Task c31fd472297cdee0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Clock ac3bc85eab854840
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Popover 10d8fb5668838c80
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Popover eb43e51082d40e60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverItem 841d3dbb50e7b520
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDay ba8bb9421354e6a8
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDayOutside e9dd44bf1d5a4e40
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Launcher 302c97a2fa73adbc
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDayOutside e364342ae67a72c0
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Launcher e9e155cd32e039cc
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput 86a993f0ef372930
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItem 4ea89bae55976ab0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription 0a10c37aef7c88a0
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription c867af70112f0fe0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTile c4b1407564996410
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 205389737a0e9f30
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 3c11926105e76240
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 308a547eb5d9f940
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes c0cd2650798e8660
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 14ab159a16b49e30
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey 8f812aab8c7a28a0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop 553023e3b770c5f8
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification 4814fc9e39c20f70
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification ac9eccc580d57048
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationTitle 0375436c4f3831e0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationBody 1206d1050db33760
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationBody e85b39f1933e13e0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationLevel 12b98a64b62feb40
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Question af4361aad4ab0cfc
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail 1206d1050db33760
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail e85b39f1933e13e0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionButton a909d58370203958
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput e2c7900e23d9cc60
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher a60954832035a60c
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher be045e7c90b4af5c
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem 9a4d93513af9f3e0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherTitle dcbd77271d2e74e0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherWindow 4e4ad2d625be3c00
@@ -456,65 +456,65 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWindow 4e4a
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewTitle efc36be38b712640
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWorkspace 38a916ab9e58bb90
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewAdd ba5750afd9b43240
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewClose 7f9571cd630123a0
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewClose ad00691ee5e792c0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewBackdrop 525250b5c85418c0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Picker 8894610a84a48660
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sealed 841b0225138bd160
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) About 7f94e926cb81024c
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) About a15038121a1a6edc
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutHeading 0375436c4f3831e0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutDetail 1206d1050db33760
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutDetail e85b39f1933e13e0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutButton 89b86575a71ff898
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving 12a9398924040fec
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 1206d1050db33760
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving e094e6d091e66edc
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail e85b39f1933e13e0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey a41ef4cd7a743e60
 Light-Cyan Desktop 49738d1507c20660
 Light-Cyan Window a6d0e4e80cb003ec
 Light-Cyan TileLine 6a6a372712beff60
-Light-Cyan Offer fffb41487e94bea0
-Light-Cyan Titlebar 06a53af9f87c8b60
-Light-Cyan Tab 202246c1150d4d20
+Light-Cyan Offer cb3c5569c035a650
+Light-Cyan Titlebar 39720db7aecce030
+Light-Cyan Tab 571d6b291fe5b2d0
 Light-Cyan WindowControls 5403f21a84c71360
 Light-Cyan ButtonClose 0b1c463d3cc13a60
 Light-Cyan ButtonMaximize 3ccfd49a410730c0
 Light-Cyan ButtonMinimize 8751ea76b29d66e0
-Light-Cyan Menu 853d60de878b0b6c
+Light-Cyan Menu f066c56e21bd194c
 Light-Cyan MenuItem b0dba7cce6642b00
 Light-Cyan MenuSeparator 6a6a372712beff60
 Light-Cyan MenuSign f88fe365071d24b0
-Light-Cyan MenuKeys 8547bbaf362fde60
+Light-Cyan MenuKeys 7b65c96f3d541de0
 Light-Cyan Notice d39fa706e242a0cc
 Light-Cyan NoticeHeading 8d8f93af022e8660
 Light-Cyan Capture af3368029a43d4e0
 Light-Cyan CaptureBorder cda4d56cef81fa60
-Light-Cyan Tooltip f36b3ff43aba88ec
-Light-Cyan Panel e7caa6e15edd1edc
+Light-Cyan Tooltip 1c9d995a2bc122cc
+Light-Cyan Panel f93bf24ca66045ac
 Light-Cyan Workspace e1d171a3daa67450
 Light-Cyan Task d6129121b349f510
 Light-Cyan Clock 5b3dd78e9b6c2f80
-Light-Cyan Popover 8fe40721e07c56a0
+Light-Cyan Popover 610b910942c6a360
 Light-Cyan PopoverItem 7ef13345accd3960
 Light-Cyan PopoverDay 635660073a456b00
-Light-Cyan PopoverDayOutside 45989c8ac257af38
-Light-Cyan Launcher dfb38d7f31b4a42c
+Light-Cyan PopoverDayOutside e66e96128fd06398
+Light-Cyan Launcher bf67fb4a4e999d6c
 Light-Cyan LauncherInput d236718dcac2a430
 Light-Cyan LauncherItem bfcb91d969a4ebb0
-Light-Cyan LauncherDescription 1a18752c60ec5910
+Light-Cyan LauncherDescription 1c6b8be386d98280
 Light-Cyan LauncherTile 72c89496be0f2f60
 Light-Cyan LauncherTop 7cba2902c6300f10
-Light-Cyan LauncherHeading 6d38ffe70f3e3ba0
+Light-Cyan LauncherHeading dd7e07a9d8098660
 Light-Cyan LauncherModes 324130aada91cc80
 Light-Cyan LauncherMode 2b620ee65fe00810
 Light-Cyan LauncherModeKey c144202fd165dac0
 Light-Cyan LauncherBackdrop 553023e3b770c5f8
-Light-Cyan Notification 11885e17c6e917f8
+Light-Cyan Notification 7ff996d72ae82290
 Light-Cyan NotificationTitle e6e6aae03bc65560
-Light-Cyan NotificationBody 3bcc30ac5dbbe100
+Light-Cyan NotificationBody 4fb70e9e4f2ab420
 Light-Cyan NotificationLevel e506d91789a7d2a0
 Light-Cyan Question 21ca675d32a7df2c
-Light-Cyan QuestionDetail 3bcc30ac5dbbe100
+Light-Cyan QuestionDetail 4fb70e9e4f2ab420
 Light-Cyan QuestionButton f517a66e51bd90c0
 Light-Cyan QuestionInput caa7c704dcee5610
-Light-Cyan Switcher 0f27539974205b1c
+Light-Cyan Switcher 962675a362870b2c
 Light-Cyan SwitcherItem 4cecdf00a5ec3020
 Light-Cyan SwitcherTitle 2f5acdf2d1c8bee0
 Light-Cyan SwitcherWindow 94a47ee92cfe9080
@@ -523,65 +523,65 @@ Light-Cyan OverviewWindow 94a47ee92cfe9080
 Light-Cyan OverviewTitle c96d32d44e5b0260
 Light-Cyan OverviewWorkspace 68c68d1a30195ee0
 Light-Cyan OverviewAdd 13b94d016fe08640
-Light-Cyan OverviewClose 8fc4828409b44f20
+Light-Cyan OverviewClose b09b7e8ad9d1e360
 Light-Cyan OverviewBackdrop 525250b5c85418c0
 Light-Cyan Picker 06d625d09b535560
 Light-Cyan Sealed 841b0225138bd160
-Light-Cyan About 58e2fe818ef9f3cc
+Light-Cyan About e0bd575efeea16ec
 Light-Cyan AboutHeading e6e6aae03bc65560
-Light-Cyan AboutDetail 3bcc30ac5dbbe100
+Light-Cyan AboutDetail 4fb70e9e4f2ab420
 Light-Cyan AboutButton 4edfffcc592cc328
-Light-Cyan Moving d9df61a1ae3f4b6c
-Light-Cyan MovingDetail 3bcc30ac5dbbe100
+Light-Cyan Moving 5e90c77e84a0f98c
+Light-Cyan MovingDetail 4fb70e9e4f2ab420
 Light-Cyan MovingKey a49fdc4b0764a1e0
 Light-Blue Desktop 49738d1507c20660
 Light-Blue Window a6d0e4e80cb003ec
 Light-Blue TileLine 6a6a372712beff60
-Light-Blue Offer fffb41487e94bea0
-Light-Blue Titlebar 06a53af9f87c8b60
-Light-Blue Tab e134569603abe4e0
+Light-Blue Offer cb3c5569c035a650
+Light-Blue Titlebar 39720db7aecce030
+Light-Blue Tab 3930ce3107cbd3e8
 Light-Blue WindowControls 5403f21a84c71360
 Light-Blue ButtonClose 0b1c463d3cc13a60
 Light-Blue ButtonMaximize 3ccfd49a410730c0
 Light-Blue ButtonMinimize 8751ea76b29d66e0
-Light-Blue Menu 853d60de878b0b6c
+Light-Blue Menu f066c56e21bd194c
 Light-Blue MenuItem b3566d1e74e66df0
 Light-Blue MenuSeparator 6a6a372712beff60
 Light-Blue MenuSign da0628f14b899f28
-Light-Blue MenuKeys 8547bbaf362fde60
+Light-Blue MenuKeys 7b65c96f3d541de0
 Light-Blue Notice d39fa706e242a0cc
 Light-Blue NoticeHeading 8d8f93af022e8660
 Light-Blue Capture af3368029a43d4e0
 Light-Blue CaptureBorder cda4d56cef81fa60
-Light-Blue Tooltip f36b3ff43aba88ec
-Light-Blue Panel e7caa6e15edd1edc
+Light-Blue Tooltip 1c9d995a2bc122cc
+Light-Blue Panel f93bf24ca66045ac
 Light-Blue Workspace 69c227175cd38650
 Light-Blue Task 30d39327761abf10
 Light-Blue Clock e20bea9b1a3b5820
-Light-Blue Popover 8fe40721e07c56a0
+Light-Blue Popover 610b910942c6a360
 Light-Blue PopoverItem 7ef13345accd3960
 Light-Blue PopoverDay 52a669fef4f5b860
-Light-Blue PopoverDayOutside 140270a729117548
-Light-Blue Launcher dfb38d7f31b4a42c
+Light-Blue PopoverDayOutside 58707915834721b8
+Light-Blue Launcher bf67fb4a4e999d6c
 Light-Blue LauncherInput 2de6aeb2d1d8fcb0
 Light-Blue LauncherItem 033ee35bd1a939b0
-Light-Blue LauncherDescription 1a18752c60ec5910
+Light-Blue LauncherDescription 1c6b8be386d98280
 Light-Blue LauncherTile e42c8bb825be1740
 Light-Blue LauncherTop 3664227ad26643f0
-Light-Blue LauncherHeading 6d38ffe70f3e3ba0
+Light-Blue LauncherHeading dd7e07a9d8098660
 Light-Blue LauncherModes 324130aada91cc80
 Light-Blue LauncherMode 8b7a7d3a1fba8488
 Light-Blue LauncherModeKey c144202fd165dac0
 Light-Blue LauncherBackdrop 553023e3b770c5f8
-Light-Blue Notification b854aa74de7b9760
+Light-Blue Notification 14d1e2cd8ae79f30
 Light-Blue NotificationTitle e6e6aae03bc65560
-Light-Blue NotificationBody 3bcc30ac5dbbe100
+Light-Blue NotificationBody 4fb70e9e4f2ab420
 Light-Blue NotificationLevel ae4d0740f2a8ef20
 Light-Blue Question 21ca675d32a7df2c
-Light-Blue QuestionDetail 3bcc30ac5dbbe100
+Light-Blue QuestionDetail 4fb70e9e4f2ab420
 Light-Blue QuestionButton 070ee607d2fe1f40
 Light-Blue QuestionInput 7af0f109778d0620
-Light-Blue Switcher 0f27539974205b1c
+Light-Blue Switcher 962675a362870b2c
 Light-Blue SwitcherItem 4162714a87741f00
 Light-Blue SwitcherTitle 2f5acdf2d1c8bee0
 Light-Blue SwitcherWindow a39fcb6b4e68f7a0
@@ -590,65 +590,65 @@ Light-Blue OverviewWindow a39fcb6b4e68f7a0
 Light-Blue OverviewTitle c96d32d44e5b0260
 Light-Blue OverviewWorkspace 3414f39b361c8fa0
 Light-Blue OverviewAdd 13b94d016fe08640
-Light-Blue OverviewClose 8fc4828409b44f20
+Light-Blue OverviewClose b09b7e8ad9d1e360
 Light-Blue OverviewBackdrop 525250b5c85418c0
 Light-Blue Picker 1f4860e66bbbf520
 Light-Blue Sealed 841b0225138bd160
-Light-Blue About 58e2fe818ef9f3cc
+Light-Blue About e0bd575efeea16ec
 Light-Blue AboutHeading e6e6aae03bc65560
-Light-Blue AboutDetail 3bcc30ac5dbbe100
+Light-Blue AboutDetail 4fb70e9e4f2ab420
 Light-Blue AboutButton 4edfffcc592cc328
-Light-Blue Moving d9df61a1ae3f4b6c
-Light-Blue MovingDetail 3bcc30ac5dbbe100
+Light-Blue Moving 5e90c77e84a0f98c
+Light-Blue MovingDetail 4fb70e9e4f2ab420
 Light-Blue MovingKey a49fdc4b0764a1e0
 Light-Teal Desktop 49738d1507c20660
 Light-Teal Window a6d0e4e80cb003ec
 Light-Teal TileLine 6a6a372712beff60
-Light-Teal Offer fffb41487e94bea0
-Light-Teal Titlebar 06a53af9f87c8b60
-Light-Teal Tab 0a91eb0ba353d2a0
+Light-Teal Offer cb3c5569c035a650
+Light-Teal Titlebar 39720db7aecce030
+Light-Teal Tab 9bc82d0d0950b2f0
 Light-Teal WindowControls 5403f21a84c71360
 Light-Teal ButtonClose 0b1c463d3cc13a60
 Light-Teal ButtonMaximize 3ccfd49a410730c0
 Light-Teal ButtonMinimize 8751ea76b29d66e0
-Light-Teal Menu 853d60de878b0b6c
+Light-Teal Menu f066c56e21bd194c
 Light-Teal MenuItem b339962167835280
 Light-Teal MenuSeparator 6a6a372712beff60
 Light-Teal MenuSign 4393f547a7e14280
-Light-Teal MenuKeys 8547bbaf362fde60
+Light-Teal MenuKeys 7b65c96f3d541de0
 Light-Teal Notice d39fa706e242a0cc
 Light-Teal NoticeHeading 8d8f93af022e8660
 Light-Teal Capture af3368029a43d4e0
 Light-Teal CaptureBorder cda4d56cef81fa60
-Light-Teal Tooltip f36b3ff43aba88ec
-Light-Teal Panel e7caa6e15edd1edc
+Light-Teal Tooltip 1c9d995a2bc122cc
+Light-Teal Panel f93bf24ca66045ac
 Light-Teal Workspace 86b99e2bd0d368c0
 Light-Teal Task b58e0b5d7a40b040
 Light-Teal Clock a3c7e4939f64b180
-Light-Teal Popover 8fe40721e07c56a0
+Light-Teal Popover 610b910942c6a360
 Light-Teal PopoverItem 7ef13345accd3960
 Light-Teal PopoverDay cac61548860e78b0
-Light-Teal PopoverDayOutside f036cc758e64f6d8
-Light-Teal Launcher dfb38d7f31b4a42c
+Light-Teal PopoverDayOutside 8e419788c885dfa8
+Light-Teal Launcher bf67fb4a4e999d6c
 Light-Teal LauncherInput e79af7b2e54df9f0
 Light-Teal LauncherItem 7b1f2aa3f5b60270
-Light-Teal LauncherDescription 1a18752c60ec5910
+Light-Teal LauncherDescription 1c6b8be386d98280
 Light-Teal LauncherTile a26eb8e3094e1740
 Light-Teal LauncherTop 9030db0042a5c590
-Light-Teal LauncherHeading 6d38ffe70f3e3ba0
+Light-Teal LauncherHeading dd7e07a9d8098660
 Light-Teal LauncherModes 324130aada91cc80
 Light-Teal LauncherMode 03996837316e2100
 Light-Teal LauncherModeKey c144202fd165dac0
 Light-Teal LauncherBackdrop 553023e3b770c5f8
-Light-Teal Notification 73f533b97cb19700
+Light-Teal Notification c4db800ca9f79698
 Light-Teal NotificationTitle e6e6aae03bc65560
-Light-Teal NotificationBody 3bcc30ac5dbbe100
+Light-Teal NotificationBody 4fb70e9e4f2ab420
 Light-Teal NotificationLevel 1dbd2accc6479460
 Light-Teal Question 21ca675d32a7df2c
-Light-Teal QuestionDetail 3bcc30ac5dbbe100
+Light-Teal QuestionDetail 4fb70e9e4f2ab420
 Light-Teal QuestionButton 5926d9d4ae7cc180
 Light-Teal QuestionInput fa6b72fcaa9d7f90
-Light-Teal Switcher 0f27539974205b1c
+Light-Teal Switcher 962675a362870b2c
 Light-Teal SwitcherItem 4d49cf45afd39100
 Light-Teal SwitcherTitle 2f5acdf2d1c8bee0
 Light-Teal SwitcherWindow 62d551e23c318a00
@@ -657,65 +657,65 @@ Light-Teal OverviewWindow 62d551e23c318a00
 Light-Teal OverviewTitle c96d32d44e5b0260
 Light-Teal OverviewWorkspace 15742fe43efbe900
 Light-Teal OverviewAdd 13b94d016fe08640
-Light-Teal OverviewClose 8fc4828409b44f20
+Light-Teal OverviewClose b09b7e8ad9d1e360
 Light-Teal OverviewBackdrop 525250b5c85418c0
 Light-Teal Picker 7cb85759e1d4b860
 Light-Teal Sealed 841b0225138bd160
-Light-Teal About 58e2fe818ef9f3cc
+Light-Teal About e0bd575efeea16ec
 Light-Teal AboutHeading e6e6aae03bc65560
-Light-Teal AboutDetail 3bcc30ac5dbbe100
+Light-Teal AboutDetail 4fb70e9e4f2ab420
 Light-Teal AboutButton 4edfffcc592cc328
-Light-Teal Moving d9df61a1ae3f4b6c
-Light-Teal MovingDetail 3bcc30ac5dbbe100
+Light-Teal Moving 5e90c77e84a0f98c
+Light-Teal MovingDetail 4fb70e9e4f2ab420
 Light-Teal MovingKey a49fdc4b0764a1e0
 Light-Purple Desktop 49738d1507c20660
 Light-Purple Window a6d0e4e80cb003ec
 Light-Purple TileLine 6a6a372712beff60
-Light-Purple Offer fffb41487e94bea0
-Light-Purple Titlebar 06a53af9f87c8b60
-Light-Purple Tab 5368b29d22880e40
+Light-Purple Offer cb3c5569c035a650
+Light-Purple Titlebar 39720db7aecce030
+Light-Purple Tab dcc95b048629cc20
 Light-Purple WindowControls 5403f21a84c71360
 Light-Purple ButtonClose 0b1c463d3cc13a60
 Light-Purple ButtonMaximize 3ccfd49a410730c0
 Light-Purple ButtonMinimize 8751ea76b29d66e0
-Light-Purple Menu 853d60de878b0b6c
+Light-Purple Menu f066c56e21bd194c
 Light-Purple MenuItem 28650d047564a020
 Light-Purple MenuSeparator 6a6a372712beff60
 Light-Purple MenuSign 2e795f390b022950
-Light-Purple MenuKeys 8547bbaf362fde60
+Light-Purple MenuKeys 7b65c96f3d541de0
 Light-Purple Notice d39fa706e242a0cc
 Light-Purple NoticeHeading 8d8f93af022e8660
 Light-Purple Capture af3368029a43d4e0
 Light-Purple CaptureBorder cda4d56cef81fa60
-Light-Purple Tooltip f36b3ff43aba88ec
-Light-Purple Panel e7caa6e15edd1edc
+Light-Purple Tooltip 1c9d995a2bc122cc
+Light-Purple Panel f93bf24ca66045ac
 Light-Purple Workspace 208adff9bedf1240
 Light-Purple Task e148dc29adf916c0
 Light-Purple Clock 455e04cab0d1c180
-Light-Purple Popover 8fe40721e07c56a0
+Light-Purple Popover 610b910942c6a360
 Light-Purple PopoverItem 7ef13345accd3960
 Light-Purple PopoverDay dcffe35af8475d10
-Light-Purple PopoverDayOutside 91dcd1e420f26938
-Light-Purple Launcher dfb38d7f31b4a42c
+Light-Purple PopoverDayOutside 0a8a933f14d63b48
+Light-Purple Launcher bf67fb4a4e999d6c
 Light-Purple LauncherInput 35c928552b9639b0
 Light-Purple LauncherItem dcc78cc0da9195b0
-Light-Purple LauncherDescription 1a18752c60ec5910
+Light-Purple LauncherDescription 1c6b8be386d98280
 Light-Purple LauncherTile b6636d1694f386c0
 Light-Purple LauncherTop 89f24433e66c85d0
-Light-Purple LauncherHeading 6d38ffe70f3e3ba0
+Light-Purple LauncherHeading dd7e07a9d8098660
 Light-Purple LauncherModes 324130aada91cc80
 Light-Purple LauncherMode 8077acf7151a8ad0
 Light-Purple LauncherModeKey c144202fd165dac0
 Light-Purple LauncherBackdrop 553023e3b770c5f8
-Light-Purple Notification 219b6eb86dbd5ec8
+Light-Purple Notification 926ffef6af197bc0
 Light-Purple NotificationTitle e6e6aae03bc65560
-Light-Purple NotificationBody 3bcc30ac5dbbe100
+Light-Purple NotificationBody 4fb70e9e4f2ab420
 Light-Purple NotificationLevel 31002a829c29f760
 Light-Purple Question 21ca675d32a7df2c
-Light-Purple QuestionDetail 3bcc30ac5dbbe100
+Light-Purple QuestionDetail 4fb70e9e4f2ab420
 Light-Purple QuestionButton 6bac9ce1b251b840
 Light-Purple QuestionInput 663e23aa8a7f8e30
-Light-Purple Switcher 0f27539974205b1c
+Light-Purple Switcher 962675a362870b2c
 Light-Purple SwitcherItem d2b0546b942cf5c0
 Light-Purple SwitcherTitle 2f5acdf2d1c8bee0
 Light-Purple SwitcherWindow 5a28ee004cc87f80
@@ -724,65 +724,65 @@ Light-Purple OverviewWindow 5a28ee004cc87f80
 Light-Purple OverviewTitle c96d32d44e5b0260
 Light-Purple OverviewWorkspace 9e96c7e94b69d500
 Light-Purple OverviewAdd 13b94d016fe08640
-Light-Purple OverviewClose 8fc4828409b44f20
+Light-Purple OverviewClose b09b7e8ad9d1e360
 Light-Purple OverviewBackdrop 525250b5c85418c0
 Light-Purple Picker 425a901f2b6ad660
 Light-Purple Sealed 841b0225138bd160
-Light-Purple About 58e2fe818ef9f3cc
+Light-Purple About e0bd575efeea16ec
 Light-Purple AboutHeading e6e6aae03bc65560
-Light-Purple AboutDetail 3bcc30ac5dbbe100
+Light-Purple AboutDetail 4fb70e9e4f2ab420
 Light-Purple AboutButton 4edfffcc592cc328
-Light-Purple Moving d9df61a1ae3f4b6c
-Light-Purple MovingDetail 3bcc30ac5dbbe100
+Light-Purple Moving 5e90c77e84a0f98c
+Light-Purple MovingDetail 4fb70e9e4f2ab420
 Light-Purple MovingKey a49fdc4b0764a1e0
 Light-Pink Desktop 49738d1507c20660
 Light-Pink Window a6d0e4e80cb003ec
 Light-Pink TileLine 6a6a372712beff60
-Light-Pink Offer fffb41487e94bea0
-Light-Pink Titlebar 06a53af9f87c8b60
-Light-Pink Tab e28dd6a695f8afc0
+Light-Pink Offer cb3c5569c035a650
+Light-Pink Titlebar 39720db7aecce030
+Light-Pink Tab 7d2e124fb7464c00
 Light-Pink WindowControls 5403f21a84c71360
 Light-Pink ButtonClose 0b1c463d3cc13a60
 Light-Pink ButtonMaximize 3ccfd49a410730c0
 Light-Pink ButtonMinimize 8751ea76b29d66e0
-Light-Pink Menu 853d60de878b0b6c
+Light-Pink Menu f066c56e21bd194c
 Light-Pink MenuItem 9c68b27b4e2361a0
 Light-Pink MenuSeparator 6a6a372712beff60
 Light-Pink MenuSign f6e98b3fa49fac70
-Light-Pink MenuKeys 8547bbaf362fde60
+Light-Pink MenuKeys 7b65c96f3d541de0
 Light-Pink Notice d39fa706e242a0cc
 Light-Pink NoticeHeading 8d8f93af022e8660
 Light-Pink Capture af3368029a43d4e0
 Light-Pink CaptureBorder cda4d56cef81fa60
-Light-Pink Tooltip f36b3ff43aba88ec
-Light-Pink Panel e7caa6e15edd1edc
+Light-Pink Tooltip 1c9d995a2bc122cc
+Light-Pink Panel f93bf24ca66045ac
 Light-Pink Workspace fd205b80eb9f6de0
 Light-Pink Task 506f8e919a3bfce0
 Light-Pink Clock 89a83782f9b97600
-Light-Pink Popover 8fe40721e07c56a0
+Light-Pink Popover 610b910942c6a360
 Light-Pink PopoverItem 7ef13345accd3960
 Light-Pink PopoverDay 84029d6e80ea5dd0
-Light-Pink PopoverDayOutside 3756d856ad3c02f8
-Light-Pink Launcher dfb38d7f31b4a42c
+Light-Pink PopoverDayOutside 0871ae26ea7f1768
+Light-Pink Launcher bf67fb4a4e999d6c
 Light-Pink LauncherInput abeb90b23dcc70f0
 Light-Pink LauncherItem f34ab11552fbaaf0
-Light-Pink LauncherDescription 1a18752c60ec5910
+Light-Pink LauncherDescription 1c6b8be386d98280
 Light-Pink LauncherTile 780f7db87ac12e40
 Light-Pink LauncherTop 1ad19c8eccc01310
-Light-Pink LauncherHeading 6d38ffe70f3e3ba0
+Light-Pink LauncherHeading dd7e07a9d8098660
 Light-Pink LauncherModes 324130aada91cc80
 Light-Pink LauncherMode a7be48073c093570
 Light-Pink LauncherModeKey c144202fd165dac0
 Light-Pink LauncherBackdrop 553023e3b770c5f8
-Light-Pink Notification 420d6763ae874518
+Light-Pink Notification a5419239428e0600
 Light-Pink NotificationTitle e6e6aae03bc65560
-Light-Pink NotificationBody 3bcc30ac5dbbe100
+Light-Pink NotificationBody 4fb70e9e4f2ab420
 Light-Pink NotificationLevel 7bc0c7a2a03ce660
 Light-Pink Question 21ca675d32a7df2c
-Light-Pink QuestionDetail 3bcc30ac5dbbe100
+Light-Pink QuestionDetail 4fb70e9e4f2ab420
 Light-Pink QuestionButton 9b6d05b5a44fb4c0
 Light-Pink QuestionInput 53035ee0eaca1f30
-Light-Pink Switcher 0f27539974205b1c
+Light-Pink Switcher 962675a362870b2c
 Light-Pink SwitcherItem d707bca25eb44200
 Light-Pink SwitcherTitle 2f5acdf2d1c8bee0
 Light-Pink SwitcherWindow ad3f406846036f00
@@ -791,65 +791,65 @@ Light-Pink OverviewWindow ad3f406846036f00
 Light-Pink OverviewTitle c96d32d44e5b0260
 Light-Pink OverviewWorkspace 582663f0cad63140
 Light-Pink OverviewAdd 13b94d016fe08640
-Light-Pink OverviewClose 8fc4828409b44f20
+Light-Pink OverviewClose b09b7e8ad9d1e360
 Light-Pink OverviewBackdrop 525250b5c85418c0
 Light-Pink Picker 7637e3eff8411260
 Light-Pink Sealed 841b0225138bd160
-Light-Pink About 58e2fe818ef9f3cc
+Light-Pink About e0bd575efeea16ec
 Light-Pink AboutHeading e6e6aae03bc65560
-Light-Pink AboutDetail 3bcc30ac5dbbe100
+Light-Pink AboutDetail 4fb70e9e4f2ab420
 Light-Pink AboutButton 4edfffcc592cc328
-Light-Pink Moving d9df61a1ae3f4b6c
-Light-Pink MovingDetail 3bcc30ac5dbbe100
+Light-Pink Moving 5e90c77e84a0f98c
+Light-Pink MovingDetail 4fb70e9e4f2ab420
 Light-Pink MovingKey a49fdc4b0764a1e0
 Light-Orange Desktop 49738d1507c20660
 Light-Orange Window a6d0e4e80cb003ec
 Light-Orange TileLine 6a6a372712beff60
-Light-Orange Offer fffb41487e94bea0
-Light-Orange Titlebar 06a53af9f87c8b60
-Light-Orange Tab a975bbbe636bdb20
+Light-Orange Offer cb3c5569c035a650
+Light-Orange Titlebar 39720db7aecce030
+Light-Orange Tab f78d6d854d11f760
 Light-Orange WindowControls 5403f21a84c71360
 Light-Orange ButtonClose 0b1c463d3cc13a60
 Light-Orange ButtonMaximize 3ccfd49a410730c0
 Light-Orange ButtonMinimize 8751ea76b29d66e0
-Light-Orange Menu 853d60de878b0b6c
+Light-Orange Menu f066c56e21bd194c
 Light-Orange MenuItem 46a984c1faf1edc0
 Light-Orange MenuSeparator 6a6a372712beff60
 Light-Orange MenuSign 6654e63c75d90a90
-Light-Orange MenuKeys 8547bbaf362fde60
+Light-Orange MenuKeys 7b65c96f3d541de0
 Light-Orange Notice d39fa706e242a0cc
 Light-Orange NoticeHeading 8d8f93af022e8660
 Light-Orange Capture af3368029a43d4e0
 Light-Orange CaptureBorder cda4d56cef81fa60
-Light-Orange Tooltip f36b3ff43aba88ec
-Light-Orange Panel e7caa6e15edd1edc
+Light-Orange Tooltip 1c9d995a2bc122cc
+Light-Orange Panel f93bf24ca66045ac
 Light-Orange Workspace 4ce01ac5cca8f150
 Light-Orange Task 0529d952d109f3d0
 Light-Orange Clock 20fb9c3ace4592c0
-Light-Orange Popover 8fe40721e07c56a0
+Light-Orange Popover 610b910942c6a360
 Light-Orange PopoverItem 7ef13345accd3960
 Light-Orange PopoverDay 245a549c4287c6d0
-Light-Orange PopoverDayOutside dd0075d7ea50f708
-Light-Orange Launcher dfb38d7f31b4a42c
+Light-Orange PopoverDayOutside 3b7e279a628f4748
+Light-Orange Launcher bf67fb4a4e999d6c
 Light-Orange LauncherInput de89d1d75ddf25d0
 Light-Orange LauncherItem a21ddd8e6d634810
-Light-Orange LauncherDescription 1a18752c60ec5910
+Light-Orange LauncherDescription 1c6b8be386d98280
 Light-Orange LauncherTile ab532fc9db899f70
 Light-Orange LauncherTop 95bd41af08d19690
-Light-Orange LauncherHeading 6d38ffe70f3e3ba0
+Light-Orange LauncherHeading dd7e07a9d8098660
 Light-Orange LauncherModes 324130aada91cc80
 Light-Orange LauncherMode 7cc70495ed481db0
 Light-Orange LauncherModeKey c144202fd165dac0
 Light-Orange LauncherBackdrop 553023e3b770c5f8
-Light-Orange Notification 16ed9594b4309a00
+Light-Orange Notification ff128fce0f385bb8
 Light-Orange NotificationTitle e6e6aae03bc65560
-Light-Orange NotificationBody 3bcc30ac5dbbe100
+Light-Orange NotificationBody 4fb70e9e4f2ab420
 Light-Orange NotificationLevel 877de7a0f1ee7b60
 Light-Orange Question 21ca675d32a7df2c
-Light-Orange QuestionDetail 3bcc30ac5dbbe100
+Light-Orange QuestionDetail 4fb70e9e4f2ab420
 Light-Orange QuestionButton ed242b6c985c2290
 Light-Orange QuestionInput 3968bb961566de20
-Light-Orange Switcher 0f27539974205b1c
+Light-Orange Switcher 962675a362870b2c
 Light-Orange SwitcherItem 46861a39a3f56f80
 Light-Orange SwitcherTitle 2f5acdf2d1c8bee0
 Light-Orange SwitcherWindow 22f92302bae77a00
@@ -858,65 +858,65 @@ Light-Orange OverviewWindow 22f92302bae77a00
 Light-Orange OverviewTitle c96d32d44e5b0260
 Light-Orange OverviewWorkspace 3eb8cc6732218300
 Light-Orange OverviewAdd 13b94d016fe08640
-Light-Orange OverviewClose 8fc4828409b44f20
+Light-Orange OverviewClose b09b7e8ad9d1e360
 Light-Orange OverviewBackdrop 525250b5c85418c0
 Light-Orange Picker d77c38d356063360
 Light-Orange Sealed 841b0225138bd160
-Light-Orange About 58e2fe818ef9f3cc
+Light-Orange About e0bd575efeea16ec
 Light-Orange AboutHeading e6e6aae03bc65560
-Light-Orange AboutDetail 3bcc30ac5dbbe100
+Light-Orange AboutDetail 4fb70e9e4f2ab420
 Light-Orange AboutButton 4edfffcc592cc328
-Light-Orange Moving d9df61a1ae3f4b6c
-Light-Orange MovingDetail 3bcc30ac5dbbe100
+Light-Orange Moving 5e90c77e84a0f98c
+Light-Orange MovingDetail 4fb70e9e4f2ab420
 Light-Orange MovingKey a49fdc4b0764a1e0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop 49738d1507c20660
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window a6d0e4e80cb003ec
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 6a6a372712beff60
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer fffb41487e94bea0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 06a53af9f87c8b60
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab d13e823c2f91b5e0
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer cb3c5569c035a650
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 39720db7aecce030
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab ea6c32e2b8e22410
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 5403f21a84c71360
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose 0b1c463d3cc13a60
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize 3ccfd49a410730c0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMinimize 8751ea76b29d66e0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Menu 853d60de878b0b6c
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Menu f066c56e21bd194c
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem e3e8c7be13bf81c0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSeparator 6a6a372712beff60
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign 39c279f4f9bf40a0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 8547bbaf362fde60
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 7b65c96f3d541de0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notice d39fa706e242a0cc
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NoticeHeading 8d8f93af022e8660
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Capture af3368029a43d4e0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) CaptureBorder cda4d56cef81fa60
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tooltip f36b3ff43aba88ec
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Panel e7caa6e15edd1edc
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tooltip 1c9d995a2bc122cc
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Panel f93bf24ca66045ac
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Workspace 0a33eff9983e8de0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Task c270463127806160
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Clock 51c94c0d3b3c1fc0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Popover 8fe40721e07c56a0
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Popover 610b910942c6a360
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverItem 7ef13345accd3960
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDay 2a5c06a99f883bb0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDayOutside 9551df4ef2bdd9f8
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Launcher dfb38d7f31b4a42c
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDayOutside 0e4ebe673476ced8
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Launcher bf67fb4a4e999d6c
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput 07f3c73ceaaece70
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItem b98778d5d15481f0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription 1a18752c60ec5910
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription 1c6b8be386d98280
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTile e92ab901fed82cc0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 49dbf2b7277e8890
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 6d38ffe70f3e3ba0
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading dd7e07a9d8098660
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 324130aada91cc80
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 6b91bd8c0168b5c0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey c144202fd165dac0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop 553023e3b770c5f8
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification 5250d62d952a5300
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification 4115202bf8f49ad8
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationTitle e6e6aae03bc65560
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationBody 3bcc30ac5dbbe100
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationBody 4fb70e9e4f2ab420
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationLevel 682ee52070f90660
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Question 21ca675d32a7df2c
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail 3bcc30ac5dbbe100
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail 4fb70e9e4f2ab420
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionButton 0daef0360c370680
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput 2e69877589aa55f0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher 0f27539974205b1c
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher 962675a362870b2c
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem c3f2154bfdfe7640
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherTitle 2f5acdf2d1c8bee0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherWindow 4e4ad2d625be3c00
@@ -925,14 +925,14 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWindow 4e4
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewTitle c96d32d44e5b0260
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWorkspace 49c26009ade4f2c0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewAdd 13b94d016fe08640
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewClose 8fc4828409b44f20
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewClose b09b7e8ad9d1e360
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewBackdrop 525250b5c85418c0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Picker 8894610a84a48660
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sealed 841b0225138bd160
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) About 58e2fe818ef9f3cc
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) About e0bd575efeea16ec
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutHeading e6e6aae03bc65560
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutDetail 3bcc30ac5dbbe100
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutDetail 4fb70e9e4f2ab420
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutButton 4edfffcc592cc328
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving d9df61a1ae3f4b6c
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 3bcc30ac5dbbe100
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving 5e90c77e84a0f98c
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 4fb70e9e4f2ab420
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey a49fdc4b0764a1e0
