@@ -163,8 +163,20 @@ the one before it, or after it if it is the first, as they are, nothing
 closed; one in full screen or tiled that came from it goes back to that
 one when it leaves. The buttons show once the overview is open the whole
 way, not while fingers carry it, and come and go as a menu does, fading
-in and out over the theme's `menu` and `menu:closing` transitions. A
-private window is shown to you as any other is; in a picture of the
+in and out over the theme's `menu` and `menu:closing` transitions.
+
+A window dragged in the overview goes with the pointer, over the others,
+once the pointer has gone a few units from where it was pressed, and
+shrinks about the pointer to a little less than a desktop in the strip,
+seen through, so that where it is to go can be seen past it; with
+`appearance.reduce_motion` it is small at once. Let go on a desktop in
+the strip, it goes there, the desktop you are looking at staying; on the
+plus, it goes to a new desktop of its own, made for it, and the plus
+stays, as that one is not empty; anywhere else, it glides back where it
+was, at its size again. A window in full screen or tiled leaves that to go,
+as it does sent by a key. Pressed and let go where it was pressed, give
+or take those few units, it is gone to, as ever. A private window is
+shown to you as any other is; in a picture of the
 screen it is blank or blurred, as its rule says, without its title.
 
 How it looks is `overview > thumbnail` (the border round the window picked,
