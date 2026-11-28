@@ -9,3 +9,5 @@ cargo-llvm-cov 0.9.1
 cargo-deny 0.20.2
 committed 1.1.12
 gh-actions-lock 0.4.1
+shellcheck 0.11.0
+shfmt 3.14.1

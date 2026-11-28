@@ -26,6 +26,8 @@ installed() {
             ;;
         cargo-llvm-cov) cargo-llvm-cov llvm-cov --version 2>/dev/null | awk '{ print $2 }' ;;
         actionlint) actionlint -version 2>/dev/null | head -n 1 ;;
+        shellcheck) shellcheck --version 2>/dev/null | awk '/^version:/ { print $2 }' ;;
+        shfmt) shfmt --version 2>/dev/null | sed 's/^v//' ;;
         *) "$1" --version 2>/dev/null | awk '{ print $2 }' ;;
     esac
 }
@@ -35,6 +37,8 @@ how() {
     case $1 in
         gh-actions-lock) echo "gh extension install github/gh-actions-lock --pin v$2" ;;
         actionlint) echo "the linux_amd64 tarball of https://github.com/rhysd/actionlint/releases/tag/v$2, its checksum checked" ;;
+        shellcheck) echo "the release of https://github.com/koalaman/shellcheck/releases/tag/v$2, or the system's package at it" ;;
+        shfmt) echo "the release of https://github.com/mvdan/sh/releases/tag/v$2, or the system's package at it" ;;
         typos) echo "cargo install typos-cli --version $2 --locked" ;;
         *) echo "cargo install $1 --version $2 --locked" ;;
     esac
