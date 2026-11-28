@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::css::{self, Declaration, Rule, Sheet};
 use crate::matching::{self, Reached};
@@ -107,6 +107,31 @@ impl fmt::Display for ThemeError {
 
 impl std::error::Error for ThemeError {}
 
+/// The built-in theme in each scheme, with each accent that comes with
+/// omorfos, as it is first made: every part in every state, which takes a
+/// millisecond to work out, and eleven as the tests are built, each time a
+/// configuration is read (#224).
+static MADE: [[OnceLock<Arc<Table>>; 6]; 2] = [const { [const { OnceLock::new() }; 6] }; 2];
+
+/// Where the built-in theme in `scheme` with `accent` is kept once made,
+/// if it is: not for an accent of one's own, which could be any colour.
+fn kept(scheme: Scheme, accent: Accent) -> Option<&'static OnceLock<Arc<Table>>> {
+    let row = match scheme {
+        Scheme::Dark => 0,
+        Scheme::Light => 1,
+    };
+    let column = match accent {
+        Accent::Cyan => 0,
+        Accent::Blue => 1,
+        Accent::Teal => 2,
+        Accent::Purple => 3,
+        Accent::Pink => 4,
+        Accent::Orange => 5,
+        Accent::Own(_) => return None,
+    };
+    Some(&MADE[row][column])
+}
+
 impl Default for Theme {
     /// The built-in theme.
     fn default() -> Self {
@@ -189,10 +214,13 @@ impl Theme {
     /// The built-in theme in `scheme`, picking things out with `accent`.
     #[must_use]
     pub fn built_in(scheme: Scheme, accent: Accent) -> Self {
-        let table = build(&built_in(scheme, accent), &Sheet::default());
-        Self {
-            table: Arc::new(table.unwrap_or_default()),
-        }
+        let make =
+            || Arc::new(build(&built_in(scheme, accent), &Sheet::default()).unwrap_or_default());
+        // Made once for each scheme with each accent that comes with
+        // omorfos, and each time for an accent of one's own.
+        let table =
+            kept(scheme, accent).map_or_else(make, |kept| Arc::clone(kept.get_or_init(make)));
+        Self { table }
     }
 
     /// The theme that `stylesheet` makes when laid over the built-in one in
