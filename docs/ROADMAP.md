@@ -8,10 +8,8 @@ suggestion. Tick items as they land and keep the "Next" pointer current.
 built: the keys and gestures of ADR 101 as accepted, and the redesign of
 windows (ADR 97, ADR 107). Left of it are the theme's elements in a tree
 (ADR 110, its later steps), the findings of the review of 26 November
-2026 that are of the look (#180), and dragging a window in the overview
-onto a workspace (#212), which waits for everything acting as the
-button is let go (ADR 113, #210). Stage 5, the bar and the dock, follows,
-wearing that look.
+2026 that are of the look (#180). Stage 5, the bar and the dock,
+follows, wearing that look.
 What else is left of stages 3 and 4 is known gaps, taken as the code
 beside them is touched. Of what is taken from stage 8 ahead of its turn,
 the first release waits, there being no hurry for it, as do packages
@@ -1823,11 +1821,15 @@ the first than on the last.
       pointer or the arrows, and a strip of the screen's desktops as live
       miniatures to go to, with a plus after them that makes another; and
       three fingers swiped up the touchpad carrying it open, down closed.
-- [ ] Dragging a window in the overview onto a workspace in its strip, to
+- [x] Dragging a window in the overview onto a workspace in its strip, to
       move it there; and onto the plus after the strip, to make a new
       workspace and move it there in one, the plus staying, the new
       workspace not being empty (asked for by the maintainer on 26
-      November 2026).
+      November 2026; #212). Carried once it has gone the distance a press
+      goes before it is a drag, as a menu's, it goes with the pointer
+      over the others, its close button away, shrinking about the
+      pointer to 80% of a workspace in the strip and seen at 70%; let
+      go anywhere else it glides back where it was.
 - [ ] Known gaps in the overview: the windows of a workspace left in it
       go at once rather than glide out; which window is over which on a
       workspace not shown is the order they were made in; a window's

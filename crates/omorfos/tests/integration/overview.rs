@@ -1263,6 +1263,289 @@ fn with_a_titlebars_buttons_on_the_right_the_button_that_closes_is_on_the_top_ri
     assert!(client.take_events().contains(&Event::Close));
 }
 
+/// Presses the pointer's button at `from`, goes a little way, on to `to`,
+/// and lets go there, a frame drawn at each step.
+fn drag(session: &mut Session, from: (i32, i32), to: (i32, i32)) {
+    let step = |session: &mut Session, (x, y): (i32, i32)| {
+        let (x, y) = (f64::from(x), f64::from(y));
+        session.compositor_mut().input(Input::Motion { x, y }, 0);
+        session.step();
+    };
+    let button = |session: &mut Session, pressed| {
+        let button = LEFT_BUTTON;
+        session
+            .compositor_mut()
+            .input(Input::Button { button, pressed }, 0);
+        session.step();
+    };
+    step(session, from);
+    button(session, true);
+    step(session, (from.0 + 12, from.1 + 12));
+    step(session, to);
+    button(session, false);
+}
+
+/// Which workspace the window called `title` is on.
+fn workspace_of(session: &Session, title: &str) -> usize {
+    let desktop = session.compositor().desktop();
+    let listed = desktop
+        .windows()
+        .find(|listed| name(session, listed.window.id) == title);
+    listed.map_or(usize::MAX, |listed| listed.workspace)
+}
+
+#[test]
+fn a_window_dragged_onto_a_workspace_in_the_strip_goes_there_and_the_overview_stays() {
+    let mut session = Session::with_config(&[UNBLURRED, ("config.yaml", FOUR_WORKSPACES)]);
+    let mut client = session.connect();
+    session.open(&mut client, "first", (180, 120), RED);
+    session.open(&mut client, "second", (180, 120), BLUE);
+    session.advance(Duration::from_secs(1));
+    open(&mut session);
+    let first = place(&session, "first");
+    let strip = session.compositor().overview_layout().unwrap().workspaces;
+
+    // Carried, the window goes with the pointer.
+    let from = middle(first);
+    point(&mut session, from);
+    let press = |session: &mut Session, pressed| {
+        let button = LEFT_BUTTON;
+        session
+            .compositor_mut()
+            .input(Input::Button { button, pressed }, 0);
+        session.step();
+    };
+    press(&mut session, true);
+    point(&mut session, (from.0 + 30, from.1 + 20));
+    let carried = place(&session, "first");
+    assert_eq!(
+        (
+            carried.origin.x - first.origin.x,
+            carried.origin.y - first.origin.y
+        ),
+        (30, 20),
+        "with the pointer"
+    );
+    // Let go on the third workspace: it is there, the second where it was,
+    // and the overview still open on the first.
+    point(&mut session, middle(strip[2].0));
+    press(&mut session, false);
+    assert_eq!(workspace_of(&session, "first"), 2);
+    assert_eq!(workspace_of(&session, "second"), 0);
+    let desktop = session.compositor().desktop();
+    assert_eq!(desktop.active_workspace(), 0);
+    assert!(
+        session.compositor().overview_layout().is_some(),
+        "still open"
+    );
+    assert_eq!(place(&session, "first"), Rect::default(), "gone from it");
+}
+
+#[test]
+fn a_window_dragged_onto_the_plus_goes_to_a_new_workspace_of_its_own() {
+    let mut session = Session::with_config(&[UNBLURRED]);
+    let mut client = session.connect();
+    session.open(&mut client, "first", (180, 120), RED);
+    session.open(&mut client, "second", (180, 120), BLUE);
+    session.advance(Duration::from_secs(1));
+    open(&mut session);
+    let add = session.compositor().overview_layout().unwrap().add.unwrap();
+    let count = session.compositor().desktop().workspace_count();
+    let first = middle(place(&session, "first"));
+    drag(&mut session, first, middle(add));
+    assert_eq!(session.compositor().desktop().workspace_count(), count + 1);
+    assert_eq!(workspace_of(&session, "first"), count, "on the new one");
+    assert_eq!(session.compositor().desktop().active_workspace(), 0);
+    let layout = session.compositor().overview_layout().unwrap();
+    assert!(
+        layout.add.is_some(),
+        "and the plus stays, as the new one is not empty"
+    );
+}
+
+#[test]
+fn a_window_dropped_on_nothing_goes_back_and_a_press_that_hardly_moves_goes_to_it() {
+    let mut session = Session::with_config(&[UNBLURRED]);
+    let mut client = session.connect();
+    session.open(&mut client, "first", (180, 120), RED);
+    session.open(&mut client, "second", (180, 120), BLUE);
+    session.advance(Duration::from_secs(1));
+    open(&mut session);
+    let first = place(&session, "first");
+    // Dropped where there is nothing: nothing changes, and the overview
+    // stays open, the window back where it was.
+    drag(&mut session, middle(first), (WIDTH - 4, HEIGHT / 2));
+    assert!(
+        session.compositor().overview_layout().is_some(),
+        "still open"
+    );
+    assert_eq!(workspace_of(&session, "first"), 0);
+    assert_eq!(place(&session, "first"), first, "back where it was");
+    // Pressed on a desktop in the strip and let go off it, on a window:
+    // nothing, the window not gone to.
+    let strip = session.compositor().overview_layout().unwrap().workspaces;
+    drag(&mut session, middle(strip[0].0), middle(first));
+    session.advance(GLIDE);
+    assert!(session.compositor().overview_layout().is_some(), "nothing");
+    // Pressed and let go a few units off: it is a click, and goes to it.
+    let (x, y) = middle(first);
+    point(&mut session, (x, y));
+    let button = LEFT_BUTTON;
+    session.compositor_mut().input(
+        Input::Button {
+            button,
+            pressed: true,
+        },
+        0,
+    );
+    point(&mut session, (x + 3, y + 2));
+    session.compositor_mut().input(
+        Input::Button {
+            button,
+            pressed: false,
+        },
+        0,
+    );
+    session.step();
+    session.advance(GLIDE);
+    assert!(session.compositor().overview_layout().is_none(), "gone to");
+}
+
+#[test]
+fn a_window_carried_shows_no_button_to_close_it_and_escape_forgets_it() {
+    let mut session = Session::with_config(&[UNBLURRED]);
+    let mut client = session.connect();
+    session.open(&mut client, "first", (180, 120), RED);
+    session.open(&mut client, "second", (180, 120), BLUE);
+    session.advance(Duration::from_secs(1));
+    open(&mut session);
+    let ink = Theme::default().style_in(
+        Part::ButtonClose,
+        States::NONE.with(State::Focused),
+        States::NONE.with(State::Hovered),
+    );
+    let ink = ink.background;
+    let ink = u32::from_be_bytes([ink.alpha, ink.red, ink.green, ink.blue]);
+    let ringed = |session: &mut Session, place: Rect| {
+        let (x, y) = corner(place);
+        session.draw().at(x - 12, y) == ink
+    };
+    let first = place(&session, "first");
+    point(&mut session, middle(first));
+    assert!(ringed(&mut session, first), "picked, it has one");
+    let button = LEFT_BUTTON;
+    session.compositor_mut().input(
+        Input::Button {
+            button,
+            pressed: true,
+        },
+        0,
+    );
+    let (x, y) = middle(first);
+    point(&mut session, (x + 30, y + 20));
+    let carried = place(&session, "first");
+    assert!(!ringed(&mut session, carried), "carried, it has none");
+    // Escape while it is carried: the overview closes, and opened again
+    // a click goes to the window clicked, carrying nothing.
+    tap(&mut session, key::ESCAPE);
+    session.advance(GLIDE);
+    session.compositor_mut().input(
+        Input::Button {
+            button,
+            pressed: false,
+        },
+        0,
+    );
+    open(&mut session);
+    let second = middle(place(&session, "second"));
+    click(&mut session, second);
+    session.advance(GLIDE);
+    assert!(session.compositor().overview_layout().is_none(), "gone to");
+    assert_eq!(workspace_of(&session, "first"), 0);
+}
+
+/// How much of the screen is the red of the window `first`, seen through
+/// as it may be: red well over green and blue.
+fn reddened(session: &mut Session) -> usize {
+    let frame = session.draw();
+    (0..HEIGHT)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let pixel = frame.at(x, y);
+            let (red, green, blue) = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff);
+            red > green + 0x40 && red > blue + 0x40
+        })
+        .count()
+}
+
+/// A session with `first` and `second`, the overview open on them, and
+/// the pointer's button down on `first` and carried a little way.
+fn carrying(files: &[(&str, &str)]) -> (Session, Client, usize) {
+    let mut session = Session::with_config(files);
+    let mut client = session.connect();
+    session.open(&mut client, "first", (180, 120), RED);
+    session.open(&mut client, "second", (180, 120), BLUE);
+    session.advance(Duration::from_secs(1));
+    open(&mut session);
+    let whole = reddened(&mut session);
+    let (x, y) = middle(place(&session, "first"));
+    point(&mut session, (x, y));
+    let button = LEFT_BUTTON;
+    session.compositor_mut().input(
+        Input::Button {
+            button,
+            pressed: true,
+        },
+        0,
+    );
+    point(&mut session, (x + 20, y + 10));
+    (session, client, whole)
+}
+
+#[test]
+fn a_window_carried_shrinks_about_the_pointer_and_fades_and_let_go_on_nothing_glides_back() {
+    let (mut session, _client, whole) = carrying(&[UNBLURRED]);
+    // Drawn again a frame on while it shrinks and while it glides back,
+    // the pointer still; and nothing more once each is done.
+    let soon = |session: &Session| {
+        let due = session.compositor().deadline();
+        due.is_some_and(|due| due <= session.now + Duration::from_millis(20))
+    };
+    let red = reddened(&mut session);
+    assert!(red > whole * 3 / 4, "setting out at its size");
+    assert!(soon(&session), "drawn again as it shrinks");
+    session.advance(GLIDE);
+    session.advance(GLIDE);
+    let small = reddened(&mut session);
+    assert!(
+        small < whole / 3,
+        "smaller than a strip's: {small} of {whole}"
+    );
+    assert!(!soon(&session), "and not once it has");
+    // Let go where nothing is: still small as it sets out, then back.
+    point(&mut session, (WIDTH - 4, HEIGHT / 2));
+    let button = LEFT_BUTTON;
+    let release = Input::Button {
+        button,
+        pressed: false,
+    };
+    session.compositor_mut().input(release, 0);
+    session.step();
+    assert!(reddened(&mut session) < whole / 2, "gliding back");
+    assert!(soon(&session), "drawn again as it glides back");
+    session.advance(GLIDE);
+    session.advance(GLIDE);
+    assert!(reddened(&mut session) > whole * 3 / 4, "back, at its size");
+    assert!(!soon(&session), "and not once it is");
+}
+
+#[test]
+fn with_motion_reduced_a_window_carried_is_small_at_once() {
+    let reduced = ("config.yaml", "appearance: { reduce_motion: true }\n");
+    let (mut session, _client, whole) = carrying(&[UNBLURRED, reduced]);
+    assert!(reddened(&mut session) < whole / 3, "small at once");
+}
+
 #[test]
 fn a_workspace_closed_from_the_strip_gives_its_windows_to_the_one_before_but_not_the_last() {
     let mut session = Session::with_config(&[UNBLURRED, ("config.yaml", FOUR_WORKSPACES)]);

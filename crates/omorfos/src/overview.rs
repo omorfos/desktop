@@ -95,6 +95,52 @@ pub(crate) struct Overview {
     blanks: Vec<(Blank, SolidColorBuffer)>,
     /// What the pointer's button went down on, while it is held.
     pressing: Pressing<Target>,
+    /// The window the pointer's button went down on, while it is held, to
+    /// be carried to a workspace in the strip once the pointer has gone a
+    /// little way.
+    carrying: Option<Carry>,
+    /// A window let go where nothing is, gliding back to its place from
+    /// where it was drawn as it was let go, and since when.
+    returning: Option<(WindowId, Exact, Duration)>,
+}
+
+/// A window pressed in the overview, and the pointer since: where it went
+/// down and where it is, and whether it has gone far enough to carry the
+/// window rather than choose it.
+#[derive(Debug, Clone, Copy)]
+struct Carry {
+    window: WindowId,
+    from: DomainPoint,
+    at: DomainPoint,
+    carried: bool,
+    /// When it began to be carried, and so to shrink.
+    since: Duration,
+}
+
+/// How large a window carried gets, against a workspace in the strip, so
+/// that what it is to be let go on can be seen past it.
+const CARRIED: f64 = 0.8;
+/// How much of a window carried is seen, once it has shrunk.
+const CARRIED_SEEN: f32 = 0.7;
+
+/// Where a window carried is drawn, `now` where it would be but for being
+/// carried, shrunk `share` of the way to `CARRIED` of a workspace in the
+/// strip, `tile`, about the point of it the pointer took it by, `from`,
+/// which goes with the pointer, `at`.
+fn shrunk(now: Exact, (from, at): (DomainPoint, DomainPoint), tile: Exact, share: f32) -> Exact {
+    let (left, top, wide, tall) = now;
+    let small = (CARRIED * tile.2 / wide.max(1.0)).min(CARRIED * tile.3 / tall.max(1.0));
+    let scale = (small.min(1.0) - 1.0).mul_add(f64::from(share), 1.0);
+    // The point it was taken by, as a share of it across and down.
+    let across = ((f64::from(from.x) - left) / wide.max(1.0)).clamp(0.0, 1.0);
+    let down = ((f64::from(from.y) - top) / tall.max(1.0)).clamp(0.0, 1.0);
+    let (wide, tall) = (wide * scale, tall * scale);
+    (
+        across.mul_add(-wide, f64::from(at.x)),
+        down.mul_add(-tall, f64::from(at.y)),
+        wide,
+        tall,
+    )
 }
 
 /// Which of a private window's blanks one is: on which workspace in the
@@ -449,6 +495,10 @@ impl Compositor {
         let windows = self.overview_windows(output, program.as_deref());
         let windows = windows.into_iter();
         let entered = windows.map(|(window, _, _)| (window, clock)).collect();
+        // Nothing carried from an overview before, closed while it was,
+        // nor gliding back.
+        self.cards.overview.carrying = None;
+        self.cards.overview.returning = None;
         self.cards.overview.open = Some(Looking {
             screen,
             output,
@@ -494,8 +544,17 @@ impl Compositor {
     /// Whether the overview is on its way open or closed, and to be drawn
     /// again a frame on.
     pub(crate) fn overview_moving(&self) -> bool {
+        let clock = self.clock();
         let looking = self.cards.overview.open.as_ref();
-        looking.is_some_and(|looking| looking.moving(self.clock()))
+        // A window carried while it shrinks, and one let go while it glides
+        // back, are on their way too.
+        let overview = &self.cards.overview;
+        let carried = overview.carrying.filter(|carry| carry.carried);
+        let shrinking = carried.is_some_and(|carry| clock < carry.since + GLIDE);
+        let returning = overview
+            .returning
+            .is_some_and(|(_, _, since)| clock < since + GLIDE);
+        looking.is_some_and(|looking| looking.moving(clock) || shrinking || returning)
     }
 
     /// Whether a window whose frame is `outer` is on the screen the
@@ -598,6 +657,15 @@ impl Compositor {
         let tiles = self.strip_tiles(looking);
         let layout = overview(looking.screen, &places, tiles, metrics(looking.screen));
         let still = self.config().general.appearance.reduce_motion;
+        let carried = self.cards.overview.carrying.filter(|carry| carry.carried);
+        // A workspace in the strip, which a window carried shrinks to less
+        // than; and as far as it has shrunk, at once with motion reduced.
+        let tile = layout
+            .workspaces
+            .first()
+            .map_or((1.0, 1.0, 1.0, 1.0), |rect| exact(*rect));
+        let shrinking = |since: Duration| if still { 1.0 } else { glided(since, clock) };
+        let returning = self.cards.overview.returning;
         let cards = layout.windows.into_iter().map(|(window, place)| {
             let arrived = looking.arrived(window, clock);
             let from = windows
@@ -606,6 +674,28 @@ impl Compositor {
             let to = exact(place);
             let (now, seen) = from.map_or((to, arrived), |(_, from, _)| {
                 (between(exact(*from), to, arrived), 1.0)
+            });
+            // The one carried goes with the pointer, shrinking about it and
+            // fading, so that what it is let go on can be seen past it; its
+            // place is where it would be at its size.
+            let carry = carried.filter(|carry| carry.window == window);
+            if let Some(carry) = carry {
+                let share = shrinking(carry.since);
+                let (dx, dy) = (carry.at.x - carry.from.x, carry.at.y - carry.from.y);
+                let seen = seen * (CARRIED_SEEN - 1.0).mul_add(share, 1.0);
+                return Card {
+                    window,
+                    now: shrunk(now, (carry.from, carry.at), tile, share),
+                    seen,
+                    place: Rect::new(place.origin.offset(dx, dy), place.size),
+                };
+            }
+            // One let go where nothing is glides back from where it was.
+            let back = returning.filter(|(back, _, _)| *back == window);
+            let back = back.map(|(_, from, since)| (from, shrinking(since)));
+            let (now, seen) = back.map_or((now, seen), |(from, share)| {
+                let fade = (1.0 - CARRIED_SEEN).mul_add(share, CARRIED_SEEN);
+                (between(from, now, share), seen * fade)
             });
             Card {
                 window,
@@ -724,6 +814,18 @@ impl Compositor {
         // one under the pointer, though the button reaches past it.
         let target = self.overview_target(at);
         self.cards.overview.pressing.moved(Some(target));
+        // Gone far enough from where it was pressed, the window is carried,
+        // and letting go no longer chooses it.
+        let clock = self.clock();
+        if let Some(carry) = self.cards.overview.carrying.as_mut() {
+            carry.at = at;
+            let far = (at.x - carry.from.x).abs().max((at.y - carry.from.y).abs());
+            if !carry.carried && far >= crate::compositor::MENU_DRAG {
+                carry.carried = true;
+                carry.since = clock;
+                self.cards.overview.pressing.forget();
+            }
+        }
         let closing = self.overview_close_under(at);
         let under = self.overview_under(at);
         let strip = self.overview_strip_under(at).map(|(place, _)| place);
@@ -790,6 +892,32 @@ impl Compositor {
         let target = self.overview_target(at);
         if pressed {
             self.cards.overview.pressing.press(Some(target));
+            let window = match target {
+                Target::Elsewhere(window) => window,
+                _ => None,
+            };
+            let since = self.clock();
+            self.cards.overview.carrying = window.map(|window| Carry {
+                window,
+                from: at,
+                at,
+                carried: false,
+                since,
+            });
+            return;
+        }
+        // Where the one carried is drawn as it is let go, for it to glide
+        // back from if it goes nowhere.
+        let clock = self.clock();
+        let looking = self.cards.overview.open.as_ref();
+        let drawn = looking
+            .map(|looking| self.cards(looking, clock))
+            .unwrap_or_default();
+        let carried = self.cards.overview.carrying.take();
+        if let Some(carry) = carried.filter(|carry| carry.carried) {
+            let card = drawn.iter().find(|card| card.window == carry.window);
+            let left = card.map(|card| (carry.window, card.now, clock));
+            self.drop_carried(carry.window, target, left);
             return;
         }
         let Some(target) = self.cards.overview.pressing.release(Some(target)) else {
@@ -828,6 +956,25 @@ impl Compositor {
         }
     }
 
+    /// Takes the window carried being let go on `target`: on a workspace
+    /// in the strip it goes there, on the button after the strip to a new
+    /// workspace of its own, and anywhere else back where it was, gliding
+    /// from where it was `left`. The workspace shown does not change, and
+    /// the overview stays open.
+    fn drop_carried(
+        &mut self,
+        window: WindowId,
+        target: Target,
+        left: Option<(WindowId, Exact, Duration)>,
+    ) {
+        match target {
+            Target::Strip(desktop) => self.desktop.move_to_workspace(window, desktop),
+            Target::Add => self.desktop.move_to_new_workspace(window),
+            // Back where it was, gliding from where it was let go.
+            Target::Close(_) | Target::Elsewhere(_) => self.cards.overview.returning = left,
+        }
+    }
+
     /// Paints the border and the title of the window picked again, if
     /// what they show, the theme or the scale changed since.
     /// How much there is to see of each button that closes, as it comes
@@ -842,8 +989,12 @@ impl Compositor {
     ) -> Vec<(Closing, f32)> {
         let still = looking.still(self.clock());
         let others = self.overview_desktops(looking.output).len() > 1;
+        // Not on a window being carried, which is not to be closed in
+        // passing.
+        let carried = self.cards.overview.carrying.filter(|carry| carry.carried);
         let windows = cards.iter().map(|card| {
-            let wanted = still && looking.picked == Some(card.window);
+            let carried = carried.is_some_and(|carry| carry.window == card.window);
+            let wanted = still && looking.picked == Some(card.window) && !carried;
             (Closing::Window(card.window), wanted)
         });
         let strip = self.strip(looking).into_iter().enumerate();
@@ -995,10 +1146,12 @@ impl Compositor {
         // scene has them, and those not on it, as a minimized one, under
         // them; the one gone to, while it closes, over them all, as it is
         // raised once there. So nothing changes places as they glide.
+        let carried = self.cards.overview.carrying.filter(|carry| carry.carried);
         let height = |window: WindowId| {
+            let carried = carried.is_some_and(|carry| carry.window == window);
             let chosen = looking.closing && looking.chosen == Some(window);
             let on = self.scene.iter().position(|shown| shown.id == window);
-            std::cmp::Reverse((chosen, on))
+            std::cmp::Reverse((carried, chosen, on))
         };
         let mut stacked: Vec<&Card> = cards.iter().collect();
         stacked.sort_by_key(|card| height(card.window));
