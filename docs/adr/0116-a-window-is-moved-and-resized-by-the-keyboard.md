@@ -45,6 +45,11 @@ and rows Move and Resize in a window's menu.**
   with motion reduced. Its keys are set apart in blocks, what moves the
   window from what keeps it or puts it back, and its numbers say they
   are in px.
+- **Changing one for the other.** While a window is moved, the key
+  bound to `resize` changes to resizing it, from where it is now, and the
+  key of `move` back; the same key again changes nothing. Escape puts the
+  window back where it was before either, so a key pressed in place of
+  the other costs nothing.
 - **`window_menu`** opens the focused window's menu at its top left
   corner, where a person using the keyboard is looking, rather than at
   the pointer.

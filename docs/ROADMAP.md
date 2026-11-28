@@ -34,6 +34,8 @@ a known gap.
   Enter keeps it, Escape puts it back, and nothing typed reaches the
   terminal meanwhile. `resize` grows and shrinks it
   from its top left corner, no smaller than a drag makes it.
+  While it is moved, `resize`'s key changes to resizing it, and `move`'s
+  back; Esc puts it back where it was before either.
   `window_menu`'s key opens its menu at its corner, with Move and Resize
   at the bottom. A maximized window is not moved.
 - **A password box withdrawn keeps what is typed (#180, finding 26).**

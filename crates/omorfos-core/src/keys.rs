@@ -82,6 +82,15 @@ impl<C: PartialEq, A> KeyChains<C, A> {
         !self.pressed.is_empty()
     }
 
+    /// What `chord` alone is bound to, if anything, without pressing it:
+    /// what a mode that has the keys asks of a binding it lets through.
+    #[must_use]
+    pub fn bound(&self, chord: &C) -> Option<&A> {
+        let mut alone = self.bindings.iter();
+        let found = alone.find(|(chords, _)| chords.len() == 1 && chords[0] == *chord);
+        found.map(|(_, action)| action)
+    }
+
     /// Abandons any chain in progress, for example when focus is lost.
     pub fn cancel(&mut self) {
         self.pressed.clear();
@@ -116,6 +125,19 @@ mod tests {
             KeyOutcome::Triggered(&Action::Terminal)
         );
         assert!(!keys.is_pending());
+    }
+
+    #[test]
+    fn what_a_chord_alone_is_bound_to_is_told_without_pressing_it() {
+        let mut keys = chains();
+        assert_eq!(keys.bound(&"Super+Return"), Some(&Action::Terminal));
+        assert_eq!(keys.bound(&"Super+x"), None, "only the start of a chain");
+        assert_eq!(keys.bound(&"a"), None);
+        assert!(!keys.is_pending(), "nothing pressed");
+        assert_eq!(
+            keys.press("Super+Return"),
+            KeyOutcome::Triggered(&Action::Terminal)
+        );
     }
 
     #[test]

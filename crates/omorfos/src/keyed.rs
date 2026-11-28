@@ -156,6 +156,7 @@ fn paint(
     text: &mut Text,
     theme: &Theme,
     (heading, detail, blocks): (&str, &str, &[Vec<Line>]),
+    other: (&str, &str, &[Vec<Line>]),
     scale: Scale,
 ) -> Canvas {
     let (heading_tall, detail_tall, row_tall, cap_tall) = heights(theme);
@@ -171,9 +172,20 @@ fn paint(
         .map(|line| line_width(text, theme, line))
         .collect();
     let widest = widths.iter().copied().max().unwrap_or(0);
+    // As wide as the card of the other way would be too, so that it does
+    // not change width as the one changes to the other.
+    let (other_heading, other_detail, other_blocks) = other;
+    let others = other_blocks.iter().flatten();
+    let others = others
+        .map(|line| line_width(text, theme, line))
+        .max()
+        .unwrap_or(0);
     let widest = widest
+        .max(others)
         .max(text.measure(heading, font))
-        .max(text.measure(detail, detail_font));
+        .max(text.measure(other_heading, font))
+        .max(text.measure(detail, detail_font))
+        .max(text.measure(other_detail, detail_font));
     let inset = card.inset();
     let rows = u32::try_from(widths.len()).unwrap_or(0);
     let gaps = u32::try_from(blocks.len()).unwrap_or(0) * BLOCK_GAP;
@@ -311,12 +323,15 @@ impl Compositor {
             was => (None, was.and_then(|was| was.shadow)),
         };
         // What it says is worked out only when it is to be painted.
-        let words = kept.is_none().then(|| self.card_words(keyed));
+        let words = kept
+            .is_none()
+            .then(|| (self.card_words(keyed), self.card_words(keyed.other())));
         let text = &mut self.text;
         let (says, pixels, (width, height), had) = kept.map_or_else(
             || {
-                let (heading, detail, keys) = words.unwrap_or_default();
-                let canvas = paint(text, &made.2, (&heading, &detail, &keys), scale);
+                let ((heading, detail, keys), other) = words.unwrap_or_default();
+                let other = (other.0.as_str(), other.1.as_str(), other.2.as_slice());
+                let canvas = paint(text, &made.2, (&heading, &detail, &keys), other, scale);
                 let says = said(heading, detail, &keys);
                 (says, Painted::new(&canvas), canvas.units(), had)
             },

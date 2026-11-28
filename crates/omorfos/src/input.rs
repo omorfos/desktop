@@ -379,6 +379,9 @@ enum Hit {
 pub(crate) struct Keyed {
     window: WindowId,
     resize: bool,
+    /// Where its frame was as the mode began, which Escape puts it back
+    /// to; and as this way of moving it, or resizing it, began.
+    start: Rect,
     from: Rect,
     by: (i32, i32),
 }
@@ -392,6 +395,15 @@ impl Keyed {
     /// Whether it is resized, rather than moved.
     pub(crate) const fn resizing(&self) -> bool {
         self.resize
+    }
+
+    /// The same window, resized where it is moved and moved where it is
+    /// resized: what its key changes to.
+    pub(crate) const fn other(self) -> Self {
+        Self {
+            resize: !self.resize,
+            ..self
+        }
     }
 }
 
@@ -676,7 +688,7 @@ impl Compositor {
             // Nothing else then sees them.
             if compositor.leaving_key(code.raw(), keysym, true)
                 || compositor.screens_key(code.raw(), keysym, true)
-                || compositor.keyed_key(keysym, (held.shift, held.ctrl))
+                || compositor.keyed_key((keysym, bridge::modifiers(held)), (held.shift, held.ctrl))
             {
                 compositor.taken.suppressed.push(code);
                 return FilterResult::Intercept(None);
@@ -1667,6 +1679,7 @@ impl Compositor {
         self.keyed = movable.map(|(window, facts)| Keyed {
             window,
             resize,
+            start: facts.outer,
             from: facts.outer,
             by: (0, 0),
         });
@@ -1676,13 +1689,41 @@ impl Compositor {
     /// arrows move it or change its size, by more with Shift, Enter keeps
     /// it, Escape puts it back, and nothing else does anything. Says
     /// whether it was taken.
-    fn keyed_key(&mut self, keysym: Keysym, (shift, ctrl): (bool, bool)) -> bool {
+    fn keyed_key(
+        &mut self,
+        (keysym, modifiers): (Keysym, Modifiers),
+        (shift, ctrl): (bool, bool),
+    ) -> bool {
         // A modifier is the window's still, so that it is not left held.
         // The mode ends as its window loses the keyboard, as focus is
         // kept in step.
         let Some(mut keyed) = self.keyed.filter(|_| !keysym.is_modifier_key()) else {
             return false;
         };
+        // The key of moving or of resizing changes from the one to the
+        // other, from where the window is now, as one meant all along.
+        let chord = Chord {
+            modifiers,
+            keysym: keysym.raw(),
+        };
+        let switch = match self.bindings.bound(&chord) {
+            Some(Action::Move) => Some(false),
+            Some(Action::Resize) => Some(true),
+            _ => None,
+        };
+        if let Some(resize) = switch {
+            if resize != keyed.resize {
+                let now = self.frame_facts(keyed.window).outer;
+                keyed = Keyed {
+                    resize,
+                    from: now,
+                    by: (0, 0),
+                    ..keyed
+                };
+            }
+            self.keyed = Some(keyed);
+            return true;
+        }
         let step = match (ctrl, shift) {
             (true, _) => KEY_STEP_FINE,
             (false, true) => KEY_STEP_SHIFTED,
@@ -1697,7 +1738,7 @@ impl Compositor {
         };
         let done = matches!(keysym, Keysym::Return | Keysym::KP_Enter | Keysym::Escape);
         if keysym == Keysym::Escape {
-            self.desktop.send_geometry(keyed.window, keyed.from);
+            self.desktop.send_geometry(keyed.window, keyed.start);
         }
         if let Some((dx, dy)) = way {
             let by = (keyed.by.0.saturating_add(dx), keyed.by.1.saturating_add(dy));

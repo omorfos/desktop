@@ -910,3 +910,72 @@ fn what_says_a_window_is_moved_fades_in_and_out_as_the_theme_says() {
     session.advance(std::time::Duration::from_millis(400));
     assert_eq!(session.draw().at(middle.0, middle.1), RED, "faded out");
 }
+
+/// Presses and lets go of the key `code` with Alt held.
+fn tap_with_alt(session: &mut Session, code: smithay::input::keyboard::Keycode) {
+    let alt = smithay::input::keyboard::Keycode::new(64);
+    for (code, pressed) in [(alt, true), (code, true), (code, false), (alt, false)] {
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+    session.step();
+}
+
+#[test]
+fn the_key_of_move_or_resize_switches_between_them_and_escape_undoes_both() {
+    let keys = (
+        "keys.yaml",
+        "bindings:\n  - keys: Alt+F7\n    action: move\n  - keys: Alt+F8\n    action: resize\n",
+    );
+    let mut session = Session::with_config(&[keys]);
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    let (f7, f8) = (
+        smithay::input::keyboard::Keycode::new(73),
+        smithay::input::keyboard::Keycode::new(74),
+    );
+    tap_with_alt(&mut session, f7);
+    tap(&mut session, key::RIGHT, false);
+    assert_eq!(frames(&session), [rect(10, 0, 202, 149)]);
+    // Resize's key, meant all along: resized from where it is.
+    tap_with_alt(&mut session, f8);
+    assert_eq!(session.compositor().keyed_card()[0], "Resizing foot");
+    tap(&mut session, key::RIGHT, false);
+    assert_eq!(frames(&session), [rect(10, 0, 212, 149)]);
+    // And back; the same key again changes nothing.
+    tap_with_alt(&mut session, f7);
+    tap_with_alt(&mut session, f7);
+    assert_eq!(session.compositor().keyed_card()[0], "Moving foot");
+    tap(&mut session, key::DOWN, false);
+    assert_eq!(frames(&session), [rect(10, 10, 212, 149)]);
+    // Escape puts it back where it was before either.
+    tap(&mut session, key::ESCAPE, false);
+    assert_eq!(frames(&session), [rect(0, 0, 202, 149)]);
+}
+
+/// Where the left edge of what says a window is moved is, along the row
+/// `y` of a window drawn in red under it.
+fn card_left(session: &mut Session, y: i32) -> Option<i32> {
+    let picture = session.draw();
+    (0..640).find(|x| picture.at(*x, y) != RED && picture.at(*x, y) != BACKGROUND && *x > 10)
+}
+
+#[test]
+fn what_says_a_window_is_moved_is_as_wide_as_what_says_it_is_resized() {
+    let keys = (
+        "keys.yaml",
+        "bindings:\n  - keys: Alt+F7\n    action: move\n  - keys: Alt+F8\n    action: resize\n",
+    );
+    let mut session = Session::with_config(&[keys]);
+    let mut client = session.connect();
+    session.open_decorated(&mut client, "foot", (500, 360), RED);
+    let row = 25 + 180;
+    tap_with_alt(&mut session, smithay::input::keyboard::Keycode::new(73));
+    let moving = card_left(&mut session, row);
+    tap_with_alt(&mut session, smithay::input::keyboard::Keycode::new(74));
+    let resizing = card_left(&mut session, row);
+    assert!(moving.is_some());
+    assert_eq!(moving, resizing, "no jump as it changes");
+    tap(&mut session, key::ESCAPE, false);
+}
