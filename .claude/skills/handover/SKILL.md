@@ -89,7 +89,7 @@ tools/gates.sh handover
 ```
 
 The `rest` tier, clippy without features, the doctests, `cargo deny`,
-`zizmor` and `cargo doc`, is started in
+`zizmor`, `actionlint` and `cargo doc`, is started in
 the background as the build is handed over (step 5). Before a commit,
 the `commit` tier has to have passed; before the maintainer is told
 `main` is ready to push, the `push` tier (step 6). A tier that runs the

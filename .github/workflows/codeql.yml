@@ -9,8 +9,9 @@ on:
   schedule:
     - cron: "23 5 * * 1"
 
-permissions:
-  contents: read
+# Nothing by default: each job is granted what it needs, so that a new
+# one has nothing it was not given.
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

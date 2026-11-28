@@ -1,0 +1,7 @@
+# GitHub's runners on Ubuntu 26.04, which actionlint 1.7.12 does not know
+# yet: named here as runners it is to take as there, until a release of it
+# knows them, as #218 has it.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm

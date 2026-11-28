@@ -13,8 +13,9 @@ on:
     - cron: "17 2 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
+# Nothing by default: each job is granted what it needs, so that a new
+# one has nothing it was not given.
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}

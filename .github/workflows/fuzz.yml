@@ -29,8 +29,9 @@ on:
     - cron: "43 3 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
+# Nothing by default: each job is granted what it needs, so that a new
+# one has nothing it was not given.
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -43,6 +44,8 @@ env:
 
 jobs:
   fuzz:
+    permissions:
+      contents: read # To check the code out.
     name: Fuzz (${{ matrix.target }})
     runs-on: ubuntu-26.04
     timeout-minutes: 90

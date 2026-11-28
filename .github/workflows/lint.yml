@@ -5,8 +5,9 @@ on:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
+# Nothing by default: each job is granted what it needs, so that a new
+# one has nothing it was not given.
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,6 +18,8 @@ env:
 
 jobs:
   rust:
+    permissions:
+      contents: read # To check the code out.
     name: Format and Clippy
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -49,6 +52,8 @@ jobs:
   # script worked out, held to it; and what the commit hook refuses, for a
   # commit made without it.
   scripts:
+    permissions:
+      contents: read # To check the code out.
     name: Scripts
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -70,6 +75,20 @@ jobs:
       # likely to have, where the gates try the one that is there.
       - run: AWK=mawk tools/scale-survey.sh check
       - run: AWK=gawk tools/scale-survey.sh check
+      # The workflows themselves, and the scripts in them, by actionlint,
+      # which reads .github/actionlint.yaml: its release, at the version
+      # tools/versions names, its checksum checked, as install-action knows
+      # no version of it this new.
+      - name: Install actionlint
+        run: |
+          version=$(awk '$1 == "actionlint" { print $2 }' tools/versions)
+          tarball=actionlint_${version}_linux_amd64.tar.gz
+          release=https://github.com/rhysd/actionlint/releases/download/v$version
+          curl -sSfLO "$release/$tarball"
+          curl -sSfL "$release/actionlint_${version}_checksums.txt" | grep " $tarball\$" | sha256sum -c -
+          tar -xzf "$tarball" actionlint
+          sudo install -m 0755 actionlint /usr/local/bin/actionlint
+      - run: actionlint
       # What a push checks commit by commit: not what main has already.
       - run: tools/unpushed.test.sh
       # What is asked of a commit message beyond what committed checks.
@@ -82,6 +101,8 @@ jobs:
           fi
 
   dependencies:
+    permissions:
+      contents: read # To check the code out.
     name: Dependency audit
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -92,6 +113,8 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2.1.3
 
   typos:
+    permissions:
+      contents: read # To check the code out.
     name: Spelling
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -102,6 +125,8 @@ jobs:
       - uses: crate-ci/typos@v1.52.2
 
   workflows:
+    permissions:
+      contents: read # To check the code out.
     name: Workflows
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -129,6 +154,8 @@ jobs:
   # this says when the lockfile is behind a workflow, or a commit in it is
   # no longer where it was said to come from.
   lockfile:
+    permissions:
+      contents: read # To check the code out.
     name: Actions locked
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -144,6 +171,8 @@ jobs:
   # A commit that takes away what the configuration promises, a line of
   # schemas/promised.txt, has to be marked breaking (ADR 73).
   promises:
+    permissions:
+      contents: read # To check the code out.
     name: Promises kept
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -159,6 +188,8 @@ jobs:
         run: .github/promises.sh "$BASE" "$HEAD"
 
   commits:
+    permissions:
+      contents: read # To check the code out.
     name: Conventional Commits
     runs-on: ubuntu-26.04
     timeout-minutes: 10

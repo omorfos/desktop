@@ -439,9 +439,11 @@ scripts() {
 }
 
 # The workflows, as CI checks them but for what needs the network: each
-# action they use has a commit in the lockfile.
+# action they use has a commit in the lockfile, and actionlint finds
+# nothing in them or the scripts they run.
 workflows() {
     step zizmor --offline --no-progress .
+    step actionlint
     step gh actions-lock --verify-local
 }
 
