@@ -375,7 +375,7 @@ enum Hit {
 
 /// A window being moved or resized by the keyboard (ADR 116): which, its
 /// frame as it was, and how far the arrows have taken it from there.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Keyed {
     window: WindowId,
     resize: bool,
@@ -388,22 +388,39 @@ impl Keyed {
     pub(crate) const fn window(&self) -> WindowId {
         self.window
     }
+
+    /// Whether it is resized, rather than moved.
+    pub(crate) const fn resizing(&self) -> bool {
+        self.resize
+    }
 }
 
-/// How far an arrow moves or resizes a window, and with Shift held.
+/// How far an arrow moves or resizes a window, with Shift held, and with
+/// Ctrl held, a unit at a time.
 const KEY_STEP: i32 = 10;
 const KEY_STEP_SHIFTED: i32 = 50;
+const KEY_STEP_FINE: i32 = 1;
 
 #[derive(Default)]
 pub(crate) struct FrameFacts {
     pub(crate) outer: Rect,
     pub(crate) movable: bool,
+    /// Whether it is rolled up into its titlebar.
+    shaded: bool,
+    /// How large the window shown in it is, without what decorates it.
+    pub(crate) client: DomainSize,
     /// Whether it fills a part of a workspace it shares with others.
     shares: bool,
     tabs: Vec<WindowId>,
 }
 
 impl FrameFacts {
+    /// Whether it can be moved and resized by the keyboard: as it could be
+    /// dragged, and not rolled up, whose height is not its size (ADR 116).
+    pub(crate) const fn keyable(&self) -> bool {
+        self.movable && !self.shaded
+    }
+
     /// The corner of the frame nearest `point`, as the two edges meeting
     /// there.
     pub(crate) fn nearest_corner(&self, point: DomainPoint) -> Edges {
@@ -659,7 +676,7 @@ impl Compositor {
             // Nothing else then sees them.
             if compositor.leaving_key(code.raw(), keysym, true)
                 || compositor.screens_key(code.raw(), keysym, true)
-                || compositor.keyed_key(keysym, held.shift)
+                || compositor.keyed_key(keysym, (held.shift, held.ctrl))
             {
                 compositor.taken.suppressed.push(code);
                 return FilterResult::Intercept(None);
@@ -1646,7 +1663,7 @@ impl Compositor {
     pub(crate) fn key_drag(&mut self, resize: bool) {
         let window = self.desktop.focused();
         let facts = window.map(|window| (window, self.frame_facts(window)));
-        let movable = facts.filter(|(_, facts)| facts.movable);
+        let movable = facts.filter(|(_, facts)| facts.keyable());
         self.keyed = movable.map(|(window, facts)| Keyed {
             window,
             resize,
@@ -1659,14 +1676,18 @@ impl Compositor {
     /// arrows move it or change its size, by more with Shift, Enter keeps
     /// it, Escape puts it back, and nothing else does anything. Says
     /// whether it was taken.
-    fn keyed_key(&mut self, keysym: Keysym, shift: bool) -> bool {
+    fn keyed_key(&mut self, keysym: Keysym, (shift, ctrl): (bool, bool)) -> bool {
         // A modifier is the window's still, so that it is not left held.
         // The mode ends as its window loses the keyboard, as focus is
         // kept in step.
         let Some(mut keyed) = self.keyed.filter(|_| !keysym.is_modifier_key()) else {
             return false;
         };
-        let step = if shift { KEY_STEP_SHIFTED } else { KEY_STEP };
+        let step = match (ctrl, shift) {
+            (true, _) => KEY_STEP_FINE,
+            (false, true) => KEY_STEP_SHIFTED,
+            (false, false) => KEY_STEP,
+        };
         let way = match keysym {
             Keysym::Left | Keysym::KP_Left => Some((-step, 0)),
             Keysym::Right | Keysym::KP_Right => Some((step, 0)),
@@ -1676,7 +1697,7 @@ impl Compositor {
         };
         let done = matches!(keysym, Keysym::Return | Keysym::KP_Enter | Keysym::Escape);
         if keysym == Keysym::Escape {
-            self.desktop.set_geometry(keyed.window, keyed.from);
+            self.desktop.send_geometry(keyed.window, keyed.from);
         }
         if let Some((dx, dy)) = way {
             let by = (keyed.by.0.saturating_add(dx), keyed.by.1.saturating_add(dy));
@@ -1704,7 +1725,7 @@ impl Compositor {
             } else {
                 by
             };
-            self.desktop.set_geometry(keyed.window, to);
+            self.desktop.send_geometry(keyed.window, to);
         }
         self.keyed = (!done).then_some(keyed);
         true
@@ -1765,6 +1786,10 @@ impl Compositor {
             .map(|frame| FrameFacts {
                 outer: frame.geometry,
                 movable: !frame.maximized && !frame.fullscreen,
+                shaded: frame.standing.shaded,
+                client: frame
+                    .decoration
+                    .map_or(frame.geometry.size, |decoration| decoration.client().size),
                 shares: frame.fullscreen && frame.home == Home::Shared,
                 tabs: frame.tabs.iter().map(|tab| tab.id).collect(),
             })

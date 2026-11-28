@@ -1727,6 +1727,7 @@ mod tests {
             Part::Switcher,
             Part::Question,
             Part::About,
+            Part::Moving,
         ];
         let closing = States::NONE.with(State::Closing);
         let theme = Theme::default();
@@ -1920,6 +1921,7 @@ mod tests {
             | Part::Notification
             | Part::Question
             | Part::About
+            | Part::Moving
             | Part::Offer
             | Part::OverviewTitle => Written::In(None),
             Part::Tab => Written::In(Some(Part::Titlebar)),
@@ -1949,6 +1951,7 @@ mod tests {
             Part::AboutHeading | Part::AboutDetail | Part::AboutButton => {
                 Written::In(Some(Part::About))
             }
+            Part::MovingDetail | Part::MovingKey => Written::In(Some(Part::Moving)),
         }
     }
 
@@ -2095,7 +2098,7 @@ mod tests {
 
     /// What the built-in theme draws a hairline round: a window, and
     /// everything that floats.
-    const EDGED: [Part; 8] = [
+    const EDGED: [Part; 9] = [
         Part::Window,
         Part::Menu,
         Part::Tooltip,
@@ -2104,11 +2107,12 @@ mod tests {
         Part::Notification,
         Part::Switcher,
         Part::About,
+        Part::Moving,
     ];
 
     /// What the built-in theme makes glass: a titlebar, the bar, and
     /// everything that floats.
-    const GLASS: [Part; 10] = [
+    const GLASS: [Part; 11] = [
         Part::Titlebar,
         Part::Menu,
         Part::Notice,
@@ -2119,6 +2123,7 @@ mod tests {
         Part::Notification,
         Part::Switcher,
         Part::About,
+        Part::Moving,
     ];
 
     #[test]

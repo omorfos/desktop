@@ -2417,6 +2417,14 @@ impl Desktop {
         }
     }
 
+    /// Moves and resizes a window's frame as [`Self::set_geometry`] does,
+    /// as sent there rather than put by hand, so that it is drawn on its
+    /// way: a step of the keyboard's (ADR 116).
+    pub fn send_geometry(&mut self, id: WindowId, geometry: Rect) {
+        self.set_geometry(id, geometry);
+        self.sending();
+    }
+
     /// Maximizes a window's frame, or restores it.
     pub fn set_maximized(&mut self, id: WindowId, maximized: bool) {
         let Some(group) = self.group_mut(id) else {
@@ -4656,6 +4664,8 @@ mod tests {
         desktop.slide(0);
         assert!(!sent(&desktop));
 
+        desktop.send_geometry(editor, Rect::new(Point::new(15, 5), SIZE));
+        assert!(sent(&desktop), "moved by the keyboard");
         desktop.toggle_maximized(editor);
         assert!(sent(&desktop), "maximized");
         desktop.set_maximized(editor, false);

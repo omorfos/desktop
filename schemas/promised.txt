@@ -420,6 +420,10 @@ theme.css dialog.about > button :hover
 theme.css dialog.about > button :state(copied)
 theme.css dialog.about > detail
 theme.css dialog.about > heading
+theme.css dialog.move
+theme.css dialog.move :state(closing)
+theme.css dialog.move > detail
+theme.css dialog.move > kbd
 theme.css dialog.question
 theme.css dialog.question :state(closing)
 theme.css dialog.question > button

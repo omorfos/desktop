@@ -380,6 +380,8 @@ pub struct Compositor {
     pub(crate) menu_dragged: Option<(DomainPoint, bool)>,
     /// A window being moved or resized by the keyboard (ADR 116).
     pub(crate) keyed: Option<crate::input::Keyed>,
+    /// What says it is, in the middle of the window.
+    pub(crate) keyed_card: Option<crate::keyed::Card>,
     /// What of ours laid over the windows the pointer's button went down
     /// on, done as it is let go there (ADR 113).
     pub(crate) ours_pressing: Pressing<Ours>,
@@ -599,6 +601,7 @@ impl Compositor {
                     menu_pressing: Pressing::new(),
                     menu_dragged: None,
                     keyed: None,
+                    keyed_card: None,
                     ours_pressing: Pressing::new(),
                     menu_chrome: None,
                     layer_focus: None,
@@ -1744,7 +1747,7 @@ impl Compositor {
             entry("new-workspace", Action::MoveToNewWorkspace),
         ]);
         // Moved and resized by the keyboard, while it could be dragged.
-        let movable = own.is_some_and(|window| self.frame_facts(window).movable);
+        let movable = own.is_some_and(|window| self.frame_facts(window).keyable());
         let keyed = [
             Item::Separator,
             entry("move", Action::Move),
@@ -3250,6 +3253,15 @@ impl Compositor {
         self.animation.about_seen = share.unwrap_or(Seen::WHOLE);
     }
 
+    /// Has what said a window was moved by the keyboard fade out as it
+    /// was, as the mode ends (ADR 116).
+    pub(crate) fn keyed_card_goes(&mut self, card: crate::keyed::Card) {
+        let gone = self
+            .animation
+            .closing(Part::Moving, What::Keyed(Box::new(card)));
+        self.animation.gone.push(gone);
+    }
+
     /// When "About" is to be drawn again of itself: a frame on, while the
     /// tick on its button that copies is being drawn, then when the button
     /// is to be as it was.
@@ -3392,6 +3404,9 @@ impl Compositor {
         self.animation.menu_seen = share.unwrap_or(Seen::WHOLE);
         self.repaint_switcher();
         self.repaint_overview();
+        // While the motion is counting, so that it comes and goes as the
+        // theme says.
+        self.note_keyed();
         let locked = self.is_locked();
         self.animation.fade_out(theme, &self.scene, locked);
         // Everything that changes colour, comes in or goes has been asked
@@ -4254,6 +4269,7 @@ impl Compositor {
             });
         }
         self.palette_elements(renderer, view, (&mut elements, &mut panes));
+        self.keyed_elements(renderer, view, (&mut elements, &mut panes));
         self.gone_elements(
             renderer,
             view,
@@ -4495,6 +4511,9 @@ impl Compositor {
                 What::About(about) => {
                     about.elements(renderer, view, opacity, (elements, &mut glass));
                 }
+                What::Keyed(card) => {
+                    card.elements(renderer, view, opacity, (elements, &mut glass));
+                }
             }
             let factor = view.scale.factor().into();
             let around =
@@ -4509,7 +4528,7 @@ impl Compositor {
     /// Has `draw` add a part's elements and its glass, and then has them
     /// drawn as large as `seen` says, about the middle of what it drew: a
     /// part on its way in.
-    fn sized<R>(
+    pub(crate) fn sized<R>(
         view: View,
         seen: Seen,
         (elements, panes): (&mut Vec<Element<R>>, &mut Vec<Pane>),
@@ -6070,6 +6089,9 @@ pub(crate) struct Animation {
     menu_seen: Seen,
     notice_seen: Seen,
     about_seen: Seen,
+    /// How much of what says a window is moved by the keyboard there is to
+    /// see, as it comes (ADR 116).
+    pub(crate) keyed_seen: Seen,
     /// The panels of shell components that are on the screen, and those
     /// that were when this was last worked out.
     layers: Vec<Present>,
@@ -6159,6 +6181,8 @@ enum What {
     Menu(MenuChrome),
     Notice(Notice),
     About(Box<About>),
+    /// What said a window was moved by the keyboard (ADR 116).
+    Keyed(Box<crate::keyed::Card>),
 }
 
 impl Animation {
@@ -6172,6 +6196,7 @@ impl Animation {
             menu_seen: Seen::WHOLE,
             notice_seen: Seen::WHOLE,
             about_seen: Seen::WHOLE,
+            keyed_seen: Seen::WHOLE,
             layers: Vec::new(),
             before: Vec::new(),
             drawn: RefCell::new(Vec::new()),
@@ -6234,6 +6259,7 @@ impl Animation {
         let from = match what {
             What::Notice(_) => self.notice_seen,
             What::About(_) => self.about_seen,
+            What::Keyed(_) => self.keyed_seen,
             What::Menu(_) | What::Surface(..) => self.menu_seen,
         };
         Gone {

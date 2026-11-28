@@ -171,3 +171,13 @@ nothing-opens = { $application ->
     [editor] Nie ustawiono edytora tekstu: ustaw text/plain w mimeapps.list
    *[settings] omorfos nie ma jeszcze własnych ustawień
 }
+moving-window = Przenoszenie okna { $program }
+resizing-window = Zmiana rozmiaru okna { $program }
+moving-at = { $x } px, { $y } px
+resizing-to = { $width } × { $height } px
+keyed-move = przenieś o 10 px
+keyed-resize = zmień rozmiar o 10 px
+keyed-larger = o 50 px naraz
+keyed-finer = o 1 px naraz
+keyed-keep = zostaw
+keyed-cancel = przywróć

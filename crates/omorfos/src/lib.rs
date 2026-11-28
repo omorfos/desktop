@@ -36,6 +36,7 @@ mod input;
 mod ipc;
 mod kde_blur;
 mod kept;
+mod keyed;
 mod leaving;
 mod lock;
 mod night;

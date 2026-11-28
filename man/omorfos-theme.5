@@ -141,6 +141,12 @@ Each element, at its place in the tree, and the states it can be in, each writte
 \fBdialog.about > detail\fR
 .PP
 \fBdialog.about > button\fR: \fB:hover\fR, \fB:state(copied)\fR
+.PP
+\fBdialog.move\fR: \fB:state(closing)\fR
+.PP
+\fBdialog.move > detail\fR
+.PP
+\fBdialog.move > kbd\fR
 .SH THE BUILT\-IN THEME
 .PP
 Every element there is:
@@ -231,7 +237,8 @@ notification,
 launcher,
 switcher,
 dialog.question,
-dialog.about {
+dialog.about,
+dialog.move {
   transition: 180ms ease\-out;
 }
 window:state(closing),
@@ -243,7 +250,8 @@ notification:state(closing),
 launcher:state(closing),
 switcher:state(closing),
 dialog.question:state(closing),
-dialog.about:state(closing) {
+dialog.about:state(closing),
+dialog.move:state(closing) {
   transition: 120ms ease\-in;
   scale: 98%;
   opacity: 0;
@@ -258,7 +266,8 @@ dialog.about:state(closing) {
   launcher,
   switcher,
   dialog.question,
-  dialog.about {
+  dialog.about,
+  dialog.move {
     scale: 96%;
     opacity: 0;
   }
@@ -867,6 +876,26 @@ dialog.about > button:hover { background: var(\-\-surface\-raised); }
 dialog.about > button:state(copied) {
   background: var(\-\-success);
   color: var(\-\-background);
+}
+/* What says a window is moved or resized by the keyboard, in the middle of
+ * it, on glass as everything that floats is: what is done, where it is or
+ * how large, and each key drawn as a key. */
+dialog.move {
+  padding: 16px 20px;
+  background: var(\-\-glass\-thick);
+  backdrop\-filter: blur(var(\-\-blur));
+  color: var(\-\-text);
+  border: var(\-\-edge);
+  border\-radius: 12px;
+  box\-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(\-\-glass\-rim);
+}
+dialog.move > detail { color: var(\-\-text\-dim); }
+dialog.move > kbd {
+  padding: 0 6px;
+  background: var(\-\-surface\-raised);
+  color: var(\-\-text);
+  border: 1px solid var(\-\-border\-strong);
+  border\-radius: 4px;
 }
 .RE
 .fi

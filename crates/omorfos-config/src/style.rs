@@ -239,11 +239,20 @@ pub enum Part {
     /// The button of "About" that copies what the computer is, `:hover`
     /// under the pointer.
     AboutButton,
+    /// What says a window is being moved or resized by the keyboard, in
+    /// the middle of it while it is (ADR 116): what is done to which, where
+    /// it is or how large, and the keys, in its text colour.
+    Moving,
+    /// Where the window is on its screen, or how large it is to be.
+    MovingDetail,
+    /// A key that moves or resizes the window, or keeps or puts it back,
+    /// drawn as a key: its box, and its name or sign in its colour.
+    MovingKey,
 }
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 67] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -308,6 +317,9 @@ impl Part {
         Self::AboutHeading,
         Self::AboutDetail,
         Self::AboutButton,
+        Self::Moving,
+        Self::MovingDetail,
+        Self::MovingKey,
     ];
 
     /// The name a stylesheet called the part by before ADR 110, kept only
@@ -379,6 +391,9 @@ impl Part {
             Self::AboutHeading => "about-heading",
             Self::AboutDetail => "about-detail",
             Self::AboutButton => "about-button",
+            Self::Moving => "moving",
+            Self::MovingDetail => "moving-detail",
+            Self::MovingKey => "moving-key",
         }
     }
 
@@ -500,6 +515,7 @@ const QUESTION: Node = classed("dialog", &["question"]);
 const SWITCHER: Node = node("switcher");
 const OVERVIEW: Node = node("overview");
 const ABOUT: Node = classed("dialog", &["about"]);
+const MOVING: Node = classed("dialog", &["move"]);
 
 /// A window's focus, said of what is in it.
 const WINDOW_FOCUS: Spelling = own(State::Focused, 0, ":focus-within");
@@ -600,6 +616,9 @@ impl Part {
             Self::AboutHeading => &const { [ABOUT, node("heading")] },
             Self::AboutDetail => &const { [ABOUT, node("detail")] },
             Self::AboutButton => &const { [ABOUT, BUTTON] },
+            Self::Moving => &const { [MOVING] },
+            Self::MovingDetail => &const { [MOVING, node("detail")] },
+            Self::MovingKey => &const { [MOVING, node("kbd")] },
         }
     }
 
@@ -627,7 +646,8 @@ impl Part {
             | Self::LauncherBackdrop
             | Self::Question
             | Self::Switcher
-            | Self::About => &const { [CLOSING] },
+            | Self::About
+            | Self::Moving => &const { [CLOSING] },
             Self::MenuItem | Self::MenuKeys => {
                 &const {
                     [
@@ -758,7 +778,9 @@ impl Part {
             | Self::Picker
             | Self::Sealed
             | Self::AboutHeading
-            | Self::AboutDetail => &const { [] },
+            | Self::AboutDetail
+            | Self::MovingDetail
+            | Self::MovingKey => &const { [] },
         }
     }
 
@@ -1399,7 +1421,10 @@ mod tests {
                 "about",
                 "about-heading",
                 "about-detail",
-                "about-button"
+                "about-button",
+                "moving",
+                "moving-detail",
+                "moving-key"
             ]
         );
         let states: Vec<&str> = State::ALL.iter().map(|state| state.name()).collect();
@@ -1415,7 +1440,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 64] = [
+    const PATHS: [(Part, &str); 67] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1492,6 +1517,9 @@ mod tests {
         (Part::AboutHeading, "dialog.about > heading"),
         (Part::AboutDetail, "dialog.about > detail"),
         (Part::AboutButton, "dialog.about > button"),
+        (Part::Moving, "dialog.move"),
+        (Part::MovingDetail, "dialog.move > detail"),
+        (Part::MovingKey, "dialog.move > kbd"),
     ];
 
     #[test]

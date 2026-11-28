@@ -689,3 +689,224 @@ fn the_window_menu_opens_on_the_windows_screen_though_the_pointer_is_on_another(
         "on the window's screen: {menu:?}"
     );
 }
+
+/// Presses and lets go of `code` with Ctrl held.
+fn tap_with_ctrl(session: &mut Session, code: smithay::input::keyboard::Keycode) {
+    let ctrl = smithay::input::keyboard::Keycode::new(37);
+    for (code, pressed) in [(ctrl, true), (code, true), (code, false), (ctrl, false)] {
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+    session.step();
+}
+
+#[test]
+fn ctrl_moves_or_resizes_a_window_by_the_keyboard_a_unit_at_a_time() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    perform(&mut session, &omorfos_config::Action::Move);
+    tap_with_ctrl(&mut session, key::RIGHT);
+    tap_with_ctrl(&mut session, key::DOWN);
+    tap(&mut session, key::RETURN, false);
+    assert_eq!(frames(&session), [rect(1, 1, 202, 149)]);
+    perform(&mut session, &omorfos_config::Action::Resize);
+    tap_with_ctrl(&mut session, key::RIGHT);
+    tap(&mut session, key::RETURN, false);
+    assert_eq!(frames(&session), [rect(1, 1, 203, 149)]);
+}
+
+#[test]
+fn a_window_moved_or_resized_by_the_keyboard_glides_there() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    // Large enough that what says it is moved leaves room beside it.
+    session.open_decorated(&mut client, "foot", (400, 300), RED);
+    session.advance(std::time::Duration::from_secs(1));
+    // Past its right edge now, low down, and within it once it is moved 50
+    // along.
+    let beyond = (430, 320);
+    assert_eq!(session.draw().at(beyond.0, beyond.1), BACKGROUND);
+    for action in [omorfos_config::Action::Move, omorfos_config::Action::Resize] {
+        perform(&mut session, &action);
+        tap(&mut session, key::RIGHT, true);
+        assert_eq!(
+            session.draw().at(beyond.0, beyond.1),
+            BACKGROUND,
+            "{action:?}: on its way"
+        );
+        session.advance(crate::windows::SENT);
+        assert_eq!(
+            session.draw().at(beyond.0, beyond.1),
+            RED,
+            "{action:?}: there"
+        );
+        // Put back, it glides back too.
+        tap(&mut session, key::ESCAPE, false);
+        let way_back = session.draw().at(beyond.0, beyond.1);
+        assert_eq!(way_back, RED, "{action:?}: on its way back");
+        session.advance(crate::windows::SENT);
+        let back = session.draw().at(beyond.0, beyond.1);
+        assert_eq!(back, BACKGROUND, "{action:?}: back");
+    }
+}
+
+#[test]
+fn a_window_moved_by_the_keyboard_says_so_in_its_middle_where_it_is_and_with_which_keys() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    let middle = (101, 80);
+    assert_eq!(session.draw().at(middle.0, middle.1), RED);
+    assert_eq!(session.compositor().keyed_card(), &[] as &[String]);
+    perform(&mut session, &omorfos_config::Action::Move);
+    let card = session.compositor().keyed_card().to_vec();
+    assert_eq!(&card[..2], ["Moving foot", "0px, 0px"], "{card:?}");
+    let keys = card[2..].join(" ");
+    for key in ["Shift", "Ctrl", "Enter", "Esc"] {
+        assert!(keys.contains(key), "{card:?}");
+    }
+    assert_ne!(
+        session.draw().at(middle.0, middle.1),
+        RED,
+        "over its middle"
+    );
+    tap(&mut session, key::RIGHT, false);
+    assert_eq!(session.compositor().keyed_card()[1], "10px, 0px");
+    tap(&mut session, key::RETURN, false);
+    assert_eq!(session.compositor().keyed_card(), &[] as &[String]);
+    assert_eq!(
+        session.draw().at(middle.0 + 10, middle.1),
+        RED,
+        "gone with the mode"
+    );
+}
+
+#[test]
+fn a_window_resized_by_the_keyboard_says_how_large_it_is_to_be() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    perform(&mut session, &omorfos_config::Action::Resize);
+    let card = session.compositor().keyed_card().to_vec();
+    assert_eq!(&card[..2], ["Resizing foot", "200px × 100px"], "{card:?}");
+    tap(&mut session, key::RIGHT, false);
+    assert_eq!(session.compositor().keyed_card()[1], "210px × 100px");
+    tap(&mut session, key::ESCAPE, false);
+}
+
+#[test]
+fn what_says_a_window_is_moved_goes_with_it() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    perform(&mut session, &omorfos_config::Action::Move);
+    for _ in 0..4 {
+        tap(&mut session, key::RIGHT, true);
+    }
+    let picture = session.draw();
+    let (here, was) = (picture.at(301, 80), picture.at(101, 80));
+    assert!(
+        here != RED && here != BACKGROUND,
+        "over its middle now: {here:#x}"
+    );
+    assert_eq!(was, BACKGROUND, "and not where it was");
+    tap(&mut session, key::RETURN, false);
+}
+
+#[test]
+fn an_undecorated_window_resized_by_the_keyboard_is_as_large_as_its_frame() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    session.open(&mut client, "plain", (200, 100), RED);
+    perform(&mut session, &omorfos_config::Action::Resize);
+    assert_eq!(session.compositor().keyed_card()[1], "200px × 100px");
+    tap(&mut session, key::ESCAPE, false);
+}
+
+#[test]
+fn what_says_a_window_is_moved_is_shown_in_a_theme_that_gives_it_no_shadow() {
+    let unshaded = ("theme.css", "dialog.move { box-shadow: none; }\n");
+    let mut session = Session::with_config(&[unshaded]);
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    perform(&mut session, &omorfos_config::Action::Move);
+    assert_ne!(session.draw().at(101, 80), RED, "over its middle");
+    tap(&mut session, key::RETURN, false);
+}
+
+#[test]
+fn ctrl_held_with_shift_moves_a_window_a_unit_at_a_time() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    perform(&mut session, &omorfos_config::Action::Move);
+    let (ctrl, shift) = (
+        smithay::input::keyboard::Keycode::new(37),
+        smithay::input::keyboard::Keycode::new(50),
+    );
+    let keys = [
+        (ctrl, true),
+        (shift, true),
+        (key::RIGHT, true),
+        (key::RIGHT, false),
+        (shift, false),
+        (ctrl, false),
+    ];
+    for (code, pressed) in keys {
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+    tap(&mut session, key::RETURN, false);
+    assert_eq!(frames(&session), [rect(1, 0, 202, 149)]);
+}
+
+#[test]
+fn a_window_rolled_up_into_its_titlebar_is_not_moved_or_resized_by_the_keyboard() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    perform(&mut session, &omorfos_config::Action::Shade);
+    perform(&mut session, &omorfos_config::Action::Move);
+    assert_eq!(session.compositor().keyed_card(), &[] as &[String]);
+    perform(&mut session, &omorfos_config::Action::Resize);
+    assert_eq!(session.compositor().keyed_card(), &[] as &[String]);
+}
+
+#[test]
+fn a_program_with_a_very_long_name_is_named_short_on_the_card() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    let long = "a".repeat(200);
+    session.open_decorated(&mut client, &long, (200, 100), RED);
+    perform(&mut session, &omorfos_config::Action::Move);
+    let heading = &session.compositor().keyed_card()[0];
+    assert!(heading.ends_with('…'), "{heading}");
+    assert!(heading.chars().count() < 60, "{heading}");
+    tap(&mut session, key::ESCAPE, false);
+}
+
+#[test]
+fn what_says_a_window_is_moved_fades_in_and_out_as_the_theme_says() {
+    let fading = (
+        "theme.css",
+        "dialog.move { transition: 180ms ease-out; }\n\
+         dialog.move:state(closing) { transition: 120ms ease-in; opacity: 0; }\n\
+         @starting-style { dialog.move { opacity: 0; } }\n",
+    );
+    let mut session = Session::with_config(&[fading]);
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    let middle = (101, 80);
+    perform(&mut session, &omorfos_config::Action::Move);
+    assert_eq!(session.draw().at(middle.0, middle.1), RED, "not there yet");
+    session.advance(std::time::Duration::from_millis(400));
+    let shown = session.draw().at(middle.0, middle.1);
+    assert_ne!(shown, RED, "faded in");
+    tap(&mut session, key::RETURN, false);
+    assert_ne!(session.draw().at(middle.0, middle.1), RED, "fading out");
+    session.advance(std::time::Duration::from_millis(400));
+    assert_eq!(session.draw().at(middle.0, middle.1), RED, "faded out");
+}

@@ -87,14 +87,14 @@ pub enum Action {
     /// Toggle the focused window between maximized and its normal size.
     Maximize,
     /// Move the focused window by the keyboard: the arrows move it 10
-    /// units a press, 50 with Shift, Enter keeps where it is and Escape
-    /// puts it back (ADR 116). Not one that is maximized, full screen or
-    /// tiled.
+    /// units a press, 50 with Shift and 1 with Ctrl, Enter keeps where it
+    /// is and Escape puts it back, as a card in its middle says (ADR 116).
+    /// Not one that is maximized, full screen, tiled or rolled up.
     Move,
     /// Resize the focused window by the keyboard: Right and Down make it
     /// wider and taller, Left and Up narrower and shorter, 10 units a
-    /// press and 50 with Shift, its top left corner staying; Enter keeps
-    /// the size and Escape puts it back (ADR 116).
+    /// press, 50 with Shift and 1 with Ctrl, its top left corner staying;
+    /// Enter keeps the size and Escape puts it back (ADR 116).
     Resize,
     /// Open the focused window's menu at its top left corner (ADR 116).
     WindowMenu,

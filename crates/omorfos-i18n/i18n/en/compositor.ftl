@@ -220,3 +220,16 @@ nothing-opens = { $application ->
     [editor] No text editor is set: set text/plain in mimeapps.list
    *[settings] omorfos has no settings of its own yet
 }
+# What says a window is moved or resized by the keyboard: what is done to
+# $program, where it is on its screen or how large it is to be, and what
+# each key does.
+moving-window = Moving { $program }
+resizing-window = Resizing { $program }
+moving-at = { $x }px, { $y }px
+resizing-to = { $width }px × { $height }px
+keyed-move = move by 10px
+keyed-resize = resize by 10px
+keyed-larger = by 50px at a time
+keyed-finer = by 1px at a time
+keyed-keep = keep
+keyed-cancel = put back
