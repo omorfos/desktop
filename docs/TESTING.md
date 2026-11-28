@@ -465,6 +465,11 @@ A test written beside the code it tests, that passes the first time it
 runs, has not yet shown that it tests anything. Put the fault in for one
 run, the line it is about taken out or made wrong, and see it fail; then
 put the line back. Say in the handover which faults were tried.
+`tools/mutate.sh` does it, and puts the file back whatever happens, also
+on an interrupt: `tools/mutate.sh FILE 'OLD' 'NEW' -- COMMAND` says
+`CAUGHT` if the command fails with the fault in, and `MISSED` if it does
+not, when the test does not test what it is named for. Never while a tier
+runs, as it changes the tree.
 
 Where the fault is one that takes memory, as an allocation as large as a
 program says something is, run it with memory held down, or it may take

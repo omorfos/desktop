@@ -437,6 +437,9 @@ scripts() {
     [ ! -e tools/unpushed.test.sh ] || step tools/unpushed.test.sh
     [ ! -e tools/message.test.sh ] || step tools/message.test.sh
     [ ! -e tools/versions.test.sh ] || step tools/versions.test.sh
+    [ ! -e tools/gate.test.sh ] || step tools/gate.test.sh
+    [ ! -e tools/merge-branch.test.sh ] || step tools/merge-branch.test.sh
+    [ ! -e tools/mutate.test.sh ] || step tools/mutate.test.sh
     [ ! -e tools/versions.sh ] || step tools/versions.sh workflows
 }
 

@@ -99,6 +99,10 @@ jobs:
       # The versions the gates and CI run, held to tools/versions.
       - run: tools/versions.sh workflows
       - run: tools/versions.test.sh
+      # The helpers that run a tier, merge a branch and try a test's fault.
+      - run: tools/gate.test.sh
+      - run: tools/merge-branch.test.sh
+      - run: tools/mutate.test.sh
       # What a push checks commit by commit: not what main has already.
       - run: tools/unpushed.test.sh
       # What is asked of a commit message beyond what committed checks.

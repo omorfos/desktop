@@ -140,6 +140,12 @@ the tests; say so when a change depends on it.
 
 ## 6. On "commit and merge"
 
+`tools/gate.sh <tier>`, run in the background, runs a tier and records
+its verdict with the tree it ran on, saying only what failed; and
+`tools/merge-branch.sh` refuses to merge a branch unless `commit` passed
+on what it holds, checks its messages, and fast-forwards `main`. They do
+what the steps below say.
+
 - The `commit` tier has to have passed on the tree as it is committed. If
   anything changed since it ran, run it again, as the last thing before
   `git commit`.
