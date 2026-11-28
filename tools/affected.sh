@@ -75,6 +75,7 @@ only=(
     "schemas/promised.txt omorfos-ipc"
     "docs/CREDITS.md omorfos-core"
     # Read by a test or two, which hold them to the code.
+    "docs/adr/0002-coverage-policy.md omorfos-config:excluded"
     "schemas/ omorfos-config:schemas"
     "docs/guide/ omorfos-config:documentation omorfos:packaging"
     "man/ omorfos-config:documentation omorfos:manuals omorfos:packaging omorfosctl"
