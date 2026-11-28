@@ -59,7 +59,7 @@ use omorfos_i18n::Value;
 use omorfos_ui::Area;
 use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
 
-use crate::compositor::{Compositor, Mapped, Painted, color, program};
+use crate::compositor::{Compositor, Mapped, Painted, color};
 use crate::outputs::Head;
 use crate::paint;
 use crate::paint::Signs;
@@ -1045,7 +1045,9 @@ impl Compositor {
                 let new = pid.filter(|pid| stoppable.iter().all(|(known, _)| known != pid));
                 let named = new.map(|pid| {
                     let seers = self.seers(Some(pid)).into_iter();
-                    let names: Vec<String> = seers.map(|seer| program(&self.words, seer)).collect();
+                    let names: Vec<String> = seers
+                        .map(|seer| self.called.program(&self.words, seer))
+                        .collect();
                     (pid, names.join(", "))
                 });
                 stoppable.extend(named);
@@ -1099,7 +1101,7 @@ impl Compositor {
             .copied()
             .collect();
         for seer in begun {
-            let program = program(&self.words, seer);
+            let program = self.called.program(&self.words, seer);
             let said = self
                 .words
                 .say("begun-taking", &[("program", Value::Words(&program))]);

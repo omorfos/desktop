@@ -405,6 +405,8 @@ pub struct Compositor {
     pub(crate) text: Text,
     /// What it says, in the user's language (ADR 79).
     pub(crate) words: Words,
+    /// What programs are called to people, by their desktop entries.
+    pub(crate) called: Called,
 
     pub(crate) store: Store,
     watcher: Option<Watcher>,
@@ -616,6 +618,7 @@ impl Compositor {
                     withholding: crate::sealed::Withholding::default(),
                     text: Text::new(),
                     words: Words::of(&COMPOSITOR),
+                    called: Called::default(),
                     store,
                     watcher,
                     debouncer: Debouncer::new(RELOAD_DELAY),
@@ -958,6 +961,7 @@ impl Compositor {
     /// [`omorfos_icons::data_directories`]). Until this is called windows
     /// have only the icons their programs give as pixels.
     pub fn set_data_directories(&mut self, data: Vec<PathBuf>) {
+        self.called = Called::new(&data, self.called.locales.clone());
         self.on_demand.applications.1.clone_from(&data);
         self.switch.icons = WindowIcons::new(data);
         let theme = &self.store.current().general.icons.theme;
@@ -1456,6 +1460,7 @@ impl Compositor {
     /// it started, unless told otherwise, as tests do.
     pub fn set_languages(&mut self, languages: &[String]) {
         self.words = Words::in_languages(&COMPOSITOR, languages);
+        self.called.set_locales(omorfos_entries::locales(languages));
     }
 
     /// Counts a change of the desktop since the turn before among the
@@ -3858,7 +3863,7 @@ impl Compositor {
                 Recorded::Camera => "uses-camera",
                 Recorded::Screen => return None,
             };
-            let recorder_is = program(&self.words, Some(recorder.pid));
+            let recorder_is = self.called.program(&self.words, Some(recorder.pid));
             let said = self
                 .words
                 .say(what, &[("program", Value::Words(&recorder_is))]);
@@ -5819,10 +5824,67 @@ impl About {
 /// name of its file, which it cannot choose as it can a title; or, in
 /// `words`, a program.
 pub(crate) fn program(words: &Words, pid: Option<u32>) -> String {
+    let unnamed = words.say("a-program", &[]);
+    file_of(pid).unwrap_or(unnamed)
+}
+
+/// The name of the file the process numbered `pid` runs.
+fn file_of(pid: Option<u32>) -> Option<String> {
     let file = pid.and_then(|pid| fs::read_link(format!("/proc/{pid}/exe")).ok());
     let name = file.as_deref().and_then(Path::file_name);
-    let unnamed = words.say("a-program", &[]);
-    name.map_or(unnamed, |name| name.to_string_lossy().into_owned())
+    name.map(|name| name.to_string_lossy().into_owned())
+}
+
+/// What programs are called to people: the names of the desktop entries
+/// they were installed with, as the launcher and the menus call them, in
+/// the languages the compositor speaks; read once, as a program is first
+/// to be named, and again only once told where they are anew.
+#[derive(Debug)]
+pub(crate) struct Called {
+    /// Where desktop entries are installed, the user's own first.
+    directories: Vec<PathBuf>,
+    /// The locales names are read in, best first.
+    locales: Vec<String>,
+    known: std::cell::OnceCell<Vec<omorfos_entries::programs::Known>>,
+}
+
+impl Default for Called {
+    /// None installed, in the languages the environment asks for.
+    fn default() -> Self {
+        let asked = omorfos_i18n::asked(&|name| std::env::var(name).ok());
+        Self::new(&[], omorfos_entries::locales(&asked))
+    }
+}
+
+impl Called {
+    /// The entries installed under each of `data`, named in `locales`.
+    fn new(data: &[PathBuf], locales: Vec<String>) -> Self {
+        let directories = data.iter().map(|data| data.join("applications"));
+        Self {
+            directories: directories.collect(),
+            locales,
+            known: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// Names them in `locales` from now on.
+    fn set_locales(&mut self, locales: Vec<String>) {
+        self.locales = locales;
+        self.known = std::cell::OnceCell::new();
+    }
+
+    /// What the program running as the process numbered `pid` is called
+    /// to people: by its desktop entry, or else as [`program`] calls it.
+    pub(crate) fn program(&self, words: &Words, pid: Option<u32>) -> String {
+        let known = self
+            .known
+            .get_or_init(|| omorfos_entries::programs::known(&self.directories, &self.locales));
+        let file = file_of(pid);
+        let called = file
+            .as_deref()
+            .and_then(|file| omorfos_entries::programs::called(known, file));
+        called.map_or_else(|| program(words, pid), str::to_owned)
+    }
 }
 
 /// The programs the compositor starts when asked for, rather than with the

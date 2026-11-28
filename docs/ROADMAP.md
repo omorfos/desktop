@@ -510,7 +510,9 @@ calls for them.
       for next time; and a program in a sandbox, a Flatpak's, sharing
       through the portals is named as the portals' frontend, its own
       process numbered as its sandbox numbers it, where one from the
-      distribution is named for itself (#229). (The user stops sharing
+      distribution is named for itself, by its desktop entry's name
+      (#229); entries are read once, so a program installed during the
+      session is named by its file until the next. (The user stops sharing
       from the desktop since ADR 114: the mark's menu, the root menu and
       `stop_capturing`.) A reader that cannot take buffers of the GPU is
       still given pictures read back and turned on the CPU.

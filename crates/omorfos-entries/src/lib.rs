@@ -7,6 +7,7 @@
 //! Entry Specification.
 
 pub mod defaults;
+pub mod programs;
 
 use std::fs::File;
 use std::io::Read;

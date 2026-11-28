@@ -2370,3 +2370,46 @@ fn a_press_on_a_mark_with_nothing_to_list_is_the_windows() {
     assert!(events.contains(&pressed), "{events:?}");
     assert!(!menu);
 }
+
+#[test]
+fn a_share_is_said_by_the_name_its_program_was_installed_with_and_the_state_keeps_its_file() {
+    let program = std::env::current_exe().unwrap();
+    let file = program.file_name().unwrap().to_string_lossy().into_owned();
+    let data = tempfile::tempdir().unwrap();
+    let applications = data.path().join("applications");
+    std::fs::create_dir(&applications).unwrap();
+    let entry = format!(
+        "[Desktop Entry]\nType=Application\nName=Viewer of Tests\nName[pl]=Przeglądarka testów\nExec=/somewhere/{file} %u\n"
+    );
+    std::fs::write(applications.join("viewer.desktop"), entry).unwrap();
+    let mut session = Session::new();
+    session.compositor_mut().set_languages(&["pl".to_owned()]);
+    session
+        .compositor_mut()
+        .set_data_directories(vec![data.path().to_owned()]);
+    let socket = session.listen();
+    let mut camera = camera(&mut session);
+    let first = camera.capture(0, false);
+    session.roundtrip(&mut camera);
+    let _ = snap(&mut session, &mut camera, &first);
+    let _ = snap(&mut session, &mut camera, &first);
+    session.step();
+    let said: Vec<String> = session.compositor().events().map(str::to_owned).collect();
+    assert!(
+        said.iter()
+            .any(|event| event.contains("Przeglądarka testów")),
+        "{said:?}"
+    );
+    assert!(!said.iter().any(|event| event.contains(&file)), "{said:?}");
+    let mut peer = omorfos_ipc::Client::connect(&socket).unwrap();
+    let omorfos_ipc::Reply::State(state) = session.ask(&mut peer, &omorfos_ipc::Request::State)
+    else {
+        unreachable!("the compositor answers a question about the state with it");
+    };
+    let named: Vec<&str> = state
+        .capturing
+        .iter()
+        .map(|one| one.program.as_str())
+        .collect();
+    assert_eq!(named, [file.as_str()]);
+}
