@@ -478,6 +478,9 @@ struct Seen {
     unreadable: bool,
     /// How many pixels across the pictures were agreed to be.
     across: usize,
+    /// Whether the stream it read has ended: its node gone, as one whose
+    /// sharer stopped, or in error.
+    ended: bool,
 }
 
 /// The pictures a viewer wants: blue first, of any size, in memory of the
@@ -578,11 +581,19 @@ impl Viewer {
         let seen = Arc::new(Mutex::new(Seen::default()));
         let (named, kept) = (Rc::clone(&node), Arc::clone(&seen));
         let agreed = Arc::clone(&seen);
+        let over = Arc::clone(&seen);
         let listener = stream
             .add_local_listener::<()>()
-            .state_changed(move |stream, (), _, now| {
+            .state_changed(move |stream, (), was, now| {
                 if matches!(now, pw::stream::StreamState::Paused) {
                     named.set(Some(stream.node_id()));
+                }
+                // Read from and then not, or in error: what it read ended.
+                let read = matches!(was, pw::stream::StreamState::Streaming);
+                let ended = matches!(now, pw::stream::StreamState::Error(_))
+                    || (read && !matches!(now, pw::stream::StreamState::Streaming));
+                if ended {
+                    over.lock().unwrap().ended = true;
                 }
             })
             .param_changed(move |stream, (), id, param| {
@@ -2128,4 +2139,32 @@ fn a_shared_window_goes_on_being_shared_as_it_grows_and_shrinks_back() {
 fn a_shared_window_in_the_memory_of_the_card_goes_on_as_it_grows_and_shrinks_back() {
     let card = render_node();
     a_shared_window_grows_and_shrinks(Some(card));
+}
+
+#[test]
+fn a_share_stopped_from_the_desktop_ends_the_stream_its_reader_reads() {
+    let daemon = Daemon::start();
+    let pipewire = Pipewire::start();
+    let mut session = Session::new();
+    let remote = pipewire.socket();
+    let _running = start(&mut session, &daemon, ITS_OWN, remote.to_str().unwrap());
+    let call_session = "/org/freedesktop/portal/desktop/session/1_1/stopped";
+    let (_shared, node) = sharing(&mut session, &daemon, call_session);
+    let output = session.output();
+    let mut viewer = Viewer::new(&remote);
+    session.eventually(|session| {
+        session.draw();
+        viewer.turn(node);
+        session.compositor().captured(&output) && viewer.seen.lock().unwrap().picture.is_some()
+    });
+    // The portal is this process, as the compositor sees it: Stop on it
+    // ends its share, and what reads the share is to be told so.
+    session
+        .compositor_mut()
+        .perform(&omorfos_config::Action::StopCapturing(std::process::id()));
+    session.eventually(|session| {
+        session.draw();
+        viewer.turn(node);
+        viewer.seen.lock().unwrap().ended
+    });
 }
