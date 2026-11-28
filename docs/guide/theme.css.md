@@ -30,7 +30,7 @@ it.
   --surface-dim: #10172f;    /* the same, where focus is elsewhere */
   --surface-raised: #243364; /* a field, and a row under the pointer */
   --text: #e6eaf5;
-  --text-dim: #9aa4c7;       /* what is beside the point */
+  --text-dim: #a2abcc;       /* what is beside the point */
   --text-faint: #727b9c;     /* what is only there to fill, as other months' days */
   --border: #2b3a6b;         /* a hairline between or around surfaces */
   --border-faint: #222e57;   /* fainter, as the lines between days */
@@ -52,10 +52,10 @@ it.
    * makes a menu solid again. Give the surface another colour, and these
    * too. */
   --glass-thin: rgba(20, 28, 56, 0.7);    /* the panel: text on it, never dim */
-  --glass-thick: rgba(20, 28, 56, 0.8);   /* menus, notifications, the launcher */
+  --glass-thick: rgba(20, 28, 56, 0.84);  /* menus, notifications, the launcher */
   --glass-sealed: rgba(20, 28, 56, 0.95); /* a notice, which is to be read */
   --glass-rim: rgba(255, 255, 255, 0.06); /* the light along the top */
-  --glass-thick-dim: rgba(16, 23, 47, 0.8); /* a titlebar, where focus is elsewhere */
+  --glass-thick-dim: rgba(16, 23, 47, 0.84); /* a titlebar, where focus is elsewhere */
   /* What is the same for everything that floats, and for a window: the
    * hairline round it, and how far what is behind it is blurred where it
    * is glass. The hairline is light that can be seen through, so that it
@@ -781,7 +781,7 @@ light:
   --surface-dim: #f6f0da;
   --surface-raised: #ffffff;
   --text: #0c1226;
-  --text-dim: #5c6888;
+  --text-dim: #576382;
   --text-faint: #8d95a8;
   --border: #e4ddc4;
   --border-faint: #efead7;
@@ -793,12 +793,12 @@ light:
   --glass-thin: rgba(255, 253, 244, 0.7);
   /* More of itself than in the dark scheme: dim text, and the accent as
    * text, are read on cream over an ordinary ground at no less. */
-  --glass-thick: rgba(255, 253, 244, 0.85);
+  --glass-thick: rgba(255, 253, 244, 0.89);
   --glass-sealed: rgba(255, 253, 244, 0.95);
   --glass-rim: transparent; /* light on cream is not seen */
   /* Dim text on the dimmer cream is read over an ordinary ground only
    * at this much of it. */
-  --glass-thick-dim: rgba(246, 240, 218, 0.93);
+  --glass-thick-dim: rgba(246, 240, 218, 0.97);
   --button-rim: rgba(12, 18, 38, 0.14);
   --edge: 1px solid rgba(12, 18, 38, 0.1); /* navy, on cream */
 }

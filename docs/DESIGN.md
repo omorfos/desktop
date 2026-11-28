@@ -115,7 +115,7 @@ not white.
 | `--surface-dim` | `#10172f` | `#f6f0da` | The same where focus is elsewhere |
 | `--surface-raised` | `#243364` | `#ffffff` | A field, a row under the pointer |
 | `--text` | `#e6eaf5` | `#0c1226` | |
-| `--text-dim` | `#9aa4c7` | `#5c6888` | What is beside the point |
+| `--text-dim` | `#a2abcc` | `#576382` | What is beside the point |
 | `--text-faint` | `#727b9c` | `#8d95a8` | What is only there to fill, never to be read: other months' days in a month |
 | `--border` | `#2b3a6b` | `#e4ddc4` | A hairline between or around surfaces |
 | `--border-faint` | `#222e57` | `#efead7` | Fainter, as the lines between days in a month |
@@ -188,7 +188,7 @@ choice to make.
 
 | Glass | Tint | Blur | Used for | What may be written on it |
 |---|---|---|---|---|
-| Thick | 80% in the dark scheme, 85% in the light | 32 px | A titlebar, the bar, a menu, a tooltip, a notification, the launcher, the switcher, "About" | Anything |
+| Thick | 84% in the dark scheme, 89% in the light | 32 px | A titlebar, the bar, a menu, a tooltip, a notification, the launcher, the switcher, "About" | Anything |
 | Sealed | 95% | 32 px | The notice of what is wrong, whose heading is red; and, with everything else dimmed and blurred 24 px, what asks for a password | Anything |
 
 One tint and one blur for all of them, `--glass-thick` and `--blur`, as
@@ -199,18 +199,21 @@ was the first plan and is not built: the bar writes dim text too.
 - The tint is the surface colour at that opacity, and it has a floor
   that is worked out, not chosen: what is written on glass keeps 4.5 to
   1 over an ordinary ground behind it, a grey half way between light and
-  dark, and 3 to 1 over the worst thing that can be there, a white
-  window in the dark scheme and a black one in the light. Dim text sets
-  it: 75% in the dark scheme and 84% in the light, where text is dark on
-  cream and whatever dark shows through brings the cream towards it.
-  The floor was first 4.5 to 1 over the worst, which made glass 90% and
-  94%: thick enough that little of what was behind could be seen, for
-  the sake of a case that blur and chance make rare
-  ([ADR 97](adr/0097-a-windows-frame-bulkier-glass-buttons-at-the-left.md)).
-  Whoever needs more has `reduce_transparency`.
+  dark, and over the worst thing that can be there, a white window in
+  the dark scheme and a black one in the light. Dim text sets it, with
+  the glass: each was moved a step, the glass from 80% to 84% in the dark
+  scheme and from 85% to 89% in the light, and dim text a tenth and a
+  sixteenth of the way towards the text, so that it reads at 4.5 to 1
+  over the worst and still stands apart from the text. Before 28
+  November 2026 the floor over the worst was 3 to 1, as rare
+  ([ADR 97](adr/0097-a-windows-frame-bulkier-glass-buttons-at-the-left.md));
+  the review of 26 November found that dim text, which is read, fell to
+  3.6 to 1 there (finding 1). Reaching 4.5 by the glass alone would have
+  made it 90% and 94%, thick enough that little of what was behind could
+  be seen. Whoever needs more has `reduce_transparency`.
 - No setting of the built-in theme takes glass below its floor. The
   light scheme's titlebar without focus, whose dim text is on the
-  dimmer cream, is 93%.
+  dimmer cream, is 97%.
 - Glass has the hairline edge of everything that floats, `--edge`, light
   seen through in the dark scheme and navy seen through in the light,
   and is blurred as far as `--blur` says, each said once for every

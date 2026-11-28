@@ -1037,7 +1037,7 @@ mod tests {
     const SURFACE: Color = Color::rgb(0x14, 0x1c, 0x38);
     const SURFACE_DIM: Color = Color::rgb(0x10, 0x17, 0x2f);
     const TEXT: Color = Color::rgb(0xe6, 0xea, 0xf5);
-    const TEXT_DIM: Color = Color::rgb(0x9a, 0xa4, 0xc7);
+    const TEXT_DIM: Color = Color::rgb(0xa2, 0xab, 0xcc);
     const BORDER: Color = Color::rgb(0x2b, 0x3a, 0x6b);
     /// The hairline round a window and everything that floats: light, seen
     /// through.
@@ -1048,10 +1048,11 @@ mod tests {
     /// dark: a grey half way between.
     const ORDINARY: Color = Color::rgb(0x80, 0x80, 0x80);
 
-    /// A colour as thick glass is tinted with it in the dark scheme: four
-    /// fifths of itself.
+    /// A colour as thick glass is tinted with it in the dark scheme: 84% of
+    /// itself.
     const fn thick(color: Color) -> Color {
-        Color::rgba(color.red, color.green, color.blue, 0xcc)
+        // 84%, as `--glass-thick` has it in the dark scheme.
+        Color::rgba(color.red, color.green, color.blue, 0xd6)
     }
     const SURFACE_RAISED: Color = Color::rgb(0x24, 0x33, 0x64);
     const ON_ACCENT: Color = BACKGROUND;
@@ -1987,14 +1988,14 @@ mod tests {
     }
 
     /// Asserts that what every part writes, in every state, is read at 4.5
-    /// to 1 over an ordinary ground behind it and 3 over the worst, and
+    /// to 1 over an ordinary ground behind it and over the worst, and
     /// what it marks seen at 3 to 1 over either: walking `Part::ALL`, so
     /// that no part is left out (finding 15).
     fn every_part_is_read(theme: &Theme, which: &str, worst: Color) {
         for part in Part::ALL {
             let (read, seen) = match written_in(part) {
                 Written::Nothing(_) => continue,
-                Written::In(_) => (4.5, 3.0),
+                Written::In(_) => (4.5, 4.5),
                 Written::Mark(_) => (3.0, 3.0),
             };
             for states in every_states() {
@@ -2035,10 +2036,11 @@ mod tests {
         let style = |part, states| theme.style(part, states);
         let hovered = States::NONE.with(State::Hovered);
         // What is written on glass is read at 4.5 to 1 over an ordinary
-        // ground behind it, and at 3 to 1 over the worst that can be
-        // there, a white window in the dark scheme and a black one in the
-        // light (ADR 97): the worst is rare, and glass thick enough to
-        // write over it as over anything shows little of what is behind.
+        // ground behind it, and over the worst that can be there, a white
+        // window in the dark scheme and a black one in the light: since
+        // 28 November 2026, by the glass a step thicker and dim text a
+        // step brighter, where ADR 97 had 3 to 1 there, as rare (finding 1
+        // of the review of 26 November).
         let worst = if theme.dark() {
             Color::rgb(255, 255, 255)
         } else {
@@ -2832,8 +2834,8 @@ mod tests {
         )
         .unwrap();
         let panel = theme.style(Part::Panel, States::NONE);
-        // Of glass, half of the four fifths it is.
-        assert_eq!(panel.background.alpha, 102);
+        // Of glass, half of the 84% it is.
+        assert_eq!(panel.background.alpha, 107);
         assert_eq!(panel.color.alpha, 128);
         assert_eq!(panel.border.top.color, Color::rgba(255, 255, 255, 128));
         assert_eq!(panel.outline.color, Color::rgba(255, 255, 255, 128));
