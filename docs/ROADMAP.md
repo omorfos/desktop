@@ -507,9 +507,13 @@ calls for them.
       given it at once, with no picker to draw a region in.
 - [ ] Known gaps in sharing the screen: the size the application is told
       is in pixels, not in units of layout; a choice cannot be remembered
-      for next time. (The user stops sharing from the desktop since ADR
-      114: the mark's menu, the root menu and `stop_capturing`.) A reader that cannot take buffers of the
-      GPU is still given pictures read back and turned on the CPU.
+      for next time; and a program in a sandbox, a Flatpak's, sharing
+      through the portals is named as the portals' frontend, its own
+      process numbered as its sandbox numbers it, where one from the
+      distribution is named for itself (#229). (The user stops sharing
+      from the desktop since ADR 114: the mark's menu, the root menu and
+      `stop_capturing`.) A reader that cannot take buffers of the GPU is
+      still given pictures read back and turned on the CPU.
 - [x] The pointer sent beside the pictures when a call asks, as
       PipeWire's cursor metadata, so that moving it makes no new picture of
       the screen: where it is with every buffer, its picture with it, and a

@@ -72,6 +72,13 @@ type Bound = BTreeMap<u32, Followed>;
 /// What the PipeWire layer that speaks PulseAudio's protocol says it is,
 /// which is the way most programs record sound.
 const PULSE: &str = "pipewire-pulse";
+/// What PipeWire's own access module says of a connection the portals'
+/// frontend made and handed to a program, as it does to share the screen
+/// with one; a program cannot say it of itself. And where the frontend
+/// says which program in a sandbox it is for.
+const ACCESS: &str = "pipewire.access";
+const PORTAL: &str = "portal";
+const PORTAL_APP: &str = "pipewire.access.portal.app_id";
 
 /// Watches the PipeWire at `remote`, or the one a program ordinarily
 /// finds, and the cameras in the folder of devices `cameras`, and says on
@@ -237,12 +244,17 @@ fn note(registry: &pw::registry::RegistryRc, noting: &Noting, global: &GlobalObj
 /// that speaks PulseAudio's protocol for the program, the one that layer
 /// found the program's own connection comes from. That layer is believed
 /// only if it runs what PipeWire itself runs, as the real one does, which
-/// no other program can.
+/// no other program can. And a connection the portals' frontend made for a
+/// program, to share the screen with it, is the program's, by the number
+/// it says of its own process there, as the frontend's is no help (#229):
+/// but for a program in a sandbox, whose number is its sandbox's.
 fn pid(props: &DictRef, daemon: Option<u32>) -> Option<u32> {
     let number = |key: &str| props.get(key).and_then(number);
     let connected = number(*pw::keys::SEC_PID);
     let layer = props.get(*pw::keys::CLIENT_API) == Some(PULSE) && same_program(connected, daemon);
-    let passed = number(*pw::keys::APP_PROCESS_ID).filter(|_| layer);
+    let sandboxed = props.get(PORTAL_APP).is_some_and(|app| !app.is_empty());
+    let handed = props.get(ACCESS) == Some(PORTAL) && !sandboxed;
+    let passed = number(*pw::keys::APP_PROCESS_ID).filter(|_| layer || handed);
     passed.or(connected)
 }
 
@@ -256,4 +268,54 @@ fn same_program(one: Option<u32>, other: Option<u32>) -> bool {
     let file = |pid: u32| std::fs::read_link(format!("/proc/{pid}/exe")).ok();
     let one = one.and_then(file);
     one.is_some() && one == other.and_then(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use pipewire as pw;
+    use pw::properties::properties;
+
+    use super::pid;
+
+    #[test]
+    fn a_connection_the_portals_made_for_a_program_is_put_down_to_the_program() {
+        // As the frontend hands Firefox a connection to share the screen
+        // with: the frontend's process made it, the program says its own.
+        let handed = properties! {
+            "pipewire.sec.pid" => "100",
+            "pipewire.access" => "portal",
+            "application.process.id" => "4242",
+        };
+        assert_eq!(pid(handed.dict(), None), Some(4242));
+        // A program in a sandbox says the number of its process there, which
+        // is another's here: it is left to the frontend's.
+        let sandboxed = properties! {
+            "pipewire.sec.pid" => "100",
+            "pipewire.access" => "portal",
+            "pipewire.access.portal.app_id" => "org.mozilla.firefox",
+            "application.process.id" => "2",
+        };
+        assert_eq!(pid(sandboxed.dict(), None), Some(100));
+        // Any other connection is the process that made it, whatever it says.
+        let claiming = properties! {
+            "pipewire.sec.pid" => "100",
+            "application.process.id" => "4242",
+        };
+        assert_eq!(pid(claiming.dict(), None), Some(100));
+    }
+
+    #[test]
+    fn the_layer_that_speaks_pulseaudios_protocol_is_believed_only_running_what_pipewire_runs() {
+        // This process stands for PipeWire, and for the layer: the same file.
+        let me = std::process::id();
+        let layer = properties! {
+            "pipewire.sec.pid" => me.to_string(),
+            "client.api" => "pipewire-pulse",
+            "application.process.id" => "4242",
+        };
+        assert_eq!(pid(layer.dict(), Some(me)), Some(4242));
+        // One whose PipeWire is not known, or runs another file, is not.
+        assert_eq!(pid(layer.dict(), None), Some(me));
+        assert_eq!(pid(layer.dict(), Some(u32::MAX)), Some(me));
+    }
 }
