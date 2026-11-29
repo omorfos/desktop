@@ -848,11 +848,16 @@ fn the_box_shakes_when_what_was_typed_was_not_right_and_comes_to_rest() {
     let theme = "dialog.question { transition: 120ms; }\n";
     let (mut session, _asker, _answer) = wrong(&[("theme.css", theme)]);
     // Frames are shown a sixtieth of a second apart, by the time the
-    // compositor tells them at.
+    // compositor tells them at; and only once the box has asked for the
+    // next, as a screen would show it: a clock that ran on while the box
+    // was late in drawing would leave its shake over before it was seen.
     let mut shown = 0;
     let mut frame = |session: &mut Session| {
-        shown += 16;
-        session.send_frames(std::time::Duration::from_millis(shown));
+        let output = session.output();
+        if session.compositor().awaits_frame(&output) {
+            shown += 16;
+            session.send_frames(std::time::Duration::from_millis(shown));
+        }
     };
     let mut moved = false;
     session.eventually(|session| {
