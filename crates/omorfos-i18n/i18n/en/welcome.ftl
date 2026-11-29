@@ -17,7 +17,7 @@ launcher = Start anything by its name
 menu = Open the menu
 switcher = Switch between windows
 # Super with C, X, V and Z, as Ctrl elsewhere.
-copy-paste = Copy, cut, paste and undo, as Ctrl does elsewhere
+copy-paste = Copy, cut, paste and undo
 
 ## The schemes.
 dark = Dark

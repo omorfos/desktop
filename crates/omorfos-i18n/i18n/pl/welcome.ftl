@@ -13,7 +13,7 @@ terminal = Otwórz terminal
 launcher = Uruchom cokolwiek po nazwie
 menu = Otwórz menu
 switcher = Przełączaj między oknami
-copy-paste = Kopiuj, wytnij, wklej i cofnij, jak Ctrl gdzie indziej
+copy-paste = Kopiuj, wytnij, wklej i cofnij
 
 dark = Ciemny
 light = Jasny
