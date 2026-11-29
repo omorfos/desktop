@@ -2462,3 +2462,94 @@ fn opening_the_marks_list_puts_its_tooltip_away_until_the_list_is_gone() {
         "once the list is gone"
     );
 }
+
+#[test]
+fn the_marks_list_is_drawn_over_the_mark() {
+    let mut session = Session::new();
+    let mut camera = window_camera(&mut session);
+    let _screen = camera.capture(0, false);
+    session.roundtrip(&mut camera);
+    assert_eq!(session.draw().at(MARK.0, MARK.1 + 2), DOT);
+    let (x, y) = (f64::from(MARK.0), f64::from(MARK.1));
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    for pressed in [true, false] {
+        let button = Input::Button {
+            button: 0x110,
+            pressed,
+        };
+        session.compositor_mut().input(button, 0);
+        session.step();
+    }
+    assert!(session.compositor().menu_open());
+    assert_ne!(
+        session.draw().at(MARK.0, MARK.1 + 2),
+        DOT,
+        "the list is over it"
+    );
+}
+
+/// A session whose pointer is drawn from a theme of blue squares 8 pixels
+/// across, with a screen being shared, so that the mark is shown.
+fn marked_and_pointed() -> (Session, Client, (Client, ExtImageCopyCaptureSessionV1)) {
+    let mut session = Session::new();
+    let themes = session.install_cursors("default", &[("default", 8, BLUE)]);
+    session.compositor_mut().set_cursor_themes(themes);
+    session.compositor_mut().show_pointer();
+    let mut app = session.connect();
+    session.open(&mut app, "app", (WIDTH, HEIGHT), RED);
+    let mut camera = camera(&mut session);
+    let taking = camera.capture(0, false);
+    session.roundtrip(&mut camera);
+    (session, app, (camera, taking))
+}
+
+#[test]
+fn the_pointer_on_the_mark_is_drawn_over_it() {
+    let (mut session, _app, _camera) = marked_and_pointed();
+    assert_eq!(session.draw().at(MARK.0 + 1, MARK.1 + 1), DOT);
+    let (x, y) = (f64::from(MARK.0), f64::from(MARK.1));
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    session.step();
+    assert_eq!(
+        session.draw().at(MARK.0 + 2, MARK.1 + 2),
+        BLUE,
+        "over the mark"
+    );
+}
+
+#[test]
+fn the_pointer_beside_the_mark_is_drawn_whole_over_it() {
+    let (mut session, _app, _camera) = marked_and_pointed();
+    // Its tip left of the mark, the rest of the arrow over the mark's edge.
+    let (x, y) = (f64::from(MARK.0 - 14), f64::from(MARK.1 - 2));
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    session.step();
+    assert_eq!(
+        session.draw().at(MARK.0 - 10, MARK.1 + 2),
+        BLUE,
+        "the part over the mark is drawn over it"
+    );
+}
+
+#[test]
+fn a_pointer_a_program_draws_is_under_the_mark_though_held_over_it() {
+    let (mut session, mut app, _camera) = marked_and_pointed();
+    // Beside the mark, over the program's window, which draws the pointer
+    // itself, large enough to cover the mark.
+    let (x, y) = (f64::from(MARK.0 - 30), f64::from(MARK.1 + 30));
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    session.step();
+    session.roundtrip(&mut app);
+    let picture = app.surface();
+    app.set_cursor(Some(&picture), (40, 40));
+    app.fill(&picture, (64, 64), GREEN);
+    session.roundtrip(&mut app);
+    session.roundtrip(&mut app);
+    let screen = session.draw();
+    assert_eq!(
+        screen.at(MARK.0 - 30, MARK.1 + 30),
+        GREEN,
+        "its pointer is drawn"
+    );
+    assert_eq!(screen.at(MARK.0, MARK.1), DOT, "and the mark over it");
+}

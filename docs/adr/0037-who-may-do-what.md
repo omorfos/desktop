@@ -99,7 +99,18 @@ and no role alters them.
   depend on the bar. The pointer resting on it is told, in a tooltip of
   the compositor's own, which programs are taking pictures and of what,
   each by the name of its file as the system knows it, which a program
-  cannot choose for itself as it can its title.
+  cannot choose for itself as it can its title, or by the name of the
+  desktop entry installed for that file (ADR 114). Over everything a
+  program draws, that is: what the compositor draws of the mark and for
+  it alone is over it (#235). Its tooltip and the compositor's own
+  menus, the mark's list among them, are; and so is the pointer, whole
+  and wherever it is, while it is a picture of the compositor's own,
+  from its theme, as one asked for by name through `wp_cursor_shape_v1`
+  is: small, and ours, it hides nothing. Which goes over is decided by
+  whose picture it is, not where its hot spot is, as a rule by where
+  cut the arrow in two at the mark's edge. A program's own picture of
+  the pointer, which may be as large as 256 pixels across, stays under
+  the mark wherever it is; one a program hides is hidden as before.
 - **One locker.** While a session is locked nothing else is drawn or
   given input (ADR 14), and the lock is not lifted by anyone but the
   locker that holds it. A locker that dies leaves the session locked.
