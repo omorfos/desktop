@@ -94,7 +94,8 @@ impl Accent {
     /// The colour of what is written on it in `scheme`: the scheme's own
     /// for each that comes with omorfos, which is made to be read on them;
     /// and for any other, whichever of that and the scheme's text stands
-    /// out from it more.
+    /// out from it more, or, where neither is read on it at 4.5 to 1, as
+    /// on a middling grey, black or white, one of which always is.
     #[must_use]
     pub fn on(self, scheme: Scheme) -> Color {
         let (on, text) = match scheme {
@@ -104,10 +105,18 @@ impl Accent {
         let Self::Own(color) = self else {
             return on;
         };
-        if color.contrast(text) > color.contrast(on) {
-            text
+        let clearer = |one: Color, other: Color| {
+            if color.contrast(other) > color.contrast(one) {
+                other
+            } else {
+                one
+            }
+        };
+        let scheme_own = clearer(on, text);
+        if color.contrast(scheme_own) >= 4.5 {
+            scheme_own
         } else {
-            on
+            clearer(Color::rgb(0, 0, 0), Color::rgb(255, 255, 255))
         }
     }
 }
@@ -199,6 +208,22 @@ mod tests {
         // The ones that come with omorfos have the scheme's own.
         assert_eq!(Accent::Blue.on(Scheme::Dark), navy);
         assert_eq!(Accent::Blue.on(Scheme::Light), cream);
+    }
+
+    #[test]
+    fn what_is_written_on_an_accent_where_neither_of_the_schemes_reaches_it_is_black_or_white() {
+        // Grey: the scheme's light text and its navy are both under 4.5
+        // to 1 on it (finding 2 of the review of 26 November 2026).
+        let grey = Accent::Own(Color::rgb(0x77, 0x77, 0x77));
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let on = grey.on(scheme);
+            assert_eq!(on, Color::rgb(0, 0, 0), "{scheme:?}");
+            assert!(on.contrast(grey.color(scheme)) >= 4.5, "{scheme:?}");
+        }
+        // A blue a little darker, on which white is the one that reads.
+        let blue = Accent::Own(Color::rgb(0x50, 0x70, 0xa0));
+        assert_eq!(blue.on(Scheme::Dark), Color::rgb(255, 255, 255));
+        assert!(Color::rgb(255, 255, 255).contrast(Color::rgb(0x50, 0x70, 0xa0)) >= 4.5);
     }
 
     #[test]

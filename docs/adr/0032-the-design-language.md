@@ -73,7 +73,10 @@ theme of the user's would have to choose one to start from. An accent
 the user names as a colour has as its text whichever of the scheme's
 dark and light text stands out from it more; it is not held to the
 contrast the six that come with omorfos are, which a test holds them to
-in both schemes.
+in both schemes. Where neither of the scheme's two is read on it at 4.5
+to 1, as on a middling grey, its text is black or white, whichever stands
+out more, one of which always reaches it (added 29 November 2026, finding
+2 of the review of 26 November).
 
 **The window with focus is shown by its titlebar and its shadow, not by
 a ring of accent**, once there are shadows. Until then the accent edge
