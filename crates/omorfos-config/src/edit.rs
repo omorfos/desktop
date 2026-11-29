@@ -27,6 +27,10 @@ pub enum Value<'a> {
     Scalar(&'a str),
     /// A mapping of keys to single values.
     Pairs(&'a [(&'a str, &'a str)]),
+    /// A single value as YAML reads it where it is written plainly: `true`,
+    /// `false` and a number as themselves, and anything else as a word, as
+    /// one given on a command line is meant.
+    Read(&'a str),
 }
 
 /// Why a file was left as it was, in English, as the configuration's own
@@ -131,7 +135,7 @@ fn holds(text: &str, path: &[&str], value: Value<'_>) -> Result<bool, Refused> {
         _ => None,
     };
     Ok(match value {
-        Value::Scalar(word) => word_at(path).as_deref() == Some(word),
+        Value::Scalar(word) | Value::Read(word) => word_at(path).as_deref() == Some(word),
         Value::Pairs(pairs) => pairs.iter().all(|(key, word)| {
             let mut below = path.to_vec();
             below.push(key);
@@ -424,6 +428,7 @@ fn fresh(text: &str, path: &[&str], value: Value<'_>) -> String {
 fn written_value(value: Value<'_>) -> String {
     match value {
         Value::Scalar(word) => word_written(word),
+        Value::Read(word) => read_written(word),
         Value::Pairs(pairs) => {
             let pairs: Vec<String> = pairs
                 .iter()
@@ -453,9 +458,49 @@ fn word_written(word: &str) -> String {
     }
 }
 
+/// A value as it is written to be read as `word` reads: plainly where it
+/// is `true`, `false` or a number, and as a word otherwise.
+fn read_written(word: &str) -> String {
+    let number = word.parse::<f64>().is_ok()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_digit() || ".-+".contains(c));
+    if number || ["true", "false"].contains(&word) {
+        word.to_owned()
+    } else {
+        word_written(word)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_read_is_set_as_yaml_reads_it() {
+        let text = "appearance:\n  scheme: dark\n";
+        let set = set(text, &["appearance", "reduce_motion"], Value::Read("true")).unwrap();
+        assert_eq!(set, "appearance:\n  scheme: dark\n  reduce_motion: true\n");
+    }
+
+    #[test]
+    fn a_value_read_is_written_plainly_where_it_is_true_false_or_a_number() {
+        for (word, written) in [
+            ("true", "true"),
+            ("false", "false"),
+            ("2", "2"),
+            ("1.25", "1.25"),
+            ("-3", "-3"),
+            ("inf", "\"inf\""),
+            ("NaN", "\"NaN\""),
+            ("yes", "\"yes\""),
+            ("True", "\"True\""),
+            ("dark", "dark"),
+            ("a b", "\"a b\""),
+        ] {
+            assert_eq!(written_value(Value::Read(word)), written, "{word}");
+        }
+    }
 
     const PAIR: &[(&str, &str)] = &[("dark", "/a/x-dark.png"), ("light", "/a/x-light.png")];
 
