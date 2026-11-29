@@ -40,6 +40,11 @@ pub struct Kept {
     /// Which of that output's desktops it is on: for one fullscreen, the
     /// one it came from.
     pub desktop: usize,
+    /// The name that desktop has, by where it is among the names the
+    /// configuration gives, if it has one: it goes back to the desktop of
+    /// that name, wherever that is, before the one of its number (ADR
+    /// 121).
+    pub slot: Option<usize>,
     /// Its frame when neither maximized nor fullscreen.
     pub geometry: Rect,
     /// Whether it is maximized, fullscreen or minimized.
@@ -114,7 +119,15 @@ pub struct Desk {
     pub made: Vec<Option<u64>>,
     /// The output that has the keyboard.
     pub current: usize,
+    /// The order each output's desktops are in, where it is known: see
+    /// [`Order`].
+    pub order: Vec<Option<Order>>,
 }
+
+/// The order an output's desktops are in, for the next compositor to put
+/// them in it (ADR 121): each by the name it has, by where that is among
+/// the names the configuration gives, or none for one made.
+pub type Order = Vec<Option<usize>>;
 
 /// A window together with where it is, as listed by [`Desktop::windows`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1383,6 +1396,26 @@ impl Set {
         self.workspaces.iter().position(known).unwrap_or(0)
     }
 
+    /// Puts the desktops in the order `rank` gives them, those it gives
+    /// none after the others as they were, each followed by the workspaces
+    /// made for windows from it. What is shown stays shown.
+    fn arrange(&mut self, rank: impl Fn(&Workspace) -> Option<usize>) {
+        let shown = self.workspaces[self.active].id;
+        let desktop = |workspace: &mut Workspace| workspace.solo.is_none();
+        let mut desktops: Vec<Workspace> = self.workspaces.extract_if(.., desktop).collect();
+        let mut solos = std::mem::take(&mut self.workspaces);
+        desktops.sort_by_key(|desktop| rank(desktop).unwrap_or(usize::MAX));
+        for desktop in desktops {
+            let id = desktop.id;
+            self.workspaces.push(desktop);
+            let from = |solo: &mut Workspace| solo.solo.is_some_and(|tiling| tiling.origin == id);
+            self.workspaces.extend(solos.extract_if(.., from));
+        }
+        // Each has a desktop it came from, but none is lost if not.
+        self.workspaces.extend(solos);
+        self.active = self.place(shown);
+    }
+
     /// Takes on everything in `other`: its desktops one by one onto the
     /// desktops here, on top of what is there, a named one onto the one of
     /// its name and another onto the one of its number, and those it has
@@ -1619,6 +1652,14 @@ struct Restoring {
     /// The output that showed each workspace for windows, by what it was
     /// known by, for it to be shown again once it is made.
     shown: std::collections::HashMap<u64, usize>,
+    /// The sets whose desktops were put in the order kept (ADR 121), for
+    /// a window kept on one with no name to go back to its place in it.
+    ordered: std::collections::HashSet<usize>,
+    /// Where each desktop was in that order, by what it is known by now.
+    was: std::collections::HashMap<WorkspaceId, usize>,
+    /// Each desktop with no name made again, by its set and where it was
+    /// in that order.
+    made: std::collections::HashMap<(usize, usize), WorkspaceId>,
 }
 
 impl Desktop {
@@ -1893,6 +1934,9 @@ impl Desktop {
             };
             self.primary = after(self.primary).min(self.sets.len() - 1);
             self.sets[self.primary].absorb(gone);
+            // What was kept by set is of sets counted as they no longer are.
+            self.restoring.ordered.clear();
+            self.restoring.made.clear();
             self.current = match self.current {
                 current if current == index => self.primary,
                 current => after(current),
@@ -2084,6 +2128,7 @@ impl Desktop {
         Some(Kept {
             output: at.set,
             desktop: desktop.unwrap_or_default(),
+            slot: set.workspaces[home].slot,
             geometry: group.geometry,
             states: States {
                 maximized: group.maximized,
@@ -2160,10 +2205,11 @@ impl Desktop {
             self.restoring.frames.insert(tab.frame, serial);
             self.restoring.tabs.insert(id, tab.at);
         }
+        let home = (kept.desktop, kept.slot);
         let tiled = kept
             .tile
-            .and_then(|tile| self.tiled_again(set, kept.desktop, &tile, serial));
-        let workspace = tiled.unwrap_or_else(|| self.reach(set, kept.desktop));
+            .and_then(|tile| self.tiled_again(set, home, &tile, serial));
+        let workspace = tiled.unwrap_or_else(|| self.kept_desktop(set, home));
         let group = Group {
             serial,
             tabs: vec![window],
@@ -2201,14 +2247,15 @@ impl Desktop {
     }
 
     /// The workspace of `set` a frame kept, `frame`, fills a part of, as
-    /// `tile` says, made again from the desktop `desktop` if it is the first
-    /// to come back to it, and shown if it was; the frame is put in that
-    /// part. None if that part is not there to fill, as where another
-    /// frame has it, and the frame goes back to the desktop.
+    /// `tile` says, made again from the desktop `home`, by its number and
+    /// its name as [`Kept`] says them, if it is the first to come back to
+    /// it, and shown if it was; the frame is put in that part. None if
+    /// that part is not there to fill, as where another frame has it, and
+    /// the frame goes back to the desktop.
     fn tiled_again(
         &mut self,
         set: usize,
-        desktop: usize,
+        home: (usize, Option<usize>),
         tile: &Tile,
         frame: u64,
     ) -> Option<usize> {
@@ -2216,7 +2263,7 @@ impl Desktop {
         let known = |workspace: &Workspace| Some(&workspace.id) == made;
         let found = self.sets[set].workspaces.iter().position(known);
         let workspace = found.unwrap_or_else(|| {
-            let origin = self.reach(set, desktop);
+            let origin = self.kept_desktop(set, home);
             let made = WorkspaceId(self.serial());
             let set = &mut self.sets[set];
             let mut workspace = Workspace::new(made, None);
@@ -2261,19 +2308,34 @@ impl Desktop {
             let shared = showing.solo.is_some_and(Tiling::shared);
             shared.then_some(showing.id.0)
         });
+        let order = self.sets.iter().map(|set| {
+            let desktops = set.desktops().into_iter();
+            Some(desktops.map(|at| set.workspaces[at].slot).collect())
+        });
         Desk {
             shown: shown.collect(),
             made: made.collect(),
             current: self.current,
+            order: order.collect(),
         }
     }
 
     /// Has each output show the desktop `desk` says, and the one it says
     /// have the keyboard, as far as there are those outputs; and a
     /// workspace for windows it says one showed, once it is made again.
+    ///
+    /// Each output's desktops are put in the order it says, where it says
+    /// one, those of the names it does not know after them; one it says
+    /// had no name is made again as a window kept on it comes back, or as
+    /// it is shown, in its place in that order (ADR 121).
     pub fn set_desk(&mut self, desk: &Desk) {
         for (set, shown) in desk.shown.iter().enumerate().take(self.sets.len()) {
-            let workspace = self.reach(set, *shown);
+            let mut slot = None;
+            if let Some(order) = desk.order.get(set).and_then(Option::as_ref) {
+                self.order(set, order);
+                slot = order.get(*shown).copied().flatten();
+            }
+            let workspace = self.kept_desktop(set, (*shown, slot));
             self.turn(set, workspace);
         }
         let made = desk.made.iter().enumerate().take(self.sets.len());
@@ -2281,6 +2343,61 @@ impl Desktop {
             let _ = made.map(|made| self.restoring.shown.insert(made, set));
         }
         self.current = desk.current.min(self.sets.len() - 1);
+    }
+
+    /// Puts the desktops of `set` in the order kept, `order`, as far as it
+    /// names those there are, and keeps where each was in it.
+    fn order(&mut self, set: usize, order: &[Option<usize>]) {
+        self.restoring.ordered.insert(set);
+        let workspaces = self.sets[set].workspaces.iter();
+        let desktops = workspaces.filter(|workspace| workspace.solo.is_none());
+        let known = desktops.filter_map(|desktop| {
+            let place = |slot: usize| order.iter().position(|kept| *kept == Some(slot));
+            desktop.slot.and_then(place).map(|at| (desktop.id, at))
+        });
+        let known: Vec<(WorkspaceId, usize)> = known.collect();
+        self.restoring.was.extend(known);
+        let was = &self.restoring.was;
+        self.sets[set].arrange(|desktop| was.get(&desktop.id).copied());
+    }
+
+    /// The desktop of `set` a window kept on its desktop `home`, by its
+    /// number and its name as [`Kept`] says them, goes back to: the one of
+    /// that name, wherever it is; where the order was kept, one with no name
+    /// made again in its place in it, once; or else the one of that number,
+    /// as [`Desktop::reach`] has it.
+    fn kept_desktop(&mut self, set: usize, (desktop, slot): (usize, Option<usize>)) -> usize {
+        let workspaces = &self.sets[set].workspaces;
+        let named =
+            |on: &Workspace| on.solo.is_none() && slot.is_some_and(|slot| on.slot == Some(slot));
+        if let Some(at) = workspaces.iter().position(named) {
+            return at;
+        }
+        let room = self.sets[set].desktops().len() < Self::MOST_WORKSPACES;
+        if !room || !self.restoring.ordered.contains(&set) {
+            return self.reach(set, desktop);
+        }
+        // Made already, it is wherever it now is, unless it has gone.
+        let made = self.restoring.made.get(&(set, desktop));
+        let found = made.and_then(|made| workspaces.iter().position(|on| on.id == *made));
+        if let Some(at) = found {
+            return at;
+        }
+        // Before the first desktop that was after it, or not in the order.
+        let was = &self.restoring.was;
+        let after =
+            |on: &Workspace| on.solo.is_none() && was.get(&on.id).is_none_or(|was| *was > desktop);
+        let at = workspaces
+            .iter()
+            .position(after)
+            .unwrap_or(workspaces.len());
+        let id = WorkspaceId(self.serial());
+        let shown = &mut self.sets[set];
+        shown.workspaces.insert(at, Workspace::new(id, None));
+        shown.active += usize::from(shown.active >= at);
+        self.restoring.made.insert((set, desktop), id);
+        self.restoring.was.insert(id, desktop);
+        at
     }
 
     /// Whether the rules say windows of `app_id` with `title` are framed,
@@ -8458,7 +8575,8 @@ mod tests {
             Desk {
                 shown: vec![0, 2],
                 made: vec![None, None],
-                current: 1
+                current: 1,
+                order: vec![Some(vec![Some(0), Some(1), Some(2)]); 2],
             }
         );
 
@@ -8471,6 +8589,8 @@ mod tests {
             shown: vec![9, 9, 9],
             made: vec![Some(5), Some(6), Some(7)],
             current: 7,
+            // Kept by a compositor before the order was.
+            order: Vec::new(),
         });
         assert_eq!(back.desk().current, 1);
 
@@ -8482,6 +8602,154 @@ mod tests {
         let video = open(&mut desktop, "video");
         desktop.set_fullscreen(video, true);
         assert_eq!(desktop.desk().shown, [1]);
+    }
+
+    /// Four named workspaces out of the configuration's order, with one
+    /// made between them: closed, "web" came back at the end once a name
+    /// was added (ADR 121). `code, chat, -, web, mail`, with a window on
+    /// code, on the one made, and on web, which is shown.
+    fn out_of_order() -> (Desktop, [WindowId; 3]) {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        desktop.close_workspace(0);
+        let editor = open(&mut desktop, "editor");
+        desktop.switch_workspace(2);
+        let film = open(&mut desktop, "film");
+        desktop.set_workspaces(&["web", "code", "chat", "mail"]);
+        desktop.switch_workspace(3);
+        let page = open(&mut desktop, "page");
+        assert_eq!(
+            names(&desktop),
+            named(&["code", "chat", "-", "web", "mail"])
+        );
+        (desktop, [editor, film, page])
+    }
+
+    /// A desktop as a compositor started anew has it, before anything kept
+    /// comes back: its workspaces as the configuration has them.
+    fn started_anew() -> Desktop {
+        let mut back = Desktop::new(Settings::default(), 1);
+        back.set_outputs(vec![SCREEN]);
+        back.set_workspaces(&["web", "code", "chat", "mail"]);
+        back
+    }
+
+    #[test]
+    fn the_order_of_the_desktops_comes_back_with_each_window_in_it_whatever_order_they_come_in() {
+        let (desktop, windows) = out_of_order();
+        let kept = windows.map(|window| desktop.kept(window).unwrap());
+        assert_eq!(
+            kept.map(|kept| (kept.desktop, kept.slot)),
+            [(0, Some(1)), (2, None), (3, Some(0))]
+        );
+        let desk = desktop.desk();
+        let order = vec![Some(1), Some(2), None, Some(0), Some(3)];
+        assert_eq!(desk.order, [Some(order)]);
+        let place = |desktop: &Desktop, id| desktop.workspace_of(id);
+
+        for arrival in [[0, 1, 2], [2, 1, 0], [1, 2, 0]] {
+            let mut back = started_anew();
+            back.set_desk(&desk);
+            let ids =
+                arrival.map(|at| (at, back.add_window_kept("app", "window", true, &kept[at])));
+            assert_eq!(names(&back), names(&desktop), "{arrival:?}");
+            for (at, id) in ids {
+                assert_eq!(
+                    place(&back, id),
+                    place(&desktop, windows[at]),
+                    "{arrival:?}"
+                );
+            }
+            assert_eq!(back.desk(), desk, "{arrival:?}");
+        }
+    }
+
+    #[test]
+    fn a_desktop_with_no_name_shown_is_made_again_in_its_place_with_nothing_on_it_yet() {
+        let (mut desktop, _) = out_of_order();
+        desktop.switch_workspace(2);
+        let desk = desktop.desk();
+        let mut back = started_anew();
+        back.set_desk(&desk);
+        assert_eq!(names(&back), names(&desktop));
+        assert_eq!(back.desk(), desk);
+    }
+
+    #[test]
+    fn a_window_kept_on_a_named_desktop_comes_back_to_it_even_without_the_order() {
+        let (desktop, windows) = out_of_order();
+        let kept = desktop.kept(windows[2]).unwrap();
+        let mut back = started_anew();
+        let page = back.add_window_kept("page", "window", true, &kept);
+        assert_eq!(back.workspace_of(page), Some(0), "on web, where it is now");
+        // And by its number, one with no name.
+        let film = back.add_window_kept("film", "window", true, &desktop.kept(windows[1]).unwrap());
+        assert_eq!(back.workspace_of(film), Some(2));
+    }
+
+    #[test]
+    fn a_desktop_with_no_name_gone_again_before_the_rest_of_its_windows_come_is_made_again() {
+        let (mut desktop, [_, film, _]) = out_of_order();
+        let reel = open(&mut desktop, "reel");
+        desktop.move_to_workspace(reel, 2);
+        let clip = open(&mut desktop, "clip");
+        desktop.move_to_workspace(clip, 2);
+        let kept = [film, reel, clip].map(|window| desktop.kept(window).unwrap());
+        let mut back = started_anew();
+        back.set_desk(&desktop.desk());
+        let first = back.add_window_kept("film", "window", true, &kept[0]);
+        // Gone with its window, as it is not shown.
+        back.remove_window(first);
+        assert_eq!(names(&back), named(&["code", "chat", "web", "mail"]));
+        let second = back.add_window_kept("reel", "window", true, &kept[1]);
+        assert_eq!(back.workspace_of(second), Some(2), "in its place again");
+        let third = back.add_window_kept("clip", "window", true, &kept[2]);
+        assert_eq!(back.workspace_of(third), Some(2), "and the next with it");
+        assert_eq!(names(&back), named(&["code", "chat", "-", "web", "mail"]));
+    }
+
+    #[test]
+    fn an_order_kept_names_only_the_names_there_are_now() {
+        let mut back = started_anew();
+        let order = vec![Some(7), Some(3), None, Some(0)];
+        back.set_desk(&Desk {
+            shown: vec![1],
+            made: vec![None],
+            current: 0,
+            order: vec![Some(order)],
+        });
+        // "mail", then "web", then those it does not name, as they were.
+        assert_eq!(names(&back), named(&["mail", "web", "code", "chat"]));
+        // A window kept on a name past the last is put back by its number,
+        // in its place in the order: it had the first.
+        let kept = Kept {
+            output: 0,
+            desktop: 0,
+            slot: Some(7),
+            geometry: Rect::new(POINTER, SIZE),
+            states: States::default(),
+            standing: Standing::default(),
+            under: 0,
+            focused: false,
+            shown: false,
+            tab: None,
+            tile: None,
+        };
+        let id = back.add_window_kept("lost", "window", true, &kept);
+        assert_eq!(back.workspace_of(id), Some(0));
+        assert_eq!(names(&back), named(&["-", "mail", "web", "code", "chat"]));
+        // One with no name goes before the first that was after it, and
+        // before those the order did not name.
+        for desktop in [2, 5] {
+            let kept = Kept {
+                desktop,
+                slot: None,
+                ..kept
+            };
+            back.add_window_kept("made", "window", true, &kept);
+        }
+        let order = ["-", "mail", "-", "web", "-", "code", "chat"];
+        assert_eq!(names(&back), named(&order));
     }
 
     #[test]

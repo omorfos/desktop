@@ -501,7 +501,18 @@ and fails while that is other than what 3e still has to come.
   was, the desktop a fullscreen window came from, shown as the window
   came back, gave way to the window's workspace, and with it the
   keyboard, though the user had gone back to the desktop. A place
-  written before says it was not.
+  written before says it was not. Since workspaces can be put in another
+  order (ADR 121), a window's place says, after its desktop's number,
+  the name that desktop has, by where it is among the configuration's
+  names (`2@0`), and begins `v3`; and where the session is says the order
+  of each output's desktops, each by its name or `-`, and begins `d3`.
+  The next compositor puts its desktops in that order, and a window goes
+  back to the desktop of its name, wherever that is, before the one of
+  its number: so a window still finds its desktop if the order is lost,
+  as where the session is is kept in one record and windows each in
+  their own. One with no name is made again in its place in the order,
+  once, by the first of its windows to come back. What was written
+  before says no name and no order, and is read as it was.
 - **A window's icon is given it again** (3c): what gives it is kept as
   the window's own, each window its own, and made again once everything
   else is, as the icon may have been made after the window.

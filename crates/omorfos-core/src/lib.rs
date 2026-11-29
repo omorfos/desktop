@@ -32,8 +32,8 @@ mod system;
 pub use credits::{Credit, Credits, credits};
 pub use decoration::{Button, CORNER, Decoration, Edges, GRIP, Metrics, Part, Side, resize};
 pub use desktop::{
-    Arrangement, Desk, Desktop, Frame, Half, Home, Kept, Line, Listed, Offer, Opening, Place,
-    Screen, Settings, Showing, Standing, States, Tab, Tile, Window, WindowId, WorkspaceId,
+    Arrangement, Desk, Desktop, Frame, Half, Home, Kept, Line, Listed, Offer, Opening, Order,
+    Place, Screen, Settings, Showing, Standing, States, Tab, Tile, Window, WindowId, WorkspaceId,
 };
 pub use identity::Identity;
 pub use keys::{KeyChains, KeyOutcome};

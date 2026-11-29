@@ -1922,6 +1922,70 @@ fn the_desktop_shown_is_shown_again_though_a_window_kept_is_fullscreen_on_anothe
     );
 }
 
+#[test]
+fn the_order_of_the_desktops_and_the_windows_on_each_come_back_with_the_next_compositor() {
+    let relayed = Relayed::new();
+    let configure = |session: &mut Session, names: &str| {
+        session.write_config("config.yaml", &format!("workspaces: [{names}]\n"));
+        session.compositor_mut().reload_config();
+    };
+    let (mut first, first_holder) =
+        relayed.compositor_with(|session| configure(session, "web, code"));
+    let mut programs: Vec<_> = (0..2)
+        .map(|_| first.adopt(UnixStream::connect(&relayed.path).unwrap()))
+        .collect();
+    // One made third, and then a name added after it, out of the
+    // configuration's order (ADR 121).
+    let workspace = omorfos_config::WorkspaceNumber::clamped;
+    first
+        .compositor_mut()
+        .perform(&Action::Workspace(workspace(3)));
+    first.open(&mut programs[0], "film", (200, 100), RED);
+    configure(&mut first, "web, code, mail");
+    first
+        .compositor_mut()
+        .perform(&Action::Workspace(workspace(4)));
+    first.open(&mut programs[1], "mail", (200, 100), BLUE);
+    first.step();
+    let names = |session: &Session| -> Vec<Option<String>> {
+        let places = session.compositor().desktop().workspaces();
+        places
+            .map(|place| place.name.map(|name| name.to_string()))
+            .collect()
+    };
+    let places = |session: &Session| -> Vec<(String, Option<usize>)> {
+        let desktop = session.compositor().desktop();
+        let mut places: Vec<_> = desktop
+            .windows()
+            .map(|listed| (listed.window.app_id.clone(), Some(listed.workspace)))
+            .collect();
+        places.sort();
+        places
+    };
+    let before = (
+        names(&first),
+        places(&first),
+        first.compositor().desktop().desk(),
+    );
+    let web = Some("web".to_owned());
+    assert_eq!(before.0[0], web);
+    assert_eq!(before.0[2], None, "the one made between");
+
+    drop((first, first_holder));
+    relayed.step();
+    relayed.step();
+    let (mut second, _holder) =
+        relayed.compositor_with(|session| configure(session, "web, code, mail"));
+    second.eventually(|session| session.compositor().desktop().windows().count() == 2);
+    second.step();
+    let after = (
+        names(&second),
+        places(&second),
+        second.compositor().desktop().desk(),
+    );
+    assert_eq!(after, before);
+}
+
 /// What the compositor of `session` says it has, asked over IPC by `peer`.
 #[track_caller]
 fn state_of(session: &mut Session, peer: &mut omorfos_ipc::Client) -> omorfos_ipc::State {

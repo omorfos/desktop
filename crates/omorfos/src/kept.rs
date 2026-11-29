@@ -8,7 +8,10 @@
 //! written, and what names it is not read, so that window comes back as a
 //! new one would. A window's place begins `v2` from when it says the tab
 //! and the part it has; one without is read as it was first written, by a
-//! compositor before, as one of neither.
+//! compositor before, as one of neither. It begins `v3` from when it says
+//! the name of its desktop, after its number (`2@0`, ADR 121), which one
+//! written before is read as not having; and the session begins `d3` from
+//! when it says the order of each output's desktops.
 
 use std::collections::HashMap;
 use std::os::fd::{AsFd, OwnedFd};
@@ -18,7 +21,7 @@ use std::os::fd::{AsFd, OwnedFd};
 type Named<'a> = Vec<(&'a str, u32)>;
 
 use omorfos_core::geometry::{Point, Rect, Size};
-use omorfos_core::{Desk, Kept, Standing, States, Tab, Tile};
+use omorfos_core::{Desk, Kept, Order, Standing, States, Tab, Tile};
 use omorfos_ipc::relay::{self, Hand};
 use smithay::reexports::wayland_server::Resource;
 use smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle;
@@ -93,9 +96,19 @@ impl Compositor {
                 .iter()
                 .position(|head| head.output.name() == name)
         };
-        for (name, workspace, made) in shown {
+        // What this compositor has as the order is the configuration's.
+        desk.order.fill(None);
+        for Shown {
+            name,
+            desktop,
+            made,
+            order,
+        } in shown
+        {
             let at = named(name).filter(|at| *at < desk.shown.len());
-            let _ = at.map(|at| (desk.shown[at], desk.made[at]) = (workspace, made));
+            let _ = at.map(|at| {
+                (desk.shown[at], desk.made[at], desk.order[at]) = (desktop, made, order);
+            });
         }
         desk.current = named(current).unwrap_or(desk.current);
         self.desktop.set_desk(&desk);
@@ -257,9 +270,13 @@ pub(crate) fn place(kept: &Kept, output: &str) -> String {
         .tab
         .map_or_else(|| "-".to_owned(), |tab| format!("{}:{}", tab.frame, tab.at));
     let tile = kept.tile.map_or_else(|| "-".to_owned(), |tile| cut(&tile));
+    let desktop = kept.slot.map_or_else(
+        || kept.desktop.to_string(),
+        |slot| format!("{}@{slot}", kept.desktop),
+    );
     format!(
-        "v2 {} {} {} {} {} {flags} {} {tab} {tile} {output}",
-        kept.desktop, origin.x, origin.y, size.width, size.height, kept.under
+        "v3 {desktop} {} {} {} {} {flags} {} {tab} {tile} {output}",
+        origin.x, origin.y, size.width, size.height, kept.under
     )
 }
 
@@ -310,15 +327,33 @@ fn read_tab(text: &str, shown: bool) -> Option<Tab> {
     })
 }
 
+/// Which version `text` was written in, by its prefix, `third` or
+/// `second`, or neither for the first: whether it is the third, whether
+/// it is the second or later, and what follows the prefix. One version
+/// only, so that `v3 v2` is no version.
+fn version<'a>(text: &'a str, third: &str, second: &str) -> (bool, bool, &'a str) {
+    if let Some(text) = text.strip_prefix(third) {
+        return (true, true, text);
+    }
+    text.strip_prefix(second)
+        .map_or((false, false, text), |text| (false, true, text))
+}
+
 /// Where a window is, as [`place`] wrote it, and the name of its output;
 /// the output it says is the first, to be found by that name.
 pub(crate) fn read_place(text: &str) -> Option<(Kept, String)> {
-    let (second, text) = text
-        .strip_prefix("v2 ")
-        .map_or((false, text), |text| (true, text));
+    let (third, second, text) = version(text, "v3 ", "v2 ");
     let mut words = text.splitn(if second { 10 } else { 8 }, ' ');
+    // There is always a first word, if an empty one.
+    let word = words.next().map(|word| (word, word.split_once('@')));
+    let (desktop, slot) = match word {
+        Some((_, Some((desktop, slot)))) if third => (desktop, Some(slot.parse().ok()?)),
+        Some((word, None)) => (word, None),
+        Some((_, Some(_))) | None => return None,
+    };
+    let desktop = desktop.parse::<i64>().ok()?;
     let mut number = || words.next()?.parse::<i64>().ok();
-    let (desktop, x, y) = (number()?, number()?, number()?);
+    let (x, y) = (number()?, number()?);
     let (width, height) = (number()?, number()?);
     let flags = words.next()?;
     let under = words.next()?.parse().ok()?;
@@ -347,6 +382,7 @@ pub(crate) fn read_place(text: &str) -> Option<(Kept, String)> {
     let kept = Kept {
         output: 0,
         desktop: usize::try_from(desktop).ok()?,
+        slot,
         geometry,
         states: States {
             maximized: set('m'),
@@ -370,7 +406,9 @@ pub(crate) fn read_place(text: &str) -> Option<(Kept, String)> {
 /// How the relay keeps where the session is: `desk`, with the outputs it
 /// counts named by `names`, where the pointer is, `pointer`, and the parts
 /// of the session it keeps, `parts`. It begins `d2` from when it says the
-/// parts; one without, written before, is read as saying none.
+/// parts; one without, written before, is read as saying none. It begins
+/// `d3` from when each output says, after `=`, the order of its desktops,
+/// each by the name it has or `-` (ADR 121); one written before says none.
 pub(crate) fn desk(
     desk: &Desk,
     pointer: (i32, i32),
@@ -378,11 +416,22 @@ pub(crate) fn desk(
     parts: &[(&str, u32)],
 ) -> String {
     let current = names.get(desk.current).map_or("", String::as_str);
-    let shown = names.iter().zip(desk.shown.iter().zip(&desk.made));
+    let order = desk.order.iter().map(|order| {
+        let slots = order.iter().flatten();
+        let slots = slots.map(|slot| slot.map_or_else(|| "-".to_owned(), |slot| slot.to_string()));
+        let slots: Vec<String> = slots.collect();
+        order.as_ref().map(|_| format!("={}", slots.join(",")))
+    });
+    let shown = names
+        .iter()
+        .zip(desk.shown.iter().zip(&desk.made).zip(order));
     let shown: Vec<String> = shown
-        .map(|(name, (shown, made))| match made {
-            Some(made) => format!("{name}:{shown}/{made}"),
-            None => format!("{name}:{shown}"),
+        .map(|(name, ((shown, made), order))| {
+            let order = order.unwrap_or_default();
+            match made {
+                Some(made) => format!("{name}:{shown}/{made}{order}"),
+                None => format!("{name}:{shown}{order}"),
+            }
         })
         .collect();
     let parts: Vec<String> = parts
@@ -395,19 +444,32 @@ pub(crate) fn desk(
         parts.join(",")
     };
     format!(
-        "d2 {} {} {current} {parts} {}",
+        "d3 {} {} {current} {parts} {}",
         pointer.0,
         pointer.1,
         shown.join(" ")
     )
 }
 
+/// What an output shows, and the order of its desktops, as [`desk`] wrote
+/// them.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Shown<'a> {
+    /// The output's name.
+    pub(crate) name: &'a str,
+    /// The desktop it shows.
+    pub(crate) desktop: usize,
+    /// The workspace made for windows to share it shows, if it does.
+    pub(crate) made: Option<u64>,
+    /// The order of its desktops, if it was written.
+    pub(crate) order: Option<Order>,
+}
+
 /// Where the session is, as [`desk`] wrote it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Said<'a> {
-    /// The desktop each output shows, by its name, and the workspace made
-    /// for windows to share it shows, if it does.
-    pub(crate) shown: Vec<(&'a str, usize, Option<u64>)>,
+    /// What each output shows, by its name.
+    pub(crate) shown: Vec<Shown<'a>>,
     /// The name of the output with the keyboard.
     pub(crate) current: &'a str,
     /// Where the pointer is.
@@ -418,9 +480,7 @@ pub(crate) struct Said<'a> {
 
 /// Where the session is, as [`desk`] wrote it.
 pub(crate) fn read_desk(text: &str) -> Option<Said<'_>> {
-    let (second, text) = text
-        .strip_prefix("d2 ")
-        .map_or((false, text), |text| (true, text));
+    let (third, second, text) = version(text, "d3 ", "d2 ");
     let mut words = text.split(' ');
     let x = words.next().and_then(|word| word.parse().ok())?;
     let y = words.next().and_then(|word| word.parse().ok())?;
@@ -432,19 +492,39 @@ pub(crate) fn read_desk(text: &str) -> Option<Said<'_>> {
     };
     let shown = words.filter(|word| !word.is_empty()).map(|word| {
         let (name, shown) = word.rsplit_once(':')?;
+        let (shown, order) = match shown.split_once('=') {
+            Some((shown, order)) if third => (shown, Some(read_order(order)?)),
+            Some(_) => return None,
+            None => (shown, None),
+        };
         let (shown, made) = match shown.split_once('/') {
             Some((shown, made)) => (shown, Some(made.parse().ok()?)),
             None => (shown, None),
         };
-        Some((name, shown.parse().ok()?, made))
+        Some(Shown {
+            name,
+            desktop: shown.parse().ok()?,
+            made,
+            order,
+        })
     });
-    let shown: Option<Vec<(&str, usize, Option<u64>)>> = shown.collect();
+    let shown: Option<Vec<Shown<'_>>> = shown.collect();
     Some(Said {
         shown: shown?,
         current,
         pointer: (x, y),
         parts,
     })
+}
+
+/// The order of an output's desktops, as [`desk`] wrote it: none for an
+/// output with none, which there never is.
+fn read_order(text: &str) -> Option<Order> {
+    let slots = text.split(',').map(|slot| match slot {
+        "-" => Some(None),
+        slot => slot.parse().ok().map(Some),
+    });
+    slots.collect()
 }
 
 /// The parts of the session the relay keeps, as [`desk`] wrote them.
@@ -467,6 +547,7 @@ mod tests {
         Kept {
             output: 0,
             desktop: 2,
+            slot: None,
             geometry: Rect::new(Point::new(-10, 20), Size::new(640, 480)),
             states: States {
                 maximized: true,
@@ -489,7 +570,7 @@ mod tests {
     #[test]
     fn where_a_window_is_is_read_as_it_is_written() {
         let written = place(&kept(), "DP-1");
-        assert_eq!(written, "v2 2 -10 20 640 480 mnacw 3 - - DP-1");
+        assert_eq!(written, "v3 2 -10 20 640 480 mnacw 3 - - DP-1");
         assert_eq!(read_place(&written), Some((kept(), "DP-1".to_owned())));
         let plain = Kept {
             states: States::default(),
@@ -499,8 +580,35 @@ mod tests {
             ..kept()
         };
         let written = place(&plain, "eDP-1");
-        assert_eq!(written, "v2 2 -10 20 640 480 - 3 - - eDP-1");
+        assert_eq!(written, "v3 2 -10 20 640 480 - 3 - - eDP-1");
         assert_eq!(read_place(&written), Some((plain, "eDP-1".to_owned())));
+    }
+
+    #[test]
+    fn the_name_of_a_windows_desktop_is_read_as_it_is_written() {
+        let named = Kept {
+            slot: Some(1),
+            ..kept()
+        };
+        let written = place(&named, "DP-1");
+        assert_eq!(written, "v3 2@1 -10 20 640 480 mnacw 3 - - DP-1");
+        assert_eq!(read_place(&written), Some((named, "DP-1".to_owned())));
+    }
+
+    #[test]
+    fn a_place_written_before_desktops_had_names_is_read_as_having_none() {
+        let read = read_place("v2 2 -10 20 640 480 mnacw 3 - - DP-1");
+        assert_eq!(read, Some((kept(), "DP-1".to_owned())));
+        // Nor could it have said one.
+        assert_eq!(read_place("v2 2@1 -10 20 640 480 mnacw 3 - - DP-1"), None);
+        assert_eq!(read_place("2@1 -10 20 640 480 mnac 3 DP-1"), None);
+        assert_eq!(read_place("v3 2@x -10 20 640 480 mnacw 3 - - DP-1"), None);
+        assert_eq!(read_place("v3 x@1 -10 20 640 480 mnacw 3 - - DP-1"), None);
+        // One version at a time.
+        assert_eq!(
+            read_place("v3 v2 2@1 -10 20 640 480 mnacw 3 - - DP-1"),
+            None
+        );
     }
 
     #[test]
@@ -523,7 +631,7 @@ mod tests {
         let written = place(&shared, "DP-1");
         assert_eq!(
             written,
-            "v2 2 -10 20 640 480 mnactw 3 12:1 7:3:s:30000:32768:65536:1101 DP-1"
+            "v3 2 -10 20 640 480 mnactw 3 12:1 7:3:s:30000:32768:65536:1101 DP-1"
         );
         assert_eq!(read_place(&written), Some((shared, "DP-1".to_owned())));
         let hidden = Kept {
@@ -592,28 +700,46 @@ mod tests {
         }
     }
 
+    /// What an output shows, as [`read_desk`] gives it.
+    fn shown(name: &str, desktop: usize, made: Option<u64>, order: Option<Order>) -> Shown<'_> {
+        Shown {
+            name,
+            desktop,
+            made,
+            order,
+        }
+    }
+
     #[test]
     fn where_the_session_is_is_read_as_it_is_written() {
         let names = ["eDP-1".to_owned(), "DP-1".to_owned()];
-        let shown = Desk {
+        let first = vec![Some(1), None, Some(0)];
+        let desk_of = Desk {
             shown: vec![0, 2],
             made: vec![None, Some(9)],
             current: 1,
+            order: vec![Some(first.clone()), None],
         };
         let parts = [("panel", 12), ("keeper", 34)];
-        let written = desk(&shown, (400, -3), &names, &parts);
+        let written = desk(&desk_of, (400, -3), &names, &parts);
         assert_eq!(
             written,
-            "d2 400 -3 DP-1 panel:12,keeper:34 eDP-1:0 DP-1:2/9"
+            "d3 400 -3 DP-1 panel:12,keeper:34 eDP-1:0=1,-,0 DP-1:2/9"
         );
         let read = read_desk(&written);
         let said = Said {
-            shown: vec![("eDP-1", 0, None), ("DP-1", 2, Some(9))],
+            shown: vec![
+                shown("eDP-1", 0, None, Some(first)),
+                shown("DP-1", 2, Some(9), None),
+            ],
             current: "DP-1",
             pointer: (400, -3),
             parts: parts.to_vec(),
         };
         assert_eq!(read, Some(said));
+        let made = "d3 1 2 a - b:1/9=-";
+        let said = read_desk(made).map(|said| said.shown);
+        assert_eq!(said, Some(vec![shown("b", 1, Some(9), Some(vec![None]))]));
         // With no output, there is nothing to name, and with no part kept,
         // none.
         let alone = desk(
@@ -621,6 +747,7 @@ mod tests {
                 shown: vec![0],
                 made: vec![None],
                 current: 0,
+                order: vec![Some(vec![Some(0)])],
             },
             (0, 0),
             &[],
@@ -641,7 +768,16 @@ mod tests {
             "d2 1 2 a panel:x",
             "d2 1 2 a -,panel:1",
         ];
-        for text in bad.chain(parts) {
+        // An order only where it can be said, and of names or none.
+        let orders = [
+            "d2 1 2 a - b:1=0",
+            "d3 1 2 a - b:1=x",
+            "d3 1 2 a - b:1=0,,1",
+            "d3 1 2 a - b:1=",
+            // One version at a time.
+            "d3 d2 1 2 a - b:1=0",
+        ];
+        for text in bad.chain(parts).chain(orders) {
             assert_eq!(read_desk(text), None, "{text:?}");
         }
     }
@@ -649,11 +785,23 @@ mod tests {
     #[test]
     fn where_the_session_was_written_before_parts_were_is_read_as_naming_none() {
         let said = Said {
-            shown: vec![("eDP-1", 1, None)],
+            shown: vec![shown("eDP-1", 1, None, None)],
             current: "eDP-1",
             pointer: (4, 5),
             parts: Vec::new(),
         };
         assert_eq!(read_desk("4 5 eDP-1 eDP-1:1"), Some(said));
+    }
+
+    #[test]
+    fn where_the_session_was_written_before_the_order_was_is_read_as_saying_none() {
+        let read = read_desk("d2 4 5 eDP-1 panel:1 eDP-1:1/3");
+        let said = Said {
+            shown: vec![shown("eDP-1", 1, Some(3), None)],
+            current: "eDP-1",
+            pointer: (4, 5),
+            parts: vec![("panel", 1)],
+        };
+        assert_eq!(read, Some(said));
     }
 }
