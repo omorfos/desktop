@@ -45,6 +45,13 @@ pub(crate) const ABOUT: About = About {
         ),
         ("config reload", "Re-read the configuration, then check it"),
         (
+            "config set KEY VALUE",
+            "Set KEY of config.yaml, written with dots as appearance.reduce_motion, to VALUE, \
+             keeping the rest of the file as it is; refused, and the file left alone, where the \
+             file would not be read. The compositor takes it up as it takes up any change. \
+             Works without a running compositor",
+        ),
+        (
             "report [--whole]",
             "Print what a report of a fault needs, for you to look over before handing it on: \
              versions, graphics cards, screens, state, configuration, the session's logs and \
@@ -63,6 +70,7 @@ pub(crate) const ABOUT: About = About {
         "omorfosctl action close",
         "omorfosctl action workspace 2",
         "omorfosctl action spawn foot --title scratch",
+        "omorfosctl config set appearance.reduce_motion true",
         "omorfosctl report > omorfos-report.txt",
     ],
     notes: "It exits with 0 on success, 1 on failure or if `config check` found problems, and 2 \
@@ -86,6 +94,7 @@ enum Command {
     Check,
     Reload,
     Report { whole: bool },
+    Set { key: String, value: String },
 }
 
 /// Reads the arguments: an optional `--socket PATH`, then a command.
@@ -105,6 +114,10 @@ fn parse(arguments: &[String]) -> Result<(Option<PathBuf>, Command), String> {
         ["watch"] => Command::Watch,
         ["config", "check"] => Command::Check,
         ["config", "reload"] => Command::Reload,
+        ["config", "set", key, value] => Command::Set {
+            key: (*key).to_owned(),
+            value: (*value).to_owned(),
+        },
         ["report"] => Command::Report { whole: false },
         ["report", "--whole"] => Command::Report { whole: true },
         ["activate", id] => {
@@ -208,12 +221,39 @@ pub(crate) fn run(
             report::write(places, asked, whole, out);
             return ExitCode::SUCCESS;
         }
+        // Written to the file, which the compositor follows, running or not.
+        Command::Set { key, value } => return set(places, &key, &value, err),
         _ => {}
     }
     let connected = connect(chosen.or(socket));
     match connected.and_then(|mut client| execute(&command, &mut client, out)) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
+        Err(problem) => {
+            let _ = writeln!(err, "omorfosctl: {problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Sets `key` of `config.yaml`, its parts joined by dots, to `value`, in
+/// the configuration `places` names, saying to `err` why not where it
+/// cannot (#180, finding 12).
+fn set(places: &Places, key: &str, value: &str, err: &mut dyn Write) -> ExitCode {
+    let path: Vec<&str> = key.split('.').collect();
+    let change = (path.as_slice(), omorfos_config::edit::Value::Read(value));
+    let changed = places
+        .config
+        .as_deref()
+        .ok_or_else(|| {
+            "cannot tell where the configuration is: set XDG_CONFIG_HOME or HOME".to_owned()
+        })
+        .and_then(|directory| {
+            omorfos_config::edit::change(directory, &[change])
+                .map_err(|why| format!("config.yaml was left as it was: {why}"))
+        });
+    match changed {
+        Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             let _ = writeln!(err, "omorfosctl: {problem}");
             ExitCode::FAILURE
@@ -634,6 +674,85 @@ mod tests {
             assert!(out.contains("\nWindows:\n  close "), "{out}");
             assert!(out.lines().all(|line| line.len() <= 80), "{out}");
         }
+    }
+
+    /// Runs `arguments` with the configuration in `directory`, no
+    /// compositor being needed.
+    fn configured(directory: &std::path::Path, arguments: &[&str]) -> (ExitCode, String, String) {
+        let arguments: Vec<String> = arguments.iter().map(ToString::to_string).collect();
+        let places = Places {
+            config: Some(directory.to_owned()),
+            ..nowhere()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run(&arguments, None, &places, &mut out, &mut err);
+        let said = |bytes| String::from_utf8(bytes).unwrap();
+        (code, said(out), said(err))
+    }
+
+    #[test]
+    fn config_set_changes_a_value_in_config_yaml_and_keeps_the_rest_as_written() {
+        let directory = TempDir::new().unwrap();
+        let file = directory.path().join("config.yaml");
+        let was = "# Mine.\nappearance:\n  scheme: light # as I like it\n";
+        std::fs::write(&file, was).unwrap();
+        let set = ["config", "set", "appearance.reduce_motion", "true"];
+        let (code, out, err) = configured(directory.path(), &set);
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (ExitCode::SUCCESS, "", "")
+        );
+        let now = std::fs::read_to_string(&file).unwrap();
+        assert!(now.starts_with(was), "{now}");
+        assert!(
+            now.ends_with("  reduce_motion: true\n"),
+            "as YAML reads it: {now}"
+        );
+        let loaded =
+            omorfos_config::Config::load(directory.path(), &omorfos_config::Config::default()).0;
+        assert!(loaded.general.appearance.reduce_motion, "{now}");
+    }
+
+    #[test]
+    fn config_set_makes_config_yaml_where_there_is_none() {
+        let directory = TempDir::new().unwrap();
+        let place = directory.path().join("omorfos");
+        let set = ["config", "set", "appearance.reduce_transparency", "true"];
+        let (code, ..) = configured(&place, &set);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let loaded = omorfos_config::Config::load(&place, &omorfos_config::Config::default()).0;
+        assert!(loaded.general.appearance.reduce_transparency);
+    }
+
+    #[test]
+    fn config_set_refuses_what_would_not_be_read_and_leaves_the_file_alone() {
+        let directory = TempDir::new().unwrap();
+        let file = directory.path().join("config.yaml");
+        std::fs::write(&file, "appearance: { scheme: dark }\n").unwrap();
+        for (key, value) in [
+            ("appearance.reduce_motion", "often"),
+            ("appearance.nonsense", "true"),
+            ("appearance.scheme", "light"),
+        ] {
+            let (code, out, err) = configured(directory.path(), &["config", "set", key, value]);
+            assert_eq!((code, out.as_str()), (ExitCode::FAILURE, ""), "{key}");
+            assert!(
+                err.starts_with("omorfosctl: config.yaml was left as it was: "),
+                "{err}"
+            );
+        }
+        let now = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(
+            now, "appearance: { scheme: dark }\n",
+            "the third, on one line, too"
+        );
+    }
+
+    #[test]
+    fn config_set_without_a_place_for_the_configuration_says_so() {
+        let (code, out, err) = offline(&["config", "set", "appearance.reduce_motion", "true"]);
+        assert_eq!((code, out.as_str()), (ExitCode::FAILURE, ""));
+        assert!(err.contains("XDG_CONFIG_HOME"), "{err}");
     }
 
     #[test]

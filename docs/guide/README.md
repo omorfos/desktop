@@ -89,6 +89,13 @@ printed by `omorfosctl config check`. Where no notifications are being
 shown by omorfos, they are in a notice of the compositor's own in the same
 corner.
 
+A value of `config.yaml` can be set without opening the file:
+`omorfosctl config set appearance.reduce_motion true` writes it, keeping
+the rest of the file as you wrote it, and makes the file if there is none.
+A key is written with dots between its parts. What would not be read, as
+a key that is not there, a value of the wrong kind, or a section written
+on one line, is refused and the file left alone.
+
 General rules:
 
 - Unknown settings are errors, so typos are caught.

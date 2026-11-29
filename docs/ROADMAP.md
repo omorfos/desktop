@@ -47,6 +47,12 @@ a known gap.
   press a key, then Caps Lock: "Caps Lock is on" is under the field, and
   goes when it is pressed again. In Polish, "Caps Lock jest włączony".
 
+- **Setting a value without the file (#180, finding 12).** In a
+  terminal, `omorfosctl config set appearance.reduce_motion true`: the
+  desktop stops moving at once, and `config.yaml` has the line, the rest
+  of it as it was. `omorfosctl config set appearance.reduce_motion often`
+  is refused, saying why, and the file is left alone.
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -3147,6 +3153,12 @@ to be put right before a release of any kind, and the first release
       ([finding 21](reviews/2026-11-26-accessibility-design-wcag.md#21-chords-of-four-and-five-keys-and-things-with-no-key-or-no-place-to-press)).
 - [ ] Medium: accessibility settings turned on only by editing a file
       ([finding 12](reviews/2026-11-26-accessibility-design-wcag.md#12-accessibility-settings-are-turned-on-only-by-editing-a-file)).
+      `omorfosctl config set KEY VALUE` writes any value of `config.yaml`
+      as the welcome card does, the rest of the file kept. Left, each a
+      decision for the maintainer first: actions that step the scale and
+      turn each setting on and off, and a menu of them, "Accessibility",
+      with its key, opened from the bar, the root menu, the welcome card
+      and the lock screen.
 - [ ] Medium: a passphrase that cannot be pasted, nor anything looked up
       while it is asked
       ([finding 8](reviews/2026-11-26-accessibility-design-wcag.md#8-a-passphrase-cannot-be-pasted-nor-anything-looked-up-while-it-is-asked)).

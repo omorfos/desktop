@@ -15,7 +15,9 @@ is, what is not there yet, and how to tell us what stands in your way.
 **Seeing**
 
 - Everything can be drawn larger, by a scale for each screen of 1 to 4 in
-  steps of a quarter (`output.scale`, and `scale` under `outputs`).
+  steps of a quarter (`output.scale`, and `scale` under `outputs`). Each
+  of these settings can be set without opening the file, as
+  `omorfosctl config set output.scale 2`.
 - The text of the desktop's parts can be set larger in the theme, from
   6pt to 72pt (`font-size` in `theme.css`), as can every colour.
 - The pointer can be from 8 to 128 pixels, in any cursor theme installed
@@ -28,7 +30,8 @@ is, what is not there yet, and how to tell us what stands in your way.
   it is under 3 to 1, too faint for the ring round what the keyboard is
   on, in the session's log and by `omorfosctl config check`; what is written on it is read at 4.5.
 - Glass, and what is blurred behind it, is made solid with
-  `appearance.reduce_transparency` in `config.yaml`.
+  `appearance.reduce_transparency` in `config.yaml`, or
+  `omorfosctl config set appearance.reduce_transparency true`.
 
 **Movement**
 

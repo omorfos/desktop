@@ -39,6 +39,9 @@ Print configuration problems; fails if there are any
 \fBconfig reload\fR
 Re\-read the configuration, then check it
 .TP
+\fBconfig set KEY VALUE\fR
+Set KEY of config.yaml, written with dots as appearance.reduce_motion, to VALUE, keeping the rest of the file as it is; refused, and the file left alone, where the file would not be read. The compositor takes it up as it takes up any change. Works without a running compositor
+.TP
 \fBreport [\-\-whole]\fR
 Print what a report of a fault needs, for you to look over before handing it on: versions, graphics cards, screens, state, configuration, the session's logs and what this login's programs said in the journal. Window titles, paths in your home and paths elsewhere that name you are left out unless \-\-whole is given. Works without a running compositor
 .SH OPTIONS
@@ -58,6 +61,7 @@ Print the version
 omorfosctl action close
 omorfosctl action workspace 2
 omorfosctl action spawn foot \-\-title scratch
+omorfosctl config set appearance.reduce_motion true
 omorfosctl report > omorfos\-report.txt
 .RE
 .fi
