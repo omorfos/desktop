@@ -122,6 +122,16 @@ impl Typing {
         let _ = state.map(|state| state.update_mask(depressed, latched, locked, 0, 0, group));
     }
 
+    /// Whether Caps Lock is on, as the compositor last said: a secret typed
+    /// with it is not the one meant (#180, finding 9).
+    #[must_use]
+    pub fn caps_lock(&self) -> bool {
+        let state = self.state.as_ref();
+        state.is_some_and(|state| {
+            state.mod_name_is_active(xkb::MOD_NAME_CAPS, xkb::STATE_MODS_LOCKED)
+        })
+    }
+
     /// Whether the key the compositor numbers `code` repeats while it is
     /// held down, as the layout says: a letter does, Shift does not.
     #[must_use]
@@ -339,6 +349,24 @@ mod tests {
         let depressed = if ctrl { ctrl_mask } else { 0 };
         state.update_mask(depressed, 0, 0, 0, 0, group);
         state
+    }
+
+    #[test]
+    fn caps_lock_is_said_on_once_the_compositor_says_it_is_locked() {
+        let mut typing = Typing::default();
+        assert!(!typing.caps_lock(), "with no layout, not");
+        typing.state = Some(keyboard("us", 0, false));
+        assert!(!typing.caps_lock());
+        let caps = typing
+            .state
+            .as_ref()
+            .unwrap()
+            .get_keymap()
+            .mod_get_index(xkb::MOD_NAME_CAPS);
+        typing.modifiers((0, 0, 1 << caps, 0));
+        assert!(typing.caps_lock());
+        typing.modifiers((1 << caps, 0, 0, 0));
+        assert!(!typing.caps_lock(), "held, as it is pressed, is not on");
     }
 
     #[test]
