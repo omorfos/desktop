@@ -46,6 +46,25 @@ const LEFT_BUTTON: u32 = 0x110;
 /// of the list. A touchpad says less at a time.
 const NOTCH: f64 = 15.0;
 
+/// How far the pointer goes, in units of layout across and down together,
+/// before a row under it is taken to be chosen by it, after the launcher
+/// changed size under it (#180, finding 20).
+const MOVED: i32 = 4;
+
+/// Whether a row under the pointer is chosen by it: not while it rests
+/// where it was as the launcher last changed size under it (#180, finding
+/// 20).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rest {
+    /// It has gone [`MOVED`] since, or the launcher has not changed size.
+    Moved,
+    /// The launcher changed size while the pointer was not on it, and has
+    /// not been told where it is since.
+    Unplaced,
+    /// It rests here.
+    At((i32, i32)),
+}
+
 /// The most rows one turn of the wheel goes by, more than the list ever
 /// shows.
 const MOST_SCROLLED: f64 = 64.0;
@@ -354,8 +373,10 @@ struct Shell {
     repeating: Option<(Duration, Duration)>,
     /// The key that is being held, and when it is next taken again.
     held: Option<(u32, Duration)>,
-    /// Where on the launcher the pointer is.
-    over: (i32, i32),
+    /// Where on the launcher the pointer is, while it is on it.
+    over: Option<(i32, i32)>,
+    /// Whether it has moved since the launcher last changed size under it.
+    rest: Rest,
     /// How far it has been scrolled since it last went by a row, downwards.
     scrolled: f64,
     /// Where what was picked is asked for.
@@ -494,7 +515,8 @@ impl Shell {
             now: Duration::ZERO,
             repeating: None,
             held: None,
-            over: (-1, -1),
+            over: None,
+            rest: Rest::Moved,
             scrolled: 0.0,
             commands,
             sent: Ok(()),
@@ -563,20 +585,32 @@ impl Shell {
 
     /// Takes in where the pointer now is on the surface it is on.
     fn moved(&mut self, x: f64, y: f64) {
-        self.over = (whole(x), whole(y));
-        let (x, y) = self.over;
+        let (x, y) = (whole(x), whole(y));
+        self.over = Some((x, y));
         // Held down since it was pressed in the field, it chooses what it
         // goes over.
         let (theme, text) = (&self.theme, &mut self.text);
         self.stale |= self.picker.drag(x, y, theme, text);
         self.stale |= self.picker.hover(Some((x, y)), theme, text);
-        self.stale |= self.picker.point(x, y, &self.theme);
+        // A row that came under a pointer at rest, as the list grew, is
+        // not chosen by it until it moves.
+        let from = match self.rest {
+            Rest::Moved => None,
+            Rest::Unplaced => Some((x, y)),
+            Rest::At(at) => Some(at),
+        };
+        let still = from.filter(|(across, down)| (x - across).abs() + (y - down).abs() < MOVED);
+        self.rest = still.map_or(Rest::Moved, Rest::At);
+        if still.is_none() {
+            self.stale |= self.picker.point(x, y, &self.theme);
+        }
         self.picker.pressed_over(x, y, &self.theme, &mut self.text);
     }
 
     /// Takes in the pointer leaving the launcher, which hides the row of
     /// modes.
     fn left(&mut self) {
+        self.over = None;
         self.stale |= self.picker.hover(None, &self.theme, &mut self.text);
     }
 
@@ -842,6 +876,13 @@ impl Shell {
         let turning = (&mut self.shown, &mut self.turn);
         turn_sign(&mut self.picker, turning, now, moves);
         if (face.size, face.top) != (size, top) {
+            // The pointer on it rests where it is: the same point of the
+            // screen, on the launcher as it is now, which is in the middle
+            // across and its top `top` down.
+            let across = (face.size.0.cast_signed() - size.0.cast_signed()) / 2;
+            let down = face.top.cast_signed() - top.cast_signed();
+            let rest = self.over.map(|(x, y)| Rest::At((x + across, y + down)));
+            self.rest = rest.unwrap_or(Rest::Unplaced);
             face.layer.set_size(size.0, size.1);
             face.layer.set_margin(top.cast_signed(), 0, 0, 0);
             (face.size, face.top) = (size, top);
@@ -1030,7 +1071,9 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let (x, y) = shell.over;
+        // A press is told only while the pointer is on it, and so has been
+        // told where it is.
+        let (x, y) = shell.over.unwrap_or((-1, -1));
         match event {
             // Only ever on the box: the backdrop takes no pointer.
             wl_pointer::Event::Enter {

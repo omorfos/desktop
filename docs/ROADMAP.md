@@ -25,6 +25,12 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **A still pointer in the launcher (#180, finding 20).** Open the
+  launcher, rest the pointer just below its field, and type a letter so
+  that the list grows under the pointer: no row is lit, and Enter starts
+  the first that matches. Move the pointer a little: the row under it is
+  lit, and Enter starts that one.
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -3136,9 +3142,11 @@ to be put right before a release of any kind, and the first release
       ([finding 18](reviews/2026-11-26-accessibility-design-wcag.md#18-four-things-are-smaller-than-24-by-24)).
 - [ ] Low: reduced motion leaving two things moving
       ([finding 19](reviews/2026-11-26-accessibility-design-wcag.md#19-reduced-motion-leaves-two-things-moving)).
-- [ ] Low: what Enter starts in the launcher following a pointer that did
+- [x] Low: what Enter starts in the launcher following a pointer that did
       not move
-      ([finding 20](reviews/2026-11-26-accessibility-design-wcag.md#20-what-enter-starts-follows-a-pointer-that-did-not-move)).
+      ([finding 20](reviews/2026-11-26-accessibility-design-wcag.md#20-what-enter-starts-follows-a-pointer-that-did-not-move)):
+      a row that comes under the pointer as the launcher changes size is
+      not chosen by it until it has moved 4 units from where it was.
 - [ ] Low: words that are the house's own, and two spellings
       ([finding 23](reviews/2026-11-26-accessibility-design-wcag.md#23-words)).
 - [ ] Low: fifteen things ACCESSIBILITY.md does not list as not there yet

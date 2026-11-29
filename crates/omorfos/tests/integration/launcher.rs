@@ -965,7 +965,8 @@ fn the_pointer_chooses_a_program_and_a_click_starts_it() {
         session.compositor_mut().input(Input::Motion { x, y }, 0);
     };
 
-    motion(&mut session, x, y - 2);
+    // Moved a few units onto it since the list grew (#180, finding 20).
+    motion(&mut session, x, y - 6);
     motion(&mut session, x, y);
     assert!(!settle(&mut session, &mut launcher));
     assert_eq!(session.draw().at(x, y), lit());
@@ -980,6 +981,35 @@ fn the_pointer_chooses_a_program_and_a_click_starts_it() {
     }
     assert!(settle(&mut session, &mut launcher));
     session.eventually(|session| mark(session, "files") == "x");
+}
+
+#[test]
+fn a_still_pointer_the_list_grows_under_chooses_nothing_until_it_moves() {
+    let mut session = Session::new();
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    // Resting where the top hit will be, below the launcher while nothing
+    // is typed.
+    let (x, y) = row(1);
+    let motion = |session: &mut Session, x: i32, y: i32| {
+        let (x, y) = (f64::from(x), f64::from(y));
+        session.compositor_mut().input(Input::Motion { x, y }, 0);
+    };
+    motion(&mut session, x, y);
+    settle(&mut session, &mut launcher);
+    // All three have an e: the list grows under the pointer, which the
+    // compositor tells it has come over it; it has not moved, so it is not
+    // taken to have chosen what is under it (#180, finding 20).
+    press(&mut session, E);
+    settle(&mut session, &mut launcher);
+    assert_eq!(session.draw().at(x, y), surface(), "nothing lit by it");
+    // A unit is not enough; a few are.
+    motion(&mut session, x + 1, y);
+    settle(&mut session, &mut launcher);
+    assert_eq!(session.draw().at(x, y), surface(), "not yet");
+    motion(&mut session, x + 6, y);
+    settle(&mut session, &mut launcher);
+    assert_eq!(session.draw().at(x, y), lit(), "moved, it chooses");
 }
 
 fn click(session: &mut Session, x: i32, y: i32) {
