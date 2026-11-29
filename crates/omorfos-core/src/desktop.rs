@@ -1,7 +1,10 @@
 //! The state of the session: windows, tab groups, workspaces and focus.
 
+use std::sync::Arc;
+
 use crate::decoration::{Decoration, Metrics};
 use crate::geometry::{Point, Rect, Size};
+use crate::names::{is_number, renamed};
 use crate::placement::{CASCADE_STEP, Placement, place};
 use crate::rules::{Private, Rule, resolve};
 
@@ -394,6 +397,11 @@ pub struct Place {
     /// Whether it is always there, as those the configuration names are.
     /// One that is not goes when it is empty and another is shown.
     pub kept: bool,
+    /// What the configuration names it, wherever it is put; none for one
+    /// made, and for one the configuration names only by its own number,
+    /// as the built-in `1`, which is called by its place as one made is
+    /// (ADR 121).
+    pub name: Option<Arc<str>>,
     /// Whether its output is showing it.
     pub shown: bool,
     /// Which of its output's desktops it is, from zero, as a key or a rule
@@ -1228,9 +1236,10 @@ impl Tiling {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Workspace {
     id: WorkspaceId,
-    /// Always there. One that is not kept goes when it is empty and
-    /// another is shown.
-    kept: bool,
+    /// Which of the names the configuration gives it has, by where that is
+    /// among them, wherever it is put. One that has a name is always
+    /// there; one that has none goes when it is empty and another is shown.
+    slot: Option<usize>,
     /// Set for a workspace made for frames to fill between them. The
     /// others are desktops.
     solo: Option<Tiling>,
@@ -1254,10 +1263,10 @@ struct Workspace {
 }
 
 impl Workspace {
-    const fn new(id: WorkspaceId, kept: bool) -> Self {
+    const fn new(id: WorkspaceId, slot: Option<usize>) -> Self {
         Self {
             id,
-            kept,
+            slot,
             solo: None,
             groups: Vec::new(),
             focused: None,
@@ -1375,26 +1384,34 @@ impl Set {
     }
 
     /// Takes on everything in `other`: its desktops one by one onto the
-    /// desktops here, on top of what is there, and those it has more of
-    /// whole, as ones that are not kept. Workspaces made for fullscreen
-    /// frames come over as they are.
+    /// desktops here, on top of what is there, a named one onto the one of
+    /// its name and another onto the one of its number, and those it has
+    /// more of whole, as ones that are not kept. Workspaces made for
+    /// fullscreen frames come over as they are.
     fn absorb(&mut self, other: Self) {
         let desktops = self.desktops();
         let mut merged = Vec::new();
         let mut solos = Vec::new();
         let mut count = 0;
         for mut workspace in other.workspaces {
-            match (workspace.solo, desktops.get(count)) {
+            let named = |here: &Workspace| {
+                here.solo.is_none() && workspace.slot.is_some_and(|slot| here.slot == Some(slot))
+            };
+            let named = self.workspaces.iter().position(named);
+            match (
+                workspace.solo,
+                named.or_else(|| desktops.get(count).copied()),
+            ) {
                 (Some(solo), _) => solos.push((workspace, solo)),
                 (None, Some(onto)) => {
-                    let onto = &mut self.workspaces[*onto];
+                    let onto = &mut self.workspaces[onto];
                     merged.push((workspace.id, onto.id));
                     onto.groups.extend(workspace.groups);
                     onto.repair();
                     count += 1;
                 }
                 (None, None) => {
-                    workspace.kept = false;
+                    workspace.slot = None;
                     self.workspaces.push(workspace);
                     count += 1;
                 }
@@ -1489,10 +1506,19 @@ impl Set {
         let origins: Vec<WorkspaceId> = solos.map(|solo| solo.origin).collect();
         self.workspaces.retain(|workspace| {
             let needed = workspace.id == shown || origins.contains(&workspace.id);
-            workspace.kept || !workspace.groups.is_empty() || needed
+            workspace.slot.is_some() || !workspace.groups.is_empty() || needed
         });
         self.active = self.place(shown);
     }
+}
+
+/// The names `1` to `count` (at least one, at most
+/// [`Desktop::MOST_WORKSPACES`]): workspaces named only by their numbers.
+fn numbers(count: usize) -> Vec<Arc<str>> {
+    let count = count.clamp(1, Desktop::MOST_WORKSPACES);
+    (1..=count)
+        .map(|number| Arc::from(number.to_string()))
+        .collect()
 }
 
 /// A window dropped on a part of the workspace it shares: where the
@@ -1535,8 +1561,9 @@ pub struct Desktop {
     /// The output that comes first: the one frames of an output that goes
     /// move to.
     primary: usize,
-    /// How many of each output's workspaces are always there.
-    kept: usize,
+    /// The names the configuration gives the workspaces, in its order:
+    /// each output has a workspace for each, always there.
+    names: Vec<Arc<str>>,
     next_serial: u64,
     /// How many times frames have been sent somewhere: see
     /// [`Desktop::sent`].
@@ -1559,6 +1586,9 @@ struct Left {
     frame: u64,
     /// Which of that output's desktops it was on, counting from the first.
     desktop: usize,
+    /// The name that desktop has, if it has one, by where it is among the
+    /// names, which goes before its number (ADR 121).
+    slot: Option<usize>,
     /// How far its corner was from that output's.
     within: (i32, i32),
     /// Where it was put: its workspace, how far its corner is from its
@@ -1566,6 +1596,11 @@ struct Left {
     /// or minimized.
     put: Put,
 }
+
+/// A frame of an output that goes, as it was on it: its serial, which
+/// desktop it was on and the name that has, and how far its corner was
+/// from the output's. See [`Left`].
+type Noted = (u64, usize, Option<usize>, (i32, i32));
 
 /// Where a frame is, for whether it has been moved: its workspace, where
 /// it is from its output's corner, and how it stands there.
@@ -1619,7 +1654,7 @@ impl Desktop {
             sets: Vec::new(),
             current: 0,
             primary: 0,
-            kept: workspaces.clamp(1, Self::MOST_WORKSPACES),
+            names: numbers(workspaces),
             next_serial: 0,
             sent: 0,
             restoring: Restoring::default(),
@@ -1633,7 +1668,8 @@ impl Desktop {
     /// A set of workspaces for an output that has none yet: the ones that
     /// are always there.
     fn set(&mut self) -> Set {
-        let workspaces = (0..self.kept).map(|_| Workspace::new(WorkspaceId(self.serial()), true));
+        let slots = 0..self.names.len();
+        let workspaces = slots.map(|slot| Workspace::new(WorkspaceId(self.serial()), Some(slot)));
         let workspaces: Vec<Workspace> = workspaces.collect();
         Set {
             desk: workspaces[0].id,
@@ -1708,8 +1744,8 @@ impl Desktop {
     /// Takes away the output at `index`, counted in the order the outputs
     /// were given. Its frames move to the one that comes first of those
     /// that remain, which is the first unless another is said to be, each
-    /// to the workspace of the same number, and its place in the list is
-    /// closed up. Does nothing if there is no such output.
+    /// to the workspace of the same name, or of the same number for one
+    /// with none, and its place in the list is closed up. Does nothing if there is no such output.
     pub fn remove_output(&mut self, index: usize) {
         if index < self.outputs.len() {
             self.outputs.remove(index);
@@ -1732,14 +1768,15 @@ impl Desktop {
             return;
         };
         // The last output keeps its frames, and has nothing to come back to.
-        let noted: Vec<(u64, usize, (i32, i32))> = if self.sets.len() > 1 {
+        let noted: Vec<Noted> = if self.sets.len() > 1 {
             let corner = output.area.origin;
             let desktops = set.desktops().into_iter().enumerate();
             desktops
                 .flat_map(|(desktop, at)| {
-                    set.workspaces[at].groups.iter().map(move |group| {
+                    let on = &set.workspaces[at];
+                    on.groups.iter().map(move |group| {
                         let within = from_corner(group.geometry.origin, corner);
-                        (group.serial, desktop, within)
+                        (group.serial, desktop, on.slot, within)
                     })
                 })
                 .collect()
@@ -1754,11 +1791,12 @@ impl Desktop {
         // Each is somewhere, having only moved to the output that is first.
         let left: Vec<Left> = noted
             .into_iter()
-            .filter_map(|(frame, desktop, within)| {
+            .filter_map(|(frame, desktop, slot, within)| {
                 self.frame_at(frame).map(|at| Left {
                     screen: screen.to_owned(),
                     frame,
                     desktop,
+                    slot,
                     within,
                     put: self.put(at),
                 })
@@ -1769,7 +1807,8 @@ impl Desktop {
 
     /// Has each frame of the output known as `screen`, kept when it went,
     /// go back to it, now at `index`, counted in the order the outputs were
-    /// given: to the desktop of the same number, where it was on it. One
+    /// given: to the desktop of the same name, or of the same number where
+    /// it had none or there is none of that name, where it was on it. One
     /// moved, resized or sent elsewhere since it went, or closed, stays
     /// where it is.
     pub fn bring_back(&mut self, index: usize, screen: &str) {
@@ -1790,13 +1829,18 @@ impl Desktop {
             let (set, workspace, group) = at;
             let mut moved = self.sets[set].workspaces[workspace].groups.remove(group);
             self.sets[set].workspaces[workspace].repair();
-            while self.sets[index].desktops().len() <= left.desktop
+            let named = |on: &Workspace| {
+                on.solo.is_none() && left.slot.is_some_and(|slot| on.slot == Some(slot))
+            };
+            let named = self.sets[index].workspaces.iter().position(named);
+            while named.is_none()
+                && self.sets[index].desktops().len() <= left.desktop
                 && self.sets[index].desktops().len() < Self::MOST_WORKSPACES
             {
                 self.reach(index, usize::MAX);
             }
             let desktops = self.sets[index].desktops();
-            let onto = desktops[left.desktop.min(desktops.len() - 1)];
+            let onto = named.unwrap_or_else(|| desktops[left.desktop.min(desktops.len() - 1)]);
             moved.geometry.origin = corner.offset(left.within.0, left.within.1);
             let onto = &mut self.sets[index].workspaces[onto];
             onto.groups.push(moved);
@@ -1856,21 +1900,56 @@ impl Desktop {
         }
     }
 
-    /// Changes how many of each output's workspaces are always there (at
-    /// least one): its first so many.
-    ///
-    /// Nothing moves. A workspace that is no longer kept stays for as long
-    /// as it has a frame on it or is being shown, and then goes.
+    /// Has `count` of each output's workspaces always there (at least
+    /// one), as [`Desktop::set_workspaces`] does for names that are only
+    /// their numbers.
     pub fn set_workspace_count(&mut self, count: usize) {
-        self.kept = count.clamp(1, Self::MOST_WORKSPACES);
+        self.set_workspaces(&numbers(count));
+    }
+
+    /// Takes the names the configuration gives the workspaces, in its
+    /// order, at least one and at most [`Self::MOST_WORKSPACES`]: each
+    /// output has a workspace for each, always there (ADR 121).
+    ///
+    /// Nothing moves. A name is with a workspace, not a place: one there
+    /// was is found again among them, and stays with the workspace that
+    /// had it; one changed where it is changes with it. One added makes a
+    /// workspace at the end of each output's, where there is room for
+    /// another. One taken away leaves its workspace where it is, no
+    /// longer always there: it stays for as long as it has a frame on it
+    /// or is being shown, and then goes.
+    ///
+    /// The same names as before change nothing, so that a named workspace
+    /// closed stays closed while the configuration is read again for
+    /// whatever else changed.
+    pub fn set_workspaces<S: AsRef<str>>(&mut self, names: &[S]) {
+        let names = names.iter().take(Self::MOST_WORKSPACES);
+        let mut names: Vec<Arc<str>> = names.map(|name| Arc::from(name.as_ref())).collect();
+        if names.is_empty() {
+            names = numbers(1);
+        }
+        if names == self.names {
+            return;
+        }
+        let became = renamed(&self.names, &names);
+        self.names = names;
+        let now = |slot: Option<usize>| slot.and_then(|slot| became.get(slot).copied().flatten());
+        for left in &mut self.left {
+            left.slot = now(left.slot);
+        }
         for set in 0..self.sets.len() {
-            while self.sets[set].desktops().len() < self.kept {
-                let id = WorkspaceId(self.serial());
-                self.sets[set].workspaces.push(Workspace::new(id, true));
+            for workspace in &mut self.sets[set].workspaces {
+                workspace.slot = now(workspace.slot);
             }
-            let desktops = self.sets[set].desktops().into_iter().enumerate();
-            for (count, index) in desktops {
-                self.sets[set].workspaces[index].kept = count < self.kept;
+            for slot in 0..self.names.len() {
+                let held = |workspace: &Workspace| workspace.slot == Some(slot);
+                let room = self.sets[set].desktops().len() < Self::MOST_WORKSPACES;
+                if room && !self.sets[set].workspaces.iter().any(held) {
+                    let id = WorkspaceId(self.serial());
+                    self.sets[set]
+                        .workspaces
+                        .push(Workspace::new(id, Some(slot)));
+                }
             }
             self.sets[set].settle();
         }
@@ -2140,7 +2219,7 @@ impl Desktop {
             let origin = self.reach(set, desktop);
             let made = WorkspaceId(self.serial());
             let set = &mut self.sets[set];
-            let mut workspace = Workspace::new(made, false);
+            let mut workspace = Workspace::new(made, None);
             workspace.solo = Some(Tiling::of(tile, set.workspaces[origin].id));
             set.workspaces.insert(origin + 1, workspace);
             set.active += usize::from(set.active > origin);
@@ -2665,7 +2744,7 @@ impl Desktop {
         // From a workspace made for another's fullscreen window, it goes
         // back where that one would.
         let origin = from.solo.map_or(from.id, |solo| solo.origin);
-        let mut solo = Workspace::new(made, false);
+        let mut solo = Workspace::new(made, None);
         solo.solo = Some(cut(origin, group.serial));
         solo.focused = Some(group.serial);
         solo.groups.push(group);
@@ -2978,14 +3057,19 @@ impl Desktop {
 
     /// Every workspace there is, output by output and in order.
     pub fn workspaces(&self) -> impl Iterator<Item = Place> {
-        self.sets.iter().enumerate().flat_map(|(output, set)| {
+        let names = &self.names;
+        self.sets.iter().enumerate().flat_map(move |(output, set)| {
             let desktops = set.desktops();
             let workspaces = set.workspaces.iter().enumerate();
             workspaces.map(move |(index, workspace)| Place {
                 id: workspace.id,
                 output,
                 index,
-                kept: workspace.kept,
+                kept: workspace.slot.is_some(),
+                name: workspace.slot.and_then(|slot| {
+                    let name = names.get(slot).filter(|name| !is_number(slot, name));
+                    name.map(Arc::clone)
+                }),
                 shown: index == set.active,
                 desktop: desktops.iter().position(|desktop| *desktop == index),
                 tiles: {
@@ -3006,7 +3090,7 @@ impl Desktop {
         let desktops = self.sets[set].desktops();
         if wanted >= desktops.len() && desktops.len() < Self::MOST_WORKSPACES {
             let id = WorkspaceId(self.serial());
-            self.sets[set].workspaces.push(Workspace::new(id, false));
+            self.sets[set].workspaces.push(Workspace::new(id, None));
             return self.sets[set].workspaces.len() - 1;
         }
         desktops[wanted.min(desktops.len() - 1)]
@@ -3045,7 +3129,7 @@ impl Desktop {
                 solo.origin = to;
             }
         }
-        set.workspaces[closing].kept = false;
+        set.workspaces[closing].slot = None;
         if set.desk == from {
             set.desk = to;
         }
@@ -7037,6 +7121,114 @@ mod tests {
         assert_eq!(desktop.focused(), Some(id));
     }
 
+    // --- Names (ADR 121) ---------------------------------------------------
+
+    /// What each workspace of the first output is called, where it is
+    /// named: none for one called by its place.
+    fn names(desktop: &Desktop) -> Vec<Option<String>> {
+        let places = desktop.workspaces().filter(|place| place.output == 0);
+        places
+            .map(|place| place.name.map(|name| name.to_string()))
+            .collect()
+    }
+
+    fn named(names: &[&str]) -> Vec<Option<String>> {
+        let each = names.iter().map(|name| Some((*name).to_owned()));
+        each.map(|name| name.filter(|name| name != "-")).collect()
+    }
+
+    fn ids(desktop: &Desktop) -> Vec<WorkspaceId> {
+        desktop.workspaces().map(|place| place.id).collect()
+    }
+
+    #[test]
+    fn the_configuration_names_the_workspaces_and_a_number_is_called_by_its_place() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "2", "chat"]);
+        assert_eq!(names(&desktop), named(&["web", "-", "chat"]));
+        assert!(desktop.workspaces().all(|place| place.kept));
+
+        // The built-in one is a number, not a name.
+        desktop.set_workspaces(&["1"]);
+        assert_eq!(names(&desktop), [None]);
+        let none: [&str; 0] = [];
+        desktop.set_workspaces(&none);
+        assert_eq!(desktop.workspace_count(), 1, "there is always one");
+        assert_eq!(names(&desktop), [None]);
+    }
+
+    #[test]
+    fn a_name_changed_where_it_is_changes_with_its_workspace() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        let before = ids(&desktop);
+        desktop.set_workspaces(&["web", "dev", "chat"]);
+        assert_eq!(ids(&desktop), before, "nothing made, nothing gone");
+        assert_eq!(names(&desktop), named(&["web", "dev", "chat"]));
+    }
+
+    #[test]
+    fn a_name_taken_away_leaves_its_workspace_unnamed_where_it_is_until_it_is_empty() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        desktop.switch_workspace(1);
+        let editor = open(&mut desktop, "editor");
+        desktop.switch_workspace(0);
+        let before = ids(&desktop);
+
+        desktop.set_workspaces(&["web", "chat"]);
+        assert_eq!(ids(&desktop), before, "it stays, having a window");
+        assert_eq!(names(&desktop), named(&["web", "-", "chat"]));
+        let kept: Vec<bool> = desktop.workspaces().map(|place| place.kept).collect();
+        assert_eq!(kept, [true, false, true]);
+
+        desktop.remove_window(editor);
+        assert_eq!(names(&desktop), named(&["web", "chat"]), "now it goes");
+        assert_eq!(ids(&desktop), [before[0], before[2]]);
+    }
+
+    #[test]
+    fn a_name_added_makes_a_workspace_at_the_end_after_those_made() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web"]);
+        desktop.switch_workspace(1);
+        let made = open(&mut desktop, "made");
+
+        desktop.set_workspaces(&["web", "code"]);
+        assert_eq!(names(&desktop), named(&["web", "-", "code"]));
+        assert_eq!(desktop.workspace_of(made), Some(1), "where it was");
+    }
+
+    #[test]
+    fn a_named_workspace_closed_comes_back_at_the_end_once_the_names_change() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        desktop.close_workspace(1);
+        assert_eq!(names(&desktop), named(&["web", "chat"]));
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        assert_eq!(
+            names(&desktop),
+            named(&["web", "chat"]),
+            "read again for something else, they are as they were"
+        );
+        desktop.set_workspaces(&["web", "code", "chat", "mail"]);
+        assert_eq!(names(&desktop), named(&["web", "chat", "code", "mail"]));
+    }
+
+    #[test]
+    fn a_name_added_makes_no_workspace_past_the_most_there_can_be() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web"]);
+        while desktop.workspace_count() < Desktop::MOST_WORKSPACES {
+            let last = desktop.workspace_count();
+            desktop.switch_workspace(last);
+            open(&mut desktop, "app");
+        }
+        desktop.set_workspaces(&["web", "code"]);
+        assert_eq!(desktop.workspace_count(), Desktop::MOST_WORKSPACES);
+        assert!(!names(&desktop).contains(&Some("code".to_owned())));
+    }
+
     /// Where each frame on the screen is across, by the window it shows,
     /// and whether it has the keyboard.
     fn across(desktop: &Desktop) -> Vec<(WindowId, i32, bool)> {
@@ -7589,6 +7781,59 @@ mod tests {
     }
 
     #[test]
+    fn frames_of_a_named_workspace_go_by_its_name_as_its_screen_goes_and_comes_back() {
+        let mut desktop = two_outputs();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        // On the second, "web" closed, "code" is the first.
+        desktop.turn_to(SECOND_SCREEN.origin);
+        desktop.close_workspace(0);
+        let editor = open_on_second(&mut desktop, "editor");
+        let made = open_on_second(&mut desktop, "made");
+        desktop.move_to_workspace(made, 2);
+        let place = |desktop: &Desktop, id: WindowId| {
+            let mut windows = desktop.windows();
+            let listed = windows.find(|listed| listed.window.id == id);
+            listed.map(|listed| (listed.output, listed.workspace))
+        };
+        assert_eq!(place(&desktop, editor), Some((1, 0)));
+        assert_eq!(place(&desktop, made), Some((1, 2)), "made after chat");
+
+        desktop.remove_output_known(1, "office");
+        desktop.set_outputs(vec![SCREEN]);
+        assert_eq!(
+            place(&desktop, editor),
+            Some((0, 1)),
+            "onto this one's code"
+        );
+        assert_eq!(place(&desktop, made), Some((0, 2)), "and by its number");
+
+        // Back, the screen has its workspaces as the configuration has them.
+        desktop.set_outputs(vec![SCREEN, SECOND_SCREEN]);
+        desktop.bring_back(1, "office");
+        assert_eq!(place(&desktop, editor), Some((1, 1)), "on code again");
+        assert_eq!(place(&desktop, made), Some((1, 2)));
+    }
+
+    #[test]
+    fn a_frame_of_a_screen_that_went_goes_back_by_the_name_its_workspace_has_now() {
+        let mut desktop = two_outputs();
+        desktop.set_workspaces(&["web", "code"]);
+        desktop.turn_to(SECOND_SCREEN.origin);
+        desktop.switch_workspace(1);
+        let editor = open_on_second(&mut desktop, "editor");
+        desktop.remove_output_known(1, "office");
+        desktop.set_outputs(vec![SCREEN]);
+
+        // "web" taken away while it is gone: "code" is now the first.
+        desktop.set_workspaces(&["code"]);
+        desktop.set_outputs(vec![SCREEN, SECOND_SCREEN]);
+        desktop.bring_back(1, "office");
+        let listed = desktop.windows().find(|listed| listed.window.id == editor);
+        let place = listed.map(|listed| (listed.output, listed.workspace));
+        assert_eq!(place, Some((1, 0)), "on code, wherever that is");
+    }
+
+    #[test]
     fn the_last_output_going_keeps_nothing_and_one_not_there_is_not_brought_back_to() {
         let mut desktop = desktop();
         let alone = open(&mut desktop, "alone");
@@ -7806,10 +8051,17 @@ mod tests {
                 desktops.len() <= Desktop::MOST_WORKSPACES,
                 "no more than the most"
             );
-            for (count, index) in desktops.iter().enumerate() {
-                let kept = set.workspaces[*index].kept;
-                assert_eq!(kept, count < desktop.kept, "the first are kept");
-            }
+            // A name is with one workspace at most, wherever it is.
+            let slots = set.workspaces.iter().filter_map(|workspace| workspace.slot);
+            let mut slots: Vec<usize> = slots.collect();
+            assert!(
+                slots.iter().all(|slot| *slot < desktop.names.len()),
+                "a name there is"
+            );
+            let named = slots.len();
+            slots.sort_unstable();
+            slots.dedup();
+            assert_eq!(slots.len(), named, "no name is with two");
             let solos = set.workspaces.iter().filter_map(|workspace| workspace.solo);
             let origins: Vec<WorkspaceId> = solos.map(|solo| solo.origin).collect();
             for origin in &origins {
@@ -7822,12 +8074,15 @@ mod tests {
             for (index, workspace) in set.workspaces.iter().enumerate() {
                 let needed = !workspace.groups.is_empty() || index == set.active;
                 let needed = needed || origins.contains(&workspace.id);
-                assert!(workspace.kept || needed, "none is left for nothing");
+                assert!(
+                    workspace.slot.is_some() || needed,
+                    "none is left for nothing"
+                );
                 let fullscreen = workspace.groups.iter().filter(|group| group.fullscreen);
                 let tiles = workspace.tiles().len();
                 assert_eq!(fullscreen.count(), tiles, "what fills a part is a tile");
                 if let Some(tiling) = workspace.solo {
-                    assert!(!workspace.kept, "one made for windows is not kept");
+                    assert!(workspace.slot.is_none(), "one made for windows is not kept");
                     assert!(tiles > 0, "and a window of them is there");
                     assert_eq!(tiling.tiles().count(), tiles, "none has gone unnoticed");
                 }

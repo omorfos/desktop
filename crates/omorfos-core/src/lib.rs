@@ -21,6 +21,7 @@ pub mod geometry;
 mod identity;
 mod keys;
 mod menu;
+mod names;
 mod overview;
 mod placement;
 mod rules;

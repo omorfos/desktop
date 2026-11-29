@@ -1572,7 +1572,7 @@ impl Compositor {
         self.desktop.set_settings(bridge::settings(&config));
         self.desktop.set_rules(bridge::rules(&config.rules));
         self.desktop
-            .set_workspace_count(config.general.workspaces.names().len());
+            .set_workspaces(config.general.workspaces.names());
         self.apply_scale();
         self.capture.repaint();
 
@@ -1894,13 +1894,12 @@ impl Compositor {
         menu.panels().first().map(|panel| menu.panel_rect(panel))
     }
 
-    /// What a workspace is called: as the configuration names it, or by
-    /// its number where it has no name for it, as it has none for those
-    /// that were made.
+    /// What a workspace is called: as the configuration names it,
+    /// wherever it is, or by its number where it has no name, as those
+    /// made have none (ADR 121).
     pub(crate) fn workspace_name(&self, place: &Place) -> String {
-        let configured = self.config().general.workspaces.names();
         if let Some(desktop) = place.desktop {
-            let name = configured.get(desktop).cloned();
+            let name = place.name.as_deref().map(str::to_owned);
             return name.unwrap_or_else(|| (desktop + 1).to_string());
         }
         // One made for windows is called what they are.

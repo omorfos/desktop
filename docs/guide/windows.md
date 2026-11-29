@@ -193,7 +193,16 @@ after those: by `Super+Ctrl+n`, by sending a window to a new one
 by going to the number one past the last, so that `Super+2` in a session
 with one workspace makes a second. A workspace that was made is called by
 its number, and goes again once nothing is on it and another is being
-shown. A screen has 32 at most.
+shown. A screen has 32 at most. A name in `workspaces` that is only its
+own number, as the built-in `1` is, is a number, not a name: that
+workspace is called by its place, as one made is.
+
+A name is with its workspace, not its place. `config.yaml` saved with
+other names leaves the workspaces where they are: a name kept stays with
+the workspace that had it, wherever it is now in the list, and one
+changed where it was changes with it; a name added makes a workspace
+after the last; and one taken away leaves its workspace where it is,
+called by its number, to go once nothing is on it, as one made does.
 
 Going to another workspace slides it in from the side it lies on: the
 next from the right, the one before from the left. The row does not go
@@ -235,11 +244,12 @@ under the pointer.
 Each screen has its own workspaces, and shows one of them: switching
 workspace on one screen leaves the others as they are. A window dragged
 onto another screen joins the workspace that screen is showing. When a
-screen is unplugged, its windows move to the workspace of the same number
-on the first screen that is left, which is made if it is not there; and
-when it is plugged in again, at any socket if it says its serial, they
-go back to it, each to the workspace of the number it was on and where
-it was on it, but for those you have moved, resized or sent elsewhere
+screen is unplugged, its windows move to the workspace of the same name
+on the first screen that is left, or for one with no name, of the same
+number, which is made if it is not there; and when it is plugged in
+again, at any socket if it says its serial, they go back to it, each to
+the workspace of the name, or else the number, it was on and where it
+was on it, but for those you have moved, resized or sent elsewhere
 in between, which stay where you put them.
 
 ## Fullscreen and tiles

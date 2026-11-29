@@ -370,6 +370,46 @@ fn told(session: &mut Session, peer: &mut Client) -> Option<State> {
 }
 
 #[test]
+fn a_name_is_with_its_workspace_as_the_configuration_changes() {
+    let mut session = Session::new();
+    session.write_config("config.yaml", "workspaces: ['1', code, chat]\n");
+    session.compositor_mut().reload_config();
+    let socket = session.listen();
+    let mut peer = Client::connect(&socket).unwrap();
+    let mut client = session.connect();
+    let second = Request::Perform {
+        action: json!({ "workspace": 2 }),
+    };
+    assert_eq!(session.ask(&mut peer, &second), Reply::Done);
+    session.open(&mut client, "editor", (200, 100), RED);
+    let names = |state: &State| -> Vec<String> {
+        let names = state
+            .workspaces
+            .iter()
+            .map(|workspace| workspace.name.clone());
+        names.collect()
+    };
+    // A name that is its own number is called by its place.
+    assert_eq!(
+        names(&state(&mut session, &mut peer)),
+        ["1", "code", "chat"]
+    );
+
+    // Taken away, its workspace keeps its window, where it is, and is
+    // called by its number; the one after keeps its name.
+    session.write_config("config.yaml", "workspaces: ['1', chat]\n");
+    session.compositor_mut().reload_config();
+    let now = state(&mut session, &mut peer);
+    assert_eq!(names(&now), ["1", "2", "chat"]);
+    let kept: Vec<bool> = now
+        .workspaces
+        .iter()
+        .map(|workspace| workspace.kept)
+        .collect();
+    assert_eq!(kept, [true, false, true]);
+}
+
+#[test]
 fn a_subscriber_is_told_of_a_change_to_anything_the_state_is_made_of() {
     let mut session = Session::new();
     session.write_config("config.yaml", "workspaces: [web, code]\n");
