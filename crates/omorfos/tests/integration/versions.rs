@@ -23,7 +23,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 use crate::common::{LayerShape, Session, runnable};
 use crate::hold::hold;
-use crate::relayed::relayed;
+use crate::relayed::{Relayed, relayed};
 use crate::windows::{GREEN, RED};
 
 /// Installs at `path`, as installing does, by putting a new file in the
@@ -177,6 +177,150 @@ fn a_new_keeper_takes_over_before_the_one_before_is_ended() {
         std::thread::sleep(Duration::from_millis(1));
     }
     session.eventually(|_| marks("keeper") == "12e");
+}
+
+/// The keepers running the program at `path`: not a copy one of them has
+/// made of itself and not yet replaced.
+fn keepers(path: &Path) -> Vec<u32> {
+    let running = running(path);
+    let numbers: Vec<u32> = running.iter().map(|(number, _)| *number).collect();
+    let own = running
+        .iter()
+        .filter(|(_, parent)| !numbers.contains(parent));
+    own.map(|(number, _)| *number).collect()
+}
+
+#[test]
+fn a_compositor_started_anew_as_a_new_keeper_takes_over_leaves_one_keeper_running() {
+    let relayed = Relayed::new();
+    let (_place, keeper) = place("omorfos-clipboard");
+    install(&keeper, "keeper", "1");
+    let (mut first, first_holder) =
+        relayed.compositor_with(|session| session.compositor_mut().set_keeper(&keeper));
+    first.compositor_mut().autostart();
+    first.eventually(|_| keepers(&keeper).len() == 1);
+    // A new version installed, as with the compositor's own, which starts
+    // it anew (#236): the new keeper is started, and the one before left
+    // running a while for it to take what that one keeps; the compositor
+    // goes in that while. The new version is taken up once it has settled,
+    // a second on the compositor's clock, and the one before ended three
+    // after: the clock is moved on by a little at a time to between them.
+    install(&keeper, "keeper", "2");
+    let mut moved = Duration::ZERO;
+    for _ in 0..5000 {
+        if moved < Duration::from_millis(1500) {
+            first.advance(Duration::from_millis(100));
+            moved += Duration::from_millis(100);
+        }
+        first.step();
+        if keepers(&keeper).len() == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(
+        keepers(&keeper).len(),
+        2,
+        "the new one started beside the old"
+    );
+    drop((first, first_holder));
+    relayed.step();
+    relayed.step();
+
+    let (mut second, _holder) =
+        relayed.compositor_with(|session| session.compositor_mut().set_keeper(&keeper));
+    second.compositor_mut().autostart();
+    let by = Instant::now() + Duration::from_secs(10);
+    while keepers(&keeper).len() != 1 && Instant::now() < by {
+        second.advance(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let left = keepers(&keeper);
+    for process in &left {
+        let _ = Command::new("kill").arg(process.to_string()).status();
+    }
+    assert_eq!(
+        left.len(),
+        1,
+        "one keeper, whatever the compositor before was doing"
+    );
+}
+
+/// Moves `session`'s clock on by `by`, a little at a time, as the keepers
+/// it starts and ends come and go.
+fn waited(session: &mut Session, by: Duration) {
+    let mut moved = Duration::ZERO;
+    while moved < by {
+        session.advance(Duration::from_millis(100));
+        moved += Duration::from_millis(100);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Ends each keeper left running at `keeper`, and says which they were.
+fn ended(keeper: &Path) -> Vec<u32> {
+    let left = keepers(keeper);
+    for process in &left {
+        let _ = Command::new("kill").arg(process.to_string()).status();
+    }
+    left
+}
+
+/// Starts a compositor through `relayed` with the keeper at `keeper`, and
+/// then ends it, leaving the keeper it started with the relay, named.
+fn kept_by_one_gone(relayed: &Relayed, keeper: &Path) {
+    let (mut first, first_holder) =
+        relayed.compositor_with(|session| session.compositor_mut().set_keeper(keeper));
+    first.compositor_mut().autostart();
+    first.eventually(|_| keepers(keeper).len() == 1);
+    drop((first, first_holder));
+    relayed.step();
+    relayed.step();
+}
+
+#[test]
+fn a_new_keeper_a_compositor_started_anew_starts_is_kept() {
+    let relayed = Relayed::new();
+    let (_place, keeper) = place("omorfos-clipboard");
+    install(&keeper, "keeper", "1");
+    kept_by_one_gone(&relayed, &keeper);
+    let before = keepers(&keeper);
+    let (mut second, _holder) =
+        relayed.compositor_with(|session| session.compositor_mut().set_keeper(&keeper));
+    second.compositor_mut().autostart();
+    waited(&mut second, Duration::from_secs(1));
+    // Taken up by this compositor, which did not start the one before: the
+    // new one it starts comes to it as the one before did, by its role.
+    install(&keeper, "keeper", "2");
+    waited(&mut second, Duration::from_secs(8));
+    let problems = second.compositor().problems().len();
+    let left = ended(&keeper);
+    assert_eq!(left.len(), 1, "one keeper");
+    assert!(!before.contains(&left[0]), "the new one");
+    assert_eq!(problems, 0, "never ended as a spare");
+}
+
+#[test]
+fn a_compositor_started_anew_whose_keeper_has_gone_starts_one_and_keeps_it() {
+    let relayed = Relayed::new();
+    let (_place, keeper) = place("omorfos-clipboard");
+    install(&keeper, "keeper", "1");
+    kept_by_one_gone(&relayed, &keeper);
+    // Ended by hand while there was no compositor, but named still.
+    ended(&keeper);
+    let by = Instant::now() + Duration::from_secs(10);
+    while !keepers(&keeper).is_empty() && Instant::now() < by {
+        relayed.step();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let (mut second, _holder) =
+        relayed.compositor_with(|session| session.compositor_mut().set_keeper(&keeper));
+    second.compositor_mut().autostart();
+    waited(&mut second, Duration::from_secs(8));
+    let problems = second.compositor().problems().len();
+    let left = ended(&keeper);
+    assert_eq!(left.len(), 1, "one keeper");
+    assert_eq!(problems, 0, "never ended as a spare");
 }
 
 #[test]
