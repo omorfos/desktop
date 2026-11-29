@@ -3919,9 +3919,12 @@ impl Compositor {
         };
         let mut under = marked.filter(kept);
         let found = under.next();
-        // Put away, it stays away until the pointer leaves.
+        // Put away, it stays away until the pointer leaves; and it is not
+        // shown over a menu of the compositor's, the mark's own list among
+        // them, which says more than it does (#234).
         self.hover.mark_away &= found.is_some();
-        let wanted = found.filter(|_| !self.hover.mark_away).map(|head| {
+        let shown = !self.hover.mark_away && self.menu.is_none();
+        let wanted = found.filter(|_| shown).map(|head| {
             let mark = self.mark_area(&head.output);
             (
                 head.output.clone(),

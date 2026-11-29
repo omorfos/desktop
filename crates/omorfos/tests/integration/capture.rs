@@ -2413,3 +2413,52 @@ fn a_share_is_said_by_the_name_its_program_was_installed_with_and_the_state_keep
         .collect();
     assert_eq!(named, [file.as_str()]);
 }
+
+#[test]
+fn opening_the_marks_list_puts_its_tooltip_away_until_the_list_is_gone() {
+    let mut session = Session::new();
+    let mut camera = window_camera(&mut session);
+    let _screen = camera.capture(0, false);
+    session.roundtrip(&mut camera);
+    session.step();
+    assert_ne!(
+        mark_says_at(&mut session, MARK),
+        Vec::<String>::new(),
+        "shown at rest"
+    );
+    for pressed in [true, false] {
+        let button = Input::Button {
+            button: 0x110,
+            pressed,
+        };
+        session.compositor_mut().input(button, 0);
+        session.step();
+    }
+    assert!(session.compositor().menu_open());
+    assert_eq!(
+        session.compositor().mark_tooltip(),
+        &[] as &[String],
+        "put away"
+    );
+    // Off the mark and back while the list is open, it stays away.
+    let _ = mark_says_at(&mut session, (50, 50));
+    assert_eq!(
+        mark_says_at(&mut session, MARK),
+        Vec::<String>::new(),
+        "back on the mark"
+    );
+    for pressed in [true, false] {
+        let code = crate::common::key::ESCAPE;
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+    session.step();
+    assert!(!session.compositor().menu_open());
+    let _ = mark_says_at(&mut session, (50, 50));
+    assert_ne!(
+        mark_says_at(&mut session, MARK),
+        Vec::<String>::new(),
+        "once the list is gone"
+    );
+}

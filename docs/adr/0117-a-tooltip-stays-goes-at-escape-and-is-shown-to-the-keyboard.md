@@ -38,7 +38,8 @@ tooltip.**
   told once, so one that stays takes no more Escapes. The panel keeps
   it away until the pointer leaves what it was of, as after a click, so
   the next Escape goes to the window again. The compositor's own tooltip
-  over the mark goes the same way.
+  over the mark goes the same way, and is not shown while a menu of the
+  compositor's is open, as the mark's list opened by a click (#234).
 - **The keyboard.** `focus_panel` gives the keyboard to the bar of the
   screen the pointer is on, as `focus_notifications` gives it to a
   notification: to a layer of namespace `panel` that accepts the
