@@ -35,10 +35,12 @@ is, what is not there yet, and how to tell us what stands in your way.
 - `appearance.reduce_motion` in `config.yaml` has nothing move: what
   comes and goes only fades. Applications that ask are told of it,
   through the settings portal, so that they can do the same.
-- Every change of colour, fade and movement of the desktop's parts is
-  turned off with `* { transition: none; }` in `theme.css`, and one
-  picture of the wallpaper changes into the next at once with
-  `wallpaper.fade: 0`.
+- Every change of colour, fade and movement of the desktop's parts that
+  the theme times is turned off with `* { transition: none; }` in
+  `theme.css`, and one picture of the wallpaper changes into the next at
+  once with `wallpaper.fade: 0`. The slide between workspaces, the
+  switcher's turn and the overview read no theme: `reduce_motion` keeps
+  them still.
 
 **The keyboard**
 

@@ -37,6 +37,12 @@ a known gap.
   the colour of a focused window's border, plain even over a window of
   the same colour.
 
+- **Reduced motion (#180, finding 19).** With
+  `appearance: { reduce_motion: true }`, lock the screen and press a key:
+  the time is already where it stays, and the name and the field fade in
+  under it without rising. Show the desktop, go to another workspace and
+  back: the windows are where they were, not gliding in.
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -3146,8 +3152,12 @@ to be put right before a release of any kind, and the first release
       ([finding 10](reviews/2026-11-26-accessibility-design-wcag.md#10-larger-text-is-cut-and-a-larger-scale-runs-off-the-screen)).
 - [ ] Low: four things smaller than 24 by 24
       ([finding 18](reviews/2026-11-26-accessibility-design-wcag.md#18-four-things-are-smaller-than-24-by-24)).
-- [ ] Low: reduced motion leaving two things moving
-      ([finding 19](reviews/2026-11-26-accessibility-design-wcag.md#19-reduced-motion-leaves-two-things-moving)).
+- [x] Low: reduced motion leaving two things moving
+      ([finding 19](reviews/2026-11-26-accessibility-design-wcag.md#19-reduced-motion-leaves-two-things-moving)):
+      with `reduce_motion`, the lock screen's time and what is under it
+      are in their places as they fade in, and the windows set aside on a
+      workspace left are back at once; ACCESSIBILITY.md says which
+      motions the theme does not time.
 - [x] Low: what Enter starts in the launcher following a pointer that did
       not move
       ([finding 20](reviews/2026-11-26-accessibility-design-wcag.md#20-what-enter-starts-follows-a-pointer-that-did-not-move)):
