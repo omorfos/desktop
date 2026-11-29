@@ -25,30 +25,6 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
-- **An accent that is hard to see (#180, finding 2; ADRs 32 and 118).**
-  In `config.yaml`, `appearance: { accent: '#141c38' }`, the dark scheme's
-  own navy: it is used, focus rings and lit rows all but vanish, as
-  asked, and no notice comes up. `omorfosctl config check` says
-  `warning: ... may be hard to see ...` and exits 0, and the session's log
-  says it once. `accent: '#3584e4'`: the same in the dark scheme, nothing
-  in the light. `accent: '#777777'` in the light scheme: nothing said,
-  grey, with black written on a lit row. Put your own accent back after.
-- **Marks at 3 to 1 (#180, finding 11).** With two windows put
-  together as tabs and focus on another window, the tab shown is
-  underlined in a pale grey that is plainly seen, where it was all but
-  gone. In the launcher, type `fi`: the top hit is outlined in the
-  accent itself, a thin bright line, where it was a faint tint. Both
-  schemes.
-- **The password box while it checks (#180, finding 22).** `pkexec true`
-  and type a wrong password, then Enter: while it is checked, a moment,
-  the dots of what was typed and both buttons go dim, Authenticate's
-  accent too, and come back when the box says it was not right.
-- **The program's windows alone (#141).** With two windows of one
-  program and one of another on a workspace, the first focused,
-  Super+Ctrl+Down opens the overview with the two alone, the one in
-  front picked; Super+Ctrl+Down again closes it, and so does it with
-  the whole overview open. With no window in front it does nothing.
-
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
