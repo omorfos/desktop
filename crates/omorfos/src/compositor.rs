@@ -722,7 +722,10 @@ impl Compositor {
     /// before they were called anything; it is then not started again, and
     /// is watched over as if this had started it. So is the locker, by what
     /// it was called. One the configuration started is the user's, and none
-    /// of these.
+    /// of these. A keeper by its role where the compositor before named
+    /// another as the one kept, as the one a new version was taking the
+    /// place of as it went, is ended: there is one keeper, however often
+    /// the compositor is started anew (#236).
     ///
     /// # Errors
     ///
@@ -741,7 +744,22 @@ impl Compositor {
             .has(Roles::CLIPBOARD)
             .then(|| Program::Keeper.called());
         let called = known.as_deref().or(keeper.flatten()).filter(|_| !users);
+        // Another keeper is named, as the one kept; and this one is not
+        // one this compositor started, which comes to it by its role too,
+        // as one it starts where the named one has gone, or a new version.
+        let keeper = Program::Keeper.called();
+        let mut named = self.autostarted.parts.known.values();
+        let mut started = self.components.iter().filter_map(|part| part.process);
+        let spare = known.is_none()
+            && called.is_some()
+            && named.any(|named| Some(named.as_str()) == keeper)
+            && !started.any(|process| process == program.pid);
         inserted.inspect(|_| {
+            if spare {
+                self.adopt(program.pid);
+                self.terminate(program.pid);
+                return;
+            }
             if called == Some(LOCKER) {
                 self.on_demand.locker.0 = Some(program.pid);
                 self.adopt(program.pid);

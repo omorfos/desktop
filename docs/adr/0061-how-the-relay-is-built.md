@@ -555,8 +555,17 @@ and fails while that is other than what 3e still has to come.
   one that does not know a hand lets it go with its descriptor, so the
   component would lose its connection as it was started. A desk written
   before names none, so the keeper is still known by its role where the
-  desk does not name it, until no relay holds one handed before. A
-  component kept is not the next compositor's child: it is watched by a
+  desk does not name it, until no relay holds one handed before. Where
+  the desk does name a keeper, another kept with the keeper's role is one
+  a new version was taking the place of as the compositor went, which
+  the compositor before was to end once the new one had taken what it
+  keeps: the next ends it, for there to be one keeper whatever the
+  number of restarts (#236). Unless it started that one itself: one it
+  starts, where the one named has gone or for a new version, comes back
+  to it through the relay by the keeper's role too, and ended as a spare
+  it was started again as one that crashed until it was given up on.
+  A component kept is not the next
+  compositor's child: it is watched by a
   descriptor that says when its process has ended, which cannot say how,
   so its end is taken for a failure and it is started again as one that
   crashed, as often as that is allowed. Each that speaks to the socket for
