@@ -1778,6 +1778,11 @@ the first than on the last.
       over the others, its close button away, shrinking about the
       pointer to 80% of a workspace in the strip and seen at 70%; let
       go anywhere else it glides back where it was.
+- [ ] Workspaces put in another order by dragging one along the strip,
+      and by `move_workspace` (asked for by the maintainer on 29 November
+      2026; #242), as ADR 121 decides: a drag begun on a workspace in the
+      strip, `Super+Ctrl+Shift+Left` and `Right`, numbers as places, and
+      the order the session's, kept through a restart.
 - [ ] Known gaps in the overview: the windows of a workspace left in it
       go at once rather than glide out; which window is over which on a
       workspace not shown is the order they were made in; a window's
