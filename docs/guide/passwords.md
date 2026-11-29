@@ -34,6 +34,8 @@ into the window under it. Answered by you, with Enter, Escape or a click,
 the box gives the keyboard back at once. The dim is the theme's `sealed` part, blurred as
 far as its `backdrop-filter` says, and the box
 is drawn as the `dialog.question` parts, its field as `dialog.question > input`.
+While what you typed is checked, the box takes no key and no press, and
+its field and buttons are `:disabled`, which the built-in theme draws dim.
 
 What you type goes only to polkit's own helper, which checks it, and is
 not kept once it has been handed over. Programs written for X11, and one in a

@@ -728,6 +728,7 @@ impl Part {
                         own(State::Hovered, 1, ":hover"),
                         own(State::Focused, 1, ":focus"),
                         own(State::Pressed, 1, ":active"),
+                        own(State::Disabled, 1, ":disabled"),
                     ]
                 }
             }
@@ -736,6 +737,7 @@ impl Part {
                     [
                         own(State::Focused, 1, ":focus"),
                         own(State::Active, 1, "::selection"),
+                        own(State::Disabled, 1, ":disabled"),
                     ]
                 }
             }
@@ -891,17 +893,21 @@ pub enum State {
     /// The pointer's button went down on it and is held, the pointer on
     /// it still: it acts as the button is let go (ADR 113). `:active`.
     Pressed,
+    /// It takes no key and no press for now, as the box that asks for a
+    /// password does while what was typed is checked. `:disabled`.
+    Disabled,
 }
 
 impl State {
     /// Every state there is.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Focused,
         Self::Active,
         Self::Hovered,
         Self::Urgent,
         Self::Closing,
         Self::Pressed,
+        Self::Disabled,
     ];
 
     /// What the state is called in a stylesheet, after a `:`.
@@ -914,6 +920,7 @@ impl State {
             Self::Urgent => "urgent",
             Self::Closing => "closing",
             Self::Pressed => "pressed",
+            Self::Disabled => "disabled",
         }
     }
 
@@ -1430,7 +1437,9 @@ mod tests {
         let states: Vec<&str> = State::ALL.iter().map(|state| state.name()).collect();
         assert_eq!(
             states,
-            ["focus", "active", "hover", "urgent", "closing", "pressed"]
+            [
+                "focus", "active", "hover", "urgent", "closing", "pressed", "disabled"
+            ]
         );
         // The table of looks is laid out by a part's place in the list.
         for (index, part) in Part::ALL.into_iter().enumerate() {

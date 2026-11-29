@@ -333,6 +333,8 @@ fn paint_lines(
     } else {
         States::NONE
     };
+    // Being checked, the box takes no key and no press, and says so.
+    let typing = typing.when(State::Disabled, asking.checking);
     let field = theme.style(Part::QuestionInput, typing);
     canvas.draw_box(along(field_area, by), &field);
     let font = theme.font(Part::QuestionInput, typing);
@@ -417,6 +419,7 @@ fn paint_buttons(
         }
     };
     let picked = States::NONE.with(State::Active);
+    let on_it = |button, states| on_it(button, states).when(State::Disabled, asking.checking);
     let cancel = asking.labels.cancel.as_str();
     let buttons = [
         (
@@ -1384,6 +1387,28 @@ mod tests {
         );
         let (x, y) = on((FIELD.0, FIELD.1 + 16));
         assert_ne!(canvas.at(x, y), other.at(x, y));
+        // What is typed is dim while it is checked, and only then.
+        let ink = |states| argb(theme.style(Part::QuestionInput, states).color);
+        let dim = ink(States::NONE.with(State::Disabled));
+        assert_ne!(dim, ink(States::NONE));
+        let field = |canvas: &Canvas| {
+            pixels(canvas, FIELD)
+                .into_iter()
+                .filter(|p| *p == dim)
+                .count()
+        };
+        assert!(field(&other) > 0);
+        assert_eq!(field(&canvas), 0);
+        // And its buttons say they take no press: dim, the one that goes
+        // on as well (finding 22 of the review of 26 November 2026).
+        let off = States::NONE.with(State::Disabled);
+        let disabled = theme.style(Part::QuestionButton, off.with(State::Active));
+        assert_ne!(disabled.background, picked.background);
+        let (x, y) = on((GO.0 + 4, GO.1 + 2));
+        assert_eq!(other.at(x, y), argb(disabled.background));
+        let disabled = theme.style(Part::QuestionButton, off);
+        let (x, y) = on((CANCEL.0 + 4, CANCEL.1 + 2));
+        assert_eq!(other.at(x, y), argb(disabled.background));
     }
 
     #[test]

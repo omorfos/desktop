@@ -39,6 +39,10 @@ a known gap.
   gone. In the launcher, type `fi`: the top hit is outlined in the
   accent itself, a thin bright line, where it was a faint tint. Both
   schemes.
+- **The password box while it checks (#180, finding 22).** `pkexec true`
+  and type a wrong password, then Enter: while it is checked, a moment,
+  the dots of what was typed and both buttons go dim, Authenticate's
+  accent too, and come back when the box says it was not right.
 - **The program's windows alone (#141).** With two windows of one
   program and one of another on a workspace, the first focused,
   Super+Ctrl+Down opens the overview with the two alone, the one in
@@ -1993,6 +1997,13 @@ stage 8, under "Accessibility":
 - [ ] Low: no look for disabled, pressed, chosen as against where the
       keyboard is, more below, or a chain of keys waiting
       ([finding 22](reviews/2026-11-26-accessibility-design-wcag.md#22-states-the-design-language-has-no-look-for)).
+      Pressed has one since ADR 113. Disabled has one since 29 November
+      2026: `:disabled`, dim and with nothing picked out, which the box
+      that asks for a password is in while it checks. Left: chosen as
+      against where the keyboard is, for when a list can have several
+      chosen; more below, in the launcher's lists, "About" and a tall
+      menu; a chain of keys waiting (finding 21); and the line where the
+      next character goes, one unit wide with no setting.
 
 ## 5. The shell: a bar and a dock
 
