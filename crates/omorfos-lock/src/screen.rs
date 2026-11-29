@@ -572,6 +572,13 @@ impl Shell {
         // says.
         let moves = moves(&theme, self.view == View::Resting);
         let share = self.share(moves);
+        // With motion reduced, what moves only fades: the rest is in its
+        // place while any of it is in view (#180, finding 19).
+        let reduced = self.store.current().general.appearance.reduce_motion;
+        let placed = match (reduced, share > 0.0) {
+            (false, _) => share,
+            (true, seen) => f32::from(u8::from(seen)),
+        };
         let lasts = moves.lasts();
         let done = |elapsed: &u32| Duration::from_millis(u64::from(*elapsed)) >= lasts;
         self.moving = self.moving.filter(|(_, elapsed)| !done(elapsed));
@@ -596,6 +603,7 @@ impl Shell {
                 ways,
                 shift,
                 share,
+                placed,
                 power,
             };
             let (canvas, buttons) = paint(&theme, &mut self.text, &shown, face.size, face.scale);
@@ -882,6 +890,10 @@ struct Shown<'a> {
     /// How much of who is to unlock, the field and what the ways say is in
     /// view: from 0, only the time, to 1, all of it.
     share: f32,
+    /// How far the rest has risen into its place, from 0 to 1: as far as
+    /// it is in view, or, with motion reduced, all the way while any of it
+    /// is.
+    placed: f32,
     /// The power buttons, if offered, the one the pointer is over and the
     /// one its button is held on, and the one the keyboard is on.
     power: (Option<&'a Power>, Pointed, Option<Button>),
@@ -922,7 +934,7 @@ fn paint(
     let above = height.saturating_sub(row);
     let alone = f32::from(u16::try_from((height / 2).saturating_sub(CLOCK)).unwrap_or(0));
     let together = f32::from(u16::try_from((above / 2).saturating_sub(all / 2)).unwrap_or(0));
-    let mut top = whole((together - alone).mul_add(share, alone));
+    let mut top = whole((together - alone).mul_add(shown.placed, alone));
     // Text is drawn in the middle of the screen, whole if it fits between
     // its margins, and cut short only if it does not.
     let (left, across) = (MARGIN.cast_signed(), width.saturating_sub(MARGIN * 2));
@@ -935,7 +947,7 @@ fn paint(
     if share <= 0.0 {
         return (canvas, Vec::new());
     }
-    top += (CLOCK * 2 + 16).cast_signed() + whole(RISE * (1.0 - share));
+    top += (CLOCK * 2 + 16).cast_signed() + whole(RISE * (1.0 - shown.placed));
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, share);
     // Who is to unlock: their face, and what they are called.
     let (called, face) = shown.who;

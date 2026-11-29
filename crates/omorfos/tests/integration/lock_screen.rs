@@ -513,6 +513,29 @@ fn a_theme_that_moves_nothing_or_motion_reduced_has_the_field_keep_still() {
 }
 
 #[test]
+fn with_motion_reduced_the_time_and_who_is_to_unlock_come_into_view_in_their_places() {
+    // The question moves for 120 ms, as the built-in theme has it with
+    // motion reduced; what moves then only fades (#180, finding 19).
+    let moving = ("theme.css", "dialog.question { transition: 120ms; }\n");
+    let reduced = ("config.yaml", "appearance: { reduce_motion: true }\n");
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[moving, reduced]);
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    let mut tops = Vec::new();
+    for shown in 1..30 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        settle(&mut session, &mut lock);
+        tops.push(bands(&mut session).first().map(|band| band.0));
+    }
+    let last = *tops.last().unwrap();
+    assert!(last.is_some(), "the time");
+    assert!(
+        tops.iter().all(|top| *top == last),
+        "the time moved: {tops:?}"
+    );
+}
+
+#[test]
 fn a_lock_screen_started_after_the_configuration_went_wrong_honours_what_the_session_kept() {
     // Motion was reduced when the session last kept the configuration;
     // the file has gone wrong since, and its defaults would shake the field.
