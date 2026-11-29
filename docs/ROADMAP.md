@@ -25,99 +25,11 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
-- **A password box withdrawn keeps what is typed (#180, finding 26).**
-  In a terminal, `pkexec true`, and once the box is up type a few
-  letters; from another terminal end the `pkexec`. The box goes, and
-  what you go on typing, and Enter, reach nothing until you stop for
-  half a second, or click; then the terminal has the keyboard, with
-  nothing typed into it. Answered with Escape, the box gives the
-  keyboard back at once.
-- **Who is taking pictures, and Stop (#180, finding 6; ADR 114).** Share
-  the screen from a browser: a notification says so once. Click the red
-  mark: a menu lists the browser, "Stop …"; choosing it ends the share in
-  the browser. The root menu has "Screen sharing" meanwhile; and
-  `omorfosctl state` names the browser under `capturing`. Watch that the
-  notification names the browser, not `xdg-desktop-portal-omorfos`: it
-  would if PipeWire's word of the browser came after the portal's second
-  picture.
-- **Acting as the button is let go (#180, finding 5; ADR 113).** Right
-  press on the desktop, drag to a row of the menu and let go: it is
-  chosen; right click and let go without moving: the menu stays open.
-  Press on a row, slide off and let go: nothing. The same on the bar's
-  workspaces, a program in the launcher, a notification, the overview,
-  Alt+Tab's windows and the lock screen's buttons. A menu's row, and a
-  notification's and the lock screen's buttons, go the accent's tint
-  while held; a right click let go a few pixels off chooses nothing.
-- **Time limits put off by being there (#180, finding 7; ADR 112).**
-  Shut Down from the root menu, and move the mouse now and then: it does
-  not go ahead while you do; left alone a minute, it does. With
-  `power: { wait: 0 }` it says no seconds and waits. Press the display
-  key with two screens: Put back and Keep are there, Escape puts the
-  screens back at once, and moving the mouse puts the 15 seconds off, but
-  they go back by two minutes. Rest the pointer on a notification: it
-  stays, and goes five seconds after the pointer leaves. With `mouse:
-  { double_click: 800 }`, two slow clicks on a titlebar maximize it. On
-  the lock screen, awake, moving the mouse keeps the field.
-- **Questions answered only by what was meant for them (#180,
-  finding 3; ADR 111).** In a browser, start sharing the screen while
-  typing in a text field, and press Enter as the question comes up: it
-  is cancelled, nothing shared, the keyboard's ring on Cancel. Asked
-  again, Tab to Share and Enter at once does nothing; a moment later it
-  shares. Press on Share, drag off it and let go: nothing. Shut Down
-  from the root menu: Enter cancels, Tab and Enter after a moment goes
-  on.
-- **The theme's elements in a tree (ADR 110, step 1).** Everything
-  looks as it did. Then in `~/.config/omorfos/theme.css`: an old name,
-  as `launcher-mode-key { display: none; }`, is refused, the notice
-  saying `launcher > modes > button > kbd`, and the theme kept as it
-  was; `button { border-radius: 2px; }` squares every button, the
-  titlebar's, the launcher's modes, a question's and the overview's
-  close buttons among them; `launcher > modes > button > kbd { display:
-  none; }` takes the keys out of the row of modes; and `launcher {
-  modes { button:hover { background: red; } } }`, nested, reddens a
-  mode under the pointer.
 - **The program's windows alone (#141).** With two windows of one
   program and one of another on a workspace, the first focused,
   Super+Ctrl+Down opens the overview with the two alone, the one in
   front picked; Super+Ctrl+Down again closes it, and so does it with
   the whole overview open. With no window in front it does nothing.
-- **Down gives the programs the keyboard (#166).** In the launcher,
-  type `f`: no program is lit, and Enter would start the first. Down
-  lights the first, Files, rather than the one after it, and the field's
-  cursor goes; Left and Right walk the programs, in the list and in the
-  grid of every program alike. The pointer over a program does the
-  same. Typing, a click in the field, or Up past the first program gives
-  the field the keyboard back, its cursor with it, and nothing lit.
-- **The cursor blinks (#167).** In the launcher, the lock screen's field
-  and the box that asks for a password, the cursor blinks, half a
-  second on and half off, from each key, and stays shown ten seconds
-  after the last. With `appearance.reduce_motion`, it does not blink.
-
-- **Super with a digit in the launcher (ADR 109, part 1).** The rest
-  was tried; this needs Super, which WSL keeps. With the launcher open,
-  `Super+1` goes to the grid, `Super+2` does not change the workspace,
-  and `Super+Shift+3` still takes a picture of the screen.
-- **Room round the titlebar buttons' signs.** With the pointer on a
-  titlebar's buttons, the cross, bar and plus are smaller than the
-  buttons' half, with room all round them, the cross's ends clear of
-  the edge; at `output: { scale: 1.25 }` too.
-
-- **The launcher's look and motion (ADR 109, part 2).** `Super+Space`:
-  a large field with a magnifying glass and "Search" in it, nothing
-  under it, as much room under the field as over it, and the launcher
-  comes in from a little smaller. Type `fi`: it grows to the top hit,
-  outlined under "Top hit", and the rest under "Programs"; `zzzq`, one
-  dim line. Down lights the top hit where it is, and Down again slides
-  the ground to Firefox, past the heading. With nothing typed, the
-  pointer over the launcher shows the row of modes at its bottom;
-  clicking Programs, or `Super+1`, turns the sign into four squares,
-  the launcher widens and grows to the grid and the tiles fade in, with
-  the field where it was. Escape closes it a little quicker than it
-  came. With `appearance.reduce_motion`, all of it at once. Then with
-  `fi` typed, Down past the last program: no row lit, the row of modes
-  with a ring round All; Right moves the ring to Programs, Enter goes
-  there with `fi` still typed; Up from the ring goes back to the last
-  program, Escape to the field.
 
 ## Where this is going
 
