@@ -70,10 +70,22 @@ jobs:
       - uses: taiki-e/install-action@v2.90.6
         with:
           tool: shfmt@3.14.1
-      # For the test of tools/message.sh, which spells messages with it.
+      # For the test of tools/message.sh, which spells messages with the
+      # one and holds them to committed.toml with the other.
       - uses: taiki-e/install-action@v2.90.6
         with:
           tool: typos@1.52.2
+      # Its release, at the version tools/versions names, as install-action
+      # knows no version of it: checked against the digest GitHub gives the
+      # release's file, to be changed with the version.
+      - name: Install committed
+        run: |
+          version=$(awk '$1 == "committed" { print $2 }' tools/versions)
+          tarball=committed-v${version}-x86_64-unknown-linux-musl.tar.gz
+          curl -sSfLO "https://github.com/crate-ci/committed/releases/download/v$version/$tarball"
+          echo "9a860b0a557bc842df663ce923213ff36f077ae2783f8db3123738823279387f  $tarball" | sha256sum -c -
+          tar -xzf "$tarball" ./committed
+          sudo install -m 0755 committed /usr/local/bin/committed
       - run: shellcheck tools/*.sh .githooks/pre-commit .githooks/commit-msg .githooks/pre-push packaging/package.sh packaging/aur/*.sh
       # As .editorconfig says, which shfmt reads.
       - run: shfmt -d tools/*.sh .githooks/pre-commit .githooks/commit-msg .githooks/pre-push packaging/package.sh packaging/aur/*.sh
@@ -225,6 +237,17 @@ jobs:
       - uses: taiki-e/install-action@v2.90.6
         with:
           tool: typos@1.52.2
+      # Its release, at the version tools/versions names, as install-action
+      # knows no version of it: checked against the digest GitHub gives the
+      # release's file, to be changed with the version.
+      - name: Install committed
+        run: |
+          version=$(awk '$1 == "committed" { print $2 }' tools/versions)
+          tarball=committed-v${version}-x86_64-unknown-linux-musl.tar.gz
+          curl -sSfLO "https://github.com/crate-ci/committed/releases/download/v$version/$tarball"
+          echo "9a860b0a557bc842df663ce923213ff36f077ae2783f8db3123738823279387f  $tarball" | sha256sum -c -
+          tar -xzf "$tarball" ./committed
+          sudo install -m 0755 committed /usr/local/bin/committed
       - name: Each message has a body and is spelt right
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
