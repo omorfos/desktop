@@ -82,12 +82,22 @@ is the order things are done in, and what the maintainer expects to be told.
 
 ## 3. Gates
 
-Before running the `handover` tier, run the read-only `verify` subagent
-over `git diff main..HEAD` (and `git diff` if uncommitted) to verify that
-no errors were swallowed (`let _ =`, `.ok()`), no coverage was left
-unasserted, no logic was added to excluded files, no scope was silently
-dropped, and no referee files were altered without approval. Include its
-verdict in the handover report.
+Before running the `handover` tier, run the read-only `verify` subagent,
+telling it the base: the commit the work started from, or else
+`@{upstream}`. It reads everything from there, committed, uncommitted
+and untracked, and checks that no errors were swallowed (`let _ =`,
+`.ok()`), no coverage was left unasserted, no logic was added to excluded
+files, no scope was silently dropped, and no referee files were altered
+without approval. Include its verdict in the handover report, and with
+it, as a command prints it rather than as anyone says it, what changed
+among the referee files:
+
+```sh
+paths="tools .githooks .cargo .github .agents deny.toml clippy.toml \
+  rustfmt.toml Cargo.toml committed.toml AGENTS.md"
+git diff --stat <base> -- $paths
+git status --porcelain -uall -- $paths
+```
 
 In tiers, each of which `docs/TESTING.md` says the steps of under
 "Tiers", the one place they are said. Before handing over, the

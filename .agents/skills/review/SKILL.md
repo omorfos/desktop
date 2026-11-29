@@ -34,7 +34,11 @@ Settle, from what was asked, and say back in a line:
 ## 2. Start the reviewers
 
 Start one agent for each dimension, all in one message, so that they run
-at once. Each prompt says only:
+at once, each by its name, as `review-security`. Each prompt begins
+"Read `.agents/agents/review-<dimension>.md`, then
+`.agents/skills/review/reviewer.md`, first": not every tool loads the
+reviewers from `.agents/agents/` by itself, and a reviewer not told its
+dimension reviews nothing in particular. After that, each says only:
 
 - the scope, exactly (the range, the crates, or the whole tree);
 - the question, if any;

@@ -1,6 +1,7 @@
 ---
 name: review-components
 description: Reviews omorfos for components, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
+tools: Read, Grep, Glob, Bash
 ---
 
 You review omorfos for **components**: what is written more than once and could be one thing, made once, tested once; and the quality of the code beyond what clippy checks.

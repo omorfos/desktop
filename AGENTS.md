@@ -41,6 +41,9 @@ It is a fresh implementation, not a port: see
   Dependabot's updates (`dependencies`), and a review of any kind
   (`review`), which starts the read-only reviewers in
   [.agents/agents/](.agents/agents/), one for each dimension, at once.
+  Which model reads each dimension is chosen in the agent tool's own
+  configuration, outside the repository; where it chooses none, each
+  reviewer runs on the session's model.
 
 ## Priorities, in order
 
