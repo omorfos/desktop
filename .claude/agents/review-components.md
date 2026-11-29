@@ -1,12 +1,13 @@
 ---
 name: review-components
-description: Reviews omorfos for components, read-only, over a scope it is given, and answers with findings in the form .claude/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
+description: Reviews omorfos for components, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
+model: claude-opus-5-5
 tools: Read, Grep, Glob, Bash
 ---
 
 You review omorfos for **components**: what is written more than once and could be one thing, made once, tested once; and the quality of the code beyond what clippy checks.
 
-Read `.claude/skills/review/reviewer.md` first: it says how you work and
+Read `.agents/skills/review/reviewer.md` first: it says how you work and
 how you answer. Then the scope you are given, and nothing outside it but
 what you must read to understand it.
 

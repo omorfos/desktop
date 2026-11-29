@@ -42,7 +42,7 @@ at once. Each prompt says only:
   of earlier reviews in `docs/reviews/` and the roadmap's items that
   cover the same ground.
 
-Each agent reads `.claude/skills/review/reviewer.md` first, which says
+Each agent reads `.agents/skills/review/reviewer.md` first, which says
 how to work and how to answer. They read; none runs the gates or the
 whole suite, which share the machine with whatever else is running. A
 reviewer may run one test by name to show a finding.

@@ -36,11 +36,12 @@ It is a fresh implementation, not a port: see
   be raised: [docs/STANDARDS.md](docs/STANDARDS.md). Something agreed
   is used before anything of our own is made
   ([ADR 99](docs/adr/0099-standards-before-inventions.md)).
-- Routines, step by step, in [.claude/skills/](.claude/skills/): handing a
+- Routines, step by step, in [.agents/skills/](.agents/skills/): handing a
   change over (`handover`), a failed pipeline (`ci-failure`),
   Dependabot's updates (`dependencies`), and a review of any kind
   (`review`), which starts the read-only reviewers in
-  [.claude/agents/](.claude/agents/), one for each dimension, at once.
+  [.claude/agents/](.claude/agents/) or [.opencode/agents/](.opencode/agents/),
+  one for each dimension, at once.
 
 ## Priorities, in order
 

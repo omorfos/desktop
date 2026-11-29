@@ -1,5 +1,18 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "ask": [
+      "Bash(git push:*)",
+      "Edit(tools/**)",
+      "Edit(.githooks/**)",
+      "Edit(.cargo/config.toml)",
+      "Edit(deny.toml)",
+      "Write(tools/**)",
+      "Write(.githooks/**)",
+      "Write(.cargo/config.toml)",
+      "Write(deny.toml)"
+    ]
+  },
   "enabledPlugins": {
     "rust-analyzer-lsp@claude-plugins-official": true
   },

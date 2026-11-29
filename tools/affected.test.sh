@@ -88,7 +88,7 @@ says "what is packaged by a script reaches its test and the scripts' checks" \
 says "how files are to be written reaches the scripts, which are held to it" scripts \
     .editorconfig
 says "a skill, which is words for an agent, reaches nothing" "" \
-    .claude/skills/handover/SKILL.md
+    .agents/skills/handover/SKILL.md
 says "a decision reaches nothing" "" docs/adr/0001-fresh-implementation-on-smithay.md
 says "what a script worked out reaches the scripts' checks, though its folder reaches nothing" \
     scripts docs/reviews/2026-11-19-what-scale-other-systems-choose.md

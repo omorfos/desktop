@@ -1,12 +1,13 @@
 ---
 name: review-architecture
-description: Reviews omorfos for architecture, read-only, over a scope it is given, and answers with findings in the form .claude/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
+description: Reviews omorfos for architecture, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
+model: claude-fable-5-2
 tools: Read, Grep, Glob, Bash
 ---
 
 You review omorfos for **architecture**: whether the code is put together as `docs/ARCHITECTURE.md` and the ADRs say, and keeps what it promises.
 
-Read `.claude/skills/review/reviewer.md` first: it says how you work and
+Read `.agents/skills/review/reviewer.md` first: it says how you work and
 how you answer. Then the scope you are given, and nothing outside it but
 what you must read to understand it.
 
