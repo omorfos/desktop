@@ -3,7 +3,7 @@ Dark-Cyan Window b401fb6a5c0e4d2c
 Dark-Cyan TileLine d0c85e844b19ad20
 Dark-Cyan Offer abbe2fcdb9839c00
 Dark-Cyan Titlebar a433ef89cb4cc7a0
-Dark-Cyan Tab 0239bb46e56d5ce8
+Dark-Cyan Tab 5c4b56acca7ec2c8
 Dark-Cyan WindowControls 5403f21a84c71360
 Dark-Cyan ButtonClose 019a756651e76380
 Dark-Cyan ButtonMaximize 3050daa6fb04dcc0
@@ -31,7 +31,7 @@ Dark-Cyan LauncherInput c61d3cdecebf1740
 Dark-Cyan LauncherItem b8976ca2bd4da0e0
 Dark-Cyan LauncherDescription 29d51b7fe1eb7b60
 Dark-Cyan LauncherTile f424059a9fbb2420
-Dark-Cyan LauncherTop 106f5a436d630b60
+Dark-Cyan LauncherTop be5ab7a97d2944a0
 Dark-Cyan LauncherHeading 308a547eb5d9f940
 Dark-Cyan LauncherModes c0cd2650798e8660
 Dark-Cyan LauncherMode bb01bef717ea4c10
@@ -70,7 +70,7 @@ Dark-Blue Window b401fb6a5c0e4d2c
 Dark-Blue TileLine d0c85e844b19ad20
 Dark-Blue Offer abbe2fcdb9839c00
 Dark-Blue Titlebar a433ef89cb4cc7a0
-Dark-Blue Tab 76a4a629f977e3c0
+Dark-Blue Tab 651e8c3834b085a0
 Dark-Blue WindowControls 5403f21a84c71360
 Dark-Blue ButtonClose 019a756651e76380
 Dark-Blue ButtonMaximize 3050daa6fb04dcc0
@@ -98,7 +98,7 @@ Dark-Blue LauncherInput 584b5ad9bec69a20
 Dark-Blue LauncherItem 04fdcd423db98b00
 Dark-Blue LauncherDescription 29d51b7fe1eb7b60
 Dark-Blue LauncherTile f3c4885e4fdb8fb0
-Dark-Blue LauncherTop bdddbcd939458500
+Dark-Blue LauncherTop e5962f8380e82fe0
 Dark-Blue LauncherHeading 308a547eb5d9f940
 Dark-Blue LauncherModes c0cd2650798e8660
 Dark-Blue LauncherMode a6d0e46e7058dd48
@@ -137,7 +137,7 @@ Dark-Teal Window b401fb6a5c0e4d2c
 Dark-Teal TileLine d0c85e844b19ad20
 Dark-Teal Offer abbe2fcdb9839c00
 Dark-Teal Titlebar a433ef89cb4cc7a0
-Dark-Teal Tab 5fa16a5a17c0c8e0
+Dark-Teal Tab 1af2061b691ec880
 Dark-Teal WindowControls 5403f21a84c71360
 Dark-Teal ButtonClose 019a756651e76380
 Dark-Teal ButtonMaximize 3050daa6fb04dcc0
@@ -165,7 +165,7 @@ Dark-Teal LauncherInput a1dcf89b9153d480
 Dark-Teal LauncherItem 2089d348c5b2c900
 Dark-Teal LauncherDescription 29d51b7fe1eb7b60
 Dark-Teal LauncherTile 487c03fb9f46f1b0
-Dark-Teal LauncherTop 04fe9819eb0539a0
+Dark-Teal LauncherTop 386e32487bc0ad60
 Dark-Teal LauncherHeading 308a547eb5d9f940
 Dark-Teal LauncherModes c0cd2650798e8660
 Dark-Teal LauncherMode 70a9588c4d73dd68
@@ -204,7 +204,7 @@ Dark-Purple Window b401fb6a5c0e4d2c
 Dark-Purple TileLine d0c85e844b19ad20
 Dark-Purple Offer abbe2fcdb9839c00
 Dark-Purple Titlebar a433ef89cb4cc7a0
-Dark-Purple Tab 6390445217254ab0
+Dark-Purple Tab a17c9f7d1bb02720
 Dark-Purple WindowControls 5403f21a84c71360
 Dark-Purple ButtonClose 019a756651e76380
 Dark-Purple ButtonMaximize 3050daa6fb04dcc0
@@ -232,7 +232,7 @@ Dark-Purple LauncherInput 8c862200945cf230
 Dark-Purple LauncherItem da674bf3dd8c41f0
 Dark-Purple LauncherDescription 29d51b7fe1eb7b60
 Dark-Purple LauncherTile 36ab1b92fdad6690
-Dark-Purple LauncherTop 8115dbec19c977b0
+Dark-Purple LauncherTop 667fd2cf187a9770
 Dark-Purple LauncherHeading 308a547eb5d9f940
 Dark-Purple LauncherModes c0cd2650798e8660
 Dark-Purple LauncherMode aaaa78e173b7b0b8
@@ -271,7 +271,7 @@ Dark-Pink Window b401fb6a5c0e4d2c
 Dark-Pink TileLine d0c85e844b19ad20
 Dark-Pink Offer abbe2fcdb9839c00
 Dark-Pink Titlebar a433ef89cb4cc7a0
-Dark-Pink Tab bb6832fd3a47de20
+Dark-Pink Tab 0110ad9934006570
 Dark-Pink WindowControls 5403f21a84c71360
 Dark-Pink ButtonClose 019a756651e76380
 Dark-Pink ButtonMaximize 3050daa6fb04dcc0
@@ -299,7 +299,7 @@ Dark-Pink LauncherInput 81f58f6e00a743b0
 Dark-Pink LauncherItem bcc71709e6b4c030
 Dark-Pink LauncherDescription 29d51b7fe1eb7b60
 Dark-Pink LauncherTile d00357486d58c3d0
-Dark-Pink LauncherTop 366b4c7a3be22830
+Dark-Pink LauncherTop bca718a09f4cd1b0
 Dark-Pink LauncherHeading 308a547eb5d9f940
 Dark-Pink LauncherModes c0cd2650798e8660
 Dark-Pink LauncherMode e1141d2d4b0039b8
@@ -338,7 +338,7 @@ Dark-Orange Window b401fb6a5c0e4d2c
 Dark-Orange TileLine d0c85e844b19ad20
 Dark-Orange Offer abbe2fcdb9839c00
 Dark-Orange Titlebar a433ef89cb4cc7a0
-Dark-Orange Tab 908cb049eac1bba8
+Dark-Orange Tab c3ad7dcc39447f78
 Dark-Orange WindowControls 5403f21a84c71360
 Dark-Orange ButtonClose 019a756651e76380
 Dark-Orange ButtonMaximize 3050daa6fb04dcc0
@@ -366,7 +366,7 @@ Dark-Orange LauncherInput e96009eb85aefd00
 Dark-Orange LauncherItem 591f05b193d8a100
 Dark-Orange LauncherDescription 29d51b7fe1eb7b60
 Dark-Orange LauncherTile 79fa5aae45271480
-Dark-Orange LauncherTop 6e94894dfdec6a20
+Dark-Orange LauncherTop 51ac6a527fc6dd40
 Dark-Orange LauncherHeading 308a547eb5d9f940
 Dark-Orange LauncherModes c0cd2650798e8660
 Dark-Orange LauncherMode d0ca5ffd307a7e20
@@ -405,7 +405,7 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window b401fb6a5c0e
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine d0c85e844b19ad20
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer abbe2fcdb9839c00
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar a433ef89cb4cc7a0
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab c39b569e4250b048
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab 5837a17fca10c318
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 5403f21a84c71360
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose 019a756651e76380
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize 3050daa6fb04dcc0
@@ -433,7 +433,7 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput 86a99
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItem 4ea89bae55976ab0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription c867af70112f0fe0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTile c4b1407564996410
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 205389737a0e9f30
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 774908e4e720d130
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 308a547eb5d9f940
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes c0cd2650798e8660
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 14ab159a16b49e30
@@ -472,7 +472,7 @@ Light-Cyan Window a6d0e4e80cb003ec
 Light-Cyan TileLine 6a6a372712beff60
 Light-Cyan Offer cb3c5569c035a650
 Light-Cyan Titlebar 39720db7aecce030
-Light-Cyan Tab 571d6b291fe5b2d0
+Light-Cyan Tab 2aaeeec507a313c0
 Light-Cyan WindowControls 5403f21a84c71360
 Light-Cyan ButtonClose 0b1c463d3cc13a60
 Light-Cyan ButtonMaximize 3ccfd49a410730c0
@@ -500,7 +500,7 @@ Light-Cyan LauncherInput d236718dcac2a430
 Light-Cyan LauncherItem bfcb91d969a4ebb0
 Light-Cyan LauncherDescription 1c6b8be386d98280
 Light-Cyan LauncherTile 72c89496be0f2f60
-Light-Cyan LauncherTop 7cba2902c6300f10
+Light-Cyan LauncherTop b769c21bcc780430
 Light-Cyan LauncherHeading dd7e07a9d8098660
 Light-Cyan LauncherModes 324130aada91cc80
 Light-Cyan LauncherMode 2b620ee65fe00810
@@ -539,7 +539,7 @@ Light-Blue Window a6d0e4e80cb003ec
 Light-Blue TileLine 6a6a372712beff60
 Light-Blue Offer cb3c5569c035a650
 Light-Blue Titlebar 39720db7aecce030
-Light-Blue Tab 3930ce3107cbd3e8
+Light-Blue Tab 4319648f74f041c8
 Light-Blue WindowControls 5403f21a84c71360
 Light-Blue ButtonClose 0b1c463d3cc13a60
 Light-Blue ButtonMaximize 3ccfd49a410730c0
@@ -567,7 +567,7 @@ Light-Blue LauncherInput 2de6aeb2d1d8fcb0
 Light-Blue LauncherItem 033ee35bd1a939b0
 Light-Blue LauncherDescription 1c6b8be386d98280
 Light-Blue LauncherTile e42c8bb825be1740
-Light-Blue LauncherTop 3664227ad26643f0
+Light-Blue LauncherTop 884d21e977df1810
 Light-Blue LauncherHeading dd7e07a9d8098660
 Light-Blue LauncherModes 324130aada91cc80
 Light-Blue LauncherMode 8b7a7d3a1fba8488
@@ -606,7 +606,7 @@ Light-Teal Window a6d0e4e80cb003ec
 Light-Teal TileLine 6a6a372712beff60
 Light-Teal Offer cb3c5569c035a650
 Light-Teal Titlebar 39720db7aecce030
-Light-Teal Tab 9bc82d0d0950b2f0
+Light-Teal Tab 8c03b71842dca250
 Light-Teal WindowControls 5403f21a84c71360
 Light-Teal ButtonClose 0b1c463d3cc13a60
 Light-Teal ButtonMaximize 3ccfd49a410730c0
@@ -634,7 +634,7 @@ Light-Teal LauncherInput e79af7b2e54df9f0
 Light-Teal LauncherItem 7b1f2aa3f5b60270
 Light-Teal LauncherDescription 1c6b8be386d98280
 Light-Teal LauncherTile a26eb8e3094e1740
-Light-Teal LauncherTop 9030db0042a5c590
+Light-Teal LauncherTop d81eadccfcf690b0
 Light-Teal LauncherHeading dd7e07a9d8098660
 Light-Teal LauncherModes 324130aada91cc80
 Light-Teal LauncherMode 03996837316e2100
@@ -673,7 +673,7 @@ Light-Purple Window a6d0e4e80cb003ec
 Light-Purple TileLine 6a6a372712beff60
 Light-Purple Offer cb3c5569c035a650
 Light-Purple Titlebar 39720db7aecce030
-Light-Purple Tab dcc95b048629cc20
+Light-Purple Tab 984fb45d046d83c0
 Light-Purple WindowControls 5403f21a84c71360
 Light-Purple ButtonClose 0b1c463d3cc13a60
 Light-Purple ButtonMaximize 3ccfd49a410730c0
@@ -701,7 +701,7 @@ Light-Purple LauncherInput 35c928552b9639b0
 Light-Purple LauncherItem dcc78cc0da9195b0
 Light-Purple LauncherDescription 1c6b8be386d98280
 Light-Purple LauncherTile b6636d1694f386c0
-Light-Purple LauncherTop 89f24433e66c85d0
+Light-Purple LauncherTop a87bb73604bb7e70
 Light-Purple LauncherHeading dd7e07a9d8098660
 Light-Purple LauncherModes 324130aada91cc80
 Light-Purple LauncherMode 8077acf7151a8ad0
@@ -740,7 +740,7 @@ Light-Pink Window a6d0e4e80cb003ec
 Light-Pink TileLine 6a6a372712beff60
 Light-Pink Offer cb3c5569c035a650
 Light-Pink Titlebar 39720db7aecce030
-Light-Pink Tab 7d2e124fb7464c00
+Light-Pink Tab 69685cef4b24ff20
 Light-Pink WindowControls 5403f21a84c71360
 Light-Pink ButtonClose 0b1c463d3cc13a60
 Light-Pink ButtonMaximize 3ccfd49a410730c0
@@ -768,7 +768,7 @@ Light-Pink LauncherInput abeb90b23dcc70f0
 Light-Pink LauncherItem f34ab11552fbaaf0
 Light-Pink LauncherDescription 1c6b8be386d98280
 Light-Pink LauncherTile 780f7db87ac12e40
-Light-Pink LauncherTop 1ad19c8eccc01310
+Light-Pink LauncherTop 07809bdbf043ddb0
 Light-Pink LauncherHeading dd7e07a9d8098660
 Light-Pink LauncherModes 324130aada91cc80
 Light-Pink LauncherMode a7be48073c093570
@@ -807,7 +807,7 @@ Light-Orange Window a6d0e4e80cb003ec
 Light-Orange TileLine 6a6a372712beff60
 Light-Orange Offer cb3c5569c035a650
 Light-Orange Titlebar 39720db7aecce030
-Light-Orange Tab f78d6d854d11f760
+Light-Orange Tab 8eea7f19011a3260
 Light-Orange WindowControls 5403f21a84c71360
 Light-Orange ButtonClose 0b1c463d3cc13a60
 Light-Orange ButtonMaximize 3ccfd49a410730c0
@@ -835,7 +835,7 @@ Light-Orange LauncherInput de89d1d75ddf25d0
 Light-Orange LauncherItem a21ddd8e6d634810
 Light-Orange LauncherDescription 1c6b8be386d98280
 Light-Orange LauncherTile ab532fc9db899f70
-Light-Orange LauncherTop 95bd41af08d19690
+Light-Orange LauncherTop 84ca0e11438e90d0
 Light-Orange LauncherHeading dd7e07a9d8098660
 Light-Orange LauncherModes 324130aada91cc80
 Light-Orange LauncherMode 7cc70495ed481db0
@@ -874,7 +874,7 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window a6d0e4e80cb
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 6a6a372712beff60
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer cb3c5569c035a650
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 39720db7aecce030
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab ea6c32e2b8e22410
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab b4b41b365b2f73f0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 5403f21a84c71360
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose 0b1c463d3cc13a60
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize 3ccfd49a410730c0
@@ -902,7 +902,7 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput 07f3
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItem b98778d5d15481f0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription 1c6b8be386d98280
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTile e92ab901fed82cc0
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 49dbf2b7277e8890
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 0a212dcf70951930
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading dd7e07a9d8098660
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 324130aada91cc80
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 6b91bd8c0168b5c0

@@ -1058,6 +1058,7 @@ mod tests {
 
     const FOCUSED: States = States::NONE.with(State::Focused);
     const ACTIVE: States = States::NONE.with(State::Active);
+    const URGENT: States = States::NONE.with(State::Urgent);
     const HOVERED: States = States::NONE.with(State::Hovered);
 
     const BACKGROUND: Color = Color::rgb(0x0c, 0x12, 0x26);
@@ -2140,8 +2141,41 @@ mod tests {
             ),
         ];
         for (index, (edge, under)) in edges.into_iter().enumerate() {
-            let ratio = edge.contrast(under);
+            let ratio = over(edge, under).contrast(under);
             assert!(ratio >= 3.0, "{which}: edge {index}: {ratio:.2} to 1");
+        }
+        // What says a state without words, on glass over the worst that
+        // can be behind it (finding 11 of the review of 26 November 2026):
+        // the tab shown in a window without focus, what Enter takes in the
+        // launcher, and a notification the keyboard is on or that is
+        // critical.
+        let on_glass = |part, states| over(style(part, states).background, worst);
+        let marks = [
+            (
+                "the tab shown, without focus",
+                style(Part::Tab, ACTIVE).border.bottom.color,
+                on_glass(Part::Titlebar, States::NONE),
+            ),
+            (
+                "the launcher's top hit",
+                style(Part::LauncherTop, States::NONE).border.top.color,
+                on_glass(Part::Launcher, States::NONE),
+            ),
+            (
+                "a notification the keyboard is on",
+                style(Part::Notification, FOCUSED).border.top.color,
+                on_glass(Part::Notification, FOCUSED),
+            ),
+            (
+                "a critical notification",
+                style(Part::Notification, URGENT).border.top.color,
+                on_glass(Part::Notification, URGENT),
+            ),
+        ];
+        for (what, mark, under) in marks {
+            // A mark seen through, as a tint is, as it is seen.
+            let ratio = over(mark, under).contrast(under);
+            assert!(ratio >= 3.0, "{which}: {what}: {ratio:.2} to 1");
         }
         // The row of a menu the keyboard is on is seen among the others,
         // and what is written on it read.
@@ -2302,10 +2336,13 @@ mod tests {
         assert_eq!((shown.border.top.width, shown.border.right.width), (0, 0));
         assert_eq!(shown.padding.across(), 24);
 
-        // In a frame without focus the line is there but does not stand out.
+        // In a frame without focus the line is in dim text's colour: it
+        // does not stand out as the accent does, but it is seen, as a
+        // hairline's would not be (finding 11 of the review of 26 November
+        // 2026).
         let shown = theme.style(Part::Tab, ACTIVE);
         assert_eq!((shown.background, shown.color), (CLEAR, TEXT_DIM));
-        assert_eq!(shown.border.bottom, line(BORDER, 2));
+        assert_eq!(shown.border.bottom, line(TEXT_DIM, 2));
 
         let behind = theme.style(Part::Tab, FOCUSED);
         assert_eq!((behind.background, behind.color), (CLEAR, TEXT_DIM));

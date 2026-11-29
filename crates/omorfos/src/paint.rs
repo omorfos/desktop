@@ -2031,9 +2031,15 @@ mod tests {
         assert_eq!(focused.at(150, 27), argb(colors.focused.titlebar));
 
         let unfocused = titlebar(&mut text, &theme, &frame(2), &titles, 0, false, Scale::ONE);
+        // Without focus, in dim text's colour, which is seen on the
+        // titlebar, where the line's would not be (finding 11 of the review
+        // of 26 November 2026).
+        let shown = States::NONE.with(State::Active);
+        let dim = theme.style(Part::Tab, shown).border.bottom.color;
+        assert_ne!(dim, colors.line);
         assert_eq!(
             unfocused.at(150, 27),
-            argb(colors.line),
+            argb(dim),
             "marked without the accent"
         );
         assert_eq!(unfocused.at(350, 27), argb(colors.unfocused.titlebar));

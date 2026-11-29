@@ -205,7 +205,9 @@ window > titlebar > tab {
   color: var(--text-dim);
   border-left: 1px solid var(--border);
 }
-window > titlebar > tab:checked { border-bottom: 2px solid var(--border); }
+/* The tab shown is underlined, in dim text's colour where focus is
+ * elsewhere, as a hairline's would not be seen (3 to 1, WCAG 1.4.11). */
+window > titlebar > tab:checked { border-bottom: 2px solid var(--text-dim); }
 window:focus-within > titlebar > tab:checked {
   color: var(--text);
   border-bottom-color: var(--accent);
@@ -480,7 +482,7 @@ launcher > list > item.top {
   height: 56px;
   padding: 8px 14px;
   color: var(--text);
-  border: 1px solid var(--accent-tint);
+  border: 1px solid var(--accent);
   border-radius: 28px;
 }
 launcher > list > item.top:checked {
