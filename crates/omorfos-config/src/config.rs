@@ -103,6 +103,30 @@ impl Config {
         };
         (config, loaded)
     }
+
+    /// Whether a chord with Super that nothing binds reaches a program as
+    /// Ctrl (ADR 78): unless `keyboard.super_as_ctrl` says not, or the
+    /// bindings are the ordinary way's, where it is the program's as it is
+    /// (ADR 101).
+    #[must_use]
+    pub const fn super_as_ctrl(&self) -> bool {
+        self.general.keyboard.super_as_ctrl && !self.keys.ordinary()
+    }
+
+    /// How a program is copied, cut, pasted and undone in, as `keys.yaml`
+    /// writes keys, to be said where the keys that matter are: with Super
+    /// where it is Ctrl to programs, with Ctrl in the ordinary way, and not
+    /// said where neither holds, as a Mac's way with Super left alone.
+    #[must_use]
+    pub const fn copying(&self) -> Option<&'static str> {
+        if self.super_as_ctrl() {
+            Some("Super+c, x, v, z")
+        } else if self.keys.ordinary() {
+            Some("Ctrl+c, x, v, z")
+        } else {
+            None
+        }
+    }
 }
 
 /// What a load found besides the configuration: what was wrong, and the
@@ -597,6 +621,28 @@ mod tests {
             diagnostics[0].message.starts_with("cannot read file: "),
             "{diagnostics:?}"
         );
+    }
+
+    #[test]
+    fn copying_is_said_with_super_where_it_is_ctrl_and_with_ctrl_in_the_ordinary_way() {
+        let (mac, _) = load(&[]);
+        assert!(mac.super_as_ctrl());
+        assert_eq!(mac.copying(), Some("Super+c, x, v, z"));
+        let off = [("config.yaml", "keyboard: { super_as_ctrl: false }\n")];
+        let (left_alone, _) = load(&off);
+        assert!(!left_alone.super_as_ctrl());
+        assert_eq!(left_alone.copying(), None);
+        // The ordinary way's Super is the program's, whatever the setting.
+        for config in ["", "keyboard: { super_as_ctrl: false }\n"] {
+            let files = [
+                ("config.yaml", config),
+                ("keys.yaml", "defaults: ordinary\n"),
+            ];
+            let (ordinary, diagnostics) = load(&files);
+            assert_eq!(diagnostics, [""; 0]);
+            assert!(!ordinary.super_as_ctrl(), "{config}");
+            assert_eq!(ordinary.copying(), Some("Ctrl+c, x, v, z"), "{config}");
+        }
     }
 
     #[test]

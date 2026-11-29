@@ -53,6 +53,13 @@ a known gap.
   of it as it was. `omorfosctl config set appearance.reduce_motion often`
   is refused, saying why, and the file is left alone.
 
+- **Copying said as it is typed (#254).** With `defaults: ordinary` in
+  `keys.yaml`, start the welcome card (`omorfos-welcome`): it says
+  "Ctrl+c, x, v, z" for copying, not Super's. So does "Keyboard
+  shortcuts" in the root menu. With the Mac's way and
+  `keyboard: { super_as_ctrl: false }` in `config.yaml`, neither says
+  either.
+
 - **The keys that matter (#147).** "Keyboard shortcuts" in the root menu
   shows a card like "About", headed so, with the keys in four groups:
   programs and windows, workspaces, the screen, the session; each key as

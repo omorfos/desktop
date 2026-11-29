@@ -3311,14 +3311,14 @@ impl Compositor {
                 .closing(Part::About, What::About(Box::new(about)))
         });
         self.animation.gone.extend(closed);
-        // As the keyboard has it: not in the ordinary way, where Super with
-        // C is the program's as it is (ADR 78).
-        let as_ctrl = config.general.keyboard.super_as_ctrl && !config.keys.ordinary();
+        // As the keyboard has it: with Ctrl in the ordinary way, where Super
+        // with C is the program's as it is (ADR 78).
+        let copy_keys = config.copying();
         let keys = self.cards.about.keys;
         // The keys that matter are worked out from the bindings as they
         // are now, and painted again as soon as they change (ADR 120).
         let shows = |about: &About| match &about.keys {
-            Some((bound, was)) => keys && *bound == config.keys && *was == as_ctrl,
+            Some((bound, was)) => keys && *bound == config.keys && *was == copy_keys,
             None => !keys,
         };
         let current = had.filter(|about| {
@@ -3335,7 +3335,7 @@ impl Compositor {
                 let tools = (&mut self.text, &mut self.animation.shades, &self.words);
                 let side = config.general.appearance.buttons;
                 let shows = if keys {
-                    Shows::Keys(&config.keys, as_ctrl)
+                    Shows::Keys(config)
                 } else {
                     Shows::About(&self.cards.about.system)
                 };
@@ -5728,12 +5728,11 @@ pub(crate) struct AboutCard {
 }
 
 /// What "About"'s card shows: "About", with what the computer is; or the
-/// keys that matter as `keys.yaml` binds them, with whether copying with
-/// Super is so (ADR 120).
+/// keys that matter as the configuration binds them (ADR 120).
 #[derive(Clone, Copy)]
 enum Shows<'a> {
     About(&'a System),
-    Keys(&'a omorfos_config::Keys, bool),
+    Keys(&'a Config),
 }
 
 /// How long the tick takes to be drawn on the button of "About" that
@@ -5757,9 +5756,9 @@ pub(crate) struct About {
     /// where it has one.
     pub(crate) area: Rect,
     copy: Option<Rect>,
-    /// The bindings it lists the keys that matter as, and whether copying
-    /// with Super was so, where it lists them (ADR 120).
-    keys: Option<(omorfos_config::Keys, bool)>,
+    /// The bindings it lists the keys that matter as, and how copying was
+    /// typed, where it lists them (ADR 120).
+    keys: Option<(omorfos_config::Keys, Option<&'static str>)>,
     pixels: Painted,
     /// The button that closes it, the overview's, on its top left corner,
     /// and how much of it there is to see: it is shown while the pointer
@@ -5815,13 +5814,13 @@ impl About {
                 };
                 (list, head, None)
             }
-            Shows::Keys(bound, as_ctrl) => {
-                let groups = omorfos_config::matter::bound(bound, as_ctrl);
+            Shows::Keys(config) => {
+                let groups = omorfos_config::matter::bound(config);
                 let list = paint::keys_list((text, words), theme, &groups, (room, scale));
                 (
                     list,
                     paint::Head::Titled(&heading),
-                    Some((bound.clone(), as_ctrl)),
+                    Some((config.keys.clone(), config.copying())),
                 )
             }
         };

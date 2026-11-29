@@ -49,10 +49,12 @@ four groups, as they are bound; asked again, or at Escape, it goes.**
   list. Each row is written as `keys.yaml` writes keys; of two bindings
   of one action, the one with Super, as the welcome card does, which
   works its rows out the same way. An action bound to nothing is left
-  out, and so is a group with nothing left in it. Copying with Super is
-  said where the keyboard does it: while `super_as_ctrl` is on and the
-  bindings are not the ordinary way's, in which Super with C reaches the
-  program as it is (#254).
+  out, and so is a group with nothing left in it. Copying is said as the
+  keyboard does it, as `Config::copying` works it out for this card, the
+  welcome card and the keyboard alike: with Super while `super_as_ctrl`
+  is on and the bindings are not the ordinary way's; with Ctrl in the
+  ordinary way, in which Super with C reaches the program as it is; and
+  not at all where Super is left alone in a Mac's way (#254).
 - **As they are bound.** It is worked out from the bindings in force as
   it is painted, and painted again whenever they differ from those it
   was painted with, while it is up.

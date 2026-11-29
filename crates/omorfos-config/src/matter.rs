@@ -1,7 +1,7 @@
 //! The keys that matter, in groups, as the card of them and the guide's
 //! first page list them (ADR 120).
 
-use crate::{Action, Application, Half, Keys, Started, WorkspaceNumber};
+use crate::{Action, Application, Config, Half, Started, WorkspaceNumber};
 
 /// What the keys that matter are put together by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,20 +89,21 @@ pub fn matter() -> [(Group, Vec<(Action, &'static str)>); 4] {
     ]
 }
 
-/// The keys that matter as `keys` binds them, written as `keys.yaml`
+/// The keys that matter as `config` binds them, written as `keys.yaml`
 /// writes keys, each with the name of the message that says what it does,
 /// in their groups: one bound to nothing is left out, and so is a group
-/// with nothing left in it. Copying with Super is said, among the
-/// programs, only where it is so, `super_as_ctrl`.
+/// with nothing left in it. Copying is said, among the programs, as it is
+/// typed, where [`Config::copying`] says.
 #[must_use]
-pub fn bound(keys: &Keys, super_as_ctrl: bool) -> Vec<(Group, Vec<(String, &'static str)>)> {
+pub fn bound(config: &Config) -> Vec<(Group, Vec<(String, &'static str)>)> {
+    let (keys, copying) = (&config.keys, config.copying());
     let groups = matter().into_iter().map(|(group, rows)| {
         let rows = rows.iter().filter_map(|(action, message)| {
             keys.written(action).map(|written| (written, *message))
         });
         let mut rows: Vec<_> = rows.collect();
-        if group == Group::Programs && super_as_ctrl {
-            rows.push(("Super+c, x, v, z".to_owned(), COPYING));
+        if group == Group::Programs {
+            rows.extend(copying.map(|keys| (keys.to_owned(), COPYING)));
         }
         (group, rows)
     });
@@ -113,13 +114,20 @@ pub fn bound(keys: &Keys, super_as_ctrl: bool) -> Vec<(Group, Vec<(String, &'sta
 mod tests {
     use super::*;
 
-    fn keys(yaml: &str) -> Keys {
-        serde_saphyr::from_str(yaml).unwrap()
+    /// The configuration with `keys` for `keys.yaml`, and Super as Ctrl as
+    /// `super_as_ctrl` says.
+    fn config(keys: &str, super_as_ctrl: bool) -> Config {
+        let mut config = Config {
+            keys: serde_saphyr::from_str(keys).unwrap(),
+            ..Config::default()
+        };
+        config.general.keyboard.super_as_ctrl = super_as_ctrl;
+        config
     }
 
     #[test]
     fn the_keys_that_matter_are_said_as_they_are_bound_in_their_groups() {
-        let groups = bound(&Keys::default(), false);
+        let groups = bound(&config("{}", false));
         let named: Vec<Group> = groups.iter().map(|(group, _)| *group).collect();
         assert_eq!(
             named,
@@ -143,12 +151,13 @@ mod tests {
 
     #[test]
     fn one_bound_to_nothing_is_left_out_and_so_is_a_group_left_empty() {
-        let keys = keys(
+        let config = config(
             "defaults: false\nbindings:\n  - { keys: Super+l, action: lock }\n  \
              - { keys: Super+t, action: { open: terminal } }\n",
+            false,
         );
         assert_eq!(
-            bound(&keys, false),
+            bound(&config),
             [
                 (
                     Group::Programs,
@@ -160,16 +169,20 @@ mod tests {
     }
 
     #[test]
-    fn copying_with_super_is_said_only_where_it_is_so() {
-        let keys = keys("defaults: false\n");
-        assert_eq!(
-            bound(&keys, true),
-            [(
-                Group::Programs,
-                vec![("Super+c, x, v, z".to_owned(), COPYING)]
-            )]
-        );
-        assert_eq!(bound(&keys, false), []);
+    fn copying_is_said_as_it_is_typed_and_only_where_it_is_so() {
+        let copying = |typed: &str| [(Group::Programs, vec![(typed.to_owned(), COPYING)])];
+        let none = "defaults: false\n";
+        assert_eq!(bound(&config(none, true)), copying("Super+c, x, v, z"));
+        assert_eq!(bound(&config(none, false)), []);
+        // In the ordinary way, with Ctrl, whatever Super as Ctrl says.
+        for super_as_ctrl in [true, false] {
+            let ordinary = bound(&config("defaults: ordinary\n", super_as_ctrl));
+            let (group, rows) = &ordinary[0];
+            assert_eq!(*group, Group::Programs);
+            assert_eq!(rows.last(), Some(&copying("Ctrl+c, x, v, z")[0].1[0]));
+            let with_super = rows.iter().filter(|(keys, _)| keys.starts_with("Super+c"));
+            assert_eq!(with_super.count(), 0, "{rows:?}");
+        }
     }
 
     #[test]

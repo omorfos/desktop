@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use omorfos_brand::{DESIGNS, Design, Scheme};
 use omorfos_config::edit::{self, Value};
 use omorfos_config::{
-    Accent, Action, Application, Keys, Part, Picture, Scheme as Colours, SchemeChoice, States,
+    Accent, Action, Application, Config, Part, Picture, Scheme as Colours, SchemeChoice, States,
     Theme,
 };
 use omorfos_i18n::{Value as Given, Words};
@@ -129,7 +129,7 @@ pub fn start(variable: &dyn Fn(&str) -> Option<OsString>, first: bool) -> Result
     let mut icons = omorfos_icons::Icons::new(omorfos_icons::icon_directories(&places));
     let shown = Shown {
         mark: the_mark(),
-        rows: rows(&loaded.keys, loaded.general.keyboard.super_as_ctrl, &words),
+        rows: rows(loaded, &words),
         schemes: schemes(loaded.general.appearance.accent),
         wallpapers: pictures,
         openers: openers((&configured, &places), &locales, &words, &mut icons),
@@ -146,9 +146,7 @@ pub fn start(variable: &dyn Fn(&str) -> Option<OsString>, first: bool) -> Result
 /// What works the card's rows out anew from the configuration as it
 /// changes, said in `said`: as [`rows`] does from it.
 pub fn following(said: Words) -> Rows {
-    Box::new(move |config: &omorfos_config::Config| {
-        rows(&config.keys, config.general.keyboard.super_as_ctrl, &said)
-    })
+    Box::new(move |config: &Config| rows(config, &said))
 }
 
 /// Marks the card as closed, at `marked`, so that it is not shown at a
@@ -298,13 +296,13 @@ pub fn openers(
         .collect()
 }
 
-/// The keys that matter as `keys` has them, and what each does in
+/// The keys that matter as `config` binds them, and what each does in
 /// `words`: one that is not bound to anything is left out, and of two
 /// ways to the same the one with Super is said. Copying, cutting, pasting
-/// and undoing with Super is the desktop's own (ADR 78), not a binding,
-/// and said only where it is so, `super_as_ctrl`.
+/// and undoing are not bindings, and are said as `config` has them typed
+/// (ADR 78, ADR 101), where it says.
 #[must_use]
-pub fn rows(keys: &Keys, super_as_ctrl: bool, words: &Words) -> Vec<(String, String)> {
+pub fn rows(config: &Config, words: &Words) -> Vec<(String, String)> {
     let wanted = [
         (Action::Open(Application::Terminal), "terminal"),
         (Action::ShowLauncher, "launcher"),
@@ -312,11 +310,12 @@ pub fn rows(keys: &Keys, super_as_ctrl: bool, words: &Words) -> Vec<(String, Str
         (Action::SwitchPrograms, "switcher"),
     ];
     let bound = wanted.into_iter().filter_map(|(action, name)| {
-        let keys = keys.written(&action)?;
+        let keys = config.keys.written(&action)?;
         Some((keys, words.say(name, &[])))
     });
-    let copying =
-        super_as_ctrl.then(|| ("Super+c, x, v, z".to_owned(), words.say("copy-paste", &[])));
+    let copying = config
+        .copying()
+        .map(|keys| (keys.to_owned(), words.say("copy-paste", &[])));
     bound.chain(copying).collect()
 }
 
@@ -422,8 +421,6 @@ const fn word(scheme: SchemeChoice) -> &'static str {
 mod tests {
     use std::fs;
 
-    use omorfos_config::Config;
-
     use super::*;
 
     fn english() -> Words {
@@ -436,7 +433,7 @@ mod tests {
 
     #[test]
     fn the_keys_that_matter_are_said_as_they_are_bound_and_one_not_bound_is_left_out() {
-        let rows = rows(&Keys::default(), true, &english());
+        let rows = rows(&Config::default(), &english());
         let keys: Vec<&str> = rows.iter().map(|(keys, _)| keys.as_str()).collect();
         // The menu has no key of its own (ADR 101), and is left out.
         assert_eq!(
@@ -455,7 +452,7 @@ mod tests {
             fs::write(there.path().join("keys.yaml"), written).unwrap();
             let (config, problems) = Config::load(there.path(), &Config::default());
             assert_eq!(problems, []);
-            let rows = super::rows(&config.keys, true, &english());
+            let rows = super::rows(&config, &english());
             rows.into_iter().map(|(keys, _)| keys).collect::<Vec<_>>()
         };
         assert_eq!(
@@ -477,10 +474,31 @@ mod tests {
             ["Super+Return", "Super+space", "Super+c, x, v, z"],
             "the switcher with no key, left out"
         );
+    }
+
+    #[test]
+    fn copying_is_said_as_it_is_typed_in_the_ordinary_way_and_not_where_super_is_left_alone() {
+        let there = folder();
+        let said = |files: &[(&str, &str)]| {
+            for (name, written) in files {
+                fs::write(there.path().join(name), written).unwrap();
+            }
+            let (config, problems) = Config::load(there.path(), &Config::default());
+            assert_eq!(problems, []);
+            let rows = rows(&config, &english());
+            rows.into_iter().map(|(keys, _)| keys).collect::<Vec<_>>()
+        };
         // Where Super is not Ctrl, Super+C does not copy, and is not said to.
-        let without = super::rows(&Keys::default(), false, &english());
-        let keys: Vec<&str> = without.iter().map(|(keys, _)| keys.as_str()).collect();
-        assert_eq!(keys, ["Super+Return", "Super+space", "Super+Tab"]);
+        let off = ("config.yaml", "keyboard: { super_as_ctrl: false }\n");
+        assert_eq!(said(&[off]), ["Super+Return", "Super+space", "Super+Tab"]);
+        // In the ordinary way Super with C is the program's, and Ctrl copies,
+        // whatever the setting says.
+        let ordinary = ("keys.yaml", "defaults: ordinary\n");
+        let copying = said(&[ordinary]);
+        assert_eq!(copying.last().unwrap(), "Ctrl+c, x, v, z");
+        assert!(!copying.iter().any(|keys| keys.starts_with("Super+c")));
+        let on = ("config.yaml", "keyboard: { super_as_ctrl: true }\n");
+        assert_eq!(said(&[on, ordinary]), copying);
     }
 
     #[test]

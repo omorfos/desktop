@@ -569,9 +569,7 @@ impl Compositor {
     /// program's as it is, or the program is one of the shell's with fields
     /// of its own, which read Super as a Mac's read Command (ADR 101).
     fn super_as_ctrl(&self) -> bool {
-        let config = self.config();
-        let way = config.general.keyboard.super_as_ctrl && !config.keys.ordinary();
-        way && !self.shell_focused()
+        self.config().super_as_ctrl() && !self.shell_focused()
     }
 
     /// Whether `code`, pressed with `held`, is one of the launcher's modes,
