@@ -1,7 +1,7 @@
 ---
 name: review-experience
 description: Reviews omorfos for experience, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
-model: claude-opus-5-5
+model: opus
 tools: Read, Grep, Glob, Bash
 ---
 
