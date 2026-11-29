@@ -53,6 +53,10 @@ is the order things are done in, and what the maintainer expects to be told.
 - A test that passes the first time it runs is shown to fail with the
   fault it is about put in for one run (`docs/TESTING.md`, "A test that
   passes at once"); `docs/TESTING.md` lists what else catches tests out.
+- A change to how a part looks or moves, beyond a colour or a size, goes
+  by "How a part is redesigned" in `docs/DESIGN.md`: what was asked
+  written down first, what it does settled before how it looks, built
+  in steps that can each be seen.
 - Some changes touch the same places every time; each place is checked
   by a test or the build, but one at a time:
   - **A part of the theme**: the `Part` enum in
