@@ -16,7 +16,7 @@ nested `items`.
 
 Without a `menu.yaml` the menu has the launcher, the web browser, what
 manages files, the text editor, a terminal and Settings, then staying
-awake, "About", locking the screen, sleep, logging out, restarting and
+awake, "About", the keyboard shortcuts, locking the screen, sleep, logging out, restarting and
 shutting down, said in the user's language; the last three ask first, as
 `power.ask` in `config.yaml` says. Browser, Files and Editor open
 whatever your system has as the default for web links, folders and plain

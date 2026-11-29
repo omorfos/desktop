@@ -293,6 +293,12 @@ pub const TOLD: &[Told] = &[
         "Show \"About omorfos\", or hide it",
     ),
     told!(
+        "Programs",
+        "show_keys",
+        "",
+        "Show the keys that matter, or hide them",
+    ),
+    told!(
         "Screens and input",
         "next_screens",
         "",

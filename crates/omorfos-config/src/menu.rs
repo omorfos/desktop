@@ -35,6 +35,7 @@ impl Default for Menu {
                 MenuItem::Separator,
                 entry("Stay awake", Action::StayAwake),
                 entry("About omorfos", Action::About),
+                entry("Keyboard shortcuts", Action::ShowKeys),
                 MenuItem::Separator,
                 entry("Lock screen", Action::Lock),
                 entry("Sleep", Action::Sleep),
@@ -174,6 +175,7 @@ mod tests {
                 "Settings",
                 "Stay awake",
                 "About omorfos",
+                "Keyboard shortcuts",
                 "Lock screen",
                 "Sleep",
                 "Log out\u{2026}",
@@ -182,7 +184,7 @@ mod tests {
             ]
         );
         assert_eq!(menu.items[6], MenuItem::Separator);
-        assert_eq!(menu.items[9], MenuItem::Separator, "before what ends");
+        assert_eq!(menu.items[10], MenuItem::Separator, "before what ends");
     }
 
     #[test]

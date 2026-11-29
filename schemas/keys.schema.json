@@ -291,6 +291,11 @@
           "type": "string"
         },
         {
+          "const": "show_keys",
+          "description": "Show the keys that matter, in groups, as they are bound, on the card\n\"About\" is shown on, in its place. Asked again while they are shown,\nthey go.",
+          "type": "string"
+        },
+        {
           "const": "lock",
           "description": "Lock the session, with the program `locker` in config.yaml names.",
           "type": "string"

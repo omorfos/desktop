@@ -259,7 +259,9 @@ fn what_is_already_on_screen_is_repainted_when_the_scale_changes() {
     let beside = before.at(300, 120);
     assert!(shaded(beside, BACKGROUND), "beside the menu: {beside:#x}");
     assert_ne!(before.at(WIDTH - 20, 20), BACKGROUND, "the notice");
-    assert_eq!(before.at(60, 20), BACKGROUND, "left of the notice");
+    // The menu is taller than room below the pointer, so is moved up to
+    // the top; left of it and of the notice is nothing.
+    assert_eq!(before.at(10, 20), BACKGROUND, "left of the notice");
 
     session.suggest_scale(Scale::new(2.0));
     session.settle();

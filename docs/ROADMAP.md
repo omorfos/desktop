@@ -53,6 +53,15 @@ a known gap.
   of it as it was. `omorfosctl config set appearance.reduce_motion often`
   is refused, saying why, and the file is left alone.
 
+- **The keys that matter (#147).** "Keyboard shortcuts" in the root menu
+  shows a card like "About", headed so, with the keys in four groups:
+  programs and windows, workspaces, the screen, the session; each key as
+  `keys.yaml` writes it, and what it does. With it shown, change a key in
+  `keys.yaml` and save: the card changes at once. Put
+  `defaults: ordinary` there and it lists the ordinary way's keys. "About
+  omorfos" from the menu takes its place; Escape puts it away. In Polish
+  (`LANG=pl_PL.UTF-8`) it is "Skróty klawiszowe".
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -1651,6 +1660,12 @@ the first than on the last.
       without being painted again. It has the keyboard while it is
       shown: no window sees a key, a binding still works; and it is put
       away when the session is locked.
+- [x] A card of the keys that matter (#147, ADR 120): `show_keys`, in the
+      root menu as "Keyboard shortcuts" and with no key of its own,
+      shows "About"'s card with the keys of the guide's first page in four
+      groups, as they are bound, painted again as they change while it is
+      up; "About" and it take each other's place. It is drawn with
+      "About"'s parts until it has its own (#180, finding 22).
 - [x] Titlebar buttons at the right, close outermost, as most desktops
       have them; and programs that draw their own titlebars told the
       same: GNOME's `button-layout` through the settings portal, which

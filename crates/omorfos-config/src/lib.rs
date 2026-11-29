@@ -29,6 +29,7 @@ mod keys;
 #[cfg(feature = "schema")]
 pub mod manual;
 mod matching;
+pub mod matter;
 mod menu;
 mod night;
 mod paths;

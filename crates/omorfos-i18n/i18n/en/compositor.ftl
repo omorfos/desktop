@@ -176,6 +176,39 @@ put-away = Escape, or a click outside, puts it away
 copy = Copy
 copied = Copied
 
+## The card of the keys that matter (ADR 120): its heading, the heading of
+## each group, and what each key does.
+keys-heading = Keyboard shortcuts
+keys-programs = Programs and windows
+keys-workspaces = Workspaces
+keys-screen = The screen
+keys-session = The session
+keys-terminal = Start a terminal
+keys-launcher = Open the launcher
+keys-menu = Open the menu
+keys-switch-programs = Go back to the program before, or hold Super to choose one
+keys-next-window = Go to the program's next window
+keys-quit-program = Quit the program: close every window of it
+keys-minimize = Minimize the window
+keys-hide-program = Hide the program
+keys-hide-others = Hide every other program
+keys-maximize = Maximize the window, or restore it
+keys-left-half = Have the window take the left half
+keys-right-half = Have the window take the right half
+keys-fullscreen = Make the window fullscreen, or not
+keys-overview = See every window of the workspace
+keys-program-windows = See the windows of the program in front alone
+# Super+c, x, v and z, as Cmd does on a Mac.
+keys-copy-paste = Copy, cut, paste and undo, as Ctrl does elsewhere
+keys-first-workspace = Go to the first workspace, and with 2 to 9 the others
+keys-send-to-first = Send the window to the first workspace, and with 2 to 9 the others
+keys-next-workspace = Go to the next workspace
+keys-previous-workspace = Go to the workspace before
+keys-screenshot = Take a picture of every screen
+keys-screenshot-picked = Pick what to take a picture of
+keys-lock = Lock the screen
+keys-log-out = Log out, asking first
+
 ## The built-in root menu, which menu.yaml takes the place of. An entry of
 ## menu.yaml named and doing just as one of these is said by it too.
 terminal = Terminal
@@ -186,6 +219,7 @@ editor = Editor
 settings = Settings
 stay-awake = Stay awake
 about-omorfos = About omorfos
+keyboard-shortcuts = Keyboard shortcuts
 lock-screen = Lock screen
 sleep = Sleep
 log-out-session = Log out…

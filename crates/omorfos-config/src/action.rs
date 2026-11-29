@@ -218,6 +218,10 @@ pub enum Action {
     /// Show "About omorfos": its version, and what it is made with that is
     /// someone else's. Asked again while it is shown, it goes.
     About,
+    /// Show the keys that matter, in groups, as they are bound, on the card
+    /// "About" is shown on, in its place. Asked again while they are shown,
+    /// they go.
+    ShowKeys,
     /// Lock the session, with the program `locker` in config.yaml names.
     Lock,
     /// Put the machine to sleep, as `omorfos-session sleep` does.
@@ -589,6 +593,7 @@ mod tests {
         assert_eq!(parse("focus_panel"), Ok(Action::FocusPanel));
         assert_eq!(parse("show_welcome"), Ok(Action::ShowWelcome));
         assert_eq!(parse("about"), Ok(Action::About));
+        assert_eq!(parse("show_keys"), Ok(Action::ShowKeys));
         assert_eq!(parse("tile: left"), Ok(Action::Tile(Half::Left)));
         assert_eq!(parse("tile: bottom"), Ok(Action::Tile(Half::Bottom)));
         assert!(parse("tile: middle").is_err());

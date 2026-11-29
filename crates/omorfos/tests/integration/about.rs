@@ -556,7 +556,7 @@ fn about_does_not_outlast_the_session_being_locked() {
 pub(crate) const COPY: (i32, i32) = (WIDTH - 12 - 21 - 6, 12 + 21 + 56 - 14);
 
 /// What a program pasting gets, once it has asked.
-fn pasted(session: &mut Session, client: &mut crate::common::Client) -> String {
+pub(crate) fn pasted(session: &mut Session, client: &mut crate::common::Client) -> String {
     let pipe = client.paste();
     session.roundtrip(client);
     // Nothing on offer is nothing pasted, which the test finds wanting.

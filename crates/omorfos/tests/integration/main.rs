@@ -70,6 +70,7 @@ mod session;
 mod shadows;
 mod sharing;
 mod shell_pixels;
+mod shortcuts;
 mod sleep;
 mod switcher;
 mod taskbar;

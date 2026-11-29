@@ -200,7 +200,9 @@ fn the_guides_built_in_bindings_are_made_as_the_manual_pages_are() {
 }
 
 /// The keys the guide's first page says matter are among the built-in
-/// bindings, so that it does not tell of a key that has moved.
+/// bindings, so that it does not tell of a key that has moved; and each is
+/// on the card of the keys that matter (ADR 120), so that the two list
+/// the same.
 #[test]
 fn the_keys_the_guide_starts_with_are_built_in() {
     let start = fs::read_to_string(page("README.md")).unwrap();
@@ -209,15 +211,21 @@ fn the_keys_the_guide_starts_with_are_built_in() {
     let rows: Vec<&str> = rows.take_while(|line| line.starts_with('|')).collect();
     assert!(rows.len() > 10, "{rows:?}");
     let built_in = omorfos_config::Keys::default();
+    let matter = omorfos_config::matter::matter();
+    let carded = matter.iter().flat_map(|(_, rows)| rows);
     for row in rows {
         let keys = row.split('`').nth(1).unwrap();
         let keys: omorfos_config::KeyChain = keys.parse().unwrap();
+        let bound = built_in
+            .bindings()
+            .iter()
+            .find(|binding| binding.keys == keys);
+        let Some(bound) = bound else {
+            panic!("the guide's first page names {keys}, which is not built in");
+        };
         assert!(
-            built_in
-                .bindings()
-                .iter()
-                .any(|binding| binding.keys == keys),
-            "the guide's first page names {keys}, which is not built in"
+            carded.clone().any(|(action, _)| *action == bound.action),
+            "the guide's first page names {keys}, which the card of the keys does not list"
         );
     }
 }

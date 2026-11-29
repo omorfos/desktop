@@ -492,12 +492,36 @@ pub(crate) const ABOUT_MARK: u32 = 56;
 /// The room after the mark, and after each list of what is someone else's.
 const ABOUT_GAP: u32 = 12;
 
-/// How tall "About" is but for what it lists: its padding and border, the
-/// mark with the room below it, and the line at its foot that says how it
-/// is put away.
-pub(crate) fn about_head(theme: &Theme) -> u32 {
+/// What is at the top of "About"'s card, which does not scroll: "About"'s
+/// own, the mark, beside it the name, `version` and the licence, and the
+/// button that copies, `copy` large, at the foot of the mark; or a heading
+/// alone, as the keys that matter have (ADR 120). `mark` is empty if it
+/// could not be drawn.
+pub(crate) enum Head<'a> {
+    About {
+        mark: &'a [Image],
+        version: &'a str,
+        copy: (u32, u32),
+    },
+    Titled(&'a str),
+}
+
+impl Head<'_> {
+    /// How tall it is, in units of layout.
+    const fn tall(&self) -> u32 {
+        match self {
+            Self::About { .. } => ABOUT_MARK,
+            Self::Titled(_) => ABOUT_ROW,
+        }
+    }
+}
+
+/// How tall "About"'s card is but for what it lists: its padding and
+/// border, `head` with the room below it, and the line at its foot that
+/// says how it is put away.
+pub(crate) fn about_head(theme: &Theme, head: &Head<'_>) -> u32 {
     let style = theme.style(Part::About, States::NONE);
-    style.inset().down() + ABOUT_MARK + ABOUT_GAP + ABOUT_ROW
+    style.inset().down() + head.tall() + ABOUT_GAP + ABOUT_ROW
 }
 
 /// A line of what "About" lists: what is first on it, in its part; then
@@ -590,6 +614,41 @@ pub(crate) fn about_list(
         }
         lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
     }
+    listed(text, theme, lines, (room, scale))
+}
+
+/// The keys that matter, `groups` of them, as the card of them lists them
+/// (ADR 120), `room` across: each group's heading, and in it each key
+/// with, after the widest, what it does, in `words`.
+pub(crate) fn keys_list(
+    (text, words): (&mut Text, &Words),
+    theme: &Theme,
+    groups: &[(omorfos_config::matter::Group, Vec<(String, &'static str)>)],
+    (room, scale): (u32, Scale),
+) -> Canvas {
+    let font = theme.font(Part::AboutDetail, States::NONE);
+    let keys = groups.iter().flat_map(|(_, rows)| rows);
+    let widest = keys.map(|(keys, _)| text.measure(keys, font)).max();
+    let column = widest.unwrap_or_default() + ABOUT_GAP;
+    let mut lines = Vec::new();
+    for (group, rows) in groups {
+        let heading = words.say(group.message(), &[]);
+        lines.push(Row::alone(Part::AboutHeading, heading, ABOUT_ROW));
+        for (keys, does) in rows {
+            lines.push(Row {
+                first: (Part::AboutDetail, keys.clone()),
+                then: (Part::About, words.say(does, &[])),
+                column: Some(column),
+                tall: ABOUT_ROW,
+            });
+        }
+        lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
+    }
+    listed(text, theme, lines, (room, scale))
+}
+
+/// Draws `lines`, one under the other, `room` across.
+fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, Scale)) -> Canvas {
     let height: u32 = lines.iter().map(|line| line.tall).sum();
     let mut canvas = Canvas::scaled(room, height, scale);
     let looks = |part| {
@@ -613,28 +672,79 @@ pub(crate) fn about_list(
     canvas
 }
 
-/// Paints "About omorfos", `width` across, with room `list` tall below the
-/// mark for what it lists, which is drawn on it apart: `mark`, which is
-/// empty if it could not be drawn, and beside it the name, `version` and
-/// the licence; and at its foot, faint and in the middle, how it is put
-/// away. Says where on it the button that copies is, and where what it
-/// lists goes. The button that closes it, the overview's, is drawn over
-/// it apart; Escape puts it away too, and a press beside it, as its foot
+/// Paints "About"'s card, `width` across, with `head` at its top and room
+/// `list` tall below it for what it lists, which is drawn on it apart; and
+/// at its foot, faint and in the middle, how it is put away. Says where on
+/// it the button that copies is, if it has one, and where what it lists
+/// goes. The button that closes it, the overview's, is drawn over it
+/// apart; Escape puts it away too, and a press beside it, as its foot
 /// says.
 pub(crate) fn about(
     (text, words): (&mut Text, &Words),
     theme: &Theme,
-    (mark, version): (&[Image], &str),
+    head: &Head<'_>,
     (width, list, scale): (u32, u32, Scale),
-    copy: (u32, u32),
-) -> (Canvas, Area, Area) {
+) -> (Canvas, Option<Area>, Area) {
     let style = theme.style(Part::About, States::NONE);
-    let height = about_head(theme) + list;
+    let height = about_head(theme, head) + list;
     let whole = (0, 0, width, height);
     let mut canvas = Canvas::scaled(width, height, scale);
     canvas.draw_box(whole, &style);
     let (left, top, room, _) = inset(whole, style.inset());
+    let copy = match *head {
+        Head::About {
+            mark,
+            version,
+            copy,
+        } => Some(about_titles(
+            (&mut canvas, text, words),
+            theme,
+            (mark, version, copy),
+            (left, top, room),
+        )),
+        Head::Titled(heading) => {
+            let ink = theme.style(Part::AboutHeading, States::NONE).color;
+            let font = theme.font(Part::AboutHeading, States::NONE);
+            text.draw(
+                &mut canvas,
+                heading,
+                (left, top, room, ABOUT_ROW),
+                ink,
+                font,
+            );
+            None
+        }
+    };
+    let size = head.tall().cast_signed();
+    let below = (left, top + size + ABOUT_GAP.cast_signed(), room, list);
+    let help = words.say("put-away", &[]);
+    let (ink, font) = (
+        theme.style(Part::AboutDetail, States::NONE).color,
+        theme.font(Part::AboutDetail, States::NONE),
+    );
+    let wide = text.measure(&help, font).min(room);
+    let across = left + (room - wide).cast_signed() / 2;
+    let under = below.1 + list.cast_signed();
+    text.draw(
+        &mut canvas,
+        &help,
+        (across, under, wide, ABOUT_ROW),
+        ink,
+        font,
+    );
+    (canvas, copy, below)
+}
 
+/// Draws "About"'s own head on `canvas`, inside its padding from `left`
+/// and `top`, `room` across: `mark`, and beside it the name, `version`
+/// and the licence. Says where the button that copies, `copy` large, is
+/// to go: at the foot of the mark, at the right.
+fn about_titles(
+    (canvas, text, words): (&mut Canvas, &mut Text, &Words),
+    theme: &Theme,
+    (mark, version, copy): (&[Image], &str, (u32, u32)),
+    (left, top, room): (i32, i32, u32),
+) -> Area {
     let size = ABOUT_MARK.cast_signed();
     for mark in mark {
         canvas.draw_image((left, top, ABOUT_MARK, ABOUT_MARK), mark);
@@ -663,32 +773,10 @@ pub(crate) fn about(
     for (part, line) in titles {
         let ink = theme.style(part, States::NONE).color;
         let font = theme.font(part, States::NONE);
-        text.draw(
-            &mut canvas,
-            &line,
-            (beside, at, narrower, ABOUT_ROW),
-            ink,
-            font,
-        );
+        text.draw(canvas, &line, (beside, at, narrower, ABOUT_ROW), ink, font);
         at += ABOUT_ROW.cast_signed();
     }
-    let below = (left, top + size + ABOUT_GAP.cast_signed(), room, list);
-    let help = words.say("put-away", &[]);
-    let (ink, font) = (
-        theme.style(Part::AboutDetail, States::NONE).color,
-        theme.font(Part::AboutDetail, States::NONE),
-    );
-    let wide = text.measure(&help, font).min(room);
-    let across = left + (room - wide).cast_signed() / 2;
-    let under = below.1 + list.cast_signed();
-    text.draw(
-        &mut canvas,
-        &help,
-        (across, under, wide, ABOUT_ROW),
-        ink,
-        font,
-    );
-    (canvas, copy, below)
+    copy
 }
 
 /// How large the tick it shows once it has copied is, and the room after

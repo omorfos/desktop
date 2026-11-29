@@ -59,6 +59,7 @@ manual pages and `--help` are in English.
 | `Super+Ctrl+q` | Lock the screen |
 | `Super+Shift+q` | Log out, asking first |
 
+"Keyboard shortcuts" in the menu shows these, as they are bound now.
 Every key there is before you write any is in the table of
 [the built-in bindings](keys.yaml.md#built-in-bindings), and what windows
 do with the pointer, as moving, resizing and tiling them, in

@@ -1620,13 +1620,19 @@ impl Compositor {
         self.slide_in(id, forwards);
     }
 
-    /// Opens About where the pointer is, with what the computer is as it
-    /// opens; or, asked again, closes it. It is not shown on a locked
-    /// session.
-    fn toggle_about(&mut self) {
-        let open = self.cards.about.asked.is_none() && !self.is_locked();
-        self.cards.about.asked = open.then_some(self.pointer_location);
-        if open {
+    /// Shows "About"'s card where the pointer is, with the keys that
+    /// matter on it if `keys`, or "About", with what the computer is as it
+    /// opens, if not; in place of the other if that is shown; or closes it,
+    /// asked for what it shows already (ADR 120). It is not shown on a
+    /// locked session.
+    fn toggle_card(&mut self, keys: bool) {
+        let locked = self.is_locked();
+        let card = &mut self.cards.about;
+        let same = card.asked.is_some() && card.keys == keys;
+        let open = !same && !locked;
+        card.keys = keys;
+        card.asked = open.then_some(self.pointer_location);
+        if open && !keys {
             let said = system::said(Path::new("/"), self.monitors());
             self.cards.about.system = System::of(&said);
             self.cards.about.copied = None;
@@ -1719,7 +1725,7 @@ impl Compositor {
             Action::FocusNotifications => self.focus_notifications(),
             Action::FocusPanel => self.focus_panel(),
             Action::ShowWelcome => self.open_welcome(false),
-            Action::About => self.toggle_about(),
+            Action::About | Action::ShowKeys => self.toggle_card(*action == Action::ShowKeys),
             Action::Lock => self.start_locker(),
             Action::Sleep => self.ask_session(&["sleep"]),
             Action::Restart => self.leave(crate::leaving::Leaving::Restart),
@@ -3300,19 +3306,35 @@ impl Compositor {
                 .closing(Part::About, What::About(Box::new(about)))
         });
         self.animation.gone.extend(closed);
+        // As the keyboard has it: not in the ordinary way, where Super with
+        // C is the program's as it is (ADR 78).
+        let as_ctrl = config.general.keyboard.super_as_ctrl && !config.keys.ordinary();
+        let keys = self.cards.about.keys;
+        // The keys that matter are worked out from the bindings as they
+        // are now, and painted again as soon as they change (ADR 120).
+        let shows = |about: &About| match &about.keys {
+            Some((bound, was)) => keys && *bound == config.keys && *was == as_ctrl,
+            None => !keys,
+        };
         let current = had.filter(|about| {
             about.theme == *theme
                 && about.scheme == scheme
                 && about.within == within
                 && about.scale == scale
                 && about.side == config.general.appearance.buttons
+                && shows(about)
         });
         self.cards.about.shown = match (current, wanted) {
             (Some(about), _) => Some(about),
             (None, true) => {
                 let tools = (&mut self.text, &mut self.animation.shades, &self.words);
                 let side = config.general.appearance.buttons;
-                let what = (theme, scheme, &self.cards.about.system, side);
+                let shows = if keys {
+                    Shows::Keys(&config.keys, as_ctrl)
+                } else {
+                    Shows::About(&self.cards.about.system)
+                };
+                let what = (theme, scheme, shows, side);
                 let mut about = About::paint(tools, what, within, scale);
                 about.scroll(scrolled);
                 Some(about)
@@ -3373,6 +3395,10 @@ impl Compositor {
     /// Puts what the computer is, as "About" shows it, on the clipboard as
     /// text, for any program to paste.
     pub(crate) fn copy_about(&mut self) {
+        // The keys that matter have nothing to copy.
+        if self.cards.about.keys {
+            return;
+        }
         let text = self.cards.about.system.text(env!("CARGO_PKG_VERSION"));
         self.copy(text.into());
         // Its button says so for a while.
@@ -5690,7 +5716,19 @@ pub(crate) struct AboutCard {
     /// When it last copied, on the clock of what moves, while its button
     /// still says so.
     pub(crate) copied: Option<Duration>,
+    /// Whether it shows the keys that matter, in place of "About" (ADR
+    /// 120).
+    pub(crate) keys: bool,
     pub(crate) shown: Option<About>,
+}
+
+/// What "About"'s card shows: "About", with what the computer is; or the
+/// keys that matter as `keys.yaml` binds them, with whether copying with
+/// Super is so (ADR 120).
+#[derive(Clone, Copy)]
+enum Shows<'a> {
+    About(&'a System),
+    Keys(&'a omorfos_config::Keys, bool),
 }
 
 /// How long the tick takes to be drawn on the button of "About" that
@@ -5710,9 +5748,13 @@ pub(crate) struct About {
     /// The output it is in the middle of.
     within: Rectangle<i32, Logical>,
     scale: Scale,
-    /// Where it is, and its button, which copies what the computer is.
+    /// Where it is, and its button, which copies what the computer is,
+    /// where it has one.
     pub(crate) area: Rect,
-    copy: Rect,
+    copy: Option<Rect>,
+    /// The bindings it lists the keys that matter as, and whether copying
+    /// with Super was so, where it lists them (ADR 120).
+    keys: Option<(omorfos_config::Keys, bool)>,
     pixels: Painted,
     /// The button that closes it, the overview's, on its top left corner,
     /// and how much of it there is to see: it is shown while the pointer
@@ -5736,7 +5778,7 @@ pub(crate) struct About {
 impl About {
     fn paint(
         (text, shades, words): (&mut Text, &mut Shades, &Words),
-        (theme, scheme, system, buttons): (&Theme, Scheme, &System, ButtonSide),
+        (theme, scheme, content, buttons): (&Theme, Scheme, Shows<'_>, ButtonSide),
         within: Rectangle<i32, Logical>,
         scale: Scale,
     ) -> Self {
@@ -5750,21 +5792,41 @@ impl About {
         };
         let drawn = omorfos_brand::draw(&omorfos_brand::mark(brand), (side, side));
         let mark = drawn.and_then(|png| omorfos_icons::decode_png(&png));
-        let credits = omorfos_core::credits(CREDITS);
         let style = theme.style(Part::About, States::NONE);
         let room = width.saturating_sub(style.inset().across());
-        let list = paint::about_list((text, words), theme, (system, &credits), (room, scale));
+        let says = (words.say("copy", &[]), words.say("copied", &[]));
+        let version = env!("CARGO_PKG_VERSION");
+        let heading = words.say("keys-heading", &[]);
+        let (list, head, keys) = match content {
+            Shows::About(system) => {
+                let credits = omorfos_core::credits(CREDITS);
+                let listed = (system, credits.as_slice());
+                let list = paint::about_list((text, words), theme, listed, (room, scale));
+                let copy = paint::about_copy_size(text, theme, (&says.0, &says.1));
+                let head = paint::Head::About {
+                    mark: mark.as_slice(),
+                    version,
+                    copy,
+                };
+                (list, head, None)
+            }
+            Shows::Keys(bound, as_ctrl) => {
+                let groups = omorfos_config::matter::bound(bound, as_ctrl);
+                let list = paint::keys_list((text, words), theme, &groups, (room, scale));
+                (
+                    list,
+                    paint::Head::Titled(&heading),
+                    Some((bound.clone(), as_ctrl)),
+                )
+            }
+        };
         // As much of it as there is room for on the screen, within the
         // margins, which is all of it on most screens.
         let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
-        let room = tallest.saturating_sub(paint::about_head(theme));
+        let room = tallest.saturating_sub(paint::about_head(theme, &head));
         let length = list.units().1.min(room);
-        let version = env!("CARGO_PKG_VERSION");
-        let said = (mark.as_slice(), version);
         let looks = (width, length, scale);
-        let says = (words.say("copy", &[]), words.say("copied", &[]));
-        let copy = paint::about_copy_size(text, theme, (&says.0, &says.1));
-        let (canvas, copy, shown) = paint::about((text, words), theme, said, looks, copy);
+        let (canvas, copy, shown) = paint::about((text, words), theme, &head, looks);
         let (across, down) = canvas.units();
         let left = wide.saturating_sub(across) / 2;
         let top = high.saturating_sub(down) / 2;
@@ -5788,7 +5850,8 @@ impl About {
             within,
             scale,
             area,
-            copy: on(copy),
+            copy: copy.map(on),
+            keys,
             pixels: Painted::new(&canvas),
             close: Painted::new(&paint::overview_close(theme, scale)),
             close_seen: 0.0,
@@ -5814,7 +5877,10 @@ impl About {
         if same {
             return;
         }
-        let size = (self.copy.size.width, self.copy.size.height);
+        let Some(copy) = self.copy else {
+            return;
+        };
+        let size = (copy.size.width, copy.size.height);
         let says = (self.says.0.as_str(), self.says.1.as_str());
         let canvas = paint::about_copy(text, (&style, font), (size, self.scale), (tick, says));
         self.button = Some((style, tick, Painted::new(&canvas)));
@@ -5822,7 +5888,7 @@ impl About {
 
     /// Whether `point` is on its button, which copies.
     pub(crate) fn copies_at(&self, point: DomainPoint) -> bool {
-        self.copy.contains(point)
+        self.copy.is_some_and(|copy| copy.contains(point))
     }
 
     /// Whether `point` is on its button that closes it.
@@ -5876,10 +5942,12 @@ impl About {
         let at = Point::<i32, Logical>::from((shown.origin.x, shown.origin.y));
         let rows = (self.scrolled, shown.size.height);
         elements.extend(self.list.rows(renderer, at.to_f64(), rows, view, opacity));
-        let copy = Point::<i32, Logical>::from((self.copy.origin.x, self.copy.origin.y));
-        let button = self.button.as_ref().map(|(.., button)| button);
-        let button =
-            button.and_then(|button| button.element(renderer, copy.to_f64(), view, opacity));
+        let copy = self
+            .copy
+            .map(|copy| Point::<i32, Logical>::from((copy.origin.x, copy.origin.y)));
+        let button = self.button.as_ref().map(|(.., button)| button).zip(copy);
+        let button = button
+            .and_then(|(button, copy)| button.element(renderer, copy.to_f64(), view, opacity));
         elements.extend(button);
         let at = Point::<i32, Logical>::from((self.area.origin.x, self.area.origin.y));
         elements.extend(self.pixels.element(renderer, at.to_f64(), view, opacity));

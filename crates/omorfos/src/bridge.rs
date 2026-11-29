@@ -111,7 +111,7 @@ pub fn rules(rules: &Rules) -> Vec<Rule> {
 
 /// The messages the entries of the built-in root menu are said by, in its
 /// order.
-const BUILT_IN: [&str; 13] = [
+const BUILT_IN: [&str; 14] = [
     "run",
     "browser",
     "files",
@@ -120,6 +120,7 @@ const BUILT_IN: [&str; 13] = [
     "settings",
     "stay-awake",
     "about-omorfos",
+    "keyboard-shortcuts",
     "lock-screen",
     "sleep",
     "log-out-session",
@@ -274,7 +275,7 @@ pub fn mark(action: &Action, on: Toggled) -> Mark {
         Action::NewWorkspace | Action::MoveToNewWorkspace => Mark::Sign(Sign::Add),
         Action::ShowLauncher => Mark::Sign(Sign::Search),
         Action::ReloadConfig => Mark::Sign(Sign::Reload),
-        Action::About | Action::ShowWelcome => Mark::Sign(Sign::About),
+        Action::About | Action::ShowWelcome | Action::ShowKeys => Mark::Sign(Sign::About),
         Action::Lock => Mark::Sign(Sign::Lock),
         Action::Quit | Action::LogOut => Mark::Sign(Sign::Quit),
         Action::Sleep => Mark::Sign(Sign::Sleep),
@@ -765,6 +766,7 @@ bindings:
                 "Ustawienia",
                 "Nie usypiaj",
                 "O omorfos",
+                "Skróty klawiszowe",
                 "Zablokuj ekran",
                 "Uśpij",
                 "Wyloguj\u{2026}",
