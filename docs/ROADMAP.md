@@ -43,6 +43,10 @@ a known gap.
   under it without rising. Show the desktop, go to another workspace and
   back: the windows are where they were, not gliding in.
 
+- **Caps Lock on the lock screen (#180, finding 9).** Lock the screen,
+  press a key, then Caps Lock: "Caps Lock is on" is under the field, and
+  goes when it is pressed again. In Polish, "Caps Lock jest włączony".
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -3148,6 +3152,12 @@ to be put right before a release of any kind, and the first release
       ([finding 8](reviews/2026-11-26-accessibility-design-wcag.md#8-a-passphrase-cannot-be-pasted-nor-anything-looked-up-while-it-is-asked)).
 - [ ] Medium: the lock screen not saying why a password failed
       ([finding 9](reviews/2026-11-26-accessibility-design-wcag.md#9-the-lock-screen-does-not-say-why-a-password-failed)).
+      Done: "Caps Lock is on" under the lock screen's field while it is.
+      Left: the same in the boxes that ask; the layout's name beside the
+      field and its key while locked; the first key typed as well as
+      waking, ADR 52's decision; the eye on the lock screen; "The two
+      were not the same" in the box; and what went wrong in `--danger`
+      after a sign.
 - [ ] Medium: larger text cut, and a larger scale running off the screen
       ([finding 10](reviews/2026-11-26-accessibility-design-wcag.md#10-larger-text-is-cut-and-a-larger-scale-runs-off-the-screen)).
 - [ ] Low: four things smaller than 24 by 24

@@ -85,7 +85,8 @@ It asks PAM, so whatever your system's login accepts unlocks it. A wrong
 password shakes the field, as the administrator's prompt does, unless the
 theme has nothing move (`dialog.question { transition: none; }`), and then
 nothing comes into view or goes gradually either, nor does the field's
-cursor blink. A finger on
+cursor blink. While Caps Lock is on, the lock screen says so under the
+field. A finger on
 the reader and a security key, such as a YubiKey, are asked for at the
 same time, each through a PAM service of its own, and whichever you use
 first unlocks: you never wait for a finger to time out before typing.

@@ -305,6 +305,8 @@ struct Shell {
     store: Store,
     text: Text,
     typing: Typing,
+    /// What says Caps Lock is on, in the user's language.
+    caps: String,
     typed: String,
     /// Whether all that is typed is chosen, as Ctrl and A choose it, to be
     /// typed over or taken out at once.
@@ -421,6 +423,7 @@ impl Shell {
             store,
             text: Text::new(),
             typing: Typing::default(),
+            caps: Words::of(&LOCK).say("caps-lock", &[]),
             typed: String::new(),
             marked: false,
             repeat: Repeat::default(),
@@ -604,6 +607,7 @@ impl Shell {
                 shift,
                 share,
                 placed,
+                caps: self.typing.caps_lock().then_some(self.caps.as_str()),
                 power,
             };
             let (canvas, buttons) = paint(&theme, &mut self.text, &shown, face.size, face.scale);
@@ -894,6 +898,8 @@ struct Shown<'a> {
     /// it is in view, or, with motion reduced, all the way while any of it
     /// is.
     placed: f32,
+    /// What says Caps Lock is on, while it is.
+    caps: Option<&'a str>,
     /// The power buttons, if offered, the one the pointer is over and the
     /// one its button is held on, and the one the keyboard is on.
     power: (Option<&'a Power>, Pointed, Option<Button>),
@@ -1005,6 +1011,11 @@ fn paint(
         let area = (left, top, across, LINE);
         text.draw_centered(&mut canvas, &asking.said, area, said, font);
         top += LINE.cast_signed();
+    }
+    // And that Caps Lock is on, while it is: what is typed with it is not
+    // the password (#180, finding 9).
+    if let Some(caps) = shown.caps {
+        text.draw_centered(&mut canvas, caps, (left, top, across, LINE), said, font);
     }
     let buttons = shown.power.0.map_or_else(Vec::new, |power| {
         let painting = (&mut canvas, text);
@@ -1236,7 +1247,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
                 ..
             } => {
                 let held = (mods_depressed, mods_latched, mods_locked, group);
+                let caps = shell.typing.caps_lock();
                 shell.typing.modifiers(held);
+                shell.stale |= shell.typing.caps_lock() != caps;
             }
             wl_keyboard::Event::Key {
                 key,

@@ -26,6 +26,10 @@ kept-from = Kept from { $from ->
 # The password typed was not right.
 wrong = That was not right
 
+# Under the field, while Caps Lock is on, as what is typed with it is not
+# the password.
+caps-lock = Caps Lock is on
+
 # A way of unlocking, as a key, asked for something to be typed, which
 # only the password is.
 types = asks for something to be typed, which only the password is

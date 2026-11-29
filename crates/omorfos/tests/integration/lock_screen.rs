@@ -711,6 +711,28 @@ fn who_is_to_unlock_comes_into_view_as_the_theme_has_things_move() {
 }
 
 #[test]
+fn caps_lock_on_is_said_under_the_field_until_it_is_off() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    settle(&mut session, &mut lock);
+    assert!(!inked(&mut session, SECOND_LINE_ROW), "nothing said");
+    // A password typed with it on is not the password (#180, finding 9).
+    tap(&mut session, key::CAPS_LOCK);
+    settle(&mut session, &mut lock);
+    assert!(
+        inked(&mut session, SECOND_LINE_ROW),
+        "Caps Lock is said to be on"
+    );
+    tap(&mut session, key::CAPS_LOCK);
+    settle(&mut session, &mut lock);
+    assert!(
+        !inked(&mut session, SECOND_LINE_ROW),
+        "and no more once off"
+    );
+}
+
+#[test]
 fn a_security_key_is_shown_only_once_one_is_plugged_in() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();

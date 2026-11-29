@@ -18,6 +18,7 @@ kept-from = { $who } nie pozwala { $from ->
 }
 
 wrong = Nieprawidłowe hasło
+caps-lock = Caps Lock jest włączony
 
 types = prosi o wpisanie czegoś, a wpisać można tylko hasło
 
