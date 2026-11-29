@@ -1666,6 +1666,11 @@ the first than on the last.
       groups, as they are bound, painted again as they change while it is
       up; "About" and it take each other's place. It is drawn with
       "About"'s parts until it has its own (#180, finding 22).
+- [x] What says the keys follows them while it is shown (#148): a menu
+      open as `keys.yaml` changes shows the keys at its rows' ends as they
+      are bound now, and the welcome card its step of the keys. A step of
+      the keys the card had none for, nothing being bound as it opened,
+      is not added while it is up.
 - [x] Titlebar buttons at the right, close outermost, as most desktops
       have them; and programs that draw their own titlebars told the
       same: GNOME's `button-layout` through the settings portal, which

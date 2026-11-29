@@ -458,3 +458,58 @@ fn skip_pressed_closes_the_card_as_it_is_let_go_and_not_if_let_go_off_it() {
     assert!(settle(&mut session, &mut card));
     assert!(marked.exists());
 }
+
+#[test]
+fn the_keys_the_card_shows_follow_keys_yaml_while_it_is_shown() {
+    let mut session = Session::new();
+    let state = tempfile::TempDir::new().unwrap();
+    let config = tempfile::TempDir::new().unwrap();
+    let keys = config.path().join("keys.yaml");
+    std::fs::write(&keys, "defaults: false\nbindings: []\n").unwrap();
+    let theme = omorfos_config::Theme::default();
+    let marked = state.path().join("welcomed");
+    let (mut card, _) = card_in(&mut session, &theme, &marked, (Chosen::default(), false));
+    // Its rows as the welcome card works them out: one for each action
+    // bound, here the terminal's (#148).
+    let rows: omorfos_welcome::Rows = Box::new(|config: &omorfos_config::Config| {
+        let terminal = Action::Open(omorfos_config::Application::Terminal);
+        let written = config.keys.written(&terminal);
+        written
+            .map(|keys| (keys, "Open a terminal".to_owned()))
+            .into_iter()
+            .collect()
+    });
+    card.follow(omorfos_config::Store::open(config.path()), rows);
+    // On to the keys, of which there is the one the card was made with.
+    assert!(!settle(&mut session, &mut card));
+    press(&mut session, key::RETURN);
+    assert!(!settle(&mut session, &mut card));
+    let made = session.draw();
+    std::fs::write(
+        &keys,
+        "defaults: false\nbindings:\n  - { keys: Super+t, action: { open: terminal } }\n",
+    )
+    .unwrap();
+    let later = Instant::now() + Duration::from_secs(10);
+    while !differs(&session.draw(), &made, (WIDTH, HEIGHT)) {
+        assert!(
+            Instant::now() < later,
+            "the card never showed the key bound"
+        );
+        settle(&mut session, &mut card);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let bound = session.draw();
+    // And with nothing bound, none: not the one it was made with.
+    std::fs::write(&keys, "defaults: false\nbindings: []\n").unwrap();
+    let later = Instant::now() + Duration::from_secs(10);
+    while !differs(&session.draw(), &bound, (WIDTH, HEIGHT)) {
+        assert!(Instant::now() < later, "the card kept the key unbound");
+        settle(&mut session, &mut card);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        differs(&session.draw(), &made, (WIDTH, HEIGHT)),
+        "none shown"
+    );
+}

@@ -9,7 +9,8 @@ small picture of the desktop; the wallpapers that come with omorfos; and
 the applications that open the web, files, mail, pictures, music and
 video, as the system has them (Settings is to change them). A choice is
 saved to `config.yaml` as it is made, the rest of the file kept as it is
-written, so the desktop behind the card changes at once. Next goes on and
+written, so the desktop behind the card changes at once; and the keys it
+shows are as `keys.yaml` binds them, changing as it is saved. Next goes on and
 Back goes back; the arrows, Tab and Enter, or the pointer, choose. Skip,
 Escape, or Finish on the last step closes it, keeping what was chosen, and it is not shown at a login
 again. The `show_welcome` action shows it again, from a key or an entry

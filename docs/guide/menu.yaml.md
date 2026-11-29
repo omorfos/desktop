@@ -54,7 +54,8 @@ caret, the option sign and a broad arrow up, and Enter, Space, Tab,
 Backspace and the arrows by theirs; other keys as written on them, as `Q`,
 `Esc` or `Del`; each a little apart, where a `+` would be. So Run… has the
 sign of Super and of Space beside it. A row whose action has no binding
-has none. Their colour is `menu > item > kbd` in the theme.
+has none. A menu open as `keys.yaml` is saved shows the keys as they are
+bound now. Their colour is `menu > item > kbd` in the theme.
 
 The menu a right click on a titlebar opens is the same: a sign for what
 each row does, those of "Maximize", "Shade", "Keep above" and "Show on

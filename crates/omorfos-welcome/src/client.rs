@@ -13,7 +13,7 @@ use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
-use omorfos_config::{Part, States, Theme};
+use omorfos_config::{Config, Part, States, Store, Theme, Watcher};
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::whole;
 use omorfos_ui::{Canvas, Scale, Text};
@@ -39,6 +39,18 @@ pub type Failure = Box<dyn Error + Send + Sync>;
 /// What saves a choice, or says why it could not.
 pub type Save = Box<dyn FnMut(Choice) -> Result<(), String>>;
 
+/// What works out, from the configuration, the rows of keys the card shows.
+pub type Rows = Box<dyn Fn(&Config) -> Vec<(String, String)>>;
+
+/// The configuration the card follows while it is shown: where it loads
+/// from, what says a file in it has changed, if that can be watched, and
+/// what works its rows of keys out of it.
+struct Follow {
+    store: Store,
+    watcher: Option<Watcher>,
+    rows: Rows,
+}
+
 /// The left button of a mouse, as Linux numbers it.
 const LEFT_BUTTON: u32 = 0x110;
 
@@ -55,6 +67,7 @@ pub struct Welcome {
     connection: Connection,
     queue: EventQueue<Shell>,
     shell: Shell,
+    follow: Option<Follow>,
 }
 
 impl Welcome {
@@ -79,6 +92,7 @@ impl Welcome {
                 connection,
                 queue,
                 shell: Shell::new(card, theme.clone(), save, marked.to_owned()),
+                follow: None,
             }
         })
     }
@@ -99,6 +113,7 @@ impl Welcome {
         handled
             .map(drop)
             .map_err(Failure::from)
+            .and_then(|()| self.follow_keys().map_err(Failure::from))
             .and_then(|()| self.shell.show(&self.queue.handle()).map_err(Failure::from))
             .and_then(|()| self.connection.flush().map_err(Failure::from))
             .map(|()| self.shell.done)
@@ -112,7 +127,12 @@ impl Welcome {
     /// As for [`Welcome::turn`].
     pub fn serve(&mut self) -> Result<(), Failure> {
         while !self.turn()? {
-            let mut sources = [PollFd::new(&self.connection, PollFlags::IN)];
+            let mut sources = vec![PollFd::new(&self.connection, PollFlags::IN)];
+            let watcher = self
+                .follow
+                .iter()
+                .filter_map(|follow| follow.watcher.as_ref());
+            sources.extend(watcher.map(|watcher| PollFd::new(watcher, PollFlags::IN)));
             // A wait that is interrupted is a wake-up like any other, and
             // anything worse shows in the turn that follows.
             let _ = poll(&mut sources, None);
@@ -121,17 +141,51 @@ impl Welcome {
     }
 }
 
+impl Welcome {
+    /// Has the card show the keys as `store` has them bound, worked out by
+    /// `rows`, as they change while it is shown (#148): `store` is loaded
+    /// again whenever a file of it changes.
+    pub fn follow(&mut self, store: Store, rows: Rows) {
+        let watcher = Watcher::of(&store).ok();
+        self.follow = Some(Follow {
+            store,
+            watcher,
+            rows,
+        });
+    }
+
+    /// Loads the configuration it follows again if a file of it changed,
+    /// and shows the keys as they are bound in it now.
+    fn follow_keys(&mut self) -> io::Result<()> {
+        let Some(follow) = self.follow.as_mut() else {
+            return Ok(());
+        };
+        let watcher = follow.watcher.as_mut();
+        let changed = watcher.map_or(Ok(false), |watcher| watcher.refresh(&mut follow.store));
+        let shell = &mut self.shell;
+        changed.map(|changed| {
+            if changed {
+                shell.card.rebound((follow.rows)(follow.store.current()));
+                shell.stale = true;
+            }
+        })
+    }
+}
+
 /// Shows `card` in the session whose Wayland socket is at `wayland`, until
-/// it is closed.
+/// it is closed, its keys as `follow` has them while it is shown.
 pub(crate) fn run(
     wayland: &Path,
     card: Card,
     (theme, save): (&Theme, Save),
-    marked: &Path,
+    (marked, follow): (&Path, (Store, Rows)),
 ) -> Result<(), Failure> {
     let stream = omorfos_shell::connect(wayland).map_err(Failure::from);
     let welcome = stream.and_then(|stream| Welcome::new(stream, card, (theme, save), marked));
-    welcome.and_then(|mut welcome| welcome.serve())
+    welcome.and_then(|mut welcome| {
+        welcome.follow(follow.0, follow.1);
+        welcome.serve()
+    })
 }
 
 /// What the Wayland connection's events act on.

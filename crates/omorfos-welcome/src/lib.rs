@@ -31,7 +31,7 @@ use omorfos_ipc::help::About;
 use omorfos_ui::Image;
 
 pub use card::{Card, Choice, Focus, Key, Opener, Outcome, SCHEMES, Said, Shown, Step};
-pub use client::{Failure, Save, Welcome};
+pub use client::{Failure, Rows, Save, Welcome};
 
 /// What it says of itself, when asked and in its manual page.
 pub const ABOUT: About = About {
@@ -135,8 +135,20 @@ pub fn start(variable: &dyn Fn(&str) -> Option<OsString>, first: bool) -> Result
         openers: openers((&configured, &places), &locales, &words, &mut icons),
     };
     let card = Card::new(said(&words), shown, in_use);
+    let theme = loaded.theme.clone();
+    // The keys as they are bound, while it is shown, in its languages.
+    let said = Words::in_languages(&omorfos_i18n::WELCOME, &languages);
+    let rows = following(said);
     let save = saving(config, offered, words);
-    client::run(&wayland, card, (&loaded.theme, save), &marked)
+    client::run(&wayland, card, (&theme, save), (&marked, (store, rows)))
+}
+
+/// What works the card's rows out anew from the configuration as it
+/// changes, said in `said`: as [`rows`] does from it.
+pub fn following(said: Words) -> Rows {
+    Box::new(move |config: &omorfos_config::Config| {
+        rows(&config.keys, config.general.keyboard.super_as_ctrl, &said)
+    })
 }
 
 /// Marks the card as closed, at `marked`, so that it is not shown at a
@@ -469,6 +481,23 @@ mod tests {
         let without = super::rows(&Keys::default(), false, &english());
         let keys: Vec<&str> = without.iter().map(|(keys, _)| keys.as_str()).collect();
         assert_eq!(keys, ["Super+Return", "Super+space", "Super+Tab"]);
+    }
+
+    #[test]
+    fn what_follows_the_configuration_says_its_keys_and_whether_super_is_ctrl() {
+        let there = folder();
+        let terminal = "bindings:\n  - { keys: Super+t, action: { open: terminal } }\n";
+        fs::write(there.path().join("keys.yaml"), terminal).unwrap();
+        fs::write(
+            there.path().join("config.yaml"),
+            "keyboard: { super_as_ctrl: false }\n",
+        )
+        .unwrap();
+        let (config, problems) = Config::load(there.path(), &Config::default());
+        assert_eq!(problems, []);
+        let rows = following(english())(&config);
+        let keys: Vec<&str> = rows.iter().map(|(keys, _)| keys.as_str()).collect();
+        assert_eq!(keys, ["Super+t", "Super+space", "Super+Tab"]);
     }
 
     /// A place of data with `designs`' pictures, dark and light, in it.

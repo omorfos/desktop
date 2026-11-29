@@ -510,6 +510,13 @@ impl Card {
         }
     }
 
+    /// Shows the keys as `rows` has them, as they are bound now, in place
+    /// of those it was made with (#148). The steps stay as they were: the
+    /// keys' step, where there was one, then says none are bound.
+    pub fn rebound(&mut self, rows: Vec<(String, String)>) {
+        self.shown.rows = rows;
+    }
+
     /// Takes in why a choice was not saved, to say it.
     pub fn refused(&mut self, why: String) {
         self.problem = Some(why);
