@@ -433,11 +433,13 @@ theme.css dialog.question :state(closing)
 theme.css dialog.question > button
 theme.css dialog.question > button :active
 theme.css dialog.question > button :default
+theme.css dialog.question > button :disabled
 theme.css dialog.question > button :focus
 theme.css dialog.question > button :hover
 theme.css dialog.question > detail
 theme.css dialog.question > input
 theme.css dialog.question > input ::selection
+theme.css dialog.question > input :disabled
 theme.css dialog.question > input :focus
 theme.css frame.capture
 theme.css launcher

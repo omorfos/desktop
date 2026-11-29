@@ -104,9 +104,9 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBdialog.question > detail\fR
 .PP
-\fBdialog.question > button\fR: \fB:default\fR, \fB:hover\fR, \fB:focus\fR, \fB:active\fR
+\fBdialog.question > button\fR: \fB:default\fR, \fB:hover\fR, \fB:focus\fR, \fB:active\fR, \fB:disabled\fR
 .PP
-\fBdialog.question > input\fR: \fB:focus\fR, \fB::selection\fR
+\fBdialog.question > input\fR: \fB:focus\fR, \fB::selection\fR, \fB:disabled\fR
 .PP
 \fBswitcher\fR: \fB:state(closing)\fR
 .PP
@@ -740,6 +740,13 @@ dialog.question > button:focus {
   outline: 2px solid var(\-\-accent);
   outline\-offset: 2px;
 }
+/* While what was typed is checked, the box takes no key and no press,
+ * and its buttons say so: dim, with nothing picked out, the one that goes
+ * on as well (finding 22 of the review of 26 November 2026). */
+dialog.question > button:disabled {
+  background: var(\-\-surface\-dim);
+  color: var(\-\-text\-dim);
+}
 dialog.question > input {
   padding: 8px;
   background: var(\-\-surface\-raised);
@@ -748,6 +755,8 @@ dialog.question > input {
   border\-radius: 6px;
 }
 dialog.question > input:focus { border\-color: var(\-\-accent); }
+/* And what is typed, while it is checked. */
+dialog.question > input:disabled { color: var(\-\-text\-dim); }
 /* What is typed, when all of it is chosen, as Ctrl+A chooses it. */
 dialog.question > input::selection {
   background: var(\-\-accent);

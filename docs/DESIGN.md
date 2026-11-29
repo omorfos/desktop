@@ -270,6 +270,10 @@ made 24% on 28 November 2026.
   being used and not when the pointer is.
 - A row under the pointer is `--surface-raised`. A row that is chosen, or
   that the keyboard is on, is the accent with `--on-accent`.
+- What takes no key and no press for now is `:disabled`: its text in
+  `--text-dim`, on nothing picked out, the button that goes on as well,
+  as the box that asks for a password is while what was typed is checked.
+  Dim text is still read at 4.5 to 1, so what it says can be read.
 
 ## Movement
 
