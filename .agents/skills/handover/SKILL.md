@@ -82,7 +82,7 @@ is the order things are done in, and what the maintainer expects to be told.
 
 ## 3. Gates
 
-Before running the `handover` tier, run the read-only `skeptic` subagent
+Before running the `handover` tier, run the read-only `verify` subagent
 over `git diff main..HEAD` (and `git diff` if uncommitted) to verify that
 no errors were swallowed (`let _ =`, `.ok()`), no coverage was left
 unasserted, no logic was added to excluded files, no scope was silently
