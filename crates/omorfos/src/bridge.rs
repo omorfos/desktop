@@ -8,7 +8,7 @@ use std::path::Path;
 
 use omorfos_config::{
     Action, Application, Config, Diagnostic, FocusModel, Keys, Modifiers, OutputScale, Part, Rules,
-    States,
+    Severity, States,
 };
 use omorfos_core::{
     Button, Effects, Item, KeyChains, Keycap, Mark, Metrics, Pattern, Placement, Private, Rule,
@@ -349,6 +349,7 @@ pub fn bindings(keys: &Keys, file: &Path) -> (Bindings, Vec<Diagnostic>) {
                     "`{}` names a key that does not exist; the binding is ignored",
                     binding.keys
                 ),
+                severity: Severity::Error,
             }),
         }
     }

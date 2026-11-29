@@ -24,9 +24,9 @@ is, what is not there yet, and how to tell us what stands in your way.
   least 4.5 to 1 on what it is on, and the edge of what takes input at
   least 3 to 1. The built-in theme is drawn in them, in both schemes,
   and a theme of your own can set any colour. An accent of your own
-  (`appearance.accent`) is used as you choose it, and you are told where
+  (`appearance.accent`) is used as you choose it, and you are advised where
   it is under 3 to 1, too faint for the ring round what the keyboard is
-  on; what is written on it is read at 4.5.
+  on, in the session's log and by `omorfosctl config check`; what is written on it is read at 4.5.
 - Glass, and what is blurred behind it, is made solid with
   `appearance.reduce_transparency` in `config.yaml`.
 

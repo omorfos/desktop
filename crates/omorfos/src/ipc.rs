@@ -658,6 +658,7 @@ impl Compositor {
         let awake = self.presence.awake.map(crate::lock::Awake::said);
         published.changes == self.changes
             && state.problems == self.problems()
+            && state.advice == self.advice()
             && self.events().eq(state.events.iter().map(String::as_str))
             && state.locked == self.is_locked_for_certain()
             && state.awake.map(|awake| awake.until) == awake
@@ -718,6 +719,7 @@ impl Compositor {
                 .collect(),
             capturing: self.capturing(),
             problems: self.problems().to_vec(),
+            advice: self.advice().to_vec(),
             events: self.events().map(str::to_owned).collect(),
             screens: self.ipc_screens(),
             locked: self.is_locked_for_certain(),

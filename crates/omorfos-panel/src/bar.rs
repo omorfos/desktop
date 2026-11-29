@@ -492,6 +492,7 @@ mod tests {
                 window("right", 1, 4, "player"),
             ],
             problems: Vec::new(),
+            advice: Vec::new(),
             events: Vec::new(),
             screens: Vec::new(),
             locked: false,

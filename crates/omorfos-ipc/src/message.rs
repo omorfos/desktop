@@ -185,6 +185,12 @@ pub struct State {
     /// What is currently wrong with the configuration or the environment.
     /// Empty when all is well.
     pub problems: Vec<String>,
+    /// What the configuration advises of what it used as written, as an
+    /// accent that may be hard to see: to be shown where it is looked
+    /// for, as a settings page does, and not put in front of the user as
+    /// `problems` are (ADR 118). Empty from a compositor too old to say.
+    #[serde(default)]
+    pub advice: Vec<String>,
     /// What has happened in the last few moments that the user might want
     /// to know of and need do nothing about, such as something having
     /// been started again after it stopped. Each is here for a short
@@ -646,6 +652,7 @@ mod tests {
                 handle: "3f2a".to_owned(),
             }],
             problems: vec!["keys.yaml:2:3: nope".to_owned()],
+            advice: vec!["config.yaml: the accent may be hard to see".to_owned()],
             events: vec!["something was started again".to_owned()],
             screens: vec![Screen {
                 name: "eDP-1".to_owned(),
@@ -761,6 +768,14 @@ mod tests {
         assert_eq!(written["above"], json!(true));
         assert_eq!(written["shaded"], json!(false));
         assert_eq!(written["sticky"], json!(false));
+    }
+
+    #[test]
+    fn a_state_from_a_compositor_too_old_to_advise_has_no_advice() {
+        let mut said = serde_json::to_value(State::default()).unwrap();
+        said.as_object_mut().unwrap().remove("advice");
+        let state: State = serde_json::from_value(said).unwrap();
+        assert_eq!(state.advice, Vec::<String>::new());
     }
 
     #[test]

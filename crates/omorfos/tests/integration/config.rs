@@ -13,6 +13,26 @@ fn the_defaults_have_no_problems() {
 }
 
 #[test]
+fn advice_is_kept_apart_from_problems_and_logged_once_as_it_changes() {
+    // An accent that may be hard to see is used, and advised of: not a
+    // problem, so put in front of nobody, but said in the state and the
+    // log (ADR 118).
+    let hard = "appearance: { accent: '#141c38' }\n";
+    let mut session = Session::with_config(&[("config.yaml", hard)]);
+    assert_eq!(session.compositor().problems(), [""; 0]);
+    let advice = session.compositor().advice().to_vec();
+    assert_eq!(advice.len(), 1, "{advice:?}");
+    assert!(advice[0].contains("may be hard to see"), "{advice:?}");
+    assert_eq!(session.compositor_mut().take_logged(), advice);
+    // Read again unchanged, it is not logged again; put right, it goes.
+    session.compositor_mut().reload_config();
+    assert_eq!(session.compositor_mut().take_logged(), Vec::<String>::new());
+    session.write_config("config.yaml", "appearance: { accent: blue }\n");
+    session.compositor_mut().reload_config();
+    assert_eq!(session.compositor().advice(), [""; 0]);
+}
+
+#[test]
 fn the_configuration_directory_is_created_on_first_run() {
     let home = TempDir::new().unwrap();
     let directory = home.path().join("config").join("omorfos");

@@ -84,8 +84,8 @@ keyboard is: the ring round it, the lit row, a sign that is on. One the
 user names that is under 3 to 1 against what it is drawn on, the
 scheme's background, its surface, or its thick glass at its worst, may
 leave none of them seen, as the scheme's own navy does. It is used as
-asked all the same, and the notice of what is wrong says how far short
-it is: the defaults are held to what accessibility asks, and what the
+asked all the same, and the user is advised of it, put in front of
+nobody (ADR 118): the defaults are held to what accessibility asks, and what the
 user chooses is theirs, told and not refused. Refused, a colour as
 usable as GNOME's blue, 2.7 to 1 over the dark glass at its worst, was
 taken away with the ones that cannot be seen at all; the maintainer
