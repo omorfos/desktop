@@ -1,7 +1,7 @@
 ---
 description: Reviews omorfos for tests, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
 mode: subagent
-model: claude-agent/fable#high
+model: opencode-go/gpt-6-luna#high
 permissions:
   - action: edit
     resource: "*"

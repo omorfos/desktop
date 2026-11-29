@@ -1,7 +1,7 @@
 ---
 description: Reviews omorfos for performance, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
 mode: subagent
-model: claude-agent/opus#medium
+model: opencode-go/grok-4.7#xhigh
 permissions:
   - action: edit
     resource: "*"
