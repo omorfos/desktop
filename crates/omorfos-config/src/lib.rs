@@ -53,7 +53,7 @@ pub use color::Color;
 pub use config::{Config, FILES, MAX_FILE_SIZE};
 pub use daylight::{Coordinates, Day, Location};
 pub use debounce::Debouncer;
-pub use diagnostic::{Diagnostic, Position};
+pub use diagnostic::{Diagnostic, Position, Severity};
 pub use general::{
     Acceleration, Align, Appearance, ButtonSide, Clipboard, Cursor, Focus, FocusModel, Forgotten,
     General, Icons, Idle, Kept, Keyboard, Launcher, Lock, Mode, ModeOrder, Mouse, NamedOutput,

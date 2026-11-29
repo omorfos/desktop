@@ -430,6 +430,11 @@ fn report(state: &State, out: &mut dyn Write) -> bool {
     for problem in &state.problems {
         let _ = writeln!(out, "{problem}");
     }
+    // Advice is said as such, and fails nothing: what it is of was used
+    // as written (ADR 118).
+    for advice in &state.advice {
+        let _ = writeln!(out, "warning: {advice}");
+    }
     state.problems.is_empty()
 }
 
@@ -568,6 +573,7 @@ mod tests {
                 handle: String::new(),
             }],
             problems: problems.iter().map(ToString::to_string).collect(),
+            advice: Vec::new(),
             events: Vec::new(),
             screens: Vec::new(),
             locked: false,
@@ -979,6 +985,22 @@ mod tests {
             (ExitCode::SUCCESS, "")
         );
         assert_eq!(outcome.requests, [Request::State]);
+    }
+
+    #[test]
+    fn config_check_says_advice_as_warnings_and_fails_nothing_for_it() {
+        let state = State {
+            advice: vec!["config.yaml: the accent `#141c38` may be hard to see".to_owned()],
+            ..state(&[])
+        };
+        let outcome = invoke(&["config", "check"], vec![Reply::State(state)]);
+        assert_eq!(
+            (outcome.code, outcome.out.as_str()),
+            (
+                ExitCode::SUCCESS,
+                "warning: config.yaml: the accent `#141c38` may be hard to see\n"
+            )
+        );
     }
 
     #[test]

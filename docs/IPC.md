@@ -125,6 +125,7 @@ your own may too; one that only wants to know the state asks `"subscribe"`.
     }
   ],
   "problems": [],
+  "advice": [],
   "events": [],
   "screens": [
     {
@@ -230,7 +231,12 @@ A window's `handle` is what it is called in the list of windows that
 that a program speaking both can tell which of those windows this is.
 
 `problems` is what is wrong and stays so until it is put right: each is a
-line for the user, such as `theme.css:2:13: ...`. `events` is what has
+line for the user, such as `theme.css:2:13: ...`. `advice` is what the
+configuration advises of what it used as written, as an accent that may
+be hard to see, a line each in the same form: a program shows it where it
+is looked for, as Settings does, and does not put it in front of the user
+as it does `problems` (ADR 118). It is empty from a compositor from before
+there was advice. `events` is what has
 happened in the last few seconds that the user might want to know of and
 need do nothing about, such as the X server having been started again
 after it stopped. Each is there for about ten seconds and then is not, so

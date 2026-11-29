@@ -13,7 +13,22 @@ pub struct Position {
     pub column: u64,
 }
 
-/// A problem that prevented a configuration file from being applied.
+/// Whether what is said of a file is that something in it was not used,
+/// or only what the user may want to know of what was (ADR 118).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Severity {
+    /// Something in the file was not used, and the user's file says what
+    /// is not so: they are told at once.
+    #[default]
+    Error,
+    /// It was used as written, and there is something they may want to
+    /// know of it, as an accent that may be hard to see: said where it is
+    /// looked for, not put in front of them.
+    Advice,
+}
+
+/// What was found while loading a configuration file: something that
+/// prevented it, or part of it, from being applied, or advice on what was.
 ///
 /// Displays as `path:line:column: message`, the format editors and terminals
 /// recognise as a clickable location.
@@ -25,6 +40,8 @@ pub struct Diagnostic {
     pub position: Option<Position>,
     /// What is wrong, written for the user.
     pub message: String,
+    /// Whether it is an error or advice.
+    pub severity: Severity,
 }
 
 impl Diagnostic {
@@ -33,6 +50,14 @@ impl Diagnostic {
             file: file.to_owned(),
             position: None,
             message: message.into(),
+            severity: Severity::Error,
+        }
+    }
+
+    pub(crate) fn advice(file: &Path, message: impl Into<String>) -> Self {
+        Self {
+            severity: Severity::Advice,
+            ..Self::new(file, message)
         }
     }
 
@@ -61,6 +86,7 @@ impl Diagnostic {
             file: file.to_owned(),
             position,
             message: nested(message),
+            severity: Severity::Error,
         }
     }
 }
@@ -106,6 +132,7 @@ mod tests {
                 column: 5,
             }),
             message: "unknown action".to_owned(),
+            severity: Severity::Error,
         };
         assert_eq!(
             diagnostic.to_string(),

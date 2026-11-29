@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use jiff::ZonedDateTime;
 use serde::de::DeserializeOwned;
 
-use crate::{Accent, Appearance, Diagnostic, General, Keys, Menu, Rules, Scheme, Theme};
+use crate::{Accent, Appearance, Diagnostic, General, Keys, Menu, Rules, Scheme, Severity, Theme};
 
 /// The files that make up the configuration, relative to its directory.
 ///
@@ -149,11 +149,11 @@ fn theme(
     // One that cannot be seen against what it is drawn on would leave no
     // ring round what the keyboard is on (finding 2 of the review of 26
     // November 2026): it is used as asked, as the choice is the user's,
-    // and they are told.
+    // and they are advised, not told off (ADR 118).
     let accent = appearance.accent;
     if let Err(message) = accent.seen_in(scheme) {
         let file = directory.join(GENERAL);
-        loaded.diagnostics.push(Diagnostic::new(&file, message));
+        loaded.diagnostics.push(Diagnostic::advice(&file, message));
     }
     let laid = laid(directory, (scheme, accent), fallback, loaded);
     as_moving(laid, appearance)
@@ -190,6 +190,7 @@ fn laid(
             file: path.clone(),
             position: error.position,
             message: error.message,
+            severity: Severity::Error,
         });
         parsed.map(|theme| (theme, text))
     });
@@ -350,6 +351,14 @@ mod tests {
             diagnostics[0].contains("`#141c38` may be hard to see"),
             "{diagnostics:?}"
         );
+        // Advice, not an error: what was written is used.
+        let (_, loaded) = Config::loaded(
+            directory(&[("config.yaml", unseen)]).path(),
+            &Config::default(),
+            &ZonedDateTime::now(),
+        );
+        let severities: Vec<Severity> = loaded.diagnostics.iter().map(|d| d.severity).collect();
+        assert_eq!(severities, [Severity::Advice]);
         let own = Accent::Own(Color::rgb(0x14, 0x1c, 0x38));
         assert_eq!(config.theme, Theme::built_in(Scheme::Dark, own));
         // Seen in the light scheme, nothing is said of it there.

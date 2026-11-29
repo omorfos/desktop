@@ -153,8 +153,9 @@ a colour for each scheme, or a colour of your own as `'#rrggbb'`, the same
 in both. A colour of your own is used as you choose it. Where it is
 under 3 to 1 against what it is drawn on, the scheme's background, its
 surfaces, or its glass with a white window behind it in the dark scheme
-or a black one in the light, you are told: the ring round what the
-keyboard is on, and the row lit, may then be hard to see, as a ring the
+or a black one in the light, you are advised, in the session's log and
+by `omorfosctl config check`, and not by a notice: the ring round what
+the keyboard is on, and the row lit, may then be hard to see, as a ring the
 colour of what it rings shows nothing. With `scheme: auto`, one may be
 seen by day and not after dark. What is written on it is the scheme's
 dark or light text, whichever is clearer, or black or white where

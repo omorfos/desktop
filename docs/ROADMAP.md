@@ -25,14 +25,14 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
-- **An accent that is hard to see (#180, finding 2; ADR 32).** In
-  `config.yaml`, `appearance: { accent: '#141c38' }`, the dark scheme's
-  own navy: a notice says it may be hard to see, 1.0 to 1, and it is
-  used: focus rings and lit rows all but vanish, as asked.
-  `accent: '#777777'` in the light scheme: no notice, grey, with black
-  written on a lit row; in the dark one the notice says 2.3 to 1.
-  `accent: '#3584e4'`: a notice in the dark scheme, 2.7 to 1, none in the
-  light. Put your own accent back after.
+- **An accent that is hard to see (#180, finding 2; ADRs 32 and 118).**
+  In `config.yaml`, `appearance: { accent: '#141c38' }`, the dark scheme's
+  own navy: it is used, focus rings and lit rows all but vanish, as
+  asked, and no notice comes up. `omorfosctl config check` says
+  `warning: ... may be hard to see ...` and exits 0, and the session's log
+  says it once. `accent: '#3584e4'`: the same in the dark scheme, nothing
+  in the light. `accent: '#777777'` in the light scheme: nothing said,
+  grey, with black written on a lit row. Put your own accent back after.
 - **Marks at 3 to 1 (#180, finding 11).** With two windows put
   together as tabs and focus on another window, the tab shown is
   underlined in a pale grey that is plainly seen, where it was all but
@@ -2346,7 +2346,10 @@ decision of stage 2.
       could have written, keeps what it does not understand (for
       `config.yaml`, through `omorfos_config::edit`, ADR 81), and offers
       presets. Few options, well chosen; everything else stays in the
-      files. The keyboard's settings key (`XF86Tools`) opens it.
+      files. The keyboard's settings key (`XF86Tools`) opens it. What the
+      configuration advises, the state's `advice`, an amber triangle
+      beside what it is of, with a title and the words when pointed at or
+      clicked; nothing of it as a notice (ADR 118).
 - [ ] **Files** (wish 9), where Space shows what is chosen without
       opening it, as Quick Look does in macOS's Finder: a picture, a sound
       or a video playing, a document's pages, and text, a Markdown file

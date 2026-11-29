@@ -20,8 +20,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use omorfos_brand::pointer::Shape;
 use omorfos_config::{
-    Action, Application, ButtonSide, Config, Debouncer, Font, Half, Part, Scheme, State, States,
-    Store, Style, Theme, Watcher, WorkspaceNumber,
+    Action, Application, ButtonSide, Config, Debouncer, Font, Half, Part, Scheme, Severity, State,
+    States, Store, Style, Theme, Watcher, WorkspaceNumber,
 };
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
 use omorfos_core::{
@@ -416,6 +416,13 @@ pub struct Compositor {
     updates: Updates,
     pub(crate) bindings: Bindings,
     pub(crate) problems: Vec<String>,
+    /// What the configuration advises of what it used as written, as an
+    /// accent that may be hard to see: in the state and the log, never put
+    /// in front of the user (ADR 118).
+    advice: Vec<String>,
+    /// What the log is to be told that it has not been yet, besides the
+    /// programs disconnected: advice, as it changes.
+    unlogged: Vec<String>,
     /// What has happened lately that the user might want to know of and
     /// need do nothing about, and when.
     events: Vec<(String, Instant)>,
@@ -625,6 +632,8 @@ impl Compositor {
                     updates: Updates::default(),
                     bindings: Bindings::new([]),
                     problems: Vec::new(),
+                    advice: Vec::new(),
+                    unlogged: Vec::new(),
                     events: Vec::new(),
                     told: Vec::new(),
                     night: Night::default(),
@@ -1187,10 +1196,21 @@ impl Compositor {
         &self.problems
     }
 
+    /// What the configuration advises of what it used as written, said
+    /// for the user where it is looked for: in the state, the log and
+    /// `omorfosctl config check`, never as a notice (ADR 118).
+    #[must_use]
+    pub fn advice(&self) -> &[String] {
+        &self.advice
+    }
+
     /// What the log is to be told that it has not been yet, once each: the
-    /// programs that were disconnected for breaking the protocol, and why.
+    /// programs that were disconnected for breaking the protocol, and why,
+    /// and what the configuration advises, each time that changes.
     pub fn take_logged(&mut self) -> Vec<String> {
-        self.refused.disconnected.1.try_iter().collect()
+        let mut logged = std::mem::take(&mut self.unlogged);
+        logged.extend(self.refused.disconnected.1.try_iter());
+        logged
     }
 
     /// Says what is wrong with how the screen called `name` is driven, or
@@ -1517,7 +1537,17 @@ impl Compositor {
             .for_each(|watcher| watcher.wake_at(due));
         self.switch.icons.set_theme(&config.general.icons.theme);
         self.light_the_night(&jiff::ZonedDateTime::now());
-        problems.extend(self.store.diagnostics().iter().map(ToString::to_string));
+        let (advice, errors): (Vec<_>, Vec<_>) = self
+            .store
+            .diagnostics()
+            .iter()
+            .partition(|said| said.severity == Severity::Advice);
+        problems.extend(errors.iter().map(ToString::to_string));
+        let advice: Vec<String> = advice.iter().map(ToString::to_string).collect();
+        if advice != self.advice {
+            self.unlogged.extend(advice.iter().cloned());
+            self.advice = advice;
+        }
         problems.extend(crate::outputs::misplaced(&config.general));
 
         self.open_fonts(&config.theme);

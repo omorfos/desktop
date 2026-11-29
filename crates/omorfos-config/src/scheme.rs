@@ -115,9 +115,9 @@ impl Accent {
             return Ok(self);
         }
         Err(format!(
-            "the accent `#{:02x}{:02x}{:02x}` may be hard to see in the {name} scheme: it is \
-             {least:.1} to 1 against what it is drawn on, where 3 is needed for the ring \
-             round what the keyboard is on to be seen; it is used as you asked",
+            "the accent `#{:02x}{:02x}{:02x}` may be hard to see in the {name} scheme: the \
+             ring round what the keyboard is on, and the row lit, may not show; it is used as \
+             you asked",
             color.red, color.green, color.blue
         ))
     }
@@ -273,7 +273,7 @@ mod tests {
         let grey = Accent::Own(Color::rgb(0x77, 0x77, 0x77));
         assert_eq!(grey.seen_in(Scheme::Light), Ok(grey));
         let message = grey.seen_in(Scheme::Dark).unwrap_err();
-        assert!(message.contains("2.3 to 1"), "{message}");
+        assert!(message.contains("dark scheme"), "{message}");
         // The scheme's own surface, and the brand's yellow on cream: not
         // seen, and said so (finding 2 of the review of 26 November).
         let unseen = [
@@ -284,7 +284,8 @@ mod tests {
         for (scheme, hex, color) in unseen {
             let message = Accent::Own(color).seen_in(scheme).unwrap_err();
             assert!(message.contains(&format!("`{hex}`")), "{message}");
-            assert!(message.contains(" to 1"), "{message}");
+            // In words a person reads, without the measure (ADR 118).
+            assert!(!message.contains(" to 1"), "{message}");
             assert!(message.contains("used as you asked"), "{message}");
         }
         let yellow = Accent::Own(Color::rgb(0xfd, 0xe0, 0x47));
