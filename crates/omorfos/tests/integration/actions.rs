@@ -2,9 +2,10 @@
 
 use std::time::Duration;
 
+use omorfos::Input;
 use omorfos_config::{Action, Command, WorkspaceNumber};
 
-use crate::common::{Event, Session, wait};
+use crate::common::{Event, FOUR_WORKSPACES, Session, key, wait};
 use crate::windows::{BACKGROUND, BLUE, RED};
 
 fn focused_app(session: &Session) -> Option<String> {
@@ -168,6 +169,65 @@ fn workspaces_can_be_switched_and_windows_sent_between_them() {
         .perform(&Action::Workspace(workspace(2)));
     session.settle();
     assert_eq!(session.draw().at(5, 5), RED);
+}
+
+#[test]
+fn a_workspace_is_carried_along_the_row_by_its_keys_in_either_way_and_reached_by_its_new_number() {
+    for keys in ["defaults: true\n", "defaults: ordinary\n"] {
+        let config = [("config.yaml", FOUR_WORKSPACES), ("keys.yaml", keys)];
+        let mut session = Session::with_config(&config);
+        let mut client = session.connect();
+        session.open(&mut client, "app", (200, 100), RED);
+        let active = |session: &Session| session.compositor().desktop().active_workspace();
+        let chord = |session: &mut Session, arrow| {
+            let held = [key::SUPER, key::CONTROL, key::SHIFT];
+            let compositor = session.compositor_mut();
+            for code in held.into_iter().chain([arrow]) {
+                compositor.input(
+                    Input::Key {
+                        code,
+                        pressed: true,
+                    },
+                    0,
+                );
+            }
+            for code in [arrow].into_iter().chain(held.into_iter().rev()) {
+                compositor.input(
+                    Input::Key {
+                        code,
+                        pressed: false,
+                    },
+                    0,
+                );
+            }
+            session.settle();
+        };
+
+        chord(&mut session, key::RIGHT);
+        assert_eq!(active(&session), 1, "{keys}: still shown, second now");
+        assert_eq!(session.draw().at(5, 5), RED, "{keys}");
+        session
+            .compositor_mut()
+            .perform(&Action::Workspace(workspace(1)));
+        session.settle();
+        assert_eq!(
+            session.draw().at(5, 5),
+            BACKGROUND,
+            "{keys}: the first is another"
+        );
+        session
+            .compositor_mut()
+            .perform(&Action::Workspace(workspace(2)));
+        session.settle();
+        assert_eq!(session.draw().at(5, 5), RED, "{keys}");
+
+        chord(&mut session, key::LEFT);
+        chord(&mut session, key::LEFT);
+        assert_eq!(active(&session), 0, "{keys}: back, and no further");
+        let names = session.compositor().desktop().workspaces();
+        let names: Vec<usize> = names.filter_map(|place| place.desktop).collect();
+        assert_eq!(names, [0, 1, 2, 3], "{keys}");
+    }
 }
 
 #[test]

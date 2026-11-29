@@ -221,6 +221,12 @@ pub const TOLD: &[Told] = &[
     ),
     told!(
         "Workspaces",
+        "move_workspace",
+        "left|right",
+        "Move the workspace shown one place along the row",
+    ),
+    told!(
+        "Workspaces",
         "new_workspace",
         "",
         "Make a workspace after the last, and show it",

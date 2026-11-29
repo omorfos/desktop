@@ -31,7 +31,7 @@ fuzz_target!(|data: &[u8]| {
         let window = made.get(at % (made.len() + 1)).copied();
         let other = made.get((at / 7) % (made.len() + 1)).copied();
         let point = Point::new(i32::from(at as u8) * 16 - 512, i32::from(what) * 8 - 256);
-        match what % 32 {
+        match what % 34 {
             0 => {
                 let size = Size::new(u32::from(what), u32::try_from(at).unwrap_or(0) * 4);
                 made.push(desktop.add_window("app", "title", size, point, at % 2 == 0));
@@ -88,6 +88,14 @@ fuzz_target!(|data: &[u8]| {
                 let geometry = Rect::new(point, Size::new(u32::from(what), 300));
                 desktop.set_geometry(id, geometry);
             }),
+            31 => desktop.move_workspace(at % 2 == 0),
+            32 => {
+                // A workspace there is, or one there never was.
+                let places: Vec<_> = desktop.workspaces().map(|place| place.id).collect();
+                let id = places.get(at % (places.len() + 1)).copied();
+                let id = id.unwrap_or(omorfos_core::WorkspaceId::from_raw(u64::MAX));
+                desktop.put_workspace(id, at / 4 % 8);
+            }
             _ => desktop.turn_to(point),
         }
         whole(&desktop);

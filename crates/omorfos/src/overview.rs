@@ -541,6 +541,15 @@ impl Compositor {
         self.cards.overview.open.is_some()
     }
 
+    /// Where the screen the overview is open on is, while it is open.
+    pub(crate) fn overview_screen(&self) -> Option<Rect> {
+        self.cards
+            .overview
+            .open
+            .as_ref()
+            .map(|looking| looking.screen)
+    }
+
     /// Whether the overview is on its way open or closed, and to be drawn
     /// again a frame on.
     pub(crate) fn overview_moving(&self) -> bool {

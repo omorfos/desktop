@@ -20,8 +20,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use omorfos_brand::pointer::Shape;
 use omorfos_config::{
-    Action, Application, ButtonSide, Config, Debouncer, Font, Half, Part, Scheme, Severity, State,
-    States, Store, Style, Theme, Watcher, WorkspaceNumber,
+    Action, Along, Application, ButtonSide, Config, Debouncer, Font, Half, Part, Scheme, Severity,
+    State, States, Store, Style, Theme, Watcher, WorkspaceNumber,
 };
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
 use omorfos_core::{
@@ -1625,6 +1625,26 @@ impl Compositor {
         self.slide_in(id, forwards);
     }
 
+    /// Goes to another workspace of the output the pointer is on by `go`,
+    /// `forwards` or back, as [`Compositor::go_to_workspace`] does.
+    fn step_workspace(&mut self, go: fn(&mut Desktop), forwards: bool) {
+        self.go_to_workspace(|desktop, _| {
+            go(desktop);
+            forwards
+        });
+    }
+
+    /// Has the workspace shown change places with the one beside it,
+    /// `along` the row, and stay shown: on the screen the overview is open
+    /// on, while it is, where its strip shows it lit, or else on the one
+    /// the pointer is on (ADR 121).
+    fn move_workspace(&mut self, along: Along) {
+        let screen = self.overview_screen().map(|screen| screen.origin);
+        self.desktop
+            .turn_to(screen.unwrap_or_else(|| self.pointer_position()));
+        self.desktop.move_workspace(along == Along::Right);
+    }
+
     /// Shows "About"'s card where the pointer is, with the keys that
     /// matter on it if `keys`, or "About", with what the computer is as it
     /// opens, if not; in place of the other if that is shown; or closes it,
@@ -1700,18 +1720,10 @@ impl Compositor {
                     desktop.active_workspace() > was
                 });
             }
-            Action::NewWorkspace => self.go_to_workspace(|desktop, _| {
-                desktop.new_workspace();
-                true
-            }),
-            Action::NextWorkspace => self.go_to_workspace(|desktop, _| {
-                desktop.next_workspace();
-                true
-            }),
-            Action::PreviousWorkspace => self.go_to_workspace(|desktop, _| {
-                desktop.previous_workspace();
-                false
-            }),
+            Action::NewWorkspace => self.step_workspace(Desktop::new_workspace, true),
+            Action::NextWorkspace => self.step_workspace(Desktop::next_workspace, true),
+            Action::PreviousWorkspace => self.step_workspace(Desktop::previous_workspace, false),
+            Action::MoveWorkspace(along) => self.move_workspace(*along),
             Action::MoveToNextOutput => self.on_focused(Desktop::move_to_next_output),
             Action::MoveToWorkspace(number) => {
                 let workspace = bridge::workspace_index(*number);

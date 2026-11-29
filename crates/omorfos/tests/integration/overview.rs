@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use omorfos::Input;
-use omorfos_config::{Action, Part, State, States, Theme};
+use omorfos_config::{Action, Along, Part, State, States, Theme};
 use omorfos_core::WindowId;
 use omorfos_core::geometry::Rect;
 use smithay::input::keyboard::Keycode;
@@ -454,6 +454,47 @@ fn the_strip_shows_each_workspace_small_with_its_windows_and_the_one_shown_lit()
     let bottom = first.origin.y + first.size.height.cast_signed();
     let corner = (right - 10, bottom - 10);
     assert_eq!(frame.at(corner.0, corner.1), ground);
+}
+
+#[test]
+fn in_the_overview_the_keys_move_the_workspace_lit_in_its_strip_on_its_own_screen() {
+    let (mut session, _client) = two_workspaces();
+    session.add_output((640, 480));
+    // The pointer gone to the other screen, the overview's is still meant.
+    let over = Input::Motion {
+        x: f64::from(WIDTH + 20),
+        y: 20.0,
+    };
+    session.compositor_mut().input(over, 0);
+    session.step();
+    session
+        .compositor_mut()
+        .perform(&Action::MoveWorkspace(Along::Left));
+    session.step();
+    let overviewed = session.compositor().overview_layout().unwrap();
+    let shown: Vec<bool> = overviewed
+        .workspaces
+        .iter()
+        .map(|(_, shown)| *shown)
+        .collect();
+    assert_eq!(shown[..2], [true, false], "the one shown, first now");
+    let desktop = session.compositor().desktop();
+    let window = |name: &str| {
+        desktop
+            .windows()
+            .find(|listed| listed.window.app_id == name)
+    };
+    assert_eq!(window("two").map(|listed| listed.workspace), Some(0));
+    assert_eq!(window("one").map(|listed| listed.workspace), Some(1));
+    // Drawn so: the first in the strip lit, the second not.
+    let (first, _) = overviewed.workspaces[0];
+    let (second, _) = overviewed.workspaces[1];
+    let frame = session.draw();
+    let (_, y) = middle(first);
+    let active = border(Part::OverviewWorkspace, States::NONE.with(State::Active));
+    assert_eq!(frame.at(first.origin.x, y), active);
+    let plain = border(Part::OverviewWorkspace, States::NONE);
+    assert_eq!(frame.at(second.origin.x, y), plain);
 }
 
 #[test]

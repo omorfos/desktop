@@ -47,7 +47,7 @@ mod wallpaper;
 mod watcher;
 
 pub use action::{
-    Action, Application, Command, Half, MAX_WORKSPACES, Role, Started, WorkspaceNumber,
+    Action, Along, Application, Command, Half, MAX_WORKSPACES, Role, Started, WorkspaceNumber,
 };
 pub use bounded::Bounded;
 pub use color::Color;

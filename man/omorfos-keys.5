@@ -76,6 +76,12 @@ There before anything is written, and kept unless \fBdefaults: false\fR is: a bi
 \fBCtrl+Super+Left\fR
 \fBprevious_workspace\fR: Show the workspace before
 .TP
+\fBCtrl+Shift+Super+Right\fR
+\fB{ move_workspace: right }\fR: Move the workspace shown one place along the row
+.TP
+\fBCtrl+Shift+Super+Left\fR
+\fB{ move_workspace: left }\fR: Move the workspace shown one place along the row
+.TP
 \fBCtrl+Super+n\fR
 \fBnew_workspace\fR: Make a workspace after the last, and show it
 .TP
@@ -431,6 +437,17 @@ At least 0.
 .TP
 \fBbindings[].action.move_to_workspace\fR
 From 1 to 32.
+.TP
+\fBbindings[].action.move_workspace\fR
+A way along a screen's row of workspaces.
+.RS
+.TP
+\fBleft\fR
+Towards the first.
+.TP
+\fBright\fR
+Towards the last.
+.RE
 .TP
 \fBbindings[].action.open\fR
 A kind of application the \fBopen\fR action opens: whichever the system has as the default for it.

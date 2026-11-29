@@ -3682,6 +3682,57 @@ impl Desktop {
         }
     }
 
+    /// Has the desktop the current output shows, or the one the workspace
+    /// it shows was made from, change places with the one after it, or
+    /// with `forwards` false the one before, and stay shown; at either end,
+    /// nothing. The workspaces made from it for windows go with it, and so
+    /// do its name and its windows (ADR 121).
+    pub fn move_workspace(&mut self, forwards: bool) {
+        let set = &self.sets[self.current];
+        let shown = &set.workspaces[set.active];
+        let id = shown.solo.map_or(shown.id, |solo| solo.origin);
+        let desktops = set.desktops();
+        let at = desktops.iter().position(|at| set.workspaces[*at].id == id);
+        let to = at.and_then(|at| {
+            if forwards {
+                at.checked_add(1)
+            } else {
+                at.checked_sub(1)
+            }
+        });
+        if let Some(to) = to {
+            self.put_desktop(self.current, id, to);
+        }
+    }
+
+    /// Puts the desktop known by `id`, on whichever output it is, at its
+    /// output's desktop `to`, from zero, or after the last if that is past
+    /// it, the others moving aside, as a workspace dragged along the
+    /// overview's strip is put; what is shown stays shown. The workspaces
+    /// made from it for windows go with it, and so do its name and its
+    /// windows (ADR 121). One that is not a desktop is not moved.
+    pub fn put_workspace(&mut self, id: WorkspaceId, to: usize) {
+        let held = |set: &Set| {
+            set.workspaces
+                .iter()
+                .any(|on| on.id == id && on.solo.is_none())
+        };
+        if let Some(set) = self.sets.iter().position(held) {
+            self.put_desktop(set, id, to);
+        }
+    }
+
+    /// Puts the desktop `id` of `set` at its desktop `to`, or after the
+    /// last: see [`Desktop::put_workspace`].
+    fn put_desktop(&mut self, set: usize, id: WorkspaceId, to: usize) {
+        let set = &mut self.sets[set];
+        let desktops = set.desktops().into_iter();
+        let mut order: Vec<WorkspaceId> = desktops.map(|at| set.workspaces[at].id).collect();
+        order.retain(|desktop| *desktop != id);
+        order.insert(to.min(order.len()), id);
+        set.arrange(|desktop| order.iter().position(|id| *id == desktop.id));
+    }
+
     /// Sends a window's whole frame to another workspace of its output,
     /// where it becomes the focused, topmost frame. One past the last is
     /// made for it; further than that does nothing. The workspace being
@@ -7333,6 +7384,112 @@ mod tests {
     }
 
     #[test]
+    fn a_workspace_moved_takes_its_name_and_windows_and_the_numbers_go_by_place() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        let page = open(&mut desktop, "page");
+        let before = ids(&desktop);
+
+        desktop.move_workspace(true);
+        assert_eq!(names(&desktop), named(&["code", "web", "chat"]));
+        assert_eq!(ids(&desktop), [before[1], before[0], before[2]]);
+        assert_eq!(desktop.workspace_of(page), Some(1), "with it");
+        assert_eq!(desktop.active_workspace(), 1, "and still shown");
+        assert_eq!(desktop.focused(), Some(page));
+        // The first is whichever is first.
+        desktop.switch_workspace(0);
+        assert_eq!(desktop.active_workspace_id(), before[1]);
+
+        desktop.switch_workspace(1);
+        desktop.move_workspace(false);
+        assert_eq!(names(&desktop), named(&["web", "code", "chat"]));
+    }
+
+    #[test]
+    fn a_workspace_at_either_end_is_moved_no_further() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "code"]);
+        let before = desktop.clone();
+        desktop.move_workspace(false);
+        assert_eq!(desktop, before, "none before the first");
+        desktop.switch_workspace(1);
+        let before = desktop.clone();
+        desktop.move_workspace(true);
+        assert_eq!(desktop, before, "nor after the last");
+    }
+
+    #[test]
+    fn a_workspace_made_for_a_window_from_a_desktop_moved_goes_with_it() {
+        let mut desktop = desktop();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        let film = open(&mut desktop, "film");
+        desktop.set_fullscreen(film, true);
+        let full = desktop.active_workspace_id();
+
+        // Shown, it moves the desktop it came from, and stays shown.
+        desktop.move_workspace(true);
+        assert_eq!(names(&desktop), named(&["code", "web", "-", "chat"]));
+        assert_eq!(desktop.active_workspace_id(), full);
+        assert_eq!(desktop.active_workspace(), 2, "right after web");
+        desktop.set_fullscreen(film, false);
+        assert_eq!(desktop.workspace_of(film), Some(1), "back to web");
+    }
+
+    #[test]
+    fn a_workspace_put_elsewhere_in_the_row_moves_the_others_aside() {
+        let mut desktop = two_outputs();
+        desktop.set_workspaces(&["web", "code", "chat"]);
+        let first: Vec<WorkspaceId> = desktop
+            .workspaces()
+            .filter(|place| place.output == 0)
+            .map(|place| place.id)
+            .collect();
+        desktop.put_workspace(first[0], 2);
+        assert_eq!(names(&desktop), named(&["code", "chat", "web"]));
+        desktop.put_workspace(first[0], 99);
+        assert_eq!(
+            names(&desktop),
+            named(&["code", "chat", "web"]),
+            "past the last is the last"
+        );
+        desktop.put_workspace(first[0], 0);
+        assert_eq!(names(&desktop), named(&["web", "code", "chat"]));
+        // Only on its own output, which need not be the current one.
+        let second: Vec<Option<Arc<str>>> = desktop
+            .workspaces()
+            .filter(|place| place.output == 1)
+            .map(|place| place.name)
+            .collect();
+        let on_second = desktop
+            .workspaces()
+            .find(|place| place.output == 1)
+            .map(|place| place.id);
+        desktop.put_workspace(on_second.unwrap(), 1);
+        let now: Vec<Option<Arc<str>>> = desktop
+            .workspaces()
+            .filter(|place| place.output == 1)
+            .map(|place| place.name)
+            .collect();
+        assert_eq!(
+            now,
+            [second[1].clone(), second[0].clone(), second[2].clone()]
+        );
+        assert_eq!(
+            names(&desktop),
+            named(&["web", "code", "chat"]),
+            "the first's as it was"
+        );
+
+        // What is not a desktop is not moved, nor what is not there.
+        let film = open(&mut desktop, "film");
+        desktop.set_fullscreen(film, true);
+        let before = desktop.clone();
+        desktop.put_workspace(desktop.active_workspace_id(), 0);
+        desktop.put_workspace(WorkspaceId::from_raw(999), 0);
+        assert_eq!(desktop, before);
+    }
+
+    #[test]
     fn a_name_added_makes_no_workspace_past_the_most_there_can_be() {
         let mut desktop = desktop();
         desktop.set_workspaces(&["web"]);
@@ -8256,8 +8413,14 @@ mod tests {
             let id = ids[random(ids.len())];
             let other = ids[random(ids.len())];
             let screens = [SCREEN, SECOND_SCREEN];
-            match random(40) {
+            match random(43) {
                 0 | 1 => ids.push(open(&mut desktop, "app")),
+                40 => desktop.move_workspace(random(2) == 0),
+                41 => {
+                    let places: Vec<Place> = desktop.workspaces().collect();
+                    desktop.put_workspace(places[random(places.len())].id, random(6));
+                }
+                42 => desktop.close_workspace(random(4)),
                 27 => desktop.toggle_shaded(id),
                 28 => desktop.toggle_above(id),
                 29 => desktop.toggle_sticky(id),

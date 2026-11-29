@@ -197,6 +197,15 @@ shown. A screen has 32 at most. A name in `workspaces` that is only its
 own number, as the built-in `1` is, is a number, not a name: that
 workspace is called by its place, as one made is.
 
+A workspace can be put in another place in the row: `Super+Ctrl+Shift+Right`
+moves the one shown a place to the right, and `Super+Ctrl+Shift+Left` to the
+left (`move_workspace`), and it stays shown; at either end nothing. Its
+windows go with it, and so do those in full screen or tiled that came from
+it. The numbers go by place, so `Super+2` reaches whichever is second now,
+and one made is called by its new number; a named one keeps its name. The
+order is the session's: it is kept when the compositor is started again,
+but `config.yaml` is not changed, and the next login starts in its order.
+
 A name is with its workspace, not its place. `config.yaml` saved with
 other names leaves the workspaces where they are: a name kept stays with
 the workspace that had it, wherever it is now in the list, and one

@@ -79,6 +79,7 @@ Super that nothing binds reaches the program as it is:
 | `Alt+F10` | Maximize the window, or restore it |
 | `Super+Left` | Have the window take the left half; `Super+Right` the right |
 | `Super+Page_Down` | Go to the next workspace; `Super+Page_Up` the one before |
+| `Super+Ctrl+Shift+Right` | Move the workspace one place to the right; `Super+Ctrl+Shift+Left` to the left |
 | `Super+l` | Lock the screen |
 | `Ctrl+Alt+Delete` | Log out, asking first |
 | `Super+space` | Open the launcher; `Super+Up` the overview |
@@ -116,6 +117,8 @@ as `overview` or `lock`, has no key until you bind one.
 | `Ctrl+Super+Down` | `show_program_windows` | Show the focused program's windows alone |
 | `Ctrl+Super+Right` | `next_workspace` | Show the next workspace |
 | `Ctrl+Super+Left` | `previous_workspace` | Show the workspace before |
+| `Ctrl+Shift+Super+Right` | `{ move_workspace: right }` | Move the workspace shown one place along the row |
+| `Ctrl+Shift+Super+Left` | `{ move_workspace: left }` | Move the workspace shown one place along the row |
 | `Ctrl+Super+n` | `new_workspace` | Make a workspace after the last, and show it |
 | `Ctrl+Shift+Super+n` | `move_to_new_workspace` | Send the focused window to a new workspace |
 | `Ctrl+Super+q` | `lock` | Lock the session |
@@ -206,6 +209,7 @@ it takes and what it does.
 | `workspace: N` | Switch to workspace N (from 1) on the screen the pointer is on. One past the last is made first; further than that does nothing. |
 | `new_workspace` | Make a workspace after the last on the screen the pointer is on, and switch to it. |
 | `next_workspace`, `previous_workspace` | Go to the next or the previous workspace on the screen the pointer is on. They do not go round: past the last, if a window is on it, a new one is made. |
+| `move_workspace: left`, `move_workspace: right` | Have the workspace shown on the screen the pointer is on, or the one the overview is open on, change places with the one before or after it, and stay shown; at either end nothing. Its windows go with it, and a named one keeps its name, but the numbers go by place: `Super+2` reaches whichever is second. |
 | `move_to_workspace: N` | Send the focused window to workspace N of its screen. One past the last is made first. |
 | `move_to_new_workspace` | Send the focused window to a workspace made for it, after the last. |
 | `join_workspace: ID` | Put the focused window beside those sharing a workspace made for windows, and show it. The `ID` is the one `omorfosctl state` gives the workspace. The titlebar's menu offers the same by name. |

@@ -56,6 +56,7 @@ manual pages and `--help` are in English.
 | `Super+1` | Go to the first workspace; up to `Super+9` |
 | `Super+Ctrl+1` | Send the window to the first workspace |
 | `Super+Ctrl+Right` | Go to the next workspace; `Super+Ctrl+Left` the one before |
+| `Super+Ctrl+Shift+Right` | Move the workspace one place to the right; `Super+Ctrl+Shift+Left` to the left |
 | `Super+Shift+3` | Take a picture of every screen; `Super+Shift+4` pick what of |
 | `Super+Ctrl+q` | Lock the screen |
 | `Super+Shift+q` | Log out, asking first |

@@ -269,6 +269,9 @@ keys.yaml bindings[].action.focus = "top"
 keys.yaml bindings[].action.guess_scale
 keys.yaml bindings[].action.join_workspace
 keys.yaml bindings[].action.move_to_workspace
+keys.yaml bindings[].action.move_workspace
+keys.yaml bindings[].action.move_workspace = "left"
+keys.yaml bindings[].action.move_workspace = "right"
 keys.yaml bindings[].action.open
 keys.yaml bindings[].action.open = "browser"
 keys.yaml bindings[].action.open = "editor"
@@ -367,6 +370,9 @@ menu.yaml items[].action.focus = "top"
 menu.yaml items[].action.guess_scale
 menu.yaml items[].action.join_workspace
 menu.yaml items[].action.move_to_workspace
+menu.yaml items[].action.move_workspace
+menu.yaml items[].action.move_workspace = "left"
+menu.yaml items[].action.move_workspace = "right"
 menu.yaml items[].action.open
 menu.yaml items[].action.open = "browser"
 menu.yaml items[].action.open = "editor"

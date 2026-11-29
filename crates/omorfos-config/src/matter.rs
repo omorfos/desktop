@@ -1,7 +1,7 @@
 //! The keys that matter, in groups, as the card of them and the guide's
 //! first page list them (ADR 120).
 
-use crate::{Action, Application, Config, Half, Started, WorkspaceNumber};
+use crate::{Action, Along, Application, Config, Half, Started, WorkspaceNumber};
 
 /// What the keys that matter are put together by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +67,14 @@ pub fn matter() -> [(Group, Vec<(Action, &'static str)>); 4] {
                 (Action::MoveToWorkspace(first), "keys-send-to-first"),
                 (Action::NextWorkspace, "keys-next-workspace"),
                 (Action::PreviousWorkspace, "keys-previous-workspace"),
+                (
+                    Action::MoveWorkspace(Along::Right),
+                    "keys-move-workspace-right",
+                ),
+                (
+                    Action::MoveWorkspace(Along::Left),
+                    "keys-move-workspace-left",
+                ),
             ],
         ),
         (
@@ -146,7 +154,7 @@ mod tests {
         );
         let every: usize = groups.iter().map(|(_, rows)| rows.len()).sum();
         // All but the menu, which a Mac's way opens by a click alone.
-        assert_eq!(every, 22, "each of them built in");
+        assert_eq!(every, 24, "each of them built in");
     }
 
     #[test]

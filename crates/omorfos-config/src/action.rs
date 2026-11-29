@@ -31,6 +31,17 @@ pub enum Half {
     Bottom,
 }
 
+/// A way along a screen's row of workspaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema, serde::Serialize))]
+#[serde(rename_all = "snake_case")]
+pub enum Along {
+    /// Towards the first.
+    Left,
+    /// Towards the last.
+    Right,
+}
+
 /// A kind of application the `open` action opens: whichever the system
 /// has as the default for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -181,6 +192,12 @@ pub enum Action {
     NextWorkspace,
     /// Switch to the preceding workspace.
     PreviousWorkspace,
+    /// Have the workspace shown change places with the one beside it in
+    /// its screen's row, `left` or `right`, and stay shown; at either end,
+    /// nothing. Its windows, and those in full screen or tiled that came
+    /// from it, go with it, and a named one keeps its name; the numbers go
+    /// by the places, so the second is whichever is second (ADR 121).
+    MoveWorkspace(Along),
     /// Send the focused window to the workspace with this number, on the
     /// screen it is on. One past the last makes that workspace first.
     MoveToWorkspace(WorkspaceNumber),
@@ -602,6 +619,15 @@ mod tests {
         assert_eq!(parse("focus: left"), Ok(Action::Focus(Half::Left)));
         assert_eq!(parse("swap: down"), Ok(Action::Swap(Half::Bottom)));
         assert_eq!(parse("swap: right"), Ok(Action::Swap(Half::Right)));
+        assert_eq!(
+            parse("move_workspace: left"),
+            Ok(Action::MoveWorkspace(Along::Left))
+        );
+        assert_eq!(
+            parse("move_workspace: right"),
+            Ok(Action::MoveWorkspace(Along::Right))
+        );
+        assert!(parse("move_workspace: up").is_err(), "the row goes across");
     }
 
     #[test]

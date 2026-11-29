@@ -217,6 +217,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "Have the workspace shown change places with the one beside it in\nits screen's row, `left` or `right`, and stay shown; at either end,\nnothing. Its windows, and those in full screen or tiled that came\nfrom it, go with it, and a named one keeps its name; the numbers go\nby the places, so the second is whichever is second (ADR 121).",
+          "properties": {
+            "move_workspace": {
+              "$ref": "#/$defs/Along"
+            }
+          },
+          "required": [
+            "move_workspace"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Send the focused window to the workspace with this number, on the\nscreen it is on. One past the last makes that workspace first.",
           "properties": {
             "move_to_workspace": {
@@ -419,6 +432,21 @@
         {
           "const": "quit",
           "description": "End the session.",
+          "type": "string"
+        }
+      ]
+    },
+    "Along": {
+      "description": "A way along a screen's row of workspaces.",
+      "oneOf": [
+        {
+          "const": "left",
+          "description": "Towards the first.",
+          "type": "string"
+        },
+        {
+          "const": "right",
+          "description": "Towards the last.",
           "type": "string"
         }
       ]

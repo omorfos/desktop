@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use serde::Deserialize;
 
-use crate::{Action, Application, Command, Half, Position, Started, WorkspaceNumber};
+use crate::{Action, Along, Application, Command, Half, Position, Started, WorkspaceNumber};
 
 /// The contents of `keys.yaml`: the bindings written there, and the
 /// built-in ones on keys they leave alone.
@@ -213,6 +213,13 @@ fn super_way() -> Vec<Binding> {
         bind("Super+Ctrl+Down", Action::ShowProgramWindows),
         bind("Super+Ctrl+Right", Action::NextWorkspace),
         bind("Super+Ctrl+Left", Action::PreviousWorkspace),
+        // Shift carries the workspace along, as it carries a window
+        // (ADR 121).
+        bind(
+            "Super+Ctrl+Shift+Right",
+            Action::MoveWorkspace(Along::Right),
+        ),
+        bind("Super+Ctrl+Shift+Left", Action::MoveWorkspace(Along::Left)),
         bind("Super+Ctrl+n", Action::NewWorkspace),
         bind("Super+Ctrl+Shift+n", Action::MoveToNewWorkspace),
         bind("Super+Ctrl+q", Action::Lock),
@@ -272,6 +279,12 @@ fn ordinary_way() -> Vec<Binding> {
         bind("Super+Right", Action::Tile(Half::Right)),
         bind("Super+Page_Up", Action::PreviousWorkspace),
         bind("Super+Page_Down", Action::NextWorkspace),
+        // As in the Mac's way, which nothing here has (ADR 121).
+        bind(
+            "Super+Ctrl+Shift+Right",
+            Action::MoveWorkspace(Along::Right),
+        ),
+        bind("Super+Ctrl+Shift+Left", Action::MoveWorkspace(Along::Left)),
         bind("Alt+Tab", Action::SwitchWindows),
         bind("Alt+Shift+Tab", Action::SwitchWindowsBack),
         bind("Alt+F4", Action::Close),
@@ -804,6 +817,15 @@ bindings:
         assert_eq!(action_for("Super+Page_Down"), Some(Action::NextWorkspace));
         assert_eq!(action_for("Super+space"), Some(Action::ShowLauncher));
         assert_eq!(action_for("Super+Up"), Some(Action::Overview));
+        // And as the Mac's way has them, a workspace carried along (ADR 121).
+        assert_eq!(
+            action_for("Super+Ctrl+Shift+Left"),
+            Some(Action::MoveWorkspace(Along::Left))
+        );
+        assert_eq!(
+            action_for("Super+Ctrl+Shift+Right"),
+            Some(Action::MoveWorkspace(Along::Right))
+        );
         // And with Alt and Ctrl, as GNOME has them, where it names none.
         assert_eq!(action_for("Alt+F10"), Some(Action::Maximize));
         assert_eq!(action_for("Ctrl+Alt+Delete"), Some(Action::LogOut));
@@ -837,7 +859,10 @@ bindings:
                     .any(|chord| chord.modifiers.contains(Modifiers::SUPER))
             })
             .count();
-        assert_eq!(super_held, 7, "only the seven ADR 101 names hold Super");
+        assert_eq!(
+            super_held, 9,
+            "only the seven ADR 101 names hold Super, and ADR 121's two"
+        );
         // Super with a letter is the program's, as it is typed.
         assert_eq!(action_for("Super+q"), None);
         assert_eq!(action_for("Super+m"), None);
@@ -889,6 +914,14 @@ bindings:
         assert_eq!(
             action_for("Super+Ctrl+Left"),
             Some(Action::PreviousWorkspace)
+        );
+        assert_eq!(
+            action_for("Super+Ctrl+Shift+Right"),
+            Some(Action::MoveWorkspace(Along::Right))
+        );
+        assert_eq!(
+            action_for("Super+Ctrl+Shift+Left"),
+            Some(Action::MoveWorkspace(Along::Left))
         );
         for arrow in ["Up", "Down", "Left", "Right"] {
             assert_eq!(action_for(&format!("Super+{arrow}")), None, "{arrow}");
