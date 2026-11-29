@@ -359,7 +359,8 @@ pub struct Appearance {
     /// The hours `scheme: auto` is light between where no location is given.
     pub day: Option<Day>,
     /// The colour the built-in theme picks out what has focus with: one
-    /// that comes with omorfos, by its name, or any other.
+    /// that comes with omorfos, by its name, or any other, which the user
+    /// is told of where it is under 3 to 1 against the scheme.
     pub accent: Accent,
     /// Whether every surface the theme makes glass is solid in its colour,
     /// with nothing behind it blurred or seen through.

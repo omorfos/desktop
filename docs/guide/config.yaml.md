@@ -148,6 +148,18 @@ graphical session, so that it is stopped when you log out, as a program
 that does not show windows is otherwise not: one left over would still be
 running at your next login, and some refuse to start twice.
 
+`appearance.accent` is one of the six that come with omorfos, each with
+a colour for each scheme, or a colour of your own as `'#rrggbb'`, the same
+in both. A colour of your own is used as you choose it. Where it is
+under 3 to 1 against what it is drawn on, the scheme's background, its
+surfaces, or its glass with a white window behind it in the dark scheme
+or a black one in the light, you are told: the ring round what the
+keyboard is on, and the row lit, may then be hard to see, as a ring the
+colour of what it rings shows nothing. With `scheme: auto`, one may be
+seen by day and not after dark. What is written on it is the scheme's
+dark or light text, whichever is clearer, or black or white where
+neither is read at 4.5 to 1.
+
 `cursor.theme` is `omorfos` for omorfos's own pointer, navy rimmed with
 cream in the dark scheme and cream rimmed with navy in the light one. The
 compositor draws it as shapes, sharp at any size and scale, and programs

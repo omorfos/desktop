@@ -1894,6 +1894,38 @@ mod tests {
                 let theme = Theme::parse_in("", scheme, accent).unwrap();
                 meets_contrast(&theme, &format!("{scheme:?} with {name}"));
             }
+            // And with accents of one's own that are seen: a middling grey,
+            // on which neither of the scheme's two is read at 4.5, and the
+            // brand's yellow, the one where it is seen (finding 2 of the
+            // review of 26 November 2026).
+            let grey = Accent::Own(Color::rgb(0x77, 0x77, 0x77));
+            let yellow = Accent::Own(Color::rgb(0xfd, 0xe0, 0x47));
+            for accent in [grey, yellow] {
+                let Ok(accent) = accent.seen_in(scheme) else {
+                    continue;
+                };
+                let theme = Theme::parse_in("", scheme, accent).unwrap();
+                meets_contrast(&theme, &format!("{scheme:?} with {accent:?}"));
+            }
+        }
+    }
+
+    #[test]
+    fn what_an_accent_must_be_seen_against_is_what_the_theme_draws_it_on() {
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let theme = Theme::built_in(scheme, Accent::default());
+            let worst = if theme.dark() {
+                Color::rgb(255, 255, 255)
+            } else {
+                Color::rgb(0, 0, 0)
+            };
+            let style = |part| theme.style(part, States::NONE).background;
+            let drawn_on = [
+                style(Part::Desktop),
+                style(Part::Question),
+                over(style(Part::Menu), worst),
+            ];
+            assert_eq!(scheme::grounds(scheme), drawn_on, "{scheme:?}");
         }
     }
 

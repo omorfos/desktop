@@ -91,6 +91,37 @@ impl Accent {
         }
     }
 
+    /// It, where it is seen in `scheme` against what it is drawn on (the
+    /// scheme's background, its surface, and its thick glass at its worst)
+    /// at the 3 to 1 the ring round what the keyboard is on, a lit row and
+    /// a sign that is on need (WCAG 1.4.11); or what to tell the user of
+    /// one that is not, which is used all the same, as it is theirs to
+    /// choose. Each that comes with omorfos is seen in both.
+    ///
+    /// # Errors
+    ///
+    /// What is wrong, written for the user, where it is not seen.
+    pub fn seen_in(self, scheme: Scheme) -> Result<Self, String> {
+        let name = match scheme {
+            Scheme::Dark => "dark",
+            Scheme::Light => "light",
+        };
+        let color = self.color(scheme);
+        let least = grounds(scheme)
+            .into_iter()
+            .map(|ground| color.contrast(ground))
+            .fold(f64::INFINITY, f64::min);
+        if least >= 3.0 {
+            return Ok(self);
+        }
+        Err(format!(
+            "the accent `#{:02x}{:02x}{:02x}` may be hard to see in the {name} scheme: it is \
+             {least:.1} to 1 against what it is drawn on, where 3 is needed for the ring \
+             round what the keyboard is on to be seen; it is used as you asked",
+            color.red, color.green, color.blue
+        ))
+    }
+
     /// The colour of what is written on it in `scheme`: the scheme's own
     /// for each that comes with omorfos, which is made to be read on them;
     /// and for any other, whichever of that and the scheme's text stands
@@ -137,6 +168,25 @@ impl TryFrom<String> for Accent {
                  or a colour that cannot be seen through, such as `#3584e4`"
             )
         })
+    }
+}
+
+/// What an accent is drawn on in `scheme`: its background, its surface,
+/// and its thick glass over the worst that can be behind it, a white window
+/// in the dark scheme and a black one in the light. The theme's tests hold
+/// these to the theme's own variables.
+pub(crate) const fn grounds(scheme: Scheme) -> [Color; 3] {
+    match scheme {
+        Scheme::Dark => [
+            Color::rgb(0x0c, 0x12, 0x26),
+            Color::rgb(0x14, 0x1c, 0x38),
+            Color::rgb(0x39, 0x40, 0x57),
+        ],
+        Scheme::Light => [
+            Color::rgb(0xfc, 0xf7, 0xe3),
+            Color::rgb(0xff, 0xfd, 0xf4),
+            Color::rgb(0xe3, 0xe1, 0xd9),
+        ],
     }
 }
 
@@ -208,6 +258,41 @@ mod tests {
         // The ones that come with omorfos have the scheme's own.
         assert_eq!(Accent::Blue.on(Scheme::Dark), navy);
         assert_eq!(Accent::Blue.on(Scheme::Light), cream);
+    }
+
+    #[test]
+    fn an_accent_is_said_to_be_hard_to_see_where_it_is_not_seen_against_what_it_is_on() {
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            for (name, accent) in ACCENTS {
+                assert_eq!(accent.seen_in(scheme), Ok(accent), "{name} in {scheme:?}");
+            }
+        }
+        // A middling grey is seen on cream, and on navy's solid colours, but
+        // not over the dark scheme's glass with a white window behind it,
+        // where a sign that is on is drawn in it.
+        let grey = Accent::Own(Color::rgb(0x77, 0x77, 0x77));
+        assert_eq!(grey.seen_in(Scheme::Light), Ok(grey));
+        let message = grey.seen_in(Scheme::Dark).unwrap_err();
+        assert!(message.contains("2.3 to 1"), "{message}");
+        // The scheme's own surface, and the brand's yellow on cream: not
+        // seen, and said so (finding 2 of the review of 26 November).
+        let unseen = [
+            (Scheme::Dark, "#141c38", Color::rgb(0x14, 0x1c, 0x38)),
+            (Scheme::Light, "#fffdf4", Color::rgb(0xff, 0xfd, 0xf4)),
+            (Scheme::Light, "#fde047", Color::rgb(0xfd, 0xe0, 0x47)),
+        ];
+        for (scheme, hex, color) in unseen {
+            let message = Accent::Own(color).seen_in(scheme).unwrap_err();
+            assert!(message.contains(&format!("`{hex}`")), "{message}");
+            assert!(message.contains(" to 1"), "{message}");
+            assert!(message.contains("used as you asked"), "{message}");
+        }
+        let yellow = Accent::Own(Color::rgb(0xfd, 0xe0, 0x47));
+        assert_eq!(yellow.seen_in(Scheme::Dark), Ok(yellow));
+        let light = Accent::Own(Color::rgb(0xff, 0xfd, 0xf4)).seen_in(Scheme::Light);
+        assert!(light.unwrap_err().contains("light scheme"));
+        let dark = Accent::Own(Color::rgb(0x14, 0x1c, 0x38)).seen_in(Scheme::Dark);
+        assert!(dark.unwrap_err().contains("dark scheme"));
     }
 
     #[test]
