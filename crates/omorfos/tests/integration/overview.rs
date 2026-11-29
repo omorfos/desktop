@@ -497,6 +497,176 @@ fn in_the_overview_the_keys_move_the_workspace_lit_in_its_strip_on_its_own_scree
     assert_eq!(frame.at(second.origin.x, y), plain);
 }
 
+/// Two workspaces in the overview, as [`two_workspaces`] has them, with
+/// motion reduced if `reduced`.
+fn strip_of_two(reduced: bool) -> (Session, Client) {
+    let (mut session, client) = two_workspaces();
+    if reduced {
+        let config = format!("{FOUR_WORKSPACES}appearance: {{ reduce_motion: true }}\n");
+        session.write_config("config.yaml", &config);
+        session.compositor_mut().reload_config();
+        session.step();
+    }
+    (session, client)
+}
+
+/// Where the strip of the overview has each workspace drawn now.
+fn strip_now(session: &Session) -> Vec<Rect> {
+    let overviewed = session.compositor().overview_layout();
+    overviewed.map_or_default(|overviewed| {
+        let workspaces = overviewed.workspaces.into_iter();
+        workspaces.map(|(rect, _)| rect).collect()
+    })
+}
+
+/// The pointer moved to `(x, y)`, and its button pressed there or let go
+/// if `button` says so.
+fn pointer(session: &mut Session, (x, y): (i32, i32), button: Option<bool>) {
+    let compositor = session.compositor_mut();
+    let (x, y) = (f64::from(x), f64::from(y));
+    compositor.input(Input::Motion { x, y }, 0);
+    if let Some(pressed) = button {
+        compositor.input(
+            Input::Button {
+                button: LEFT_BUTTON,
+                pressed,
+            },
+            0,
+        );
+    }
+    session.step();
+}
+
+/// The names of the windows on each of the first two desktops.
+fn on_desktops(session: &Session) -> [Vec<String>; 2] {
+    let desktop = session.compositor().desktop();
+    let on = |workspace: usize| -> Vec<String> {
+        let windows = desktop
+            .windows()
+            .filter(|listed| listed.workspace == workspace);
+        windows.map(|listed| listed.window.app_id.clone()).collect()
+    };
+    [on(0), on(1)]
+}
+
+#[test]
+fn a_workspace_carried_along_the_strip_is_put_where_it_is_let_go_the_other_gliding_aside() {
+    let (mut session, _client) = strip_of_two(false);
+    let slots = strip_now(&session);
+    let (first, second) = (slots[0], slots[1]);
+    pointer(&mut session, middle(first), Some(true));
+    // Not yet carried a little way, nothing moves.
+    let (x, y) = middle(first);
+    pointer(&mut session, (x + 4, y), None);
+    assert_eq!(strip_now(&session)[..2], [first, second]);
+
+    // Over the second's place, it would go there: the second glides to
+    // the first's, from where it was.
+    pointer(&mut session, middle(second), None);
+    assert_eq!(strip_now(&session)[1], second, "on its way");
+    let overviewed = session.compositor().overview_layout().unwrap();
+    assert_eq!(overviewed.hovered, None, "nothing lit under it");
+    // Drawn again a frame on, as it glides.
+    let (now, due) = (session.now, session.compositor().deadline());
+    let frame = Duration::from_millis(20);
+    assert!(
+        due.is_some_and(|due| due > now && due <= now + frame),
+        "{due:?}"
+    );
+    session.advance(GLIDE);
+    let now = strip_now(&session);
+    assert_eq!(now[1], first, "aside");
+    // The one carried, a little larger, about the pointer.
+    let carried = now[0];
+    assert!(carried.size.width > first.size.width, "{carried:?}");
+    assert_eq!(middle(carried), middle(second));
+
+    // Over the other where they meet, the one carried is drawn.
+    pointer(&mut session, (x + 40, y), None);
+    session.advance(GLIDE);
+    let carried = strip_now(&session)[0];
+    let edge = carried.origin.x + carried.size.width.cast_signed() - 1;
+    let lit = strip_now(&session)[1];
+    assert!(edge > lit.origin.x, "they meet: {carried:?} {lit:?}");
+    let plain = border(Part::OverviewWorkspace, States::NONE);
+    assert_eq!(
+        session.draw().at(edge, y),
+        plain,
+        "its edge, over the other"
+    );
+
+    // Let go over the second's place, it is second, and what was shown is
+    // still shown, first now, lit in the strip.
+    pointer(&mut session, middle(second), None);
+    pointer(&mut session, middle(second), Some(false));
+    assert_eq!(
+        on_desktops(&session),
+        [vec!["two".to_owned()], vec!["one".to_owned()]]
+    );
+    assert_eq!(session.compositor().desktop().active_workspace(), 0);
+    session.advance(GLIDE);
+    let overviewed = session.compositor().overview_layout().unwrap();
+    let placed: Vec<(Rect, bool)> = overviewed.workspaces[..2].to_vec();
+    assert_eq!(placed, [(first, true), (second, false)]);
+}
+
+#[test]
+fn with_motion_reduced_a_workspace_carried_and_the_others_are_where_they_go_at_once() {
+    let (mut session, _client) = strip_of_two(true);
+    let slots = strip_now(&session);
+    let (first, second) = (slots[0], slots[1]);
+    pointer(&mut session, middle(first), Some(true));
+    pointer(&mut session, middle(second), None);
+    let now = strip_now(&session);
+    assert_eq!(now[1], first, "aside at once");
+    assert!(now[0].size.width > first.size.width, "and larger at once");
+    pointer(&mut session, middle(second), Some(false));
+    assert_eq!(
+        strip_now(&session)[..2],
+        [first, second],
+        "in their places at once"
+    );
+}
+
+#[test]
+fn a_workspace_carried_off_the_strip_or_at_escape_goes_back_and_nothing_is_gone_to() {
+    let (mut session, _client) = strip_of_two(false);
+    let slots = strip_now(&session);
+    let (first, second) = (slots[0], slots[1]);
+    let before = on_desktops(&session);
+
+    // Let go below the strip.
+    pointer(&mut session, middle(first), Some(true));
+    pointer(&mut session, middle(second), None);
+    let (x, _) = middle(second);
+    pointer(&mut session, (x, HEIGHT - 10), None);
+    session.advance(GLIDE);
+    assert_eq!(strip_now(&session)[1], second, "back while off the strip");
+    pointer(&mut session, (x, HEIGHT - 10), Some(false));
+    session.advance(GLIDE);
+    assert_eq!(on_desktops(&session), before);
+    assert_eq!(strip_now(&session)[..2], [first, second]);
+    assert_eq!(session.compositor().desktop().active_workspace(), 1);
+
+    // Escape, and then letting go over the second's place.
+    pointer(&mut session, middle(first), Some(true));
+    pointer(&mut session, middle(second), None);
+    tap(&mut session, key::ESCAPE);
+    assert!(
+        session.compositor().overview_layout().is_some(),
+        "still open"
+    );
+    pointer(&mut session, middle(second), Some(false));
+    session.advance(GLIDE);
+    assert_eq!(on_desktops(&session), before);
+    assert_eq!(strip_now(&session)[..2], [first, second]);
+    assert_eq!(
+        session.compositor().desktop().active_workspace(),
+        1,
+        "nor gone to"
+    );
+}
+
 #[test]
 fn a_click_on_a_workspace_in_the_strip_goes_to_it_and_shows_its_windows() {
     let (mut session, _client) = two_workspaces();

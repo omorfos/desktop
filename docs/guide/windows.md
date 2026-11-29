@@ -179,6 +179,15 @@ or take those few units, it is gone to, as ever. A private window is
 shown to you as any other is; in a picture of the
 screen it is blank or blurred, as its rule says, without its title.
 
+A desktop in the strip dragged the same few units goes along the strip
+with the pointer, a little larger and over the others, which glide aside
+to show where it would go, as Mission Control lets spaces be dragged;
+with `appearance.reduce_motion` they are there at once. Let go on the
+strip, it takes that place, and the one you are looking at stays shown;
+let go off the strip, or press Escape, and it goes back where it was.
+`Super+Ctrl+Shift+Left` and `Right` move the one shown, lit in the strip,
+the same way (see [Workspaces](#workspaces)).
+
 How it looks is `overview > thumbnail` (the border round the window picked,
 `:checked`), `overview > title`, `overview > workspace` (the one shown is
 `:checked`, one under the pointer `:hover`), `overview > button.add` (the plus, in

@@ -15,13 +15,18 @@
 //! a click elsewhere closes the overview where it was. The window gone to
 //! is given focus once the overview has closed, so that it does not come
 //! up over its own picture on the way.
+//!
+//! A workspace of the strip pressed and carried a little way goes along it
+//! with the pointer, a little larger and above the others, which glide
+//! aside to show where it would go; let go on the strip it is put there,
+//! and let go off it or at Escape it goes back (ADR 121).
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use omorfos_config::{ButtonSide, Config, Easing, Part, State, States};
 use omorfos_core::geometry::{Point as DomainPoint, Rect};
-use omorfos_core::{OverviewMetrics, WindowId, overview};
+use omorfos_core::{OverviewMetrics, WindowId, WorkspaceId, overview};
 use omorfos_ui::Pressing;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
@@ -102,6 +107,88 @@ pub(crate) struct Overview {
     /// A window let go where nothing is, gliding back to its place from
     /// where it was drawn as it was let go, and since when.
     returning: Option<(WindowId, Exact, Duration)>,
+    /// The workspace of the strip the pointer's button went down on, while
+    /// it is held, to be carried along the strip once the pointer has gone
+    /// a little way (ADR 121).
+    lifting: Option<Lift>,
+    /// Where each workspace of the strip was drawn as its place in it last
+    /// changed, and since when, for it to glide from there to its place.
+    sliding: Vec<(WorkspaceId, Exact, Duration)>,
+}
+
+/// A workspace of the strip pressed, and the pointer since: where it went
+/// down and where it is, and whether it has gone far enough to carry the
+/// workspace rather than go to it.
+#[derive(Debug, Clone, Copy)]
+struct Lift {
+    workspace: WorkspaceId,
+    from: DomainPoint,
+    at: DomainPoint,
+    carried: bool,
+    /// When it began to be carried, and so to grow.
+    since: Duration,
+}
+
+/// How much larger a workspace carried along the strip is drawn than the
+/// others, so that it is seen to be above them.
+const LIFTED: f64 = 1.1;
+
+/// Where a workspace carried along the strip is drawn, its place in the
+/// strip being `slot`: grown `share` of the way to [`LIFTED`] about the
+/// point of it the pointer took it by, `from`, which goes with the
+/// pointer, `at`.
+fn lifted(slot: Exact, (from, at): (DomainPoint, DomainPoint), share: f32) -> Exact {
+    let (left, top, wide, tall) = slot;
+    let scale = (LIFTED - 1.0).mul_add(f64::from(share), 1.0);
+    let across = ((f64::from(from.x) - left) / wide.max(1.0)).clamp(0.0, 1.0);
+    let down = ((f64::from(from.y) - top) / tall.max(1.0)).clamp(0.0, 1.0);
+    let (wide, tall) = (wide * scale, tall * scale);
+    (
+        across.mul_add(-wide, f64::from(at.x)),
+        down.mul_add(-tall, f64::from(at.y)),
+        wide,
+        tall,
+    )
+}
+
+/// The place in the strip, from zero, that a workspace carried along it
+/// would be put in were it let go at `at`, its places being `slots`: the
+/// one whose middle is nearest across, while `at` is over the strip, or
+/// none off it.
+fn landing(slots: &[Rect], at: DomainPoint) -> Option<usize> {
+    let (first, last) = slots.first().zip(slots.last())?;
+    let left = first.origin.x - GAP.cast_signed();
+    let right = last.origin.x + last.size.width.cast_signed() + GAP.cast_signed();
+    let top = first.origin.y - GAP.cast_signed();
+    let bottom = first.origin.y + first.size.height.cast_signed() + GAP.cast_signed();
+    let over = (left..right).contains(&at.x) && (top..bottom).contains(&at.y);
+    let middle = |slot: &Rect| slot.origin.x + slot.size.width.cast_signed() / 2;
+    let nearest = slots
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, slot)| (middle(slot) - at.x).abs());
+    nearest.map(|(place, _)| place).filter(|_| over)
+}
+
+/// The place of each of `count` workspaces in the strip, the one at `from`
+/// taken out and put at `to`, the others closing up and moving aside.
+fn shuffled(count: usize, from: usize, to: usize) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..count).filter(|at| *at != from).collect();
+    order.insert(to.min(order.len()), from);
+    let mut places = vec![0; count];
+    for (place, at) in order.into_iter().enumerate() {
+        places[at] = place;
+    }
+    places
+}
+
+/// A rectangle of the desktop model, as near `exact` as whole units go.
+fn rounded((left, top, wide, tall): Exact) -> Rect {
+    let size = |length: f64| whole(length).max(0).cast_unsigned();
+    Rect::new(
+        DomainPoint::new(whole(left), whole(top)),
+        omorfos_core::geometry::Size::new(size(wide), size(tall)),
+    )
 }
 
 /// A window pressed in the overview, and the pointer since: where it went
@@ -499,6 +586,8 @@ impl Compositor {
         // nor gliding back.
         self.cards.overview.carrying = None;
         self.cards.overview.returning = None;
+        self.cards.overview.lifting = None;
+        self.cards.overview.sliding.clear();
         self.cards.overview.open = Some(Looking {
             screen,
             output,
@@ -563,7 +652,17 @@ impl Compositor {
         let returning = overview
             .returning
             .is_some_and(|(_, _, since)| clock < since + GLIDE);
-        looking.is_some_and(|looking| looking.moving(clock) || shrinking || returning)
+        // And a workspace carried along the strip while it grows, and those
+        // gliding to their places in it.
+        let growing = overview
+            .lifting
+            .is_some_and(|lift| lift.carried && clock < lift.since + GLIDE);
+        let sliding = overview.sliding.iter();
+        let sliding = sliding
+            .into_iter()
+            .any(|(_, _, since)| clock < *since + GLIDE);
+        let strip = growing || sliding;
+        looking.is_some_and(|looking| looking.moving(clock) || shrinking || returning || strip)
     }
 
     /// Whether a window whose frame is `outer` is on the screen the
@@ -612,14 +711,23 @@ impl Compositor {
     /// screen's workspaces, which desktop it is, and whether it is shown. A
     /// workspace made for one fullscreen window is not among them.
     fn overview_desktops(&self, output: usize) -> Vec<(usize, usize, bool)> {
+        let places = self.strip_places(output).into_iter();
+        let desktops = places.map(|(index, desktop, shown, _)| (index, desktop, shown));
+        desktops.collect()
+    }
+
+    /// The desktops of screen `output` as [`Compositor::overview_desktops`]
+    /// has them, each with what it is known by.
+    fn strip_places(&self, output: usize) -> Vec<(usize, usize, bool, WorkspaceId)> {
         let places = self
             .desktop
             .workspaces()
             .filter(|place| place.output == output);
         let desktops = places.filter_map(|place| {
+            let id = place.id;
             place
                 .desktop
-                .map(|desktop| (place.index, desktop, place.shown))
+                .map(|desktop| (place.index, desktop, place.shown, id))
         });
         desktops.collect()
     }
@@ -627,13 +735,69 @@ impl Compositor {
     /// Each desktop in the overview's strip: where it is shown, where it is
     /// among the screen's workspaces, which desktop it is, and whether it
     /// is shown.
+    ///
+    /// While one is carried along it, each is where it would be were that
+    /// let go where the pointer is, and the one carried with the pointer, a
+    /// little larger; each glides to where it is to be from where it was
+    /// drawn as that last changed, or is there at once with motion reduced
+    /// (ADR 121).
     fn strip(&self, looking: &Looking) -> Vec<(Rect, usize, usize, bool)> {
-        let desktops = self.overview_desktops(looking.output);
-        let tiles = self.strip_tiles(looking);
-        let layout = overview(looking.screen, &[], tiles, metrics(looking.screen));
-        let strip = layout.workspaces.into_iter().zip(desktops);
-        let strip = strip.map(|(rect, (index, desktop, shown))| (rect, index, desktop, shown));
+        let desktops = self.strip_places(looking.output);
+        let slots = self.strip_slots(looking);
+        let clock = self.clock();
+        let still = self.config().general.appearance.reduce_motion;
+        let overview = &self.cards.overview;
+        let lift = overview.lifting.filter(|lift| lift.carried);
+        let from = lift.and_then(|lift| {
+            let lifted = |(_, _, _, id): &(usize, usize, bool, WorkspaceId)| *id == lift.workspace;
+            desktops.iter().position(lifted).map(|from| (lift, from))
+        });
+        let places = match from {
+            Some((lift, from)) => {
+                let to = landing(&slots[..desktops.len().min(slots.len())], lift.at);
+                let to = to.unwrap_or(from);
+                shuffled(desktops.len(), from, to)
+            }
+            None => (0..desktops.len()).collect(),
+        };
+        let growing = |since: Duration| if still { 1.0 } else { glided(since, clock) };
+        let strip = desktops.into_iter().zip(places).enumerate();
+        let strip = strip.map(|(at, ((index, desktop, shown, id), place))| {
+            let mut to = exact(slots[place]);
+            if let Some((lift, _)) = from.filter(|(_, from)| *from == at) {
+                to = lifted(exact(slots[at]), (lift.from, lift.at), growing(lift.since));
+            }
+            let sliding = overview.sliding.iter().filter(|_| !still);
+            let mut sliding = sliding;
+            let sliding = sliding.find(|(slid, ..)| *slid == id);
+            let now = sliding.map_or(to, |(_, was, since)| {
+                between(*was, to, glided(*since, clock))
+            });
+            (rounded(now), index, desktop, shown)
+        });
         strip.collect()
+    }
+
+    /// Where each place of the strip is, those of the desktops and after
+    /// them the button that makes another, as the overview lays them out.
+    fn strip_slots(&self, looking: &Looking) -> Vec<Rect> {
+        let tiles = self.strip_tiles(looking);
+        overview(looking.screen, &[], tiles, metrics(looking.screen)).workspaces
+    }
+
+    /// Has each workspace of the strip glide from where it is drawn now to
+    /// wherever its place is next, as its place changes.
+    fn slide_strip(&mut self) {
+        let clock = self.clock();
+        let looking = self.cards.overview.open.as_ref();
+        let sliding = looking.into_iter().flat_map(|looking| {
+            let ids = self.strip_places(looking.output).into_iter();
+            let drawn = self.strip(looking).into_iter();
+            ids.zip(drawn)
+                .map(move |((.., id), (rect, ..))| (id, exact(rect), clock))
+        });
+        let sliding: Vec<(WorkspaceId, Exact, Duration)> = sliding.collect();
+        self.cards.overview.sliding = sliding;
     }
 
     /// How many places the strip has: one for each desktop, and one after
@@ -762,7 +926,16 @@ impl Compositor {
             let at = at.map_or(0, |at| (at + by) % count);
             cards.get(at).map(|card| card.window)
         };
+        let carried = self.cards.overview.lifting.filter(|lift| lift.carried);
         let ours = match keysym {
+            // A workspace carried along the strip goes back, and the
+            // overview stays.
+            Keysym::Escape if carried.is_some() => {
+                self.cards.overview.open = Some(looking);
+                self.slide_strip();
+                self.cards.overview.lifting = None;
+                return true;
+            }
             Keysym::Escape => {
                 looking.close(clock, None);
                 true
@@ -835,10 +1008,14 @@ impl Compositor {
                 self.cards.overview.pressing.forget();
             }
         }
+        self.lift_to(at);
         let closing = self.overview_close_under(at);
         let under = self.overview_under(at);
+        // Nothing is lit under a workspace carried along the strip.
+        let lifted = self.cards.overview.lifting.is_some_and(|lift| lift.carried);
         let strip = self.overview_strip_under(at).map(|(place, _)| place);
-        let adding = self.overview_adder_under(at);
+        let strip = strip.filter(|_| !lifted);
+        let adding = self.overview_adder_under(at).filter(|_| !lifted);
         let Some(looking) = self.cards.overview.open.as_mut() else {
             return false;
         };
@@ -850,6 +1027,41 @@ impl Compositor {
         looking.picked = under.or(looking.picked);
         looking.hovered = strip;
         true
+    }
+
+    /// Takes the pointer moving to `at` while a workspace of the strip is
+    /// pressed: gone far enough from where it was pressed, it is carried,
+    /// and letting go no longer goes to it; carried, the others glide aside
+    /// as where it would go changes.
+    fn lift_to(&mut self, at: DomainPoint) {
+        let clock = self.clock();
+        let Some(mut lift) = self.cards.overview.lifting else {
+            return;
+        };
+        let far = (at.x - lift.from.x).abs().max((at.y - lift.from.y).abs());
+        if !lift.carried && far >= crate::compositor::MENU_DRAG {
+            lift.carried = true;
+            lift.since = clock;
+            self.cards.overview.pressing.forget();
+        }
+        let looking = self.cards.overview.open.as_ref();
+        let landings = looking.map(|looking| {
+            let landing = |at| self.landing_in(looking, at);
+            (landing(lift.at), landing(at))
+        });
+        if lift.carried && landings.is_some_and(|(before, after)| before != after) {
+            self.slide_strip();
+        }
+        lift.at = at;
+        self.cards.overview.lifting = Some(lift);
+    }
+
+    /// Where a workspace carried along the strip of `looking` would land
+    /// were it let go at `at`: see [`landing`].
+    fn landing_in(&self, looking: &Looking, at: DomainPoint) -> Option<usize> {
+        let desktops = self.strip_places(looking.output).len();
+        let slots = self.strip_slots(looking);
+        landing(&slots[..desktops.min(slots.len())], at)
     }
 
     /// The button that closes something under `at`, if one is there: on
@@ -913,8 +1125,36 @@ impl Compositor {
                 carried: false,
                 since,
             });
+            let desktop = match target {
+                Target::Strip(desktop) => Some(desktop),
+                _ => None,
+            };
+            let looking = self.cards.overview.open.as_ref().into_iter();
+            let mut places = looking.flat_map(|looking| self.strip_places(looking.output));
+            let pressed = places.find(|place| Some(place.1) == desktop);
+            self.cards.overview.lifting = pressed.map(|(.., workspace)| Lift {
+                workspace,
+                from: at,
+                at,
+                carried: false,
+                since,
+            });
             return;
         }
+        // A workspace carried along the strip is put where it is let go, or
+        // goes back off it.
+        let lifted = self.cards.overview.lifting.filter(|lift| lift.carried);
+        if let Some(lift) = lifted {
+            let looking = self.cards.overview.open.as_ref();
+            let to = looking.and_then(|looking| self.landing_in(looking, lift.at));
+            self.slide_strip();
+            self.cards.overview.lifting = None;
+            if let Some(to) = to {
+                self.desktop.put_workspace(lift.workspace, to);
+            }
+            return;
+        }
+        self.cards.overview.lifting = None;
         // Where the one carried is drawn as it is let go, for it to glide
         // back from if it goes nowhere.
         let clock = self.clock();
@@ -1261,7 +1501,19 @@ impl Compositor {
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
     {
-        for (at, (rect, index, _, shown)) in self.strip(looking).into_iter().enumerate() {
+        // One carried along the strip is drawn over the others: before
+        // them, as what comes first is drawn over what comes after.
+        let lift = self.cards.overview.lifting.filter(|lift| lift.carried);
+        let ids = self.strip_places(looking.output).into_iter();
+        let below = ids.map(|(.., id)| lift.is_none_or(|lift| lift.workspace != id));
+        let mut strip: Vec<_> = self
+            .strip(looking)
+            .into_iter()
+            .enumerate()
+            .zip(below)
+            .collect();
+        strip.sort_by_key(|(_, below)| *below);
+        for ((at, (rect, index, _, shown)), _) in strip {
             let closing = Closing::Workspace(index);
             let seen = looking.close_seen(closing);
             if seen > 0.0 {
@@ -1640,4 +1892,63 @@ fn within(rect: Exact, clip: Exact) -> Exact {
     let right = (rect.0 + rect.2).min(clip.0 + clip.2);
     let bottom = (rect.1 + rect.3).min(clip.1 + clip.3);
     (left, top, (right - left).max(0.0), (bottom - top).max(0.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slots() -> Vec<Rect> {
+        let slot = |x| {
+            Rect::new(
+                DomainPoint::new(x, 20),
+                omorfos_core::geometry::Size::new(100, 60),
+            )
+        };
+        vec![slot(100), slot(220), slot(340)]
+    }
+
+    #[test]
+    fn a_workspace_carried_would_land_in_the_place_nearest_across_while_over_the_strip() {
+        let slots = slots();
+        assert_eq!(landing(&slots, DomainPoint::new(150, 50)), Some(0));
+        assert_eq!(landing(&slots, DomainPoint::new(281, 50)), Some(1));
+        assert_eq!(
+            landing(&slots, DomainPoint::new(460, 0)),
+            Some(2),
+            "just past"
+        );
+        // Off the strip, above, below or beside it, nowhere.
+        for (x, y) in [(150, -5), (150, 105), (75, 50), (465, 50)] {
+            assert_eq!(landing(&slots, DomainPoint::new(x, y)), None, "{x}, {y}");
+        }
+        assert_eq!(landing(&[], DomainPoint::new(0, 0)), None);
+    }
+
+    #[test]
+    fn the_others_close_up_and_move_aside_for_the_one_carried() {
+        assert_eq!(shuffled(4, 0, 2), [2, 0, 1, 3]);
+        assert_eq!(shuffled(4, 3, 0), [1, 2, 3, 0]);
+        assert_eq!(shuffled(3, 1, 1), [0, 1, 2]);
+        assert_eq!(shuffled(3, 0, 9), [2, 0, 1], "past the last is the last");
+    }
+
+    #[test]
+    fn a_workspace_carried_is_grown_about_where_it_was_taken_and_goes_with_the_pointer() {
+        let slot = (100.0, 20.0, 100.0, 60.0);
+        let took = DomainPoint::new(150, 50);
+        assert_eq!(lifted(slot, (took, took), 0.0), slot, "not yet grown");
+        let (left, top, wide, tall) = lifted(slot, (took, DomainPoint::new(250, 50)), 1.0);
+        assert!((wide - 110.0).abs() < 1e-9 && (tall - 66.0).abs() < 1e-9);
+        // The point it was taken by, its middle, stays under the pointer.
+        assert!((left + wide / 2.0 - 250.0).abs() < 1e-9);
+        assert!((top + tall / 2.0 - 50.0).abs() < 1e-9);
+        assert_eq!(
+            rounded((1.4, 2.6, 10.5, -3.0)),
+            Rect::new(
+                DomainPoint::new(1, 3),
+                omorfos_core::geometry::Size::new(11, 0)
+            )
+        );
+    }
 }
