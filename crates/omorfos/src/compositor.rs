@@ -4306,9 +4306,10 @@ impl Compositor {
     }
 
     /// While a program takes pictures of `output`, the mark that says so,
-    /// over everything, the pointer too: nothing hides it; over that, what
-    /// it says while the pointer rests on it, with its glass and its
-    /// shadow; and a line round the screen if it is shared.
+    /// over everything a program draws, its pointer too: nothing it draws
+    /// hides it; over that, what it says while the pointer rests on it,
+    /// with its glass and its shadow; and a line round the screen if it is
+    /// shared.
     fn mark_elements<R>(
         &self,
         renderer: &mut R,
@@ -4323,7 +4324,8 @@ impl Compositor {
         if !signs.any() {
             return;
         }
-        // Over everything, the pointer too: nothing hides it; and over
+        // Over all a program draws, its pointer too: nothing it draws hides
+        // it; and over
         // that, what it says when the pointer rests on it.
         let tooltip = self
             .hover
@@ -4379,12 +4381,31 @@ impl Compositor {
         let mut elements: Vec<Element<R>> = Vec::with_capacity(ELEMENTS);
         let mut panes = Vec::new();
         let mut desktop = 0;
+        // Over the mark, what the compositor draws of it and for it alone
+        // (#235): a menu of its own, the mark's list among them; and the
+        // pointer, whole, while it is a picture of the compositor's own,
+        // small and from its theme. A program's own picture of the
+        // pointer, which may be large, is under the mark, which nothing a
+        // program draws hides (ADR 37).
+        let ours = shown.pointer && self.pointer_is_ours();
+        if ours {
+            self.pointer_elements(renderer, view, &mut elements);
+        }
+        if let Some(chrome) = &self.menu_chrome {
+            let seen = self.animation.menu_seen;
+            let drawn = (&mut elements, &mut panes);
+            Self::sized(view, seen, drawn, |drawn| {
+                chrome.elements(renderer, view, seen.opacity, drawn);
+            });
+        }
         if shown.mark {
             self.fading_elements(renderer, output, view, &mut elements);
             self.mark_elements(renderer, output, view, (&mut elements, &mut panes));
         }
         if shown.pointer {
-            self.pointer_elements(renderer, view, &mut elements);
+            if !ours {
+                self.pointer_elements(renderer, view, &mut elements);
+            }
             self.drag_icon_elements(renderer, view, &mut elements);
         }
         // A prompt that asks for a secret is over all but the pointer and the
@@ -4418,13 +4439,6 @@ impl Compositor {
         let seen = (view, shown.mark);
         self.switcher_elements(renderer, output, seen, (&mut elements, &mut panes));
         self.overview_elements(renderer, output, seen, (&mut elements, &mut panes));
-        if let Some(chrome) = &self.menu_chrome {
-            let seen = self.animation.menu_seen;
-            let drawn = (&mut elements, &mut panes);
-            Self::sized(view, seen, drawn, |drawn| {
-                chrome.elements(renderer, view, seen.opacity, drawn);
-            });
-        }
         self.palette_elements(renderer, view, (&mut elements, &mut panes));
         self.keyed_elements(renderer, view, (&mut elements, &mut panes));
         self.gone_elements(
@@ -4516,6 +4530,14 @@ impl Compositor {
         let key = glass::key(&"palette");
         let pane = Pane::of(&style, (area, view), (key, glass, elements.len()), 1.0);
         panes.extend(pane);
+    }
+
+    /// Whether the pointer is a picture of the compositor's own, from its
+    /// theme, which is drawn whole over the mark wherever it is (#235): by
+    /// whose picture it is, not where its hot spot is, as a rule by where
+    /// cut the arrow in two at the mark's edge.
+    fn pointer_is_ours(&self) -> bool {
+        matches!(self.shown, Look::Icon(_))
     }
 
     /// Adds the pointer, if it is the compositor's to draw and is not
