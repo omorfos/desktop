@@ -2067,6 +2067,21 @@ What both need first:
       sealed, and its three parts in their order: programs that speak
       AT-SPI read by Orca, what omorfos draws said aloud, and tools that
       drive the pointer and the keys.
+- [ ] A decision, as an ADR, on the marks and the bar, before the bar
+      lays out its items (asked by the maintainer on 29 November 2026):
+      what the compositor draws over everything stays its own, as ADR 37
+      has the mark for capture not depend on the bar, since the bar is a
+      program that can stop, be started again or be replaced by one of
+      the user's own, and a window in full screen covers it but not the
+      mark. Where the bar is up, it shows capture, the microphone, the
+      camera and sound as items among its others, with what a bar can do
+      more of (the list, Stop, what was captured before), and the
+      compositor draws its mark in that item's place, so that they read
+      as one item and not two dots; with no bar, or one covered or
+      gone, the mark is there alone, in the same corner. What carries no
+      such promise, as the network, the battery or a program's own tray
+      icon, is the bar's alone. What goes over the mark meanwhile is
+      #235.
 - [x] Menus and small windows that hang from a bar: a popover with
       content, placed by the compositor, closed by a click elsewhere
       (`omorfos_shell::popover`, an `xdg_popup` on the bar's layer surface,
