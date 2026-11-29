@@ -417,6 +417,30 @@ fn a_window_dragged_to_an_edge_is_shown_the_half_it_would_take() {
 }
 
 #[test]
+fn the_half_a_window_dragged_to_an_edge_would_take_has_a_line_round_it() {
+    let (mut session, _client) = held();
+    point(&mut session, 0, 240);
+    let picture = session.draw();
+    let washed = picture.at(250, 400);
+    // Its edge inside the middle of the screen, at the colour of a focused
+    // window's border whole, where the wash is a third of it: seen over a
+    // window of the wash's own colour (#180, finding 11).
+    let line = picture.at(319, 400);
+    assert_ne!(line, washed, "a line, not the wash");
+    // At its left, under the shadow of the window being dragged there.
+    let near = |one: u32, other: u32| {
+        let (one, other) = (one.to_be_bytes(), other.to_be_bytes());
+        one.iter().zip(other).all(|(a, b)| a.abs_diff(b) <= 4)
+    };
+    let left = picture.at(0, 400);
+    assert!(
+        near(left, line),
+        "the same at its left: {left:#x}, {line:#x}"
+    );
+    assert_eq!(picture.at(320, 400), BACKGROUND, "and nothing beyond");
+}
+
+#[test]
 fn let_go_against_an_edge_a_window_is_put_in_that_half_of_a_workspace() {
     let edges = [
         ((0, 240), (0, 0, 320, 480)),

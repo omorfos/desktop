@@ -290,9 +290,12 @@ impl Compositor {
             .map(|laid| laid.way.now(now))
             .collect();
         // With them, the part a frame being dragged would be put in if it
-        // were let go: a wash of the colour of a focused window's border.
+        // were let go: a wash of the colour of a focused window's border,
+        // and that border round it whole, which is seen over a window of
+        // the wash's own colour (#180, finding 11).
         let focused = States::NONE.with(State::Focused);
         let wash = self.config().theme.style(Part::Window, focused);
+        let round = wash.border;
         // Its colour as it is, at the wash's share: what draws it makes
         // each channel as faint as that share says, once.
         let wash = Color {
@@ -300,7 +303,11 @@ impl Compositor {
             ..wash.border.top.color
         };
         let offered = self.offered().map(|(_, at, ..)| at);
-        let offered = offered.or_else(|| self.carried_to()).map(|at| (at, wash));
+        let offered = offered.or_else(|| self.carried_to());
+        let offered = offered.into_iter().flat_map(|at| {
+            let washed = std::iter::once((at, wash));
+            washed.chain(edges(at, round))
+        });
         // Over the windows offered in a part with nothing in it, the same
         // wash on the one under the pointer, and a blank in the colour of
         // the `capture` part on any a rule says is private.

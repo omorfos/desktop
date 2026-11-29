@@ -31,6 +31,12 @@ a known gap.
   the first that matches. Move the pointer a little: the row under it is
   lit, and Enter starts that one.
 
+- **Where a dragged window would land (#180, finding 11).** Drag a
+  window by its titlebar to the left edge of the screen: the half it
+  would take is washed over, as before, and now has a line round it in
+  the colour of a focused window's border, plain even over a window of
+  the same colour.
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -1966,12 +1972,12 @@ stage 8, under "Accessibility":
       outlined in the accent, where each was 1.0 to 1.5; and the theme's
       test holds those, and a notification's edges for the keyboard and
       for what is critical, to 3 to 1 on glass at its worst, each as it
-      is seen, a tint laid over what is behind it. Left: a row of a menu
-      that is on, told from one that is off only by colour, for ADR 70's
-      tick or switch, the maintainer's to choose; the track of a
-      notification's level, and whether it says a number; the wash where
-      a dragged window would land, which needs a line drawn by the
-      compositor; and a window that wants attention.
+      is seen, a tint laid over what is behind it; and the wash where a
+      dragged window would land has a line round it in the colour of a
+      focused window's border. Left: a row of a menu that is on, told
+      from one that is off only by colour, for ADR 70's tick or switch,
+      the maintainer's to choose; the track of a notification's level,
+      and whether it says a number; and a window that wants attention.
 - [x] Low: the faint colour used for the days of other months
       ([finding 16](reviews/2026-11-26-accessibility-design-wcag.md#16-the-faint-colour-is-used-for-text)).
 - [x] Low: an offered window's title written straight onto the wallpaper
