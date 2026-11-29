@@ -357,7 +357,7 @@ binding on what is drawn before then.)
 |---|---|
 | `appearance.scheme` | `dark`, `light`, or `auto`: light while the sun is up |
 | `appearance.location` | A latitude and a longitude, for `auto` to work out sunrise and sunset from |
-| `appearance.accent` | One of the accents above, or any colour |
+| `appearance.accent` | One of the accents above, or any colour, with a notice where it is under 3 to 1 against the scheme |
 | `appearance.reduce_motion` | As under Movement |
 | `appearance.reduce_transparency` | Every surface solid, no blur |
 

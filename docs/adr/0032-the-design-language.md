@@ -78,6 +78,24 @@ to 1, as on a middling grey, its text is black or white, whichever stands
 out more, one of which always reaches it (added 29 November 2026, finding
 2 of the review of 26 November).
 
+**An accent that is hard to see is used, and the user told** (added 29
+November 2026, the same finding). The accent alone says where the
+keyboard is: the ring round it, the lit row, a sign that is on. One the
+user names that is under 3 to 1 against what it is drawn on, the
+scheme's background, its surface, or its thick glass at its worst, may
+leave none of them seen, as the scheme's own navy does. It is used as
+asked all the same, and the notice of what is wrong says how far short
+it is: the defaults are held to what accessibility asks, and what the
+user chooses is theirs, told and not refused. Refused, a colour as
+usable as GNOME's blue, 2.7 to 1 over the dark glass at its worst, was
+taken away with the ones that cannot be seen at all; the maintainer
+chose, trying it, to inform and not to guard. The accent is not made
+lighter or darker to be seen either, which would give a colour they did
+not choose. Weighed: a ring of two lines, the accent and one that stands
+out from the surface whatever the accent, which would keep the ring seen
+under any accent but changes the look of every ring; it can be had later
+beside this.
+
 **The window with focus is shown by its titlebar and its shadow, not by
 a ring of accent**, once there are shadows. Until then the accent edge
 stays.

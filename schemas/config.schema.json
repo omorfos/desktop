@@ -60,7 +60,7 @@
       "properties": {
         "accent": {
           "$ref": "#/$defs/Accent",
-          "description": "The colour the built-in theme picks out what has focus with: one\nthat comes with omorfos, by its name, or any other."
+          "description": "The colour the built-in theme picks out what has focus with: one\nthat comes with omorfos, by its name, or any other, which the user\nis told of where it is under 3 to 1 against the scheme."
         },
         "buttons": {
           "$ref": "#/$defs/ButtonSide",

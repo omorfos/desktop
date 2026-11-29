@@ -146,7 +146,15 @@ fn theme(
     fallback: &Config,
     loaded: &mut Loaded,
 ) -> Theme {
+    // One that cannot be seen against what it is drawn on would leave no
+    // ring round what the keyboard is on (finding 2 of the review of 26
+    // November 2026): it is used as asked, as the choice is the user's,
+    // and they are told.
     let accent = appearance.accent;
+    if let Err(message) = accent.seen_in(scheme) {
+        let file = directory.join(GENERAL);
+        loaded.diagnostics.push(Diagnostic::new(&file, message));
+    }
     let laid = laid(directory, (scheme, accent), fallback, loaded);
     as_moving(laid, appearance)
 }
@@ -324,6 +332,32 @@ mod tests {
         assert_eq!(desktop.background, Color::rgb(0x10, 0x20, 0x30));
         let picker = config.theme.style(Part::Picker, States::NONE);
         assert_eq!(picker.border.top.color, Color::rgb(0xb8, 0x4a, 0x0e));
+    }
+
+    #[test]
+    fn an_accent_that_is_hard_to_see_is_used_as_asked_and_the_user_is_told() {
+        // The dark scheme's own surface, as an accent: no ring would be
+        // seen round what the keyboard is on. It is the user's choice to
+        // make, and they are told what it costs.
+        let unseen = "appearance: { accent: '#141c38' }\n";
+        let (config, diagnostics) = load(&[("config.yaml", unseen)]);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(
+            diagnostics[0].starts_with("config.yaml: "),
+            "{diagnostics:?}"
+        );
+        assert!(
+            diagnostics[0].contains("`#141c38` may be hard to see"),
+            "{diagnostics:?}"
+        );
+        let own = Accent::Own(Color::rgb(0x14, 0x1c, 0x38));
+        assert_eq!(config.theme, Theme::built_in(Scheme::Dark, own));
+        // Seen in the light scheme, nothing is said of it there.
+        let light = "appearance: { scheme: light, accent: '#141c38' }\n";
+        let (config, diagnostics) = load(&[("config.yaml", light)]);
+        assert_eq!(diagnostics, [""; 0]);
+        let picker = config.theme.style(Part::Picker, States::NONE);
+        assert_eq!(picker.border.top.color, Color::rgb(0x14, 0x1c, 0x38));
     }
 
     /// A moment of 10 March 2026 an hour east of UTC.

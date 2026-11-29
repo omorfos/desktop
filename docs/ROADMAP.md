@@ -25,6 +25,14 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **An accent that is hard to see (#180, finding 2; ADR 32).** In
+  `config.yaml`, `appearance: { accent: '#141c38' }`, the dark scheme's
+  own navy: a notice says it may be hard to see, 1.0 to 1, and it is
+  used: focus rings and lit rows all but vanish, as asked.
+  `accent: '#777777'` in the light scheme: no notice, grey, with black
+  written on a lit row; in the dark one the notice says 2.3 to 1.
+  `accent: '#3584e4'`: a notice in the dark scheme, 2.7 to 1, none in the
+  light. Put your own accent back after.
 - **The program's windows alone (#141).** With two windows of one
   program and one of another on a workspace, the first focused,
   Super+Ctrl+Down opens the overview with the two alone, the one in
@@ -1950,9 +1958,14 @@ stage 8, under "Accessibility":
       (#226): now 4.5, the thick glass 84% and 89% where it was 80% and
       85%, and dim text a tenth and a sixteenth of the way towards the
       text, each a step; the contrast test holds text to 4.5 at worst.
-- [ ] Medium: an accent of one's own taking away the focus ring and every
+- [x] Medium: an accent of one's own taking away the focus ring and every
       lit row
-      ([finding 2](reviews/2026-11-26-accessibility-design-wcag.md#2-an-accent-of-ones-own-can-take-away-the-focus-ring-and-every-lit-row)).
+      ([finding 2](reviews/2026-11-26-accessibility-design-wcag.md#2-an-accent-of-ones-own-can-take-away-the-focus-ring-and-every-lit-row)):
+      one under 3 to 1 against the scheme's background, surface or thick
+      glass at its worst is used as asked, and a notice says how far short
+      it is; what is written on one is black or white where neither of the
+      scheme's two reads at 4.5 (ADR 32). A ring of two lines, which would
+      keep the ring seen under any accent, is weighed there and left.
 - [ ] Medium: states said by marks under 3 to 1, and a window that wants
       attention not marked at all
       ([finding 11](reviews/2026-11-26-accessibility-design-wcag.md#11-states-said-by-marks-under-3-to-1-and-one-not-said-at-all)).
