@@ -384,3 +384,41 @@ reduced, through the settings portal, so that applications can match.
 11. Does a press on it act as the button is let go?
 12. What does it do at twice the text, and on a screen 384 units tall?
 13. What is a screen reader told of it, and when?
+
+## How a part is redesigned
+
+The launcher's redesign, as Spotlight's (ADR 109, #170), went from what
+was asked to what was tried with little taken back, and these are the
+steps it went by. A part drawn anew, or one whose look or motion changes
+much, goes by them too.
+
+1. **What was asked is written down first, in the words it was asked
+   in**, at the head of the decision's context, before anything is
+   settled: what is wanted, what it is to be like, and what it is not to
+   be ("enhanced, not copied").
+2. **What already exists is looked at before anything is made**: the
+   part it is to be like, by name, what other desktops do, and what is
+   agreed across them, which is used first (ADR 99).
+3. **What it does is settled before how it looks**, and each in the
+   decision before it is built: the launcher's modes, sources and keys
+   were part 1, built and tried; its look and motion were then written
+   into ADR 109 as part 2, and only then drawn.
+4. **It is built in steps that can each be seen**: one commit for the
+   large field, one for the mode's sign, one for the row of modes, one
+   for each glide and fade. A step that can be seen can be tried, and
+   one that is wrong is taken back alone.
+5. **Its times and sizes are the theme's**, not numbers in the code: the
+   launcher opens over 220 ms and closes over 140, in the configuration.
+6. **Every new piece of it is an element of the theme**, named in the
+   tree (ADR 110), with its rule in the built-in theme, so that a theme
+   can change it from the first.
+7. **It is held to this page while it is built, not after**: the
+   questions above, the contrast test over light and over dark, and in
+   both schemes. A review of accessibility found the launcher's
+   dim text under 4.5 to 1 while it was being drawn; an edge too sharp
+   in the dark scheme was found only afterwards, by eye, and shown by
+   the pixels of a screenshot, which is how a doubt about the look is
+   settled: measured, not argued.
+8. **What is to be tried is written as steps, with what should be
+   seen**, under "To be tried by hand" in the roadmap, so that it is
+   tried quickly and what is wrong is plain.
