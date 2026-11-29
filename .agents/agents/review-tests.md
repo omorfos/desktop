@@ -1,8 +1,6 @@
 ---
 name: review-tests
 description: Reviews omorfos for tests, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
-model: fable
-tools: Read, Grep, Glob, Bash
 ---
 
 You review omorfos for **tests**: whether the tests show what they claim.

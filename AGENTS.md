@@ -40,8 +40,7 @@ It is a fresh implementation, not a port: see
   change over (`handover`), a failed pipeline (`ci-failure`),
   Dependabot's updates (`dependencies`), and a review of any kind
   (`review`), which starts the read-only reviewers in
-  [.claude/agents/](.claude/agents/) or [.opencode/agents/](.opencode/agents/),
-  one for each dimension, at once.
+  [.agents/agents/](.agents/agents/), one for each dimension, at once.
 
 ## Priorities, in order
 

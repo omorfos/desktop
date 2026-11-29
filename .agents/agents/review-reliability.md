@@ -1,11 +1,6 @@
 ---
+name: review-reliability
 description: Reviews omorfos for reliability, read-only, over a scope it is given, and answers with findings in the form .agents/skills/review/reviewer.md sets. Started by the review skill, one of several at once.
-mode: subagent
-model: claude-agent/fable#high
-permissions:
-  - action: edit
-    resource: "*"
-    effect: deny
 ---
 
 You review omorfos for **reliability**: how omorfos fails, and how it comes back.

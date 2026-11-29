@@ -57,3 +57,13 @@ $RECYCLE.BIN/
 
 ### CI logs pasted in for debugging ###
 /.logs/
+
+### Coding agents and editors (local to each clone) ###
+/.claude/
+/.codex/
+/.cursor/
+/.gemini/
+/.opencode/
+/.aider*
+/CLAUDE.md
+/opencode.json*

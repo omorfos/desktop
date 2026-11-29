@@ -111,10 +111,10 @@ fails. When the coverage gate fails, the tier lists each line it did not
 reach, with the file, the line and the column; `gates.sh uncovered` lists
 them again from the last run. Mark a line put in only to find something
 out with the word `DBG`, as `eprintln!("DBG ...")`: the `handover` tier
-and the commit hook refuse a change that still has one. The hook in `.claude/settings.json`
-formats a Rust file each time it is edited or written as a file, but not
-one changed by a command, such as a script that rewrites it: the format
-gate still counts. If the change touches anything that runs on a thread
+and the commit hook refuse a change that still has one. The agent's
+formatter hook formats a Rust file each time it is edited or written as a
+file, but not one changed by a command, such as a script that rewrites
+it: the format gate still counts. If the change touches anything that runs on a thread
 of its own, starts a process, uses a socket or watches a file, stress the
 tests that reach it as `docs/TESTING.md` says, and say in the report how
 many runs passed. A test that fails only sometimes is a bug ("Flaky tests"

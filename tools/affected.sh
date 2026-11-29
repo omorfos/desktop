@@ -39,8 +39,6 @@ set -euo pipefail
 # ends in a star is every path that begins so.
 unread=(
     .agents/
-    .claude/
-    .opencode/
     docs/adr/
     docs/reviews/
     docs/README.md
@@ -56,8 +54,6 @@ unread=(
     docs/UPSTREAM.md
     docs/ACCESSIBILITY.md
     AGENTS.md
-    CLAUDE.md
-    opencode.jsonc
     docs/CODE_OF_CONDUCT.md
     docs/CONTRIBUTING.md
     docs/SECURITY.md
