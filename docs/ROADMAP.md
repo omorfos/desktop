@@ -33,6 +33,12 @@ a known gap.
   written on a lit row; in the dark one the notice says 2.3 to 1.
   `accent: '#3584e4'`: a notice in the dark scheme, 2.7 to 1, none in the
   light. Put your own accent back after.
+- **Marks at 3 to 1 (#180, finding 11).** With two windows put
+  together as tabs and focus on another window, the tab shown is
+  underlined in a pale grey that is plainly seen, where it was all but
+  gone. In the launcher, type `fi`: the top hit is outlined in the
+  accent itself, a thin bright line, where it was a faint tint. Both
+  schemes.
 - **The program's windows alone (#141).** With two windows of one
   program and one of another on a workspace, the first focused,
   Super+Ctrl+Down opens the overview with the two alone, the one in
@@ -1969,6 +1975,17 @@ stage 8, under "Accessibility":
 - [ ] Medium: states said by marks under 3 to 1, and a window that wants
       attention not marked at all
       ([finding 11](reviews/2026-11-26-accessibility-design-wcag.md#11-states-said-by-marks-under-3-to-1-and-one-not-said-at-all)).
+      Done on 29 November 2026: the tab shown in a window without focus
+      is underlined in dim text's colour, and the launcher's top hit
+      outlined in the accent, where each was 1.0 to 1.5; and the theme's
+      test holds those, and a notification's edges for the keyboard and
+      for what is critical, to 3 to 1 on glass at its worst, each as it
+      is seen, a tint laid over what is behind it. Left: a row of a menu
+      that is on, told from one that is off only by colour, for ADR 70's
+      tick or switch, the maintainer's to choose; the track of a
+      notification's level, and whether it says a number; the wash where
+      a dragged window would land, which needs a line drawn by the
+      compositor; and a window that wants attention.
 - [x] Low: the faint colour used for the days of other months
       ([finding 16](reviews/2026-11-26-accessibility-design-wcag.md#16-the-faint-colour-is-used-for-text)).
 - [x] Low: an offered window's title written straight onto the wallpaper
