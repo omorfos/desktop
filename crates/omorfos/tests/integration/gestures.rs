@@ -520,6 +520,32 @@ fn a_workspace_left_by_a_key_has_its_windows_back_as_it_goes() {
 }
 
 #[test]
+fn with_motion_reduced_a_workspace_left_has_its_windows_back_at_once() {
+    let config = format!("appearance: {{ reduce_motion: true }}\n{FOUR_WORKSPACES}");
+    let mut session = Session::with_config(&[MOVING, ("config.yaml", &config)]);
+    let mut client = session.connect();
+    session.open(&mut client, "first", (200, 100), RED);
+    session.advance(Duration::from_secs(1));
+    session.compositor_mut().perform(&Action::ShowDesktop);
+    session.eventually(aside);
+    // Left, they are back without gliding (#180, finding 19): not a moment
+    // of the clock has passed.
+    session.compositor_mut().perform(&Action::NextWorkspace);
+    session.step();
+    session.compositor_mut().perform(&Action::PreviousWorkspace);
+    session.step();
+    // Gone back to, it fades in, which is all reduced motion lets move,
+    // and is whole well before a window gliding back would be: its far
+    // corner is where it was.
+    session.advance(Duration::from_millis(160));
+    assert_eq!(
+        session.draw().at(195, 95),
+        RED,
+        "where it was before it was set aside"
+    );
+}
+
+#[test]
 fn nothing_of_a_workspace_is_drawn_over_the_one_sliding_in_beside_it() {
     let (mut session, _client) = two_windows();
     // On the second, its window set aside up and to the left, hanging past

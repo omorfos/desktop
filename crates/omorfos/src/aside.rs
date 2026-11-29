@@ -155,7 +155,8 @@ impl Compositor {
         self.desktop.let_go_aside(ends_aside);
     }
 
-    /// Brings back, over the time a window takes to go where it was sent, the windows
+    /// Brings back, over the time a window takes to go where it was sent, or
+    /// at once with motion reduced, the windows
     /// set aside on a workspace that is being left: by a key or the
     /// overview, which shows another, or by fingers that begin to swipe
     /// to one. They come back as it slides, never reaching past it.
@@ -168,7 +169,8 @@ impl Compositor {
             return;
         };
         let gone = clock.saturating_sub(began);
-        if gone >= BACK {
+        // With motion reduced they are back at once (#180, finding 19).
+        if gone >= BACK || self.config().general.appearance.reduce_motion {
             self.protocols.gestures.unspreading = None;
             self.desktop.bring_back_aside(id);
         } else {
