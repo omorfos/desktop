@@ -1579,6 +1579,11 @@ impl Compositor {
         let keys_file = self.store.directory().join("keys.yaml");
         let (bindings, unknown_keys) = bridge::bindings(&config.keys, &keys_file);
         self.bindings = bindings;
+        // A menu open as they change says them as they are now (#148).
+        let keycaps = |action: &Action| bridge::keycaps(&config.keys, action);
+        if let Some(menu) = self.menu.as_mut() {
+            menu.rekey(&keycaps);
+        }
         problems.extend(unknown_keys.iter().map(ToString::to_string));
 
         let keyboard = self.keyboard.clone();

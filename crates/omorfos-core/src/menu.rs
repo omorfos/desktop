@@ -168,6 +168,15 @@ impl<A: Clone> Menu<A> {
         menu
     }
 
+    /// Gives each entry, in every panel and in every submenu not yet
+    /// opened, the keys `keys` says do the same as its action: as the
+    /// bindings change while it is open, so that what it says stays so.
+    pub fn rekey(&mut self, keys: &impl Fn(&A) -> Vec<Keycap>) {
+        for panel in &mut self.panels {
+            rekeyed(&mut panel.items, keys);
+        }
+    }
+
     /// The panels, from the root outwards.
     #[must_use]
     pub fn panels(&self) -> &[Panel<A>] {
@@ -370,6 +379,20 @@ impl<A: Clone> Menu<A> {
     }
 }
 
+/// Gives each entry of `items`, and of their submenus, the keys `keys`
+/// says do the same as its action.
+fn rekeyed<A>(items: &mut [Item<A>], keys: &impl Fn(&A) -> Vec<Keycap>) {
+    for item in items {
+        match item {
+            Item::Entry {
+                action, keys: had, ..
+            } => *had = keys(action),
+            Item::Submenu { items, .. } => rekeyed(items, keys),
+            Item::Separator => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,6 +432,43 @@ mod tests {
 
     fn open_at(x: i32, y: i32) -> Menu<&'static str> {
         Menu::open(items(), Point::new(x, y), AREA, METRICS)
+    }
+
+    /// The keys of each entry of `items`, and of their submenus, by label.
+    fn keys_of(items: &[Item<&'static str>]) -> Vec<(String, Vec<Keycap>)> {
+        items
+            .iter()
+            .flat_map(|item| match item {
+                Item::Entry { label, keys, .. } => vec![(label.clone(), keys.clone())],
+                Item::Submenu { items, .. } => keys_of(items),
+                Item::Separator => Vec::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_open_menu_is_given_its_keys_anew_in_every_panel_and_submenu() {
+        let mut menu = open_at(100, 100);
+        // The submenu open, as its own panel.
+        menu.hover(Point::new(110, 100 + 4 + 20 + 10 + 5));
+        assert_eq!(menu.panels().len(), 2);
+        let quit = |action: &&str| {
+            if *action == "Quit" {
+                vec![Keycap::Text("Q".to_owned())]
+            } else {
+                Vec::new()
+            }
+        };
+        menu.rekey(&quit);
+        let q = vec![Keycap::Text("Q".to_owned())];
+        let root = keys_of(menu.panels()[0].items());
+        assert!(root.contains(&("Quit".to_owned(), q.clone())), "{root:?}");
+        assert!(root.contains(&("Terminal".to_owned(), Vec::new())));
+        let opened = keys_of(menu.panels()[1].items());
+        assert_eq!(
+            opened,
+            [("Reload".to_owned(), Vec::new()), ("Quit".to_owned(), q)]
+        );
     }
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {

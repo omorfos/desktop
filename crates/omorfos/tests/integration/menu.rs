@@ -105,6 +105,24 @@ fn a_row_has_at_its_end_the_keys_bound_to_what_it_does() {
 }
 
 #[test]
+fn an_open_menu_says_the_keys_as_they_are_bound_while_it_is_open() {
+    let inked = |session: &mut Session| {
+        let picture = session.draw();
+        let place = (480..532).flat_map(|x| (205..229).map(move |y| (x, y)));
+        place.filter(|&(x, y)| picture.at(x, y) != PANEL).count()
+    };
+    let mut session = session();
+    open_menu(&mut session);
+    assert_eq!(inked(&mut session), 0, "none bound");
+    // Super+2 shows the second workspace, as the built-in bindings have it,
+    // bound while the menu is open (#148).
+    session.write_config("keys.yaml", "defaults: true\nbindings: []\n");
+    session.compositor_mut().reload_config();
+    session.step();
+    assert!(inked(&mut session) > 20, "the keys, at once");
+}
+
+#[test]
 fn the_show_menu_action_opens_it_too() {
     let mut session = session();
     move_to(&mut session, 100, 100);
