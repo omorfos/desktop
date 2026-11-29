@@ -1,7 +1,8 @@
 #!/bin/sh
-# Refuses a commit whose message has no body, or a word misspelt in it,
-# as `tools/message.sh` checks: what `committed` in CI does not. A message
-# git edited or a tool wrote alike.
+# Refuses a commit whose message is not as AGENTS.md asks, as
+# `tools/message.sh` checks: what `committed` checks in CI, a subject too
+# long among it, a body, and no word misspelt. A message git edited or a
+# tool wrote alike.
 #
 # Git runs it once told where it is: git config core.hooksPath .githooks
 set -eu
