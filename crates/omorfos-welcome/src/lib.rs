@@ -300,14 +300,7 @@ pub fn rows(keys: &Keys, super_as_ctrl: bool, words: &Words) -> Vec<(String, Str
         (Action::SwitchPrograms, "switcher"),
     ];
     let bound = wanted.into_iter().filter_map(|(action, name)| {
-        let bindings = keys
-            .bindings()
-            .iter()
-            .filter(|binding| binding.action == action);
-        // Of two ways to the same, the one with Super, which is the
-        // desktop's (ADR 78), as Super+Tab over Alt+Tab.
-        let written = bindings.map(|binding| binding.keys.to_string());
-        let keys = written.min_by_key(|keys| !keys.starts_with("Super"))?;
+        let keys = keys.written(&action)?;
         Some((keys, words.say(name, &[])))
     });
     let copying =

@@ -27,6 +27,17 @@ impl Keys {
         &self.bindings
     }
 
+    /// The keys bound to `action`, as `keys.yaml` writes them: of two ways
+    /// to it, the one with Super, the desktop's (ADR 78), as Super+Tab
+    /// over Alt+Tab; or none, where nothing is bound to it.
+    #[must_use]
+    pub fn written(&self, action: &Action) -> Option<String> {
+        let bindings = self.bindings.iter();
+        let bound = bindings.filter(|binding| binding.action == *action);
+        let written = bound.map(|binding| binding.keys.to_string());
+        written.min_by_key(|keys| !keys.starts_with("Super"))
+    }
+
     /// Whether the built-in bindings are the ordinary way's, as Windows,
     /// GNOME and KDE have them, in which a chord with Super that nothing
     /// binds reaches the program as it is, and not as Ctrl (ADR 101).
