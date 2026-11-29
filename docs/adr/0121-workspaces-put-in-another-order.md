@@ -85,9 +85,14 @@ starts from the configuration's order again.**
   in the strip and is not moved by itself: it stays directly after the
   workspace it came from, wherever that goes.
 - **The bar and the state.** The bar is told the workspaces again, in
-  their new order, through `ext-workspace-v1` as when one is made or
-  goes; each keeps its identity, so a bar that follows them by it sees
-  them move. `omorfosctl state` lists them in order, as now.
+  their new order, as when one is made or goes; each keeps its identity,
+  so a bar that follows them by it sees them move. `omorfosctl state`
+  lists them in order, as now. (As built: omorfos does not speak
+  `ext-workspace-v1`, which this first said the bar was told through; its
+  panel reads the state over the IPC socket, and shows the workspaces in
+  the order it lists them, so it follows the new order with nothing more.
+  A bar of another's learns of it once `ext-workspace-v1` is spoken, by
+  the coordinates of each workspace, which is the only order it has.)
 - **For the session, kept through a restart.** The order lasts until
   logging out, and is kept when the compositor is started anew (ADR 60),
   with what is kept of the desk now; it is not written to `config.yaml`.
@@ -101,9 +106,11 @@ starts from the configuration's order again.**
 
 - The keys by number stop meaning a name: one who moved "web" to the
   third place reaches it by `Super+3` until the next login.
-- A bar that shows workspaces by the order it was first told keeps the
-  old one until it follows `ext-workspace-v1`'s order; omorfos's own bar
-  does.
+- omorfos's own bar follows the order, as it shows the workspaces as
+  the state lists them. One of another's has no way to learn of the
+  workspaces until `ext-workspace-v1` is spoken, and then of their order
+  only by the coordinates it says, which are to be said again as they
+  move.
 - Nothing in `config.yaml` changes. `move_workspace` is a new action, so
   the schemas of `keys.yaml` and `menu.yaml` and `promised.txt` gain a
   line for it.
@@ -118,3 +125,18 @@ and the order is the session's, kept through a restart, not written to
 `config.yaml`. And two that the proposal had left open: a name that is
 only its own number is a number, and a configuration read again keeps
 the order, each name staying with its workspace.
+
+## As built
+
+- A name is with its workspace by where it is among the configuration's
+  names, found again by its text as they are read again, a name changed
+  where it was being the same name changed. The same names read again
+  change nothing, as `config.yaml` is read again for any file saved and
+  at sunset, which would otherwise bring back a named workspace closed.
+- A screen unplugged gives the windows of a named workspace to the one of
+  its name on the screen that is left, and they go back to it by name,
+  falling back to the number for those with none: by number alone, a
+  named workspace moved first would give its windows to another name.
+- Through a restart, each window says its desktop's name as well as its
+  number, and the session the order of each screen's desktops (ADR 61),
+  so that a window finds its desktop even if the order is lost.

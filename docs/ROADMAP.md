@@ -25,6 +25,20 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Workspaces put in another order (#242, ADR 121).** With
+  `workspaces: [web, code, chat]` and a window on each, open the
+  overview and drag "web" in the strip a little way: it grows a little,
+  above the others, and follows the pointer; over the third place, the
+  others glide left. Let go: "web" is third, the panel shows it third,
+  `Super+3` reaches it and `Super+1` reaches "code". Drag one below the
+  strip and let go, or press Escape while dragging: it glides back.
+  Close the overview and press `Super+Ctrl+Shift+Left` and `Right`: the
+  workspace shown changes places with its neighbour and stays shown;
+  at either end nothing; the same with `keys.yaml` `defaults: ordinary`.
+  With `appearance: { reduce_motion: true }` nothing glides. Then
+  `omorfosctl action restart_compositor`: the order and each window are
+  as they were. Log out and in: the order is `config.yaml`'s again.
+
 - **A still pointer in the launcher (#180, finding 20).** Open the
   launcher, rest the pointer just below its field, and type a letter so
   that the list grows under the pointer: no row is lit, and Enter starts
@@ -1805,11 +1819,28 @@ the first than on the last.
       over the others, its close button away, shrinking about the
       pointer to 80% of a workspace in the strip and seen at 70%; let
       go anywhere else it glides back where it was.
-- [ ] Workspaces put in another order by dragging one along the strip,
+- [x] Workspaces put in another order by dragging one along the strip,
       and by `move_workspace` (asked for by the maintainer on 29 November
       2026; #242), as ADR 121 decides: a drag begun on a workspace in the
       strip, `Super+Ctrl+Shift+Left` and `Right`, numbers as places, and
-      the order the session's, kept through a restart.
+      the order the session's, kept through a restart. A name is with its
+      workspace, not its place, as `config.yaml` is read again and as a
+      screen is unplugged and comes back; a window kept through a restart
+      says its desktop's name as well as its number (`v3`), and the
+      session the order of each screen's desktops (`d3`). The panel and
+      `omorfosctl state` follow the order, as they list the workspaces as
+      the desktop does.
+- [ ] Known gaps in putting workspaces in order: a name added makes a
+      workspace at the end even beside one made, and a name taken away and
+      put back does not find its old workspace again, as ADR 121 has it; a
+      name that is a number but not its own, as `["2"]`, can be called the
+      same as one made called by its place; a screen unplugged comes back
+      with its workspaces in the configuration's order, its windows going
+      back to them by name; where the session is is kept by the relay in
+      one record, which it drops without a word past 1024 bytes, as it
+      always has, and the order makes it longer; a bar other than
+      omorfos's own learns of the order only once `ext-workspace` is
+      spoken (below); and the strip cannot be gone along by keys.
 - [ ] Known gaps in the overview: the windows of a workspace left in it
       go at once rather than glide out; which window is over which on a
       workspace not shown is the order they were made in; a window's
