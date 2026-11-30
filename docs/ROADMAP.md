@@ -3770,8 +3770,20 @@ Reaching people:
       Polish; and so an entry of `menu.yaml` named and doing just as one of
       them. The notifications program says nothing of its own but what
       programs send it.
-- [ ] The manual pages and `--help` in the user's language, which are
-      English for now.
+- [ ] Nice to have: what the programs and the files say of themselves in
+      the user's language, from one set of messages made into each of
+      `--help`, the manual pages, the completions on Tab (ADR 124) and, if
+      omorfos is given web pages, those, so that a translation is written
+      once and the four cannot disagree, as `--help` and the manual pages
+      already cannot in English (ADR 77). All of it English for now. What
+      is to be translated is written in the code: the programs' `About`,
+      and what each key and value of the files is, in the comments on the
+      configuration's types that the schemas are made from; it would become
+      messages in `.ftl` files, with a test that every program, command,
+      option, key and value has one, and the schemas, the pages and the
+      scripts made from them. The completions need no new binary for a new
+      language: a script would hold each and choose by `$LC_ALL`,
+      `$LC_MESSAGES` or `$LANG` at each Tab.
 - [x] The launcher showing applications by their names in the user's
       language, as their desktop entries give them (`Name[pl]`), and what
       they say of themselves (`Comment[pl]`), matched by the locale as the
