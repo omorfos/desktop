@@ -1,0 +1,258 @@
+# 123. The launcher and the cards drawn anew
+
+- Status: proposed
+- Date: 2026-11-30
+- Takes up: [ADR 109](0109-the-launcher-is-spotlights-with-modes-and-providers.md),
+  for how the launcher looks and where its modes are; and
+  [ADR 120](0120-a-card-of-the-keys-that-matter.md), for the button
+  that closes the cards and where it is
+
+## Context
+
+What was asked, by the maintainer on 30 November 2026 (#277), from two
+mockups of their own, one of the cards ("About", the keys that matter,
+the welcome card) and one of the launcher:
+
+- The cards they liked as drawn, "although the close button's could have
+  some work on them".
+- Of the launcher: "I like a lot of what we have - but these designs do
+  bring some improvements I think, especially when it comes to headers
+  in the general view of the launcher, the legend at the bottom, and
+  maybe the way 'selection' of items is presented".
+- Then: "we need to apply the best practices and not lose what we've
+  established thus far" in accessibility.
+
+From a third mockup, made from theirs with the settings of
+accessibility in it (both schemes, the six accents, keys as signs or as
+words, reduced motion, reduced transparency, twice the text, a sketch
+of high contrast), and its contrast measured, they asked further:
+
+- The button that closes looks out of place on "About" and on the card
+  of the keys, as it pushes what is at their left aside: "Maybe
+  centralising the headers would help? The About card's header in three
+  rows though, [Logo; title with version; license info]", so that the
+  button sits clear at either side. "The copy button is in the way
+  though. So maybe find a different/better position for it?"
+- The line at the foot of the cards, "Escape, or a click outside, puts
+  it away": "use `kbd` for the key unless it's 'Words' setting".
+- On the launcher, "the modes selection followed by the legend seems
+  crowded. Should we consider moving modes selection to the top? Or make
+  it a separate thing that only appears on hover like macOS does?" Of
+  the two, the second was chosen: the modes float over the launcher, on
+  glass of their own.
+
+What exists, and what the mockups measured, on 30 November 2026:
+
+- **The headings** of the launcher's sections (Top hit, Programs) are
+  as tall as a row of 24 and at the size of the body, evenly spaced, and
+  read as a dim row rather than as the head of what follows.
+- **The row lit** is filled with the accent, its words in `--on-accent`.
+  A program's icon of its own colours stands on it badly, an orange icon
+  on cyan above all, and its description loses being dim.
+- **Nothing says what the keys do** but the guide; the top hit is
+  outlined as what Enter takes, and that the outline means that is not
+  said.
+- **The modes** are a row at the foot under a hairline, shown while the
+  pointer is over the empty launcher, and reached by the keyboard by
+  Down past the last row. A line of what the keys do would be at the
+  foot too, and the two would take turns in one place under the pointer.
+- **The cards** have the overview's button that closes, a disc ringed in
+  red, on their top left corner while the pointer is on them, and not
+  otherwise. "About"'s Copy is at its head, at the right, by the foot
+  of the mark. The welcome card has no such button: Skip, at its foot,
+  closes it, keeping what was chosen; and its steps are dots between Back
+  and Next, the one shown in the accent and the rest in `--border`.
+- **Measured** as WCAG 2 and DESIGN.md do, over a middle grey and over
+  the worst behind the glass:
+  - Dim text on the tint of the accent is 3.1 to 4.4 to 1: under 4.5.
+  - A ring of the accent against a tint of it at 20%, `--accent-tint`
+    today, is 2.77 to 1 with the blue accent over a white window in the
+    dark scheme, and under 3 with purple. At 12% the least of every
+    accent in both schemes is 3.10, and text on it 6.8.
+  - The red of `--close` is 2.3 to 2.6 to 1 on the cream glass; the
+    light scheme's `--danger` is 4.2 and 4.8, and cream on it 5.4.
+  - The welcome card's dots in `--border` are well under 3 to 1 on the
+    glass; even `--border-strong` is 2.7 over the worst, and
+    `--text-dim` 4.5.
+  - A row of the launcher is 56 high whatever its text, so at twice the
+    text its words are cut.
+
+## Decision
+
+**The launcher keeps its shape and its ways, with smaller headings with
+room above them, a lit row tinted and ringed, the key of Enter on what
+it takes, a line at its foot of what the keys do, and its modes on glass
+of their own over it; the cards have their heads centred, the button
+that closes in their top corner always, and a key in a sentence drawn as
+a key.**
+
+### One heading for a section, everywhere
+
+A section's heading, in the launcher and on the cards (This computer,
+Workspaces), is drawn by one rule of the built-in theme: the caption's
+size, 9pt, at 600, in `--text-dim`, with 16 above it and 4 below, so that
+it belongs to what follows; the first in a list has 4 above. Each keeps
+its own part of the theme, so that a theme may change one alone. Nothing
+is set in capitals, as DESIGN.md has it, and nothing is spaced out,
+which the theme cannot say.
+
+### The launcher
+
+- **The row lit**, by the arrows or the pointer, has `--accent-tint`
+  behind it and a ring of the accent 2 wide inside its edge; its name
+  and its description are in `--text`, as dim is under 4.5 on the tint.
+  A program's icon keeps its colours. A tile of the grid is lit the same.
+  The ground still slides from one to the next.
+- **`--accent-tint` is 12% of the accent**, not 20%, so that the ring
+  stands at 3 to 1 against it with every accent that comes with omorfos,
+  in both schemes, over anything. It is fainter wherever else it is
+  used: a menu's row while it is pressed, and a mode under the pointer.
+- **The key of Enter** is drawn at the end of the row that Enter will
+  take, as a key is drawn on the card of the keys: the top hit while
+  the field has the keyboard, the row lit once one is. The top hit is
+  outlined while nothing is lit, as now, and not once something else
+  is. A tile has no room for it; the line at the foot says it.
+- **The line at the foot** says what the keys do, under a hairline:
+  Enter and what it will do to what it takes (open, run, copy the
+  answer, show all, go to the mode), the arrows that move, and Escape
+  and what it will do (clear what is typed, go back to everything, or
+  close). It changes as what is lit and what is typed change, in place,
+  without moving. At its right, in the same dim caption, how many were
+  found, or how many there are in a mode with nothing typed. It is shown
+  whenever something is listed, or nothing matches; with nothing typed
+  in the mode that finds everything, the launcher is the field alone, as
+  now. Each of its words is a message (ADR 79) with the key in it, so
+  that a language puts the key where it goes.
+- **The modes** are on glass of their own, a bar with round ends, 8
+  over the launcher's top, which does not move for them. They come,
+  fading, while the pointer is over the launcher or over them, whatever
+  is typed, the room between the two counting as over them, and go as
+  it leaves; and while the keyboard is on them. Each keeps its sign, its
+  name and its digit; the one shown is lit, and the one the keyboard is
+  on has a ring. **Up from the field** takes the keyboard to them, and
+  Left and Right walk them, Enter goes to one keeping what is typed,
+  and Down, Escape or typing go back to the field. Down past the last
+  row no longer goes to them; it stays on the last. `Super` with a digit
+  is as it was.
+
+### The cards
+
+- **Their heads are centred.** "About" has three lines: the mark; the
+  name with the version beside it; and the licence under them. The card
+  of the keys has its heading alone; the welcome card's first step is
+  already so. What follows the head is laid out as it is, a list read
+  from the left. The welcome card gets the button that closes too, the
+  same on the three cards, doing what Skip does; Skip stays where it is.
+- **The button that closes** is in the card's top corner, on the side a
+  titlebar's is, inside the curve of the corner and clear of the head
+  whatever its width, the same on the three. It is a titlebar's button,
+  a bead 16 across with its cross, in 32 to hit, **always shown**,
+  cross and all: it is the card's only such button, with none beside it
+  to be read with. It is `--close` in the dark scheme and `--danger` in
+  the light, its cross in `--background`, so that both are seen at 3 to
+  1 or more on the glass. The keyboard reaches it by Tab, with a ring.
+- **"About"'s Copy** stands at the right of the heading of what it
+  copies, This computer, as a small button of the same words; it still
+  says, with a tick, that it has copied.
+- **The line at the foot** of "About" and of the card of the keys draws
+  a key as a key with
+  `appearance.key_names: signs`, "[Esc] or a click outside puts it
+  away", and writes it as a word with `words`, "Escape, or a click
+  outside, puts it away", as it is today. It is a message with the key
+  in it. This is the rule for a key in any sentence the desktop writes,
+  the launcher's line at its foot among them; a list of keys, as on the
+  card of the keys, draws each in a box with either setting, as ADR 120
+  has it.
+- **The welcome card's steps** are dots ringed in `--text-dim`, the one
+  shown wider and filled with the accent, the ones done filled in dim:
+  the step is said by the shape as well as the colour, and every dot is
+  seen at 3 to 1.
+- **Tab** walks what can be pressed on a card, and stays on it: the
+  button that closes, Copy, a list that scrolls, the welcome card's
+  buttons.
+
+### For all of them
+
+- **A row, a field and a button are as tall as their text needs, and
+  no less than the theme says**, so that twice the text makes them
+  taller rather than cutting it.
+- **What a screen reader is to be told**, once the desktop's parts are
+  told to one (ACCESSIBILITY.md, "What is not there yet"): the launcher's
+  field as a box that lists, its sections as groups named by their
+  headings, a row by its name and description, its kind and where it is
+  in its section; how many were found, a moment after typing stops; a
+  key by its name, never by its sign; and a card as a dialog by its
+  heading. The mockup used these, and nothing built now may stand in
+  their way.
+- **Every new piece is a part of the theme**, named in the tree (ADR
+  110), with its rule in the built-in theme: the line at the foot and
+  its keys, the key of Enter on a row, a card's section heading, and
+  the button that closes a card.
+
+## Alternatives
+
+- **The modes at the top of the launcher, under the field.** Near the
+  field and the mode's sign, but they would push what is found down as
+  the pointer came over, or take room all the time.
+- **The modes beside the field as signs alone**, as macOS shows them.
+  Little room taken, but a sign without its name is told only by a
+  tooltip, which needs the pointer to rest, and the digits would go.
+- **The modes and the line taking turns at the foot**, as the mockup
+  had them first: the place under the pointer would change what it says
+  as the pointer came over it, the crowding that was asked to go.
+- **The lit row kept in the accent**, as now: seen from across the room,
+  as a menu's row the keyboard is on is, but icons stand badly on it, and
+  its text changes colour. The ring is seen from across the room too.
+- **A bar of the accent at the lit row's left**, as the launcher's
+  mockup drew it: needs rows of small corners, as a bar meets the round
+  end of a pill badly, and a border on one side, which the theme cannot
+  draw.
+- **`--accent-tint` kept at 20%, and the ring measured against the glass
+  alone.** WCAG asks a ring to stand apart from what is next to it, and
+  the tint is next to it.
+- **The button that closes at the right, or at a side set in the
+  configuration**, as the cards' mockup offered: omorfos's titlebars have
+  theirs at the left (ADR 97), and a setting for the cards alone is not
+  worth having. If the titlebar's side becomes a setting, the cards
+  follow it.
+- **Copy in the card's foot**, at its right, where the welcome card has
+  its buttons: the same everywhere, but it would not say what it copies.
+
+## Consequences
+
+- The built-in theme changes for the launcher and the cards, and with it
+  the copy in the guide and the tests on pixels; a theme of the user's
+  that styled the lit row or the modes' row looks different. The
+  `--accent-tint` of an accent of one's own is fainter too.
+- New messages to translate: the line at the foot's words and its
+  count, and the line under a card with a key in it.
+- The modes' glass is drawn over the launcher's top, in room the
+  launcher's surface keeps above it; a click in that room beside the
+  modes closes the launcher as a click beside it does now.
+- ADR 109's "the row of modes is at the bottom, under a hairline" and
+  "Down past the last result ... takes it there" are replaced by this;
+  ADR 120's "the same button that closes it on its top corner" is now
+  the titlebar's bead, always shown.
+- The titlebar's own button that closes is `--close` on cream as well,
+  at the same 2.3 to 1, with an edge of navy at 14%. It is not changed
+  here, and is put on the roadmap to look at with high contrast.
+
+## The parts, in order
+
+Each a commit that can be seen and tried alone, as DESIGN.md asks:
+
+1. Rows, fields and buttons as tall as their text needs, and no less
+   than the theme says.
+2. The one heading for a section.
+3. The lit row tinted and ringed, `--accent-tint` at 12%, and the key of
+   Enter on what it takes.
+4. The line at the foot of the launcher, and a key in a sentence drawn
+   as the setting says.
+5. The modes on glass of their own over the launcher, and Up from the
+   field.
+6. The cards: their heads centred, the button that closes, Copy on its
+   heading, the line at their foot, the welcome card's steps, and Tab.
+
+Left to the builder: how the theme says the ring inside the edge; the
+words of each message; how long the room between the launcher and its
+modes counts as over them, if a time is needed beside the room.
