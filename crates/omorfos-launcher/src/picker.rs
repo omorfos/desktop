@@ -219,14 +219,12 @@ impl Layout {
     fn across(theme: &Theme, grid: bool, width: Option<u32>) -> Self {
         let launcher = theme.style(Part::Launcher, States::NONE);
         let input = theme.style(Part::LauncherInput, States::NONE);
-        let item = theme.style(Part::LauncherItem, States::NONE);
         let tile = theme.style(Part::LauncherTile, States::NONE);
         let heading = theme.style(Part::LauncherHeading, States::NONE);
-        let best = theme.style(Part::LauncherTop, States::NONE);
         let modes = theme.style(Part::LauncherModes, States::NONE);
         let (columns, pitch, needed) = if grid {
             let wide = tile.min_width.saturating_add(tile.margin.across());
-            let tall = tile_height(theme).saturating_add(tile.margin.down());
+            let tall = tile_pitch(theme);
             let line = wide.saturating_mul(u32::try_from(COLUMNS).unwrap_or(u32::MAX));
             (
                 COLUMNS,
@@ -234,9 +232,10 @@ impl Layout {
                 line.saturating_add(launcher.inset().across()),
             )
         } else {
-            (1, item.height.saturating_add(item.margin.down()), 0)
+            (1, row_pitch(theme, Part::LauncherItem), 0)
         };
-        let field = input.height.saturating_add(input.margin.down());
+        let typed = tall(theme, Part::LauncherInput, line(theme, Part::LauncherInput));
+        let field = typed.saturating_add(input.margin.down());
         // The field's margin under it only where something is under it.
         let under = input.margin.bottom;
         let bare = field
@@ -247,17 +246,24 @@ impl Layout {
         let whole = (0, 0, width, bare);
         let (left, top, width, _) = inset(whole, launcher.inset());
         let (x, y, wide, _) = inset((left, top, width, field), input.margin);
+        let row_of_modes = tall(theme, Part::LauncherModes, mode_button(theme));
+        let heading_line = tall(
+            theme,
+            Part::LauncherHeading,
+            line(theme, Part::LauncherHeading),
+        );
+        let top_hit = row_pitch(theme, Part::LauncherTop);
         Self {
             width: whole.2,
             bare,
             under,
-            modes: modes.height.saturating_add(modes.margin.down()),
-            input: (x, y, wide, input.height),
+            modes: row_of_modes.saturating_add(modes.margin.down()),
+            input: (x, y, wide, typed),
             list: (left, top.saturating_add_unsigned(field), width),
             pitch,
             columns,
-            heading: heading.height.saturating_add(heading.margin.down()),
-            top: best.height.saturating_add(best.margin.down()),
+            heading: heading_line.saturating_add(heading.margin.down()),
+            top: top_hit,
         }
     }
 
@@ -298,6 +304,57 @@ impl Layout {
             .saturating_mul(self.pitch);
         (left, top.saturating_add_unsigned(down), width, self.pitch)
     }
+}
+
+/// How tall `part` is drawn holding `text`: as the theme says, or taller
+/// where its text needs more, as at twice the size (ADR 123).
+fn tall(theme: &Theme, part: Part, text: u32) -> u32 {
+    theme.tall(part, States::NONE, text)
+}
+
+/// How tall a line of `part`'s text is.
+fn line(theme: &Theme, part: Part) -> u32 {
+    theme.font(part, States::NONE).line()
+}
+
+/// How far apart rows drawn as `part` are: two lines, the name and what
+/// the program says of itself under it, or what Enter does with an answer,
+/// with the row's border, padding and margin, in whichever state that is
+/// tallest, as lit, so that every row has the room of the tallest.
+fn row_pitch(theme: &Theme, part: Part) -> u32 {
+    theme.most(|states| {
+        let name = theme.font(part, states).line();
+        let said = theme.font(Part::LauncherDescription, states).line();
+        let row = theme.tall(part, states, name.saturating_add(said));
+        row.saturating_add(theme.style(part, states).margin.down())
+    })
+}
+
+/// How tall a mode's button is: its line, or its key's chip where that is
+/// taller, with its own border and padding, in whichever of the states it
+/// is drawn in, shown, pointed at or with the keyboard, is tallest; so that
+/// a theme that writes one of them larger cuts none.
+fn mode_button(theme: &Theme) -> u32 {
+    theme.tallest(Part::LauncherMode, |states| {
+        // Its key is lit with it while it is the mode shown.
+        let shown = States::NONE.when(State::Active, states.has(State::Active));
+        let line = theme.font(Part::LauncherMode, states).line();
+        line.max(chip_tall(theme, shown))
+    })
+}
+
+/// How tall the chip of a mode's key is in `states`: the sign of the key,
+/// or a line of the digit where that is taller, in its border and padding.
+fn chip_tall(theme: &Theme, states: States) -> u32 {
+    let key = theme.style(Part::LauncherModeKey, states);
+    let line = theme.font(Part::LauncherModeKey, states).line();
+    KEYCAP.max(line).saturating_add(key.inset().down())
+}
+
+/// How much of a row's `height` its name has, over what is said under it:
+/// as much as their lines, `named` and `told` tall, are of the two.
+fn name_room(height: u32, (named, told): (u32, u32)) -> u32 {
+    height.saturating_mul(named) / named.saturating_add(told).max(1)
 }
 
 /// `share`, from 0 to 1, in thousandths.
@@ -353,16 +410,20 @@ const fn says_of(view: View) -> &'static str {
     }
 }
 
-/// How tall a program's tile in the grid is under `theme`: its icon, half
-/// as wide as the room inside its padding, the room under that, and a line
-/// for its name.
-fn tile_height(theme: &Theme) -> u32 {
-    let tile = theme.style(Part::LauncherTile, States::NONE);
-    let font = theme.font(Part::LauncherTile, States::NONE);
-    let room = tile.min_width.saturating_sub(tile.inset().across());
-    let line = font.size.get().saturating_mul(5) / 3;
-    let inside = (room / 2).saturating_add(UNDER).saturating_add(line);
-    inside.saturating_add(tile.inset().down())
+/// How far apart the lines of programs' tiles in the grid are under
+/// `theme`: a tile's icon, half as wide as the room inside its padding,
+/// the room under that, and a line for its name, with its border, padding
+/// and margin, in whichever state that is tallest, as lit, so that none is
+/// cut.
+fn tile_pitch(theme: &Theme) -> u32 {
+    theme.most(|states| {
+        let tile = theme.style(Part::LauncherTile, states);
+        let font = theme.font(Part::LauncherTile, states);
+        let room = tile.min_width.saturating_sub(tile.inset().across());
+        let inside = (room / 2).saturating_add(UNDER).saturating_add(font.line());
+        let tall = theme.tall(Part::LauncherTile, states, inside);
+        tall.saturating_add(tile.margin.down())
+    })
 }
 
 impl Picker {
@@ -1323,7 +1384,7 @@ impl Picker {
             let beyond = after.saturating_add(text.measure(name, font));
             let inner = KEYCAP + KEYS_BETWEEN + text.measure(&digit, key_font);
             let chip_wide = inner.saturating_add(key.inset().across());
-            let chip_tall = KEYCAP.saturating_add(key.inset().down());
+            let chip_tall = chip_tall(theme, key_states);
             let chip = (
                 x.saturating_add_unsigned(beyond.saturating_add(CHIP_APART)),
                 y.saturating_add_unsigned(tall.saturating_sub(chip_tall) / 2),
@@ -1331,12 +1392,15 @@ impl Picker {
                 chip_tall,
             );
             canvas.draw_box(chip, &key);
-            let (left, top, _, _) = inset(chip, key.inset());
+            let (left, top, _, high) = inset(chip, key.inset());
+            // The sign in the middle of the chip, which is as tall as a
+            // line of the digit where that is taller than the sign.
+            let sign_top = top.saturating_add_unsigned(high.saturating_sub(KEYCAP) / 2);
             let pixels = scale.pixels(KEYCAP.cast_signed()).unsigned_abs();
             let drawn = icons.sign(self.held, pixels, key.color).into_iter();
-            drawn.for_each(|image| canvas.draw_image((left, top, KEYCAP, KEYCAP), image));
+            drawn.for_each(|image| canvas.draw_image((left, sign_top, KEYCAP, KEYCAP), image));
             let after_sign = left.saturating_add_unsigned(KEYCAP + KEYS_BETWEEN);
-            let at = (after_sign, top, inner, KEYCAP);
+            let at = (after_sign, top, inner, high);
             text.draw(canvas, &digit, at, key.color, key_font);
         }
     }
@@ -1365,20 +1429,20 @@ impl Picker {
         }
         let font = theme.font(part, states);
         if let Some(says) = says {
-            // The name in the top half, what it says under it.
+            // The name over what it says, each given room as its line is
+            // tall: halves where the two are written alike.
             let (left, top, width, height) = room;
-            let half = height / 2;
+            let said_font = theme.font(Part::LauncherDescription, states);
+            let over = name_room(height, (font.line(), said_font.line()));
             let under = (
                 left,
-                top.saturating_add_unsigned(half),
+                top.saturating_add_unsigned(over),
                 width,
-                height - half,
+                height - over,
             );
-            text.draw(canvas, name, (left, top, width, half), style.color, font);
+            text.draw(canvas, name, (left, top, width, over), style.color, font);
             let said = motion.style(theme, Part::LauncherDescription, key, states);
-            let ink = said.color;
-            let font = theme.font(Part::LauncherDescription, states);
-            text.draw(canvas, says, under, ink, font);
+            text.draw(canvas, says, under, said.color, said_font);
         } else {
             text.draw(canvas, name, room, style.color, font);
         }
@@ -2257,11 +2321,14 @@ mod tests {
             (wide, bare + under + 24),
             "one at least"
         );
-        // Shorter rows, more of them.
+        // Shorter rows, more of them, with text small enough to fit: two
+        // lines of 6pt are 20 high, and a row is no shorter than its text
+        // (ADR 123).
         let wide = Theme::parse(
             "launcher { min-width: 600px; padding: 0; border: none; }\n\
              launcher > input { margin: 0; height: 40px; }\n\
-             launcher > list > item { height: 20px; margin: 1px 0; }",
+             launcher > list > item { height: 20px; margin: 1px 0; padding: 0; border: none; }\n\
+             launcher > list > item, launcher > list > item > description { font-size: 6pt; }",
         )
         .unwrap();
         let many: Vec<String> = (0..20).map(|n| format!("Program {n:02}")).collect();
@@ -3232,6 +3299,188 @@ mod tests {
         typed(&mut found, "zzz");
         let under = input.margin.bottom + Layout::new(&theme).pitch;
         assert_eq!(found.size(&theme).1, 2 * edge + input.height + under);
+    }
+
+    #[test]
+    fn twice_the_text_makes_the_field_the_headings_and_the_rows_taller_rather_than_cut() {
+        // At the built-in theme's sizes the text fits what the theme gives.
+        let theme = Theme::default();
+        let normal = Layout::new(&theme);
+        assert_eq!((normal.input.3, normal.heading), (56, 24));
+        assert_eq!((normal.pitch, normal.top, normal.modes), (56, 56, 56));
+        let large = Theme::parse(
+            "launcher > input { font-size: 40pt }\n\
+             launcher > list > item, launcher > list > item.top,\n\
+             launcher > list > item > description, launcher > list > heading,\n\
+             launcher > modes > button { font-size: 22pt }",
+        )
+        .unwrap();
+        let layout = Layout::new(&large);
+        // 40pt is a line of 66, and the field has no padding over or under.
+        assert_eq!(layout.input.3, 66);
+        // 22pt is a line of 36: a heading's alone, a row's two with its
+        // padding of 8 over and under, the top hit's with its border too,
+        // and the row of modes with its padding and its hairline.
+        assert_eq!(layout.heading, 36);
+        assert_eq!(layout.pitch, 36 + 36 + 16);
+        assert_eq!(layout.top, 36 + 36 + 18);
+        assert_eq!(layout.modes, 36 + 24);
+        // The top hit by its own font, and a mode's button with its own
+        // padding as well as the row's.
+        let top = Theme::parse("launcher > list > item.top { font-size: 22pt }").unwrap();
+        assert_eq!(Layout::new(&top).top, 36 + 18 + 18);
+        let modes = "launcher > modes > button { font-size: 22pt; padding: 8px 0 }";
+        let modes = Theme::parse(modes).unwrap();
+        assert_eq!(Layout::new(&modes).modes, 36 + 16 + 24);
+        // The row lit written larger than the rest: every row as tall as
+        // it, so that neither of its lines is cut.
+        let lit = "launcher > list > item:checked { font-size: 22pt }";
+        assert_eq!(Layout::new(&Theme::parse(lit).unwrap()).pitch, 36 + 18 + 16);
+        // A mode's key written larger: its chip, and the row, as tall as a
+        // line of it.
+        let key = "launcher > modes > button > kbd { font-size: 18pt }";
+        let key = Theme::parse(key).unwrap();
+        let chip = key
+            .style(Part::LauncherModeKey, States::NONE)
+            .inset()
+            .down();
+        assert_eq!(chip_tall(&key, States::NONE), 30 + chip);
+        let mode = key.style(Part::LauncherMode, States::NONE).inset().down();
+        assert_eq!(Layout::new(&key).modes, 30 + chip + mode + 24);
+        // A mode's button written larger only under the pointer, or only
+        // while it is shown, and its key only on the mode shown: the row
+        // as tall as the largest, a line of 40pt being 66.
+        for rule in [
+            "launcher > modes > button:hover { font-size: 40pt }",
+            "launcher > modes > button:checked { font-size: 40pt }",
+            "launcher > modes > button:focus { font-size: 40pt }",
+        ] {
+            let theme = Theme::parse(rule).unwrap();
+            let mode = theme.style(Part::LauncherMode, States::NONE).inset().down();
+            assert_eq!(Layout::new(&theme).modes, 66 + mode + 24, "{rule}");
+        }
+        // The row lit, or a tile lit, given more room round it: every row,
+        // or line of tiles, has as much, so that its text keeps all its own.
+        let margin = "launcher > list > item { font-size: 22pt }\n\
+                      launcher > list > item:checked { margin: 8px 0 }";
+        assert_eq!(
+            Layout::new(&Theme::parse(margin).unwrap()).pitch,
+            36 + 18 + 16 + 16
+        );
+        let tiles = Theme::parse("launcher > grid > item:checked { margin: 8px }").unwrap();
+        let wider = Layout::of(&tiles, true).pitch - Layout::of(&theme, true).pitch;
+        assert_eq!(wider, 16);
+        // A tile written larger lit: every tile as tall as that one.
+        let tile = "launcher > grid > item:checked { font-size: 40pt }";
+        let grid = Layout::of(&Theme::parse(tile).unwrap(), true).pitch;
+        assert_eq!(grid - Layout::of(&theme, true).pitch, 66 - 18);
+        let key = "launcher > modes > button:checked > kbd { font-size: 40pt }";
+        let key = Theme::parse(key).unwrap();
+        let chip = key
+            .style(Part::LauncherModeKey, States::NONE)
+            .inset()
+            .down();
+        let mode = key.style(Part::LauncherMode, States::NONE).inset().down();
+        assert_eq!(Layout::new(&key).modes, 66 + chip + mode + 24);
+        // A name larger than what is said under it has the more room: all
+        // a line of it needs, where halves would cut it.
+        assert_eq!(name_room(54, (36, 18)), 36);
+        assert_eq!(name_room(36, (18, 18)), 18);
+        // And the launcher is as much taller as what it shows.
+        let mut found = every();
+        typed(&mut found, "e");
+        let (before, after) = (found.size(&theme).1, found.size(&large).1);
+        assert!(after > before, "{before} to {after}");
+    }
+
+    /// How many of `rows` of `canvas` have anything but `ground` on them,
+    /// across `columns`.
+    fn inked_rows(
+        canvas: &Canvas,
+        ground: u32,
+        (rows, columns): (std::ops::Range<u32>, std::ops::Range<u32>),
+    ) -> usize {
+        rows.filter(|&y| columns.clone().any(|x| canvas.at(x, y) != ground))
+            .count()
+    }
+
+    /// How many rows `words` ink in `font`, drawn with room to spare.
+    fn rows_alone(words: &str, font: &omorfos_config::Font) -> usize {
+        let mut canvas = Canvas::scaled(1200, 300, Scale::ONE);
+        let ink = Theme::default()
+            .style(Part::LauncherItem, States::NONE)
+            .color;
+        Text::new().draw(&mut canvas, words, (0, 0, 1200, 300), ink, font);
+        let ground = canvas.at(1199, 299);
+        inked_rows(&canvas, ground, (0..300, 0..1200))
+    }
+
+    #[test]
+    fn a_row_draws_its_name_whole_when_it_is_written_larger_than_what_is_said_under_it() {
+        let theme = Theme::parse("launcher > list > item { font-size: 40pt }").unwrap();
+        let show = Show {
+            descriptions: true,
+            ..NAMES
+        };
+        let names = ["Hjgy", "Hjgyq"];
+        let mut picker = Picker::new(
+            names.iter().map(|name| app(name)).collect(),
+            show,
+            Numbers::Point,
+        );
+        typed(&mut picker, "hj");
+        let canvas = still(&picker, &theme, Scale::ONE, &mut Icons::default());
+        // The row under the second heading, Hjgyq, and what it says.
+        let layout = picker.layout(&theme);
+        let (left, top, width, tall) = picker.line_area(&layout, 3);
+        let item = theme.style(Part::LauncherItem, States::NONE);
+        let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+        let across = left + item.inset().left..left + width - item.inset().right;
+        let ground = canvas.at(across.end - 1, top + tall / 2);
+        let inked = inked_rows(&canvas, ground, (top..top + tall, across));
+        let name = theme.font(Part::LauncherItem, States::NONE);
+        let said = theme.font(Part::LauncherDescription, States::NONE);
+        let whole = rows_alone("Hjgyq", name) + rows_alone("A hjgyq of sorts", said);
+        assert!(inked + 3 >= whole, "{inked} of {whole}");
+    }
+
+    #[test]
+    fn a_modes_key_is_drawn_whole_with_its_sign_in_the_middle_when_written_larger() {
+        let theme = Theme::parse("launcher > modes > button > kbd { font-size: 40pt }").unwrap();
+        let text = &mut Text::new();
+        let mut picker = several();
+        let (x, y) = field_at(&theme);
+        picker.hover(Some((x, y)), &theme, text);
+        let canvas = still(&picker, &theme, Scale::ONE, &mut Icons::default());
+        // The chip after the name of every program's mode.
+        let style = theme.style(Part::LauncherMode, States::NONE);
+        let font = theme.font(Part::LauncherMode, States::NONE);
+        let area = picker.mode_area(View::Mode(Mode::Programs), &theme, text);
+        let (left, top, _, tall) = inset(area.unwrap_or_default(), style.inset());
+        let side = picker.modes_row(&theme).1;
+        let chip = theme.style(Part::LauncherModeKey, States::NONE);
+        let key_font = theme.font(Part::LauncherModeKey, States::NONE);
+        let high = chip_tall(&theme, States::NONE);
+        let at = left.unsigned_abs() + side + BESIDE + text.measure("Programs", font) + CHIP_APART;
+        let down = top.unsigned_abs() + (tall - high) / 2;
+        let inner = down + chip.inset().top..down + high - chip.inset().bottom;
+        let start = at + chip.inset().left;
+        // The chip's own ground, between the sign and the digit.
+        let ground = canvas.at(start + KEYCAP + 1, inner.start);
+        let sign = start..start + KEYCAP;
+        let inked: Vec<u32> = inner
+            .clone()
+            .filter(|&y| sign.clone().any(|x| canvas.at(x, y) != ground))
+            .collect();
+        let (first, last) = (inked[0], inked[inked.len() - 1]);
+        let middle = inner.start + inner.end;
+        assert!(
+            (first + last).abs_diff(middle) <= 4,
+            "{first}..{last} in {inner:?}"
+        );
+        let digit = start + KEYCAP + KEYS_BETWEEN;
+        let digit = (inner, digit..digit + text.measure("1", key_font));
+        assert!(inked_rows(&canvas, ground, digit) + 2 >= rows_alone("1", key_font));
     }
 
     #[test]
