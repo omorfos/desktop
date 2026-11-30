@@ -46,6 +46,18 @@ a known gap.
   drag it, and the window above grows or shrinks with it. Fill all four
   parts: every line is drawn whole, as before.
 
+- **Text too large for a row makes it taller (#277, ADR 123, step 1).**
+  Put `* { font-size: 22pt; }` in `theme.css`. Open the launcher and
+  type `f`: the field, the headings Top hit and Programs, and each row's
+  name and what is said under it are whole, none cut at its top or foot,
+  and the launcher is taller for it; point at it with nothing typed: the
+  modes' names and their digits are whole. Open "About" from the root
+  menu: its name, version and licence beside the mark, what the computer
+  is, and the line at its foot are whole, and Down scrolls it by a line
+  of the larger text. The card of the keys (`Super+?`) the same, each
+  key's box tall enough for its words. Take the line out: everything is
+  as it was, but a mode's digit, whose chip is 3 taller.
+
 - **Workspaces put in another order (#242, ADR 121).** With
   `workspaces: [web, code, chat]` and a window on each, open the
   overview and drag "web" in the strip a little way: it grows a little,
@@ -1492,6 +1504,27 @@ the first than on the last.
             every surface, a `dialog` for each program that draws one,
             a notification's own `button`, and `::selection` an element
             of its own rather than a state of its field.
+- [ ] The launcher and the cards drawn anew, from the maintainer's
+      mockups (ADR 123, #277), in steps that can each be seen:
+      - [x] Rows, fields and buttons as tall as their text needs, and
+            no less than the theme says, each in whichever state it is
+            drawn in is largest: the launcher's, the welcome card's,
+            "About"'s and the card of the keys'.
+      - [ ] One heading for a section.
+      - [ ] The lit row tinted and ringed, `--accent-tint` at 12%, and
+            the key of Enter on what it takes.
+      - [ ] The line at the foot of the launcher, and a key in a
+            sentence drawn as the setting says.
+      - [ ] The modes on glass of their own over the launcher, and Up
+            from the field.
+      - [ ] The cards: their heads centred, the button that closes,
+            Copy on its heading, their foot, the welcome card's steps,
+            and Tab.
+- [ ] A question's button as tall as its words everywhere, as the
+      welcome card's is (ADR 123): the boxes that ask, the lock screen
+      and the notifications each size theirs from the theme's `height`
+      alone, so that text too large for it is cut; and each in every
+      state it is drawn in, as the launcher's modes are.
 - [ ] The looks of the built-in theme unified, once ADR 110's three
       steps are in: `button` one look wherever a button is, and the
       record of every look the steps kept the same let go.
