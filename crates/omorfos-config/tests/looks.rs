@@ -1,6 +1,8 @@
 //! A record of every look of the built-in theme, kept while the theme's
 //! syntax changes under it (ADR 110): it may gain a line for a part added,
-//! and never changes one. Written again with
+//! and changes one only where a look is changed on purpose, as ADR 123's
+//! steps change some, by a commit that says which parts' lines changed and
+//! why. Written again with
 //! `OMORFOS_BLESS=1 cargo test -p omorfos-config --test looks`.
 #![expect(
     clippy::unwrap_used,
