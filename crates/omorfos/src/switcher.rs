@@ -269,7 +269,7 @@ fn metrics(theme: &Theme) -> (SwitcherMetrics, u32) {
     let width = item.min_width.max(NARROWEST);
     let room = width.saturating_sub(item.inset().across());
     let picture = room * SHAPE.0 / SHAPE.1;
-    let title = paint::line_height(theme.font(Part::SwitcherTitle, States::NONE).size.get());
+    let title = theme.font(Part::SwitcherTitle, States::NONE).line();
     let height = item.inset().down() + picture + UNDER + title;
     let metrics = SwitcherMetrics {
         item: DomainSize::new(width, height),
@@ -287,7 +287,7 @@ fn queue_metrics(theme: &Theme) -> QueueMetrics {
     let font = theme.font(Part::SwitcherTitle, States::NONE.with(State::Active));
     QueueMetrics {
         widest: WIDEST,
-        title: paint::line_height(font.size.get()) + style.inset().down(),
+        title: font.line() + style.inset().down(),
         gap: 2 * GAP,
         margin: MARGIN,
     }

@@ -41,7 +41,7 @@ fn short(name: &str) -> String {
 /// How tall each line of the card is, from the fonts the theme gives it:
 /// the line of what is done, the one under it, a line of keys, and a key.
 fn heights(theme: &Theme) -> (u32, u32, u32, u32) {
-    let tall = |part: Part| crate::paint::line_height(theme.font(part, States::NONE).size.get());
+    let tall = |part: Part| theme.font(part, States::NONE).line();
     let key = theme.style(Part::MovingKey, States::NONE);
     let key = tall(Part::MovingKey) + key.inset().down();
     (

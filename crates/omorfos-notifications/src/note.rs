@@ -698,7 +698,7 @@ impl Stack {
             }
             let title = motion.style(theme, Part::NotificationTitle, key, states);
             let font = theme.font(Part::NotificationTitle, states);
-            let tall = line(font.size.get());
+            let tall = font.line();
             text.draw(
                 &mut canvas,
                 &shown.title,
@@ -710,7 +710,7 @@ impl Stack {
             let font = theme.font(Part::NotificationBody, states);
             let mut top = room.1.saturating_add_unsigned(tall);
             for words in &shown.lines {
-                let tall = line(font.size.get());
+                let tall = font.line();
                 text.draw(
                     &mut canvas,
                     words,
@@ -766,8 +766,8 @@ impl Stack {
         let placed = self.shown.iter().map(|shown| {
             let states = self.states(shown);
             let style = theme.style(Part::Notification, states);
-            let title = line(theme.font(Part::NotificationTitle, states).size.get());
-            let body = line(theme.font(Part::NotificationBody, states).size.get());
+            let title = theme.font(Part::NotificationTitle, states).line();
+            let body = theme.font(Part::NotificationBody, states).line();
             let lines = u32::try_from(shown.lines.len()).unwrap_or(0);
             let words = title.saturating_add(body.saturating_mul(lines));
             let level = theme.style(Part::NotificationLevel, states);
@@ -817,11 +817,6 @@ fn row(theme: &Theme, room: Area, count: usize) -> Vec<Area> {
 /// How wide a notification's box is.
 fn width(style: &Style) -> u32 {
     style.min_width.max(NARROWEST)
-}
-
-/// How tall a line of text of a size in points is, in units of layout.
-fn line(points: u32) -> u32 {
-    points.saturating_mul(5) / 3
 }
 
 /// Room taken from the left of a box and from nowhere else.

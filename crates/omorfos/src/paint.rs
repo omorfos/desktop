@@ -1005,11 +1005,6 @@ pub(crate) fn large_icon(image: &Image, side: u32, scale: Scale) -> Canvas {
     canvas
 }
 
-/// How tall a line of text of a size in points is, in units of layout.
-pub(crate) const fn line_height(points: u32) -> u32 {
-    points.saturating_mul(5) / 3
-}
-
 /// The room between an icon and the title beside it.
 const BESIDE: u32 = 6;
 
@@ -1051,7 +1046,7 @@ impl Places {
         let style = theme.style(Part::SwitcherItem, states);
         let (left, top, room, down) = inset(place, style.inset());
         let font = theme.font(Part::SwitcherTitle, states);
-        let tall = line_height(font.size.get()).min(down);
+        let tall = font.line().min(down);
         let bottom = top.saturating_add_unsigned(down - tall);
         let icon = (left, bottom, tall.min(room), tall);
         let aside = if iconic { (tall + BESIDE).min(room) } else { 0 };
@@ -1127,7 +1122,7 @@ pub(crate) fn title_places(area: Area, theme: &Theme, iconic: bool) -> (Area, Ar
     let style = theme.style(Part::Switcher, States::NONE);
     let (left, top, room, down) = inset(area, style.inset());
     let font = theme.font(Part::SwitcherTitle, States::NONE.with(State::Active));
-    let tall = line_height(font.size.get()).min(down);
+    let tall = font.line().min(down);
     let icon = (left, top, tall.min(room), tall);
     let aside = if iconic { (tall + BESIDE).min(room) } else { 0 };
     let title = (left.saturating_add_unsigned(aside), top, room - aside, tall);
@@ -1283,7 +1278,7 @@ pub(crate) fn overview_close(theme: &Theme, scale: Scale) -> Canvas {
 pub(crate) fn overview_title_height(theme: &Theme) -> u32 {
     let style = theme.style(Part::OverviewTitle, States::NONE);
     let font = theme.font(Part::OverviewTitle, States::NONE);
-    line_height(font.size.get()) + style.inset().down()
+    font.line() + style.inset().down()
 }
 
 /// Paints the title of the window picked in the overview, `width` by
