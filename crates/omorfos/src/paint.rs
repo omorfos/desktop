@@ -515,9 +515,9 @@ pub(crate) fn about_row(theme: &Theme) -> u32 {
 }
 
 /// How tall "About"'s own head is: as its mark, or as its three lines
-/// beside it, or as its button that copies, `high`, whichever is tallest.
-fn about_head_tall(theme: &Theme, high: u32) -> u32 {
-    ABOUT_MARK.max(3 * about_line(theme)).max(high)
+/// beside it, whichever is taller.
+fn about_head_tall(theme: &Theme) -> u32 {
+    ABOUT_MARK.max(3 * about_line(theme))
 }
 
 /// How tall a line of the largest of "About"'s fonts is.
@@ -534,16 +534,11 @@ pub(crate) const ABOUT_MARK: u32 = 56;
 const ABOUT_GAP: u32 = 12;
 
 /// What is at the top of "About"'s card, which does not scroll: "About"'s
-/// own, the mark, beside it the name, `version` and the licence, and the
-/// button that copies, `copy` large, at the foot of the mark; or a heading
-/// alone, as the keys that matter have (ADR 120). `mark` is empty if it
-/// could not be drawn.
+/// own, the mark, beside it the name, `version` and the licence; or a
+/// heading alone, as the keys that matter have (ADR 120). `mark` is empty
+/// if it could not be drawn.
 pub(crate) enum Head<'a> {
-    About {
-        mark: &'a [Image],
-        version: &'a str,
-        copy: (u32, u32),
-    },
+    About { mark: &'a [Image], version: &'a str },
     Titled(&'a str),
 }
 
@@ -552,7 +547,7 @@ impl Head<'_> {
     /// mark, or as its three lines beside it if they are taller.
     fn tall(&self, theme: &Theme) -> u32 {
         match self {
-            Self::About { copy, .. } => about_head_tall(theme, copy.1),
+            Self::About { .. } => about_head_tall(theme),
             Self::Titled(_) => about_row(theme),
         }
     }
@@ -576,6 +571,8 @@ struct Row {
     tall: u32,
     /// Where on it its words are written: how far down, and how tall.
     inside: (u32, u32),
+    /// How much of the room across is kept at its right, for a button.
+    kept: u32,
 }
 
 impl Row {
@@ -597,6 +594,7 @@ impl Row {
             column,
             tall,
             inside: (0, tall),
+            kept: 0,
         }
     }
 
@@ -619,6 +617,29 @@ impl Row {
             )
         }
     }
+
+    /// The first heading, `text`, `room` across, with a button `size`
+    /// large at its right, on its line and a little apart from it, the
+    /// line taller where the button is; and where the button goes.
+    fn copied(theme: &Theme, text: String, (room, size): (u32, (u32, u32))) -> (Self, Area) {
+        let heading = Self::section(theme, text, true);
+        let (down, high) = heading.inside;
+        let grown = size.1.saturating_sub(high);
+        let (wide, tall) = size;
+        let place = (
+            room.saturating_sub(wide).cast_signed(),
+            (down + (high + grown - tall) / 2).cast_signed(),
+            wide,
+            tall,
+        );
+        let row = Self {
+            inside: (down, high + grown),
+            tall: heading.tall + grown,
+            kept: wide + ABOUT_GAP,
+            ..heading
+        };
+        (row, place)
+    }
 }
 
 /// The heading of a table of `CREDITS.md`, `heading`, as `words` says it:
@@ -640,14 +661,17 @@ fn credits_heading(words: &Words, heading: &str) -> String {
 /// What "About" lists, `room` across and as tall as all of it is, on
 /// nothing, to be shown on it through a window that scrolls: what the
 /// computer is, `system`, in a table of each kind of thing and what there
-/// is of it; then each list of `credits` under its heading, each thing's
-/// name and its licence, and under them whose it is.
+/// is of it, under its heading, with room at the heading's right for the
+/// button that copies it, `copy` large (ADR 123); then each list of
+/// `credits` under its heading, each thing's name and its licence, and
+/// under them whose it is. Says where on it that button goes, which is
+/// drawn apart, as it changes.
 pub(crate) fn about_list(
     (text, words): (&mut Text, &Words),
     theme: &Theme,
     (system, credits): (&omorfos_core::System, &[omorfos_core::Credits]),
-    (room, scale): (u32, Scale),
-) -> Canvas {
+    (room, copy, scale): (u32, (u32, u32), Scale),
+) -> (Canvas, Area) {
     let mut lines: Vec<Row> = Vec::new();
     // What it is goes after the widest of the kinds, and a little room.
     let kind = theme.font(Part::AboutDetail, States::NONE);
@@ -660,7 +684,8 @@ pub(crate) fn about_list(
     let column = widest.max().unwrap_or_default() + ABOUT_GAP;
     let row = about_row(theme);
     let heading = words.say("this-computer", &[]);
-    lines.push(Row::section(theme, heading, true));
+    let (heading, copy) = Row::copied(theme, heading, (room, copy));
+    lines.push(heading);
     for ((_, things), name) in system.things.iter().zip(&named) {
         for (index, thing) in things.iter().enumerate() {
             // The kind is said once, beside the first of its things.
@@ -689,7 +714,7 @@ pub(crate) fn about_list(
         }
     }
     lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
-    listed(text, theme, lines, (room, scale))
+    (listed(text, theme, lines, (room, scale)), copy)
 }
 
 /// A group of the keys that matter, as [`omorfos_config::matter::bound`]
@@ -820,7 +845,9 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
         let (down, high) = line.inside;
         let top = at + down.cast_signed();
         let (ink, font) = looks(part);
-        let wide = text.measure(&first, font).min(room);
+        let wide = text
+            .measure(&first, font)
+            .min(room.saturating_sub(line.kept));
         text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
         let after = line.column.unwrap_or(wide).min(room);
         let (ink, font) = looks(then_part);
@@ -833,9 +860,8 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
 
 /// Paints "About"'s card, `width` across, with `head` at its top and room
 /// `list` tall below it for what it lists, which is drawn on it apart; and
-/// at its foot, faint and in the middle, how it is put away. Says where on
-/// it the button that copies is, if it has one, and where what it lists
-/// goes. The button that closes it, the overview's, is drawn over it
+/// at its foot, faint and in the middle, how it is put away. Says where
+/// on it what it lists goes. The button that closes it, the overview's, is drawn over it
 /// apart; Escape puts it away too, and a press beside it, as its foot
 /// says.
 pub(crate) fn about(
@@ -843,24 +869,20 @@ pub(crate) fn about(
     theme: &Theme,
     head: &Head<'_>,
     (width, list, scale): (u32, u32, Scale),
-) -> (Canvas, Option<Area>, Area) {
+) -> (Canvas, Area) {
     let style = theme.style(Part::About, States::NONE);
     let height = about_head(theme, head) + list;
     let whole = (0, 0, width, height);
     let mut canvas = Canvas::scaled(width, height, scale);
     canvas.draw_box(whole, &style);
     let (left, top, room, _) = inset(whole, style.inset());
-    let copy = match *head {
-        Head::About {
-            mark,
-            version,
-            copy,
-        } => Some(about_titles(
+    match *head {
+        Head::About { mark, version } => about_titles(
             (&mut canvas, text, words),
             theme,
-            (mark, version, copy),
+            (mark, version),
             (left, top, room),
-        )),
+        ),
         Head::Titled(heading) => {
             let ink = theme.style(Part::AboutHeading, States::NONE).color;
             let font = theme.font(Part::AboutHeading, States::NONE);
@@ -871,9 +893,8 @@ pub(crate) fn about(
                 ink,
                 font,
             );
-            None
         }
-    };
+    }
     let size = head.tall(theme).cast_signed();
     let below = (left, top + size + ABOUT_GAP.cast_signed(), room, list);
     let help = words.say("put-away", &[]);
@@ -891,37 +912,26 @@ pub(crate) fn about(
         ink,
         font,
     );
-    (canvas, copy, below)
+    (canvas, below)
 }
 
 /// Draws "About"'s own head on `canvas`, inside its padding from `left`
 /// and `top`, `room` across: `mark`, and beside it the name, `version`
-/// and the licence. Says where the button that copies, `copy` large, is
-/// to go: at the foot of the mark, at the right.
+/// and the licence.
 fn about_titles(
     (canvas, text, words): (&mut Canvas, &mut Text, &Words),
     theme: &Theme,
-    (mark, version, copy): (&[Image], &str, (u32, u32)),
+    (mark, version): (&[Image], &str),
     (left, top, room): (i32, i32, u32),
-) -> Area {
+) {
     let row = about_row(theme);
-    let size = about_head_tall(theme, copy.1).cast_signed();
+    let size = about_head_tall(theme).cast_signed();
     for mark in mark {
         canvas.draw_image((left, top, ABOUT_MARK, ABOUT_MARK), mark);
     }
-    // The place of the button that copies, `copy` large, at the foot of the
-    // mark, under it. It is drawn apart, as it changes.
-    let (wide, high) = copy;
-    let copy = (
-        left + room.saturating_sub(wide).cast_signed(),
-        top + size - high.cast_signed(),
-        wide,
-        high,
-    );
-
     // Beside the mark, which is as wide as ever, however tall the head.
     let beside = left + (ABOUT_MARK + ABOUT_GAP).cast_signed();
-    let narrower = room.saturating_sub(ABOUT_MARK + ABOUT_GAP + wide);
+    let narrower = room.saturating_sub(ABOUT_MARK + ABOUT_GAP);
     let titles = [
         (Part::AboutHeading, "omorfos".to_owned()),
         (
@@ -937,7 +947,6 @@ fn about_titles(
         text.draw(canvas, &line, (beside, at, narrower, row), ink, font);
         at += row.cast_signed();
     }
-    copy
 }
 
 /// How large the tick it shows once it has copied is, and the room after
@@ -963,9 +972,10 @@ pub(crate) fn about_copy_size(
         let after = TICK + TICK / 2 + text.measure(copied, font);
         before.max(after) + style.inset().across()
     });
-    let row = about_row(theme);
+    // As tall as its words need: small, on the line of the heading of what
+    // it copies (ADR 123).
     let tall = theme.tallest(Part::AboutButton, |states| {
-        row.max(theme.font(Part::AboutButton, states).line())
+        theme.font(Part::AboutButton, states).line()
     });
     (wide, tall)
 }
@@ -1729,7 +1739,6 @@ mod tests {
         let head = Head::About {
             mark: &[],
             version: "0.1.0",
-            copy: (0, 0),
         };
         let (canvas, ..) = about((&mut text, &words), &large, &head, (width, 0, Scale::ONE));
         let beside = left + ABOUT_MARK + ABOUT_GAP;
@@ -1758,11 +1767,11 @@ mod tests {
             heading: "Built in".to_owned(),
             credits: Vec::new(),
         }];
-        let list = about_list(
+        let (list, _) = about_list(
             (&mut Text::new(), &words),
             &theme,
             (&system, &credits),
-            (600, Scale::ONE),
+            (600, (0, 0), Scale::ONE),
         );
         let ground = canvas_ground(&list);
         let top = first.tall + about_row(&theme);
@@ -1777,6 +1786,73 @@ mod tests {
         );
         // And the list ends with a little room under its last line.
         assert_eq!(list.height(), top + later.tall + ABOUT_GAP);
+    }
+
+    #[test]
+    fn copy_is_small_at_the_right_of_the_heading_of_what_it_copies() {
+        let theme = Theme::default();
+        let words = english();
+        let mut text = Text::new();
+        // Small: a line of 9pt, 15, in its padding of 2 over and under.
+        let copy = about_copy_size(&mut text, &theme, ("Copy", "Copied"));
+        assert_eq!(copy.1, 15 + 4);
+        let system = omorfos_core::System {
+            things: vec![("Processor", vec!["x".to_owned()])],
+        };
+        let room = 400;
+        let looks = (room, copy, Scale::ONE);
+        let (list, place) = about_list((&mut text, &words), &theme, (&system, &[]), looks);
+        // At the right, on the heading's line, in the middle of it, the line
+        // grown to it: 19 where the words are 15.
+        let first = Row::section(&theme, String::new(), true);
+        let (x, y, wide, high) = place;
+        assert_eq!(
+            (x + wide.cast_signed(), wide, high),
+            (room.cast_signed(), copy.0, copy.1)
+        );
+        assert_eq!(y, first.inside.0.cast_signed());
+        // Nothing of the list drawn where it goes: it is drawn apart.
+        let ground = canvas_ground(&list);
+        let under = (
+            y.unsigned_abs()..y.unsigned_abs() + high,
+            x.unsigned_abs()..room,
+        );
+        assert_eq!(inked_rows(&list, ground, under), 0);
+        // Made taller, the heading's line grows to it, and the list under
+        // it moves down by as much.
+        let (tall, _) = about_list(
+            (&mut text, &words),
+            &theme,
+            (&system, &[]),
+            (room, (copy.0, 60), Scale::ONE),
+        );
+        let (short, _) = about_list(
+            (&mut text, &words),
+            &theme,
+            (&system, &[]),
+            (room, (copy.0, 0), Scale::ONE),
+        );
+        assert_eq!(tall.height() - short.height(), 60 - first.inside.1);
+    }
+
+    #[test]
+    fn a_long_heading_stops_short_of_copy_at_its_right() {
+        let theme = Theme::parse("dialog.about > heading.section { font-size: 22pt }").unwrap();
+        let words = Words::in_languages(&omorfos_i18n::COMPOSITOR, &[]);
+        let mut text = Text::new();
+        let system = omorfos_core::System { things: Vec::new() };
+        let room = 120;
+        let copy = (50, 19);
+        let looks = (room, copy, Scale::ONE);
+        let (list, (x, ..)) = about_list((&mut text, &words), &theme, (&system, &[]), looks);
+        // "This computer", at 22pt wider than all the room, is cut before
+        // Copy's place and the room beside it.
+        let ground = canvas_ground(&list);
+        let row = Row::section(&theme, String::new(), true);
+        let band = (0..row.tall, 0..room);
+        assert!(inked_rows(&list, ground, band) > 0, "the heading is drawn");
+        let kept = x.unsigned_abs() - ABOUT_GAP..room;
+        assert_eq!(inked_rows(&list, ground, (0..row.tall, kept)), 0);
     }
 
     #[test]
@@ -1802,11 +1878,11 @@ mod tests {
             }],
         }];
         let room = 1200;
-        let list = about_list(
+        let (list, _) = about_list(
             (&mut text, &words),
             &large,
             (&system, &credits),
-            (room, Scale::ONE),
+            (room, (0, 0), Scale::ONE),
         );
         let ground = canvas_ground(&list);
         let band = |from: u32| (from..from + row, 0..room);
@@ -1879,7 +1955,6 @@ mod tests {
         let about = Head::About {
             mark: &[],
             version: "0.1.0",
-            copy: (0, 0),
         };
         assert_eq!(
             (about.tall(&theme), Head::Titled("Keys").tall(&theme)),
@@ -1913,7 +1988,6 @@ mod tests {
         let head = Head::About {
             mark: &[],
             version: "0.1.0",
-            copy: (80, 28),
         };
         let mut text = Text::new();
         let (canvas, ..) = about((&mut text, &english()), &large, &head, (480, 0, Scale::ONE));
@@ -1935,13 +2009,6 @@ mod tests {
         let padding = copy.style(Part::AboutButton, States::NONE).inset().down();
         let (_, high) = about_copy_size(&mut text, &copy, ("Copy", "Copied"));
         assert_eq!(high, 36 + padding);
-        // However tall Copy is, the head holds it, under the mark's top.
-        let tall = Head::About {
-            mark: &[],
-            version: "0.1.0",
-            copy: (80, 128),
-        };
-        assert_eq!(tall.tall(&Theme::default()), 128);
         // Written larger only under the pointer, or once it has copied: as
         // large as it is then, laid out once for all its states.
         let (normal_wide, _) = about_copy_size(&mut text, &Theme::default(), ("Copy", "Copied"));

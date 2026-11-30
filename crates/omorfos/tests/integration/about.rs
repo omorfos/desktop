@@ -576,10 +576,11 @@ fn about_does_not_outlast_the_session_being_locked() {
 }
 
 /// The middle of the button that copies, on a screen 640 by 480. "About"
-/// is as tall as that screen lets it be, its top 12 units down; the button
-/// is at the foot of the mark, at the right, inside the border and padding
-/// of 21; and it is 28 tall, and wider than this is in.
-pub(crate) const COPY: (i32, i32) = (WIDTH - 12 - 21 - 6, 12 + 21 + 56 - 14);
+/// is as tall as that screen lets it be, its top 12 units down; inside its
+/// border and padding of 21, under its head of 56 and the room of 12 under
+/// that, the button is at the right of the first heading, inside its
+/// padding of 4 (ADR 123); and it is 19 tall, and wider than this is in.
+pub(crate) const COPY: (i32, i32) = (WIDTH - 12 - 21 - 6, 12 + 21 + 56 + 12 + 4 + 9);
 
 /// What a program pasting gets, once it has asked.
 pub(crate) fn pasted(session: &mut Session, client: &mut crate::common::Client) -> String {
@@ -629,6 +630,46 @@ fn about_says_what_the_computer_is_and_its_button_copies_it_for_a_window_to_past
         assert!(text.contains(&screen), "{text}");
     }
     drop(window);
+}
+
+#[test]
+fn copy_scrolls_with_its_heading_and_copies_only_where_it_is_in_sight() {
+    // Pressed at `at`, after the list is scrolled `by`: what a window
+    // pastes then.
+    let pressed = |by: f64, at: (i32, i32)| {
+        let mut session = unblurred();
+        let mut client = session.connect();
+        let window = session.open(&mut client, "app", (100, 50), GREEN);
+        about(&mut session);
+        scroll(&mut session, by);
+        click(&mut session, at);
+        session.roundtrip(&mut client);
+        let text = pasted(&mut session, &mut client);
+        drop(window);
+        text
+    };
+    // 19 tall, it takes a press 11 over its middle, as a press needs 24;
+    // one 14 over is beside it.
+    assert!(pressed(0.0, (COPY.0, COPY.1 - 11)).starts_with("omorfos "));
+    assert_eq!(pressed(0.0, (COPY.0, COPY.1 - 14)), "");
+    // Scrolled away with its heading, a press where it was copies nothing;
+    // nor, scrolled just out of sight, one at the list's top, which the
+    // room round it a press takes would reach.
+    assert_eq!(pressed(200.0, COPY), "");
+    assert_eq!(pressed(24.0, (COPY.0, COPY.1 - 9 - 4)), "");
+
+    // Scrolled a little, it is cut where the list is: the room of 12
+    // between the head and the list, which ends 4 over its top, is as it
+    // was.
+    let mut session = unblurred();
+    about(&mut session);
+    let room = (COPY.0, COPY.1 - 9 - 4 - 2);
+    let before = session.draw().at(room.0, room.1);
+    let button = session.draw().at(COPY.0, COPY.1);
+    scroll(&mut session, 10.0);
+    let picture = session.draw();
+    assert_eq!(picture.at(room.0, room.1), before, "not over the room");
+    assert_eq!(picture.at(COPY.0, COPY.1 - 10), button, "moved up with it");
 }
 
 #[test]

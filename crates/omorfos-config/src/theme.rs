@@ -2636,7 +2636,8 @@ mod tests {
             assert_eq!(font.family, "Inter, sans-serif", "{part:?}");
             // But for what is typed in the launcher, large, as Spotlight's
             // is (ADR 109), and a mode's key a size smaller, as a key is,
-            // and so the heading of a section (ADR 123).
+            // and so the heading of a section, and "About"'s Copy on it
+            // (ADR 123).
             let size = match part {
                 Part::LauncherInput => 20,
                 Part::LauncherModeKey
@@ -2644,7 +2645,8 @@ mod tests {
                 | Part::LauncherLegend
                 | Part::LauncherLegendKey
                 | Part::LauncherHeading
-                | Part::AboutSection => 9,
+                | Part::AboutSection
+                | Part::AboutButton => 9,
                 _ => Font::default().size.get(),
             };
             assert_eq!(font.size.get(), size, "{part:?}");

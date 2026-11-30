@@ -5821,6 +5821,9 @@ enum Shows<'a> {
 /// copies, and how long the button says it has copied before it is as
 /// it was.
 const TICK_DRAWN: Duration = Duration::from_millis(300);
+/// How tall a button is at least to a press, in units of layout, however
+/// small it is drawn (DESIGN.md).
+const PRESSED_AT_LEAST: f64 = 24.0;
 const COPIED_FOR: Duration = Duration::from_millis(1500);
 
 /// "About omorfos", as it is shown.
@@ -5834,10 +5837,12 @@ pub(crate) struct About {
     /// The output it is in the middle of.
     within: Rectangle<i32, Logical>,
     scale: Scale,
-    /// Where it is, and its button, which copies what the computer is,
-    /// where it has one.
+    /// Where it is.
     pub(crate) area: Rect,
-    copy: Option<Rect>,
+    /// Where on what it lists its button that copies what the computer is
+    /// goes, where it has one: on the heading of what it copies, scrolled
+    /// with it (ADR 123).
+    copy: Option<Area>,
     /// The bindings it lists the keys that matter as, how copying was
     /// typed, and how keys were named, where it lists them (ADR 120).
     keys: Option<(omorfos_config::Keys, Option<&'static str>, KeyNames)>,
@@ -5883,18 +5888,18 @@ impl About {
         let says = (words.say("copy", &[]), words.say("copied", &[]));
         let version = env!("CARGO_PKG_VERSION");
         let heading = words.say("keys-heading", &[]);
-        let (list, head, keys) = match content {
+        let (list, head, copy, keys) = match content {
             Shows::About(system) => {
                 let credits = omorfos_core::credits(CREDITS);
                 let listed = (system, credits.as_slice());
-                let list = paint::about_list((text, words), theme, listed, (room, scale));
                 let copy = paint::about_copy_size(text, theme, (&says.0, &says.1));
+                let looks = (room, copy, scale);
+                let (list, copy) = paint::about_list((text, words), theme, listed, looks);
                 let head = paint::Head::About {
                     mark: mark.as_slice(),
                     version,
-                    copy,
                 };
-                (list, head, None)
+                (list, head, Some(copy), None)
             }
             Shows::Keys(config) => {
                 let groups = omorfos_config::matter::bound(config);
@@ -5904,6 +5909,7 @@ impl About {
                 (
                     list,
                     paint::Head::Titled(&heading),
+                    None,
                     Some((
                         config.keys.clone(),
                         config.copying(),
@@ -5918,7 +5924,7 @@ impl About {
         let room = tallest.saturating_sub(paint::about_head(theme, &head));
         let length = list.units().1.min(room);
         let looks = (width, length, scale);
-        let (canvas, copy, shown) = paint::about((text, words), theme, &head, looks);
+        let (canvas, shown) = paint::about((text, words), theme, &head, looks);
         let (across, down) = canvas.units();
         let left = wide.saturating_sub(across) / 2;
         let top = high.saturating_sub(down) / 2;
@@ -5942,7 +5948,7 @@ impl About {
             within,
             scale,
             area,
-            copy: copy.map(on),
+            copy,
             keys,
             pixels: Painted::new(&canvas),
             close: Painted::new(&paint::overview_close(theme, scale)),
@@ -5969,18 +5975,42 @@ impl About {
         if same {
             return;
         }
-        let Some(copy) = self.copy else {
+        let Some((.., wide, high)) = self.copy else {
             return;
         };
-        let size = (copy.size.width, copy.size.height);
+        let size = (wide, high);
         let says = (self.says.0.as_str(), self.says.1.as_str());
         let canvas = paint::about_copy(text, (&style, font), (size, self.scale), (tick, says));
         self.button = Some((style, tick, Painted::new(&canvas)));
     }
 
-    /// Whether `point` is on its button, which copies.
+    /// Whether `point` is on its button, which copies, or near enough that
+    /// a press there is taken as on it: in as much of it as is in sight of
+    /// what it lists, as that is scrolled, made at least as tall as a
+    /// press needs.
     pub(crate) fn copies_at(&self, point: DomainPoint) -> bool {
-        self.copy.is_some_and(|copy| copy.contains(point))
+        let point = Point::<f64, Logical>::from((f64::from(point.x), f64::from(point.y)));
+        // Only while some of it is to be seen: the room round it a press
+        // takes does not make one scrolled out of sight pressable.
+        let seen = self.copy_seen(0.0).is_some();
+        seen && self
+            .copy_seen(PRESSED_AT_LEAST)
+            .is_some_and(|(seen, _)| seen.contains(point))
+    }
+
+    /// Where on the screen its button that copies is, where it has one, as
+    /// what it lists is scrolled: as much of it as is in sight, made `tall`
+    /// at least, about its middle; and how far down the button that is.
+    fn copy_seen(&self, tall: f64) -> Option<(Rectangle<f64, Logical>, f64)> {
+        let (x, y, wide, high) = self.copy?;
+        let shown = logical(self.shown).to_f64();
+        let grown = (tall - f64::from(high)).max(0.0);
+        let top = shown.loc.y + f64::from(y) - self.scrolled - grown / 2.0;
+        let corner = Point::from((shown.loc.x + f64::from(x), top));
+        let size = (f64::from(wide), f64::from(high) + grown);
+        let button = Rectangle::new(corner, size.into());
+        let seen = button.intersection(shown)?;
+        Some((seen, seen.loc.y - top - grown / 2.0))
     }
 
     /// Whether `point` is on its button that closes it.
@@ -6040,12 +6070,14 @@ impl About {
         let at = Point::<i32, Logical>::from((shown.origin.x, shown.origin.y));
         let rows = (self.scrolled, shown.size.height);
         elements.extend(self.list.rows(renderer, at.to_f64(), rows, view, opacity));
-        let copy = self
-            .copy
-            .map(|copy| Point::<i32, Logical>::from((copy.origin.x, copy.origin.y)));
-        let button = self.button.as_ref().map(|(.., button)| button).zip(copy);
-        let button = button
-            .and_then(|(button, copy)| button.element(renderer, copy.to_f64(), view, opacity));
+        // The button that copies, as much of it as is in sight, scrolled
+        // with what it lists.
+        let button = self.button.as_ref().map(|(.., button)| button);
+        let seen = button.zip(self.copy_seen(0.0));
+        let button = seen.and_then(|(button, (seen, from))| {
+            let tall = seen.to_i32_round::<i32>().size.h.unsigned_abs();
+            button.rows(renderer, seen.loc, (from, tall), view, opacity)
+        });
         elements.extend(button);
         let at = Point::<i32, Logical>::from((self.area.origin.x, self.area.origin.y));
         elements.extend(self.pixels.element(renderer, at.to_f64(), view, opacity));
