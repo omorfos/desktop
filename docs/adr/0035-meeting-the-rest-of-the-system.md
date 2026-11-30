@@ -210,6 +210,13 @@ until there is a file manager here to do it.
   and applications lost their settings and the screen to share. A backend
   that takes its name ends a start pending for it, so starting both
   afresh, whether or not they run, leaves nothing of the kind behind.
+  It is done before the graphical session is brought up, what is left of
+  one from before being stopped first, the graphical session by name so
+  that its services, the portals among them, have stopped before the stop
+  returns, not later as systemd finds it unneeded: a program started with
+  the graphical session, as Ghostty's service is, reads the desktop's
+  settings once as it starts, and finding no portal then, read GNOME's
+  own for as long as it ran (#205).
 
 **The question is the backend's own.** Asked for a picture, it puts a
 question in the middle of the screen, over everything and with the

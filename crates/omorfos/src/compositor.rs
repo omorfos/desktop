@@ -7209,6 +7209,9 @@ struct Appearance {
     size: DomainSize,
     /// How far the bottom corners are rounded.
     radius: u32,
+    /// The end of the titlebar its buttons stand at, which the theme does
+    /// not say but `appearance.buttons` does.
+    side: omorfos_core::Side,
     theme: Theme,
     scale: Scale,
 }
@@ -7300,6 +7303,7 @@ impl Chrome {
             had.titles == frame.titles
                 && had.looks == looks
                 && (had.size, had.radius, had.scale) == (size, radius, scale)
+                && had.side == decoration.side()
                 && had.theme == *theme
         };
         let kept = cached.filter(same);
@@ -7312,6 +7316,7 @@ impl Chrome {
                 looks,
                 size,
                 radius,
+                side: decoration.side(),
                 theme: theme.clone(),
                 scale,
             };

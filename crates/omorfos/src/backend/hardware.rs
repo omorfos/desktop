@@ -654,8 +654,17 @@ fn set_components(compositor: &mut Compositor) {
 /// has its name, the GTK backend and then the portal service are started
 /// afresh, each by itself so that one not installed does not keep the
 /// other from starting: a backend that takes its name ends whatever start
-/// was pending for it. What the session is told of is handed to the shell
-/// as arguments, never as text for the shell to read.
+/// was pending for it.
+///
+/// That is done before the graphical session is brought up, and what is
+/// left of one from before is stopped first: the graphical session itself
+/// by name, so that its services, the portals among them, have stopped
+/// before the stop returns, rather than as systemd later finds it unneeded,
+/// which could take the portals just started. A program started with the
+/// graphical session, as Ghostty's service is, reads the desktop's settings
+/// once as it starts, and finding no portal then, read GNOME's own instead
+/// for as long as it ran (#205). What the session is told of is handed to
+/// the shell as arguments, never as text for the shell to read.
 fn announce_session(compositor: &mut Compositor) {
     let told = compositor.environment_to_tell().unwrap_or_default();
     // Started again in the same login, D-Bus and systemd have been told of
@@ -669,10 +678,11 @@ fn announce_session(compositor: &mut Compositor) {
     let told = told.into_iter();
     let told = told.map(|(name, value)| format!("{name}={}", value.to_string_lossy()));
     let script = "dbus-update-activation-environment --systemd \"$@\"; \
-                  systemctl --user restart omorfos-session.target; \
+                  systemctl --user stop omorfos-session.target graphical-session.target; \
                   gdbus wait --session --timeout 10 org.freedesktop.impl.portal.desktop.omorfos \
                   && { systemctl --user restart xdg-desktop-portal-gtk.service; \
-                       systemctl --user restart xdg-desktop-portal.service; }; true";
+                       systemctl --user restart xdg-desktop-portal.service; }; \
+                  systemctl --user start omorfos-session.target; true";
     let arguments = ["-c", script, "sh"]
         .map(str::to_owned)
         .into_iter()

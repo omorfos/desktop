@@ -903,6 +903,30 @@ fn with_the_buttons_on_the_right_they_read_minimize_maximize_close_and_do_the_sa
 }
 
 #[test]
+fn the_buttons_go_to_the_other_side_at_once_when_the_setting_changes() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    session.open_decorated(&mut client, "first", (200, 100), RED);
+    let right = i32::try_from(first_frame(&session).geometry.right()).unwrap();
+    let at_right = (right - CLOSE.0, CLOSE.1);
+    let close = |session: &mut Session| {
+        let picture = session.draw();
+        (
+            picture.at(CLOSE.0, CLOSE.1),
+            picture.at(at_right.0, at_right.1),
+        )
+    };
+    assert_eq!(close(&mut session).0, BUTTONS[0], "at the left first");
+    // The window draws nothing meanwhile: its frame is the compositor's.
+    session.write_config("config.yaml", "appearance: { buttons: right }\n");
+    session.compositor_mut().reload_config();
+    session.step();
+    let (left, right) = close(&mut session);
+    assert_eq!(right, BUTTONS[0], "at the right");
+    assert_ne!(left, BUTTONS[0], "and gone from the left");
+}
+
+#[test]
 fn a_button_does_nothing_unless_the_pointer_is_let_go_on_it() {
     let mut session = Session::new();
     let mut client = session.connect();
