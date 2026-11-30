@@ -521,10 +521,13 @@ fn with_motion_reduced_the_time_and_who_is_to_unlock_come_into_view_in_their_pla
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::with_config(&[moving, reduced]);
     let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    // Held at one moment: a minute that began meanwhile would draw other
+    // digits, whose ink can begin a row higher (#251).
+    let held = Instant::now();
     let mut tops = Vec::new();
     for shown in 1..30 {
         session.send_frames(Duration::from_millis(shown * 16));
-        settle(&mut session, &mut lock);
+        settle_at(&mut session, &mut lock, held);
         tops.push(bands(&mut session).first().map(|band| band.0));
     }
     let last = *tops.last().unwrap();
