@@ -154,15 +154,20 @@ fn press(session: &mut Session, code: Keycode) {
 /// as the screen has room for, which is three, as many as the programs
 /// `launcher` offers.
 fn corner() -> (i32, i32) {
+    corner_at(HEIGHT)
+}
+
+/// The same, on a screen `height` units tall and as wide as the session's.
+fn corner_at(height: i32) -> (i32, i32) {
     let theme = Theme::default();
     let mut picker = Picker::new(
         Vec::new(),
         omorfos_config::Launcher::default(),
         Numbers::Point,
     );
-    picker.fit(&theme, HEIGHT.unsigned_abs());
+    picker.fit(&theme, height.unsigned_abs());
     let (width, _) = picker.size(&theme);
-    let top = picker.top(&theme, HEIGHT.unsigned_abs());
+    let top = picker.top(&theme, height.unsigned_abs());
     ((WIDTH - width.cast_signed()) / 2, top.cast_signed())
 }
 
@@ -908,16 +913,18 @@ fn escape_closes_the_launcher_and_starts_nothing() {
 }
 
 #[test]
-fn the_pointer_over_the_empty_launcher_offers_the_modes_and_a_click_goes_to_one() {
+fn the_pointer_moving_over_the_launcher_offers_the_modes_over_it_and_a_click_goes_to_one() {
     let mut session = Session::new();
     let mut launcher = launcher(&mut session);
-    settle(&mut session, &mut launcher);
+    let at = Duration::from_millis;
+    settle_at(&mut session, &mut launcher, at(0));
     let motion = |session: &mut Session, (x, y): (i32, i32)| {
         let (x, y) = (f64::from(x), f64::from(y));
         session.compositor_mut().input(Input::Motion { x, y }, 0);
     };
-    // Where the launcher's own drawing has the button for every program,
-    // once the pointer is over it.
+    // Where the launcher's own drawing has the button for every program on
+    // its modes, once they are shown: on glass of their own, in the middle
+    // across, 8 over the launcher's top (ADR 123).
     let theme = Theme::default();
     let mut picker = Picker::new(
         Vec::new(),
@@ -926,36 +933,54 @@ fn the_pointer_over_the_empty_launcher_offers_the_modes_and_a_click_goes_to_one(
     );
     // In the language the launcher speaks, as wide as its words.
     picker.speak(&omorfos_i18n::Words::of(&omorfos_i18n::LAUNCHER));
-    let (x, y) = field_middle();
-    let (left, top) = corner();
+    picker.hover(true);
     let text = &mut Text::new();
-    picker.hover(Some((x - left, y - top)), &theme, text);
+    let (wide_modes, tall_modes) = picker.modes_size(&theme, text).unwrap();
+    let (_, top) = corner();
+    let left = (WIDTH - wide_modes.cast_signed()) / 2;
+    let over = top - 8 - tall_modes.cast_signed();
     let programs = View::Mode(omorfos_config::Mode::Programs);
     let (across, down, wide, tall) = picker.mode_area(programs, &theme, text).unwrap();
     let button = (
         left + across + wide.cast_signed() / 2,
-        top + down + tall.cast_signed() / 2,
+        over + down + tall.cast_signed() / 2,
     );
-    // Not there until the pointer comes over the launcher: the launcher's
-    // shadow is there, and then the button.
+    // Not there for a pointer that only comes onto the launcher, as one
+    // resting where it opened does: the button is shown once it moves on
+    // it.
+    let (x, y) = field_middle();
     let before = session.draw().at(button.0, button.1);
     motion(&mut session, (x, y));
+    settle_at(&mut session, &mut launcher, at(10));
+    assert_eq!(
+        session.draw().at(button.0, button.1),
+        before,
+        "not for resting"
+    );
+    motion(&mut session, (x + 6, y));
     session.eventually(|session| {
-        settle(session, &mut launcher);
+        settle_at(session, &mut launcher, at(20));
         session.draw().at(button.0, button.1) != before
     });
-    // Gone as the pointer leaves it, and back as it comes again.
+    // The launcher no taller for them: its foot as with nothing typed.
+    // They stay while the pointer crosses to them, and go 300 ms after it
+    // leaves both.
     motion(&mut session, (2, 2));
+    settle_at(&mut session, &mut launcher, at(100));
+    assert_ne!(session.draw().at(button.0, button.1), before, "still there");
+    assert_eq!(launcher.deadline(), Some(at(400)));
     session.eventually(|session| {
-        settle(session, &mut launcher);
+        settle_at(session, &mut launcher, at(400));
         session.draw().at(button.0, button.1) == before
     });
-    // Over the launcher again, which grows the row under the pointer, and
-    // down onto the button.
+    // Back over the launcher, moving, and onto the button: a click there
+    // goes to every program, keeping what is typed.
     motion(&mut session, (x, y));
-    settle(&mut session, &mut launcher);
+    motion(&mut session, (x + 6, y));
+    settle_at(&mut session, &mut launcher, at(500));
+    press(&mut session, F);
     motion(&mut session, button);
-    settle(&mut session, &mut launcher);
+    settle_at(&mut session, &mut launcher, at(510));
     for pressed in [true, false] {
         let click = Input::Button {
             button: LEFT,
@@ -963,17 +988,134 @@ fn the_pointer_over_the_empty_launcher_offers_the_modes_and_a_click_goes_to_one(
         };
         session.compositor_mut().input(click, 0);
     }
-    settle(&mut session, &mut launcher);
-    // Every program, with nothing typed, one of them lit, by Right or by
-    // the pointer now over its tile: Enter starts it, where the mode that
-    // finds everything has nothing to start with nothing typed. Not by
-    // Down, which from a tile lit on the grid's one line goes on to the
-    // row of modes.
-    press(&mut session, key::RIGHT);
+    settle_at(&mut session, &mut launcher, at(520));
+    // Every program whose name has an f, one of them lit by Down, which
+    // Enter starts.
+    press(&mut session, key::DOWN);
     press(&mut session, key::RETURN);
     assert!(settle(&mut session, &mut launcher));
-    let names = ["files", "firefox", "lens"];
+    let names = ["files", "firefox"];
     session.eventually(|session| names.iter().any(|name| mark(session, name) == "x"));
+}
+
+/// Where the modes stand over the launcher on a screen `(width, height)`
+/// units large, while they are shown: the middle of their button for every
+/// program, and their top (ADR 123).
+fn modes_place((width, height): (i32, i32)) -> ((i32, i32), i32) {
+    let theme = Theme::default();
+    let mut picker = Picker::new(
+        Vec::new(),
+        omorfos_config::Launcher::default(),
+        Numbers::Point,
+    );
+    picker.speak(&omorfos_i18n::Words::of(&omorfos_i18n::LAUNCHER));
+    picker.fit(&theme, height.unsigned_abs());
+    picker.hover(true);
+    let text = &mut Text::new();
+    let (wide, tall) = picker.modes_size(&theme, text).unwrap();
+    let left = (width - wide.cast_signed()) / 2;
+    let top = picker.top(&theme, height.unsigned_abs()).cast_signed();
+    let over = top - 8 - tall.cast_signed();
+    let programs = View::Mode(omorfos_config::Mode::Programs);
+    let (across, down, wide, tall) = picker.mode_area(programs, &theme, text).unwrap();
+    let button = (
+        left + across + wide.cast_signed() / 2,
+        over + down + tall.cast_signed() / 2,
+    );
+    (button, over)
+}
+
+#[test]
+fn up_puts_the_modes_on_the_launchers_screen_whichever_the_pointer_is_on() {
+    let mut session = Session::new();
+    let other = session.add_output((800, 600));
+    // The pointer is on the second screen, so that is where it opens.
+    let on_second = Input::Motion {
+        x: f64::from(WIDTH + 400),
+        y: 300.0,
+    };
+    session.compositor_mut().input(on_second, 0);
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    let (button, _) = modes_place((800, 600));
+    let before = session.draw_on(1).at(button.0, button.1);
+    // The pointer gone to the first screen, and Up from the field: the
+    // modes over the launcher, on its screen, and none on the first.
+    let on_first = Input::Motion { x: 100.0, y: 100.0 };
+    session.compositor_mut().input(on_first, 0);
+    settle(&mut session, &mut launcher);
+    let (there, _) = modes_place((WIDTH, HEIGHT));
+    let first = session.draw_on(0).at(there.0, there.1);
+    press(&mut session, UP);
+    session.eventually(|session| {
+        settle(session, &mut launcher);
+        session.draw_on(1).at(button.0, button.1) != before
+    });
+    assert_eq!(session.draw_on(0).at(there.0, there.1), first);
+    // Its screen gone, the launcher is done with, its modes and all.
+    session.compositor_mut().remove_output(&other);
+    assert!(settle(&mut session, &mut launcher));
+}
+
+#[test]
+fn a_press_between_the_modes_and_the_launcher_closes_it() {
+    let mut session = Session::new();
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    let (button, _) = modes_place((WIDTH, HEIGHT));
+    let before = session.draw().at(button.0, button.1);
+    press(&mut session, UP);
+    session.eventually(|session| {
+        settle(session, &mut launcher);
+        session.draw().at(button.0, button.1) != before
+    });
+    // In the room of 8 between them and the launcher's top.
+    let (_, top) = corner();
+    click(&mut session, button.0, top - 4);
+    assert!(settle(&mut session, &mut launcher));
+}
+
+#[test]
+fn no_modes_are_shown_on_a_screen_with_no_room_for_them_over_the_launcher() {
+    // Half as large in units of layout, its scale being 2.
+    let mut session = Session::with_config(&[("config.yaml", "output: { scale: 2 }\n")]);
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    let (_, top) = corner_at(HEIGHT / 2);
+    let above = |session: &mut Session| {
+        let picture = session.draw();
+        let rows = 0..(2 * top).unsigned_abs();
+        rows.map(|y| picture.at(WIDTH / 2, y.cast_signed()))
+            .collect::<Vec<_>>()
+    };
+    let before = above(&mut session);
+    press(&mut session, UP);
+    settle(&mut session, &mut launcher);
+    session.advance(Duration::from_millis(300));
+    assert_eq!(above(&mut session), before, "nothing over the launcher");
+}
+
+#[test]
+fn the_modes_move_with_the_launcher_as_its_screen_changes_size() {
+    let mut session = Session::new();
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    press(&mut session, UP);
+    let (button, _) = modes_place((WIDTH, HEIGHT));
+    let ground = session.draw().at(button.0, 2);
+    session.eventually(|session| {
+        settle(session, &mut launcher);
+        session.draw().at(button.0, button.1) != ground
+    });
+    // Taller, the launcher's top is lower, and its modes with it.
+    session.resize_output((WIDTH, HEIGHT + 200));
+    let (lower, _) = modes_place((WIDTH, HEIGHT + 200));
+    assert!(lower.1 > button.1 + 40, "{lower:?} under {button:?}");
+    session.eventually(|session| {
+        settle(session, &mut launcher);
+        let picture = session.draw();
+        picture.at(lower.0, lower.1) != ground && picture.at(button.0, button.1) == ground
+    });
 }
 
 #[test]
@@ -1821,9 +1963,9 @@ fn the_cursor_blinks_from_the_last_key_unless_nothing_is_to_move() {
     assert_eq!(launcher.deadline(), Some(at(500)));
     settle_at(&mut session, &mut launcher, at(500));
     assert!(!cursor(&mut session), "off");
-    // A key shows it at once.
+    // A key shows it at once: Down, which with nothing listed changes
+    // nothing else, where Up would go on to the modes (ADR 123).
     press(&mut session, DOWN);
-    press(&mut session, UP);
     settle_at(&mut session, &mut launcher, at(700));
     assert!(cursor(&mut session));
     assert_eq!(launcher.deadline(), Some(at(1200)));

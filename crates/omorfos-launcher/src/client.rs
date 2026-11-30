@@ -24,7 +24,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use wayland_client::backend::ReadEventsGuard;
 use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer, wl_keyboard,
-    wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+    wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::fractional_scale::v1::client::{
@@ -207,6 +207,7 @@ impl Launcher {
         let handled = handled.map(drop).map_err(Failure::from);
         self.shell.take_paste();
         self.shell.repeat(now);
+        self.shell.linger(now);
         // A row on its way to another look is drawn again as it goes, and
         // the cursor as it blinks.
         self.shell.stale |= self.shell.motion.due(now);
@@ -269,16 +270,23 @@ impl Launcher {
             .shell
             .gliding(now)
             .then(|| now.saturating_add(Motion::FRAME));
+        // The modes going, once the pointer has had its time to cross.
+        let lingers = self.shell.leaving.map(|left| left.saturating_add(LINGERS));
         held.into_iter()
             .chain(drawn)
             .chain(blinks)
             .chain(glides)
+            .chain(lingers)
             .min()
     }
 }
 
 /// How long the launcher takes to glide from one size to the next.
 const GLIDES: Duration = Duration::from_millis(200);
+
+/// How long the modes stay after the pointer leaves the launcher and them,
+/// so that it can cross the room between the two (ADR 123).
+const LINGERS: Duration = Duration::from_millis(300);
 
 /// Slides the lit row's ground, `lit`, to the row lit at `now` in what
 /// `picker` shows under `theme`, from the row lit before, if the launcher
@@ -392,6 +400,16 @@ pub(crate) fn run(
     })
 }
 
+/// What the launcher's surfaces are made with: the compositor, shared
+/// memory, layer shell and viewporter.
+type Globals<'a> = (
+    (&'a wl_compositor::WlCompositor, &'a wl_shm::WlShm),
+    (
+        &'a zwlr_layer_shell_v1::ZwlrLayerShellV1,
+        &'a wp_viewporter::WpViewporter,
+    ),
+);
+
 /// What the Wayland connection's events act on.
 struct Shell {
     compositor: Option<wl_compositor::WlCompositor>,
@@ -415,6 +433,12 @@ struct Shell {
     backdrop: Option<Backdrop>,
     /// The launcher's box, once there is everything needed to make it.
     face: Option<Face>,
+    /// The modes, on a surface of their own over the box, while they are
+    /// shown (ADR 123).
+    modes: Option<Modes>,
+    /// The screen the box is on, once the compositor has said, which the
+    /// modes are put on too.
+    output: Option<wl_output::WlOutput>,
     picker: Picker,
     icons: Icons,
     theme: Theme,
@@ -432,6 +456,12 @@ struct Shell {
     held: Option<(u32, Duration)>,
     /// Where on the launcher the pointer is, while it is on it.
     over: Option<(i32, i32)>,
+    /// Where on the modes the pointer is, while it is on them rather than
+    /// on the box.
+    over_modes: Option<(i32, i32)>,
+    /// When the pointer left the box or the modes, while the modes stay
+    /// for it to cross between them.
+    leaving: Option<Duration>,
     /// Whether it has moved since the launcher last changed size under it.
     rest: Rest,
     /// How far it has been scrolled since it last went by a row, downwards.
@@ -459,11 +489,32 @@ struct Shell {
     done: bool,
 }
 
-/// Which of the launcher's two surfaces something is about.
+/// Which of the launcher's surfaces something is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Which {
     Backdrop,
     Box,
+    Modes,
+}
+
+impl Modes {
+    /// Takes the surface down.
+    fn destroy(self) {
+        self.layer.destroy();
+        self.sheet.destroy();
+    }
+}
+
+/// The modes, on a surface of their own over the launcher's box.
+struct Modes {
+    sheet: Sheet,
+    layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    /// How large it was last asked to be, and how far from the top of the
+    /// screen.
+    size: (u32, u32),
+    top: u32,
+    /// Whether the compositor has said the surface may be drawn on.
+    ready: bool,
 }
 
 /// The surface behind the launcher's box, as large as the screen.
@@ -563,6 +614,8 @@ impl Shell {
             pasting: None,
             backdrop: None,
             face: None,
+            modes: None,
+            output: None,
             picker,
             icons,
             theme,
@@ -573,6 +626,8 @@ impl Shell {
             repeating: None,
             held: None,
             over: None,
+            over_modes: None,
+            leaving: None,
             rest: Rest::Moved,
             scrolled: 0.0,
             commands,
@@ -648,7 +703,6 @@ impl Shell {
         // goes over.
         let (theme, text) = (&self.theme, &mut self.text);
         self.stale |= self.picker.drag(x, y, theme, text);
-        self.stale |= self.picker.hover(Some((x, y)), theme, text);
         // A row that came under a pointer at rest, as the list grew, is
         // not chosen by it until it moves.
         let from = match self.rest {
@@ -664,11 +718,55 @@ impl Shell {
         self.picker.pressed_over(x, y, &self.theme, &mut self.text);
     }
 
-    /// Takes in the pointer leaving the launcher, which hides the row of
-    /// modes.
+    /// Takes in the pointer leaving the box or the modes: the modes stay
+    /// for a while, for it to cross to the other.
     fn left(&mut self) {
         self.over = None;
-        self.stale |= self.picker.hover(None, &self.theme, &mut self.text);
+        self.over_modes = None;
+        let (theme, text) = (&self.theme, &mut self.text);
+        self.stale |= self.picker.point_modes(None, theme, text);
+        self.picker.pressed_over_modes(None, theme, text);
+        self.leaving = Some(self.now);
+    }
+
+    /// Takes in the pointer moving to a point of the modes, in their own
+    /// units: it marks the mode it is over, and keeps them shown.
+    fn moved_on_modes(&mut self, x: f64, y: f64) {
+        let at = (whole(x), whole(y));
+        self.over_modes = Some(at);
+        let (theme, text) = (&self.theme, &mut self.text);
+        self.stale |= self.picker.point_modes(Some(at), theme, text);
+        self.stale |= self.picker.hover(true);
+        self.picker.pressed_over_modes(Some(at), theme, text);
+    }
+
+    /// Hides the modes at `now` if the pointer left the box and them long
+    /// enough ago without coming back to either.
+    fn linger(&mut self, now: Duration) {
+        if self
+            .leaving
+            .is_some_and(|left| now >= left.saturating_add(LINGERS))
+        {
+            self.leaving = None;
+            self.stale |= self.picker.hover(false);
+        }
+    }
+
+    /// Whether `surface` is the modes'. The backdrop takes no pointer, so
+    /// what the pointer is on that is not the modes is the box.
+    fn is_modes(&self, surface: &wl_surface::WlSurface) -> bool {
+        let modes = self.modes.as_ref().map(|modes| modes.sheet.surface());
+        modes == Some(surface)
+    }
+
+    /// Takes in the pointer moving to a point of the box or of the modes,
+    /// whichever it is on, in that one's own units.
+    fn moved_on(&mut self, x: f64, y: f64) {
+        if self.over_modes.is_some() {
+            self.moved_on_modes(x, y);
+        } else {
+            self.moved(x, y);
+        }
     }
 
     /// Takes in a scroll of the wheel or the touchpad, `by` so far downwards:
@@ -879,42 +977,11 @@ impl Shell {
         self.picker.fit(&self.theme, screen);
         let (width, height) = self.picker.size(&self.theme);
         let top = self.picker.top(&self.theme, screen);
-        let face = self.face.take().unwrap_or_else(|| {
-            let surface = compositor.create_surface(handle, ());
-            // On the screen the compositor chooses, which is the one the
-            // pointer is on, above everything, with the keyboard to itself.
-            let layer = layers.get_layer_surface(
-                &surface,
-                None,
-                zwlr_layer_shell_v1::Layer::Overlay,
-                "launcher".to_owned(),
-                handle,
-                Which::Box,
-            );
-            // Its top stays where it is put, and it grows and shrinks
-            // downwards, so that what is typed does not move; it is put
-            // from the very top of the screen, panels and all, as the
-            // backdrop covers it.
-            layer.set_anchor(zwlr_layer_surface_v1::Anchor::Top);
-            layer.set_exclusive_zone(-1);
-            layer.set_margin(top.cast_signed(), 0, 0, 0);
-            layer.set_size(width, height);
-            let exclusive = zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive;
-            layer.set_keyboard_interactivity(exclusive);
-            let viewport = viewporter.get_viewport(&surface, handle, ());
-            scales.get_fractional_scale(&surface, handle, ());
-            // The compositor answers this by saying it may be drawn on.
-            surface.commit();
-            Face {
-                sheet: Sheet::new(surface, viewport),
-                layer,
-                size: (width, height),
-                top,
-                ready: false,
-                scale: Scale::ONE,
-                glide: (glide_at(width), glide_at(height)),
-            }
-        });
+        let made = (compositor, layers, (viewporter, scales));
+        let face = self
+            .face
+            .take()
+            .unwrap_or_else(|| make_face(made, (width, height), top, handle));
         let face = self.face.insert(face);
         if !face.ready {
             return behind;
@@ -950,7 +1017,132 @@ impl Shell {
         let canvas = self.picker.paint(text, look, icons, &mut self.motion);
         self.motion.end();
         // As large as it has got, in units of layout.
-        behind.and(face.sheet.put(shm, &canvas, face.size, handle))
+        let drawn = behind.and(face.sheet.put(shm, &canvas, face.size, handle));
+        let (top, scale) = (face.top, face.scale);
+        // Proxies, cheap to copy, so that the launcher is free to change.
+        let made = (
+            (compositor.clone(), shm.clone()),
+            (layers.clone(), viewporter.clone()),
+        );
+        let globals = ((&made.0.0, &made.0.1), (&made.1.0, &made.1.1));
+        drawn.and(self.show_modes(globals, (top, scale), handle))
+    }
+
+    /// Puts the modes up over the box, whose top is `top` down the screen
+    /// and which is drawn at `scale`, on the screen the box is on, while
+    /// they are shown, and takes them down when they are not (ADR 123).
+    fn show_modes(
+        &mut self,
+        ((compositor, shm), (layers, viewporter)): Globals<'_>,
+        (top, scale): (u32, Scale),
+        handle: &QueueHandle<Self>,
+    ) -> io::Result<()> {
+        let wanted = self.picker.modes_size(&self.theme, &mut self.text);
+        // Until the compositor has said which screen the box is on, they
+        // wait, so as not to be put on another.
+        let (Some(size), Some(output)) = (wanted, self.output.as_ref()) else {
+            self.modes.take().into_iter().for_each(Modes::destroy);
+            return Ok(());
+        };
+        // Over the box, with the room the theme keeps under them.
+        let room = self
+            .theme
+            .style(Part::LauncherModes, States::NONE)
+            .margin
+            .bottom;
+        let over = top.saturating_sub(size.1.saturating_add(room));
+        let modes = self.modes.get_or_insert_with(|| {
+            let surface = compositor.create_surface(handle, ());
+            let layer = layers.get_layer_surface(
+                &surface,
+                Some(output),
+                zwlr_layer_shell_v1::Layer::Overlay,
+                "launcher-modes".to_owned(),
+                handle,
+                Which::Modes,
+            );
+            // Put from the very top of the screen, panels and all, as the
+            // box is, and never given the keyboard, which the box keeps.
+            layer.set_anchor(zwlr_layer_surface_v1::Anchor::Top);
+            layer.set_exclusive_zone(-1);
+            layer.set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::None);
+            layer.set_margin(over.cast_signed(), 0, 0, 0);
+            layer.set_size(size.0, size.1);
+            let viewport = viewporter.get_viewport(&surface, handle, ());
+            surface.commit();
+            Modes {
+                sheet: Sheet::new(surface, viewport),
+                layer,
+                size,
+                top: over,
+                ready: false,
+            }
+        });
+        if (modes.size, modes.top) != (size, over) {
+            modes.layer.set_size(size.0, size.1);
+            modes.layer.set_margin(over.cast_signed(), 0, 0, 0);
+            (modes.size, modes.top) = (size, over);
+        }
+        if !modes.ready {
+            return Ok(());
+        }
+        let look = (&self.theme, scale);
+        let canvas = self
+            .picker
+            .paint_modes(&mut self.text, look, &mut self.icons);
+        canvas.map_or(Ok(()), |canvas| modes.sheet.put(shm, &canvas, size, handle))
+    }
+}
+
+/// Makes the launcher's box, `size` large and `top` down the screen: on the
+/// screen the compositor chooses, which is the one the pointer is on, above
+/// everything, with the keyboard to itself.
+fn make_face(
+    (compositor, layers, (viewporter, scales)): (
+        &wl_compositor::WlCompositor,
+        &zwlr_layer_shell_v1::ZwlrLayerShellV1,
+        (
+            &wp_viewporter::WpViewporter,
+            &wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        ),
+    ),
+    (width, height): (u32, u32),
+    top: u32,
+    handle: &QueueHandle<Shell>,
+) -> Face {
+    let surface = compositor.create_surface(handle, ());
+    // On the screen the compositor chooses, which is the one the
+    // pointer is on, above everything, with the keyboard to itself.
+    let layer = layers.get_layer_surface(
+        &surface,
+        None,
+        zwlr_layer_shell_v1::Layer::Overlay,
+        "launcher".to_owned(),
+        handle,
+        Which::Box,
+    );
+    // Its top stays where it is put, and it grows and shrinks
+    // downwards, so that what is typed does not move; it is put
+    // from the very top of the screen, panels and all, as the
+    // backdrop covers it.
+    layer.set_anchor(zwlr_layer_surface_v1::Anchor::Top);
+    layer.set_exclusive_zone(-1);
+    layer.set_margin(top.cast_signed(), 0, 0, 0);
+    layer.set_size(width, height);
+    let exclusive = zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive;
+    layer.set_keyboard_interactivity(exclusive);
+    let viewport = viewporter.get_viewport(&surface, handle, ());
+    scales.get_fractional_scale(&surface, handle, ());
+    // The compositor answers this by saying it may be drawn on.
+    surface.commit();
+    Face {
+        sheet: Sheet::new(surface, viewport),
+        layer,
+        size: (width, height),
+        top,
+        ready: false,
+        scale: Scale::ONE,
+        glide: (glide_at(width), glide_at(height)),
     }
 }
 
@@ -988,6 +1180,11 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Shell {
                 "wl_data_device_manager" => {
                     shell.clipboards = Some(registry.bind(name, version.min(3), handle, ()));
                 }
+                // So that the compositor says which screen the box is on,
+                // for the modes to be put on it too.
+                "wl_output" => {
+                    let _: wl_output::WlOutput = registry.bind(name, version.min(2), handle, ());
+                }
                 _ => {}
             }
         }
@@ -1015,11 +1212,19 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, Which> for Shell {
             backdrop.for_each(|backdrop| backdrop.size = Some((width, height)));
             let face = shell.face.iter_mut().filter(|_| *which == Which::Box);
             face.for_each(|face| face.ready = true);
+            let modes = shell.modes.iter_mut().filter(|_| *which == Which::Modes);
+            modes.for_each(|modes| modes.ready = true);
             shell.stale = true;
             return;
         }
-        // The only other thing either says is that the compositor closed
-        // it.
+        // The only other thing each says is that the compositor closed it:
+        // the box or the backdrop closes the launcher; the modes are made
+        // again as they are shown.
+        if *which == Which::Modes {
+            shell.modes.take().into_iter().for_each(Modes::destroy);
+            shell.stale = true;
+            return;
+        }
         shell.done = true;
     }
 }
@@ -1129,41 +1334,67 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
         _: &QueueHandle<Self>,
     ) {
         // A press is told only while the pointer is on it, and so has been
-        // told where it is.
+        // told where it is; the backdrop takes no pointer, so it is on the
+        // box or on the modes.
         let (x, y) = shell.over.unwrap_or((-1, -1));
+        let modes = shell.over_modes.is_some();
         match event {
-            // Only ever on the box: the backdrop takes no pointer.
             wl_pointer::Event::Enter {
+                surface,
                 surface_x,
                 surface_y,
                 ..
+            } => {
+                // Back on either, the modes stay.
+                shell.leaving = None;
+                let at = (whole(surface_x), whole(surface_y));
+                shell.over_modes = shell.is_modes(&surface).then_some(at);
+                shell.moved_on(surface_x, surface_y);
             }
-            | wl_pointer::Event::Motion {
+            wl_pointer::Event::Motion {
                 surface_x,
                 surface_y,
                 ..
-            } => shell.moved(surface_x, surface_y),
+            } => {
+                shell.moved_on(surface_x, surface_y);
+                // Moving shows the modes, as a pointer only resting where
+                // the launcher opened does not (ADR 123).
+                shell.stale |= shell.picker.hover(true);
+            }
             wl_pointer::Event::Leave { .. } => shell.left(),
             wl_pointer::Event::Axis {
                 axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
                 value,
                 ..
-            } => shell.scroll(value),
+            } if !modes => shell.scroll(value),
             wl_pointer::Event::Button {
                 button: LEFT_BUTTON,
                 state: WEnum::Value(wl_pointer::ButtonState::Pressed),
                 ..
             } => {
-                let outcome = shell.picker.click(x, y, &shell.theme, &mut shell.text);
-                shell.take(outcome);
+                let (theme, text) = (&shell.theme, &mut shell.text);
+                if modes {
+                    let (x, y) = shell.over_modes.unwrap_or((-1, -1));
+                    shell.picker.click_modes(x, y, theme, text);
+                    shell.stale = true;
+                } else {
+                    let outcome = shell.picker.click(x, y, theme, text);
+                    shell.take(outcome);
+                }
             }
             wl_pointer::Event::Button {
                 button: LEFT_BUTTON,
                 state: WEnum::Value(wl_pointer::ButtonState::Released),
                 ..
             } => {
-                let outcome = shell.picker.let_go(x, y, &shell.theme, &mut shell.text);
-                shell.take(outcome);
+                let (theme, text) = (&shell.theme, &mut shell.text);
+                if modes {
+                    shell.picker.let_go_modes(shell.over_modes, theme, text);
+                    shell.stale = true;
+                } else {
+                    let outcome = shell.picker.let_go(x, y, theme, text);
+                    shell.take(outcome);
+                }
             }
             _ => {}
         }
@@ -1237,7 +1468,30 @@ delegate_noop!(Shell: wl_region::WlRegion);
 delegate_noop!(Shell: wl_data_device_manager::WlDataDeviceManager);
 delegate_noop!(Shell: ignore wl_shm::WlShm);
 delegate_noop!(Shell: wl_shm_pool::WlShmPool);
-delegate_noop!(Shell: ignore wl_surface::WlSurface);
+delegate_noop!(Shell: ignore wl_output::WlOutput);
+
+impl Dispatch<wl_surface::WlSurface, ()> for Shell {
+    fn event(
+        shell: &mut Self,
+        _: &wl_surface::WlSurface,
+        event: wl_surface::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        // The screen the launcher is on, which the modes are put on too.
+        // The box is on one screen all its life, and the modes come only
+        // once it is told which, so the first to be told says where both
+        // are; what a surface says after, or of a screen it leaves, which
+        // is only ever as it goes, is of no interest to it.
+        if let wl_surface::Event::Enter { output } = event
+            && shell.output.is_none()
+        {
+            shell.output = Some(output);
+            shell.stale = true;
+        }
+    }
+}
 delegate_noop!(Shell: zwlr_layer_shell_v1::ZwlrLayerShellV1);
 delegate_noop!(Shell: wp_viewporter::WpViewporter);
 delegate_noop!(Shell: wp_viewport::WpViewport);

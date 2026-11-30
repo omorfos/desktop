@@ -1812,6 +1812,8 @@ mod tests {
             Part::Question,
             Part::About,
             Part::Moving,
+            // A surface of its own over the launcher (ADR 123).
+            Part::LauncherModes,
         ];
         let closing = States::NONE.with(State::Closing);
         let theme = Theme::default();
@@ -1866,22 +1868,21 @@ mod tests {
                 "{part:?}"
             );
         }
-        // The row of modes at the bottom keeps its modes as far in from
-        // the launcher's corners as their curves are from its own, so the
-        // two run evenly, and the ring round one the keyboard is on with
-        // them.
+        // The modes, on glass of their own over it (ADR 123), keep each
+        // mode as far in from their corners as its curve is from theirs, so
+        // the two run evenly, with room inside them for the ring round one
+        // the keyboard is on, which their surface would cut off.
         let modes = theme.style(Part::LauncherModes, States::NONE);
         let mode = theme.style(Part::LauncherMode, States::NONE);
-        let tall = modes.height - modes.inset().down();
-        assert!(mode.radius <= tall / 2, "a pill at most");
-        let ring = theme.style(Part::LauncherMode, States::NONE.with(State::Focused));
-        assert!(ring.outline.width + ring.outline_offset < edge + modes.inset().left);
         for (inner, side) in [
             (modes.inset().left, "left"),
+            (modes.inset().top, "top"),
             (modes.inset().bottom, "bottom"),
         ] {
-            assert_eq!(launcher.radius, edge + inner + mode.radius, "{side}");
+            assert_eq!(modes.radius, inner + mode.radius, "{side}");
         }
+        let ring = theme.style(Part::LauncherMode, States::NONE.with(State::Focused));
+        assert!(ring.outline.width + ring.outline_offset <= modes.inset().left);
     }
 
     #[test]

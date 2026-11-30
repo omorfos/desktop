@@ -62,3 +62,8 @@ key-up = Up
 key-down = Down
 key-left = Left
 key-right = Right
+
+# While the keyboard is on the modes over the launcher: Enter goes to the
+# mode it is on, and Escape goes back to what is typed.
+launcher-legend-go = { $key } Go to mode
+launcher-legend-back = { $key } Back

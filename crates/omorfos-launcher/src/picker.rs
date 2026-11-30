@@ -153,9 +153,9 @@ pub struct Picker {
     /// there, rather than on what is typed: the field has no cursor then,
     /// and every arrow walks the programs.
     listing: bool,
-    /// Whether the pointer is over the launcher, which shows the row of
-    /// modes while nothing is typed, and the mode in that row it is over.
-    hovered: bool,
+    /// Whether the modes over the launcher may be shown, and the mode the
+    /// pointer is over.
+    above: Above,
     pointed: Option<View>,
     /// The mode in the row of modes the keyboard is on, if Down has taken
     /// it there: past the last row, or from a field with nothing listed.
@@ -343,6 +343,28 @@ fn row_pitch(theme: &Theme, part: Part) -> u32 {
         let row = theme.tall(part, states, name.saturating_add(said));
         row.saturating_add(theme.style(part, states).margin.down())
     })
+}
+
+/// Whether the modes over the launcher may be shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Above {
+    /// Whether the pointer is over the launcher or them, having moved
+    /// there.
+    hovered: bool,
+    /// Whether the screen has room above the launcher for them.
+    room: bool,
+}
+
+/// The room inside the modes' border and padding, from their own top
+/// left, as tall as a mode's button; and how large a mode's sign is drawn
+/// in it.
+fn modes_row(theme: &Theme) -> (Area, u32) {
+    let modes = theme.style(Part::LauncherModes, States::NONE);
+    let style = theme.style(Part::LauncherMode, States::NONE);
+    let inside = modes.inset();
+    let tall = mode_button(theme);
+    let row = (inside.left.cast_signed(), inside.top.cast_signed(), 0, tall);
+    (row, tall.saturating_sub(style.inset().down()) / 2)
 }
 
 /// How tall a mode's button is: its line, or its key's chip where that is
@@ -585,7 +607,10 @@ impl Picker {
             pressing: Pressing::new(),
             view: View::Generic,
             listing: false,
-            hovered: false,
+            above: Above {
+                hovered: false,
+                room: true,
+            },
             on_modes: None,
             pointed: None,
             drawn: None,
@@ -779,15 +804,22 @@ impl Picker {
     /// Whether the row of modes is shown: while the pointer is over the
     /// launcher and nothing is typed, and while the keyboard is on it.
     /// Whether the line at the foot that says what the keys do is shown:
-    /// while something is listed, or nothing matches what is typed, and
-    /// the row of modes is not shown where it is.
+    /// while something is listed, or nothing matches what is typed.
     fn legend_shown(&self) -> bool {
-        !self.modes_shown() && (self.count() > 0 || self.nothing())
+        self.count() > 0 || self.nothing()
     }
 
     /// What the line at the foot says, in order: each key with the message
-    /// that says what it does, the keys of the first drawn together.
+    /// that says what it does, the keys of the first drawn together. While
+    /// the keyboard is on the modes, what the keys do there.
     fn legend(&self) -> Vec<(Vec<Named>, &'static str)> {
+        if self.on_modes.is_some() {
+            return vec![
+                (vec![ENTER_KEY], "launcher-legend-go"),
+                (vec![LEFT_KEY, RIGHT_KEY], "launcher-legend-move"),
+                (vec![ESCAPE_KEY], "launcher-legend-back"),
+            ];
+        }
         let mut said = Vec::new();
         // Enter, on what it takes, while something is found.
         let taken = self.found.get(if self.listing { self.chosen } else { 0 });
@@ -823,19 +855,33 @@ impl Picker {
         said
     }
 
+    /// Whether the modes are shown, over the launcher: while the pointer
+    /// is over the launcher or them, whatever is typed, and while the
+    /// keyboard is on them, where the screen has room for them (ADR 123).
     fn modes_shown(&self) -> bool {
-        self.on_modes.is_some() || (self.hovered && self.field.text().is_empty())
+        self.above.room && (self.on_modes.is_some() || self.above.hovered)
     }
 
-    /// Takes in where the pointer is over the launcher, or that it has
-    /// left it, which shows or hides the row of modes, and marks the mode
-    /// in it the pointer is over. `text` measures the modes' names.
-    /// Returns whether that changed anything.
-    pub fn hover(&mut self, over: Option<(i32, i32)>, theme: &Theme, text: &mut Text) -> bool {
-        let was = (self.hovered, self.pointed);
-        self.hovered = over.is_some();
-        self.pointed = over.and_then(|(x, y)| self.mode_at(x, y, theme, text));
-        was != (self.hovered, self.pointed)
+    /// Takes in that the pointer has moved over the launcher or its modes,
+    /// or has left both, which shows or hides the modes. Returns whether
+    /// that changed anything.
+    pub const fn hover(&mut self, over: bool) -> bool {
+        let was = self.above.hovered;
+        self.above.hovered = over;
+        if !over {
+            self.pointed = None;
+        }
+        was != over
+    }
+
+    /// Takes in where the pointer is over the modes, in their own units
+    /// from their top left, or that it is not over them, which marks the
+    /// mode it is over. `text` measures the modes' names. Returns whether
+    /// that changed anything.
+    pub fn point_modes(&mut self, at: Option<(i32, i32)>, theme: &Theme, text: &mut Text) -> bool {
+        let was = self.pointed;
+        self.pointed = at.and_then(|(x, y)| self.mode_at(x, y, theme, text));
+        was != self.pointed
     }
 
     /// The mode whose button in the row of modes a point is on, if the
@@ -866,7 +912,7 @@ impl Picker {
         if !self.modes_shown() {
             return Vec::new();
         }
-        let ((left, top, _, tall), side) = self.modes_row(theme);
+        let ((left, top, _, tall), side) = modes_row(theme);
         let style = theme.style(Part::LauncherMode, States::NONE);
         let font = theme.font(Part::LauncherMode, States::NONE);
         let mut across = left;
@@ -890,18 +936,21 @@ impl Picker {
 
     /// The room inside the row of modes, at the bottom, under what is
     /// listed, and how large each mode's sign is in it.
-    fn modes_row(&self, theme: &Theme) -> (Area, u32) {
-        let layout = self.layout(theme);
-        let launcher = theme.style(Part::Launcher, States::NONE);
+    /// How large the modes are drawn over the launcher, in units of
+    /// layout, if they are shown: as wide as their buttons with the room
+    /// between them, and as tall as their row, inside their border and
+    /// padding.
+    #[must_use]
+    pub fn modes_size(&self, theme: &Theme, text: &mut Text) -> Option<(u32, u32)> {
+        let buttons = self.mode_areas(theme, text);
+        let (_, last) = buttons.last()?;
         let modes = theme.style(Part::LauncherModes, States::NONE);
-        let style = theme.style(Part::LauncherMode, States::NONE);
-        let (left, _, width) = layout.list;
-        let above = layout.bare.saturating_sub(launcher.inset().bottom);
-        let top = above.saturating_add(self.tall(&layout)).cast_signed();
-        let row = inset((left, top, width, layout.modes), modes.margin);
-        let inside = inset(row, modes.inset());
-        let side = inside.3.saturating_sub(style.inset().down()) / 2;
-        (inside, side)
+        let wide = last.0.saturating_add_unsigned(last.2).unsigned_abs();
+        let wide = wide.saturating_add(modes.inset().right);
+        Some((
+            wide,
+            mode_button(theme).saturating_add(modes.inset().down()),
+        ))
     }
 
     /// Lists as many rows as fit in half of a screen `height` units tall,
@@ -914,6 +963,9 @@ impl Picker {
         let room = (height / 2).saturating_sub(above) / layout.pitch.max(1);
         self.room = usize::try_from(room).unwrap_or(usize::MAX).max(1);
         self.top = self.top.min(self.last_top());
+        // The modes, and the room the theme keeps under them, over the
+        // launcher's top.
+        self.above.room = self.top(theme, height) >= layout.modes;
     }
 
     /// How large the launcher is under `theme`, in units of layout: as
@@ -921,9 +973,7 @@ impl Picker {
     #[must_use]
     pub fn size(&self, theme: &Theme) -> (u32, u32) {
         let layout = Layout::of(theme, self.grid());
-        let modes = if self.modes_shown() {
-            layout.modes
-        } else if self.legend_shown() {
+        let modes = if self.legend_shown() {
             layout.legend
         } else {
             0
@@ -1171,22 +1221,23 @@ impl Picker {
             Key::All => self.change(Edit::All),
             Key::Copy => return self.copy(false),
             Key::Cut => return self.copy(true),
+            // Up from what is typed takes the keyboard to the modes over
+            // the launcher, where there is room for them (ADR 123).
+            Key::Up if !self.listing => {
+                if self.above.room {
+                    self.on_modes = Some(self.view);
+                }
+            }
             // Up from the first line gives what is typed the keyboard
             // back.
             Key::Up if self.line_of(self.chosen).0 <= self.head().0 => {
                 self.give_field_the_keyboard();
             }
             Key::Up => self.move_lines(-1),
-            // Down from the field lights the first program, and goes on
-            // from there.
-            // Past the last line, and from a field with nothing listed,
-            // it takes the keyboard to the row of modes.
-            Key::Down if self.leads_to_modes() => {
-                self.listing = false;
-                self.on_modes = Some(self.view);
-            }
+            // Down from the field lights the first program, if there is
+            // one, and goes on from there, stopping at the last line.
             Key::Down if self.listing => self.move_lines(1),
-            Key::Down => self.listing = true,
+            Key::Down => self.listing = self.count() > 0,
             Key::Enter => return self.start(),
             // Escape takes away what is typed first (ADR 122); then, in a
             // mode, it goes back to everything, and only there closes the
@@ -1205,11 +1256,10 @@ impl Picker {
         Outcome::Stay
     }
 
-    /// Takes a key while the keyboard is on the mode `on` in the row of
-    /// modes: Left and Right walk the modes, Enter goes to the one it is
-    /// on, and Up and Escape leave the row, back to the last row lit or
-    /// to the field. Anything else, as typing, is for the field, which
-    /// takes the keyboard back: None for those.
+    /// Takes a key while the keyboard is on the mode `on` among the modes:
+    /// Left and Right walk the modes, Enter goes to the one it is on, and
+    /// Down and Escape go back to the field. Anything else, as typing, is
+    /// for the field, which takes the keyboard back: None for those.
     fn key_on_modes(&mut self, on: View, key: &Key) -> Option<Outcome> {
         match key {
             Key::Edit(Edit::Move {
@@ -1226,38 +1276,22 @@ impl Picker {
                 self.on_modes = views.get(next).copied().or(Some(on));
             }
             Key::Enter => self.set_view(on),
-            Key::Up => {
-                self.on_modes = None;
-                self.listing = self.count() > 0;
-            }
-            Key::Escape => self.give_field_the_keyboard(),
-            Key::Down => {}
+            Key::Down | Key::Escape => self.give_field_the_keyboard(),
+            Key::Up => {}
             _ => return None,
         }
         Some(Outcome::Stay)
     }
 
-    /// Takes a key that is held, again: as [`Picker::key`], but Down
-    /// does not go on to the row of modes, which only a key pressed anew
-    /// reaches, so that Down held stops at the last row, and Enter after
-    /// it starts what is lit there.
+    /// Takes a key that is held, again: as [`Picker::key`], but Up does
+    /// not go on from what is typed to the modes, which only a key pressed
+    /// anew reaches, so that Up held stops at the field, as Down held stops
+    /// at the last row.
     pub fn key_again(&mut self, key: Key) -> Outcome {
-        if matches!(key, Key::Down) && self.leads_to_modes() {
+        if matches!(key, Key::Up) && !self.listing && self.on_modes.is_none() {
             return Outcome::Stay;
         }
         self.key(key)
-    }
-
-    /// Whether Down goes on to the row of modes: from the last line of
-    /// what is found, and from the field while nothing is.
-    fn leads_to_modes(&self) -> bool {
-        let last = self.line_of(self.chosen).0.saturating_add(1) >= self.lines();
-        self.on_modes.is_none()
-            && if self.listing {
-                last
-            } else {
-                self.count() == 0
-            }
     }
 
     /// Chooses the program whose row a point of the launcher is on, if it
@@ -1280,18 +1314,51 @@ impl Picker {
         self.chosen = 0;
     }
 
-    /// What a press at a point of the launcher is on, but for the field.
-    fn spot_at(&self, x: i32, y: i32, theme: &Theme, text: &mut Text) -> Option<Spot> {
-        let mode = self.mode_at(x, y, theme, text).map(Spot::Mode);
-        mode.or_else(|| self.row_at(x, y, theme).map(Spot::Row))
+    /// What a press at a point of the launcher is on, but for the field:
+    /// a program's row, or with `modes` a mode, at a point of the modes.
+    fn spot_at(
+        &self,
+        (x, y): (i32, i32),
+        modes: bool,
+        (theme, text): (&Theme, &mut Text),
+    ) -> Option<Spot> {
+        if modes {
+            self.mode_at(x, y, theme, text).map(Spot::Mode)
+        } else {
+            self.row_at(x, y, theme).map(Spot::Row)
+        }
     }
 
     /// Takes the pointer moving to a point of the launcher while its
     /// button may be held: what it went down on is pressed while the
     /// pointer is on it.
     pub fn pressed_over(&mut self, x: i32, y: i32, theme: &Theme, text: &mut Text) {
-        let spot = self.spot_at(x, y, theme, text);
+        let spot = self.spot_at((x, y), false, (theme, text));
         self.pressing.moved(spot);
+    }
+
+    /// The same, at a point of the modes, or off them where `at` is none.
+    pub fn pressed_over_modes(&mut self, at: Option<(i32, i32)>, theme: &Theme, text: &mut Text) {
+        let spot = at.and_then(|at| self.spot_at(at, true, (theme, text)));
+        self.pressing.moved(spot);
+    }
+
+    /// Takes the pointer's button going down at a point of the modes: on a
+    /// mode, it holds that until the button is let go (ADR 113).
+    pub fn click_modes(&mut self, x: i32, y: i32, theme: &Theme, text: &mut Text) {
+        let spot = self.spot_at((x, y), true, (theme, text));
+        self.pressing.press(spot);
+    }
+
+    /// Takes the pointer's button being let go at a point of the modes, or
+    /// off them where `at` is none: on the mode it went down on, it goes
+    /// to that mode, keeping what is typed.
+    pub fn let_go_modes(&mut self, at: Option<(i32, i32)>, theme: &Theme, text: &mut Text) {
+        self.release();
+        let spot = at.and_then(|at| self.spot_at(at, true, (theme, text)));
+        if let Some(Spot::Mode(view)) = self.pressing.release(spot) {
+            self.set_view(view);
+        }
     }
 
     /// Takes the pointer's button going down at a point of the launcher:
@@ -1310,7 +1377,7 @@ impl Picker {
             self.field.place(at, false);
             return Outcome::Stay;
         }
-        let spot = self.spot_at(x, y, theme, text);
+        let spot = self.spot_at((x, y), false, (theme, text));
         self.pressing.press(spot);
         Outcome::Stay
     }
@@ -1321,17 +1388,13 @@ impl Picker {
     /// does nothing.
     pub fn let_go(&mut self, x: i32, y: i32, theme: &Theme, text: &mut Text) -> Outcome {
         self.release();
-        let spot = self.spot_at(x, y, theme, text);
+        let spot = self.spot_at((x, y), false, (theme, text));
         match self.pressing.release(spot) {
-            Some(Spot::Mode(view)) => {
-                self.set_view(view);
-                Outcome::Stay
-            }
             Some(Spot::Row(row)) => {
                 self.chosen = row;
                 self.start()
             }
-            None => Outcome::Stay,
+            Some(Spot::Mode(_)) | None => Outcome::Stay,
         }
     }
 
@@ -1541,7 +1604,6 @@ impl Picker {
             let nothing = words.say("nothing-matches", &typed);
             text.draw(&mut *canvas, &nothing, area, said.color, font);
         }
-        self.paint_modes(&mut *canvas, (text, icons, scale), theme);
         if self.legend_shown() {
             self.paint_legend(&mut *canvas, (text, words), (icons, scale), theme);
         }
@@ -1652,31 +1714,23 @@ impl Picker {
         places
     }
 
-    /// Draws the row of modes, if it is shown: a hairline over it, and
-    /// each mode's sign, name and digit, the one shown lit and the one
-    /// under the pointer marked.
-    fn paint_modes(
+    /// Draws the modes, if they are shown, for the surface of their own
+    /// over the launcher: their glass, and each mode's sign, name and
+    /// digit, the one shown lit, the one under the pointer marked and the
+    /// one the keyboard is on ringed (ADR 123).
+    #[must_use]
+    pub fn paint_modes(
         &self,
-        canvas: &mut Canvas,
-        (text, icons, scale): (&mut Text, &mut Icons, Scale),
-        theme: &Theme,
-    ) {
-        let buttons = self.mode_areas(theme, text);
+        text: &mut Text,
+        (theme, scale): (&Theme, Scale),
+        icons: &mut Icons,
+    ) -> Option<Canvas> {
+        let (width, height) = self.modes_size(theme, text)?;
+        let mut canvas = Canvas::scaled(width, height, scale);
         let modes = theme.style(Part::LauncherModes, States::NONE);
-        let ((left, top, width, _), side) = self.modes_row(theme);
-        if !buttons.is_empty() {
-            let (left, top) = (
-                left.saturating_sub_unsigned(modes.inset().left),
-                top.saturating_sub_unsigned(modes.inset().top),
-            );
-            let row = (
-                left,
-                top,
-                width.saturating_add(modes.inset().across()),
-                self.layout(theme).modes,
-            );
-            canvas.draw_box(inset(row, modes.margin), &modes);
-        }
+        canvas.draw_box((0, 0, width, height), &modes);
+        let (_, side) = modes_row(theme);
+        let buttons = self.mode_areas(theme, text);
         for (number, (view, area)) in buttons.into_iter().enumerate() {
             let shown = view == self.view;
             let states = States::NONE
@@ -1699,7 +1753,7 @@ impl Picker {
                 wide.saturating_sub(after),
                 tall,
             );
-            text.draw(canvas, name, at, style.color, font);
+            text.draw(&mut canvas, name, at, style.color, font);
             // The key that goes to it in a chip, dim but on the mode shown:
             // the sign of the key held, and the digit; unless the theme
             // leaves it out.
@@ -1730,8 +1784,9 @@ impl Picker {
             drawn.for_each(|image| canvas.draw_image((left, sign_top, KEYCAP, KEYCAP), image));
             let after_sign = left.saturating_add_unsigned(KEYCAP + KEYS_BETWEEN);
             let at = (after_sign, top, inner, high);
-            text.draw(canvas, &digit, at, key.color, key_font);
+            text.draw(&mut canvas, &digit, at, key.color, key_font);
         }
+        Some(canvas)
     }
 
     /// Draws a row of the list at `place`: `name`, what it `says` under
@@ -2473,8 +2528,13 @@ mod tests {
     #[test]
     fn the_arrows_choose_among_the_programs_that_match() {
         let mut picker = every();
+        // Up from what is typed goes to the modes over the launcher, and
+        // Down back from them (ADR 123), lighting none.
         assert_eq!(picker.key(Key::Up), Outcome::Stay);
-        assert_eq!(picker.chosen(), Some("Calculator"), "there is none above");
+        assert!(picker.on_modes.is_some());
+        picker.key(Key::Down);
+        assert!(picker.on_modes.is_none());
+        assert_eq!(picker.chosen(), Some("Calculator"), "none lit");
         // The first Down lights the first, and the next go on from it.
         picker.key(Key::Down);
         assert_eq!(picker.chosen(), Some("Calculator"));
@@ -3432,15 +3492,15 @@ mod tests {
         picker.key(across(Way::Back));
         typed(&mut picker, "x");
         assert_eq!(picker.query(), "fxi");
-        // With nothing to walk, Down takes the keyboard on to the row of
-        // modes, and typing there types at the cursor.
+        // With nothing to walk, Down leaves the keyboard with what is
+        // typed, its cursor where it was, and Left goes on moving it.
         let mut none = several();
         typed(&mut none, "zz");
         none.key(across(Way::Back));
         none.key(Key::Down);
         none.key(across(Way::Back));
         typed(&mut none, "y");
-        assert_eq!(none.query(), "zyz");
+        assert_eq!(none.query(), "yzz");
     }
 
     #[test]
@@ -3639,9 +3699,7 @@ mod tests {
         // While the modes have the keyboard, Enter goes to a mode: no row
         // has the key, the first among them.
         let mut modes = every();
-        for _ in 0..12 {
-            modes.key(Key::Down);
-        }
+        modes.key(Key::Up);
         assert!(modes.on_modes.is_some(), "the modes have the keyboard");
         assert_eq!(at(&modes, 1), surface, "not on the top hit");
     }
@@ -3739,12 +3797,17 @@ mod tests {
         assert_eq!(said(&typed_in)[1], (1, "launcher-legend-move"));
         typed_in.key(Key::Down);
         assert_eq!(said(&typed_in)[1], (4, "launcher-legend-move"));
-        // While the row of modes is shown, it has the foot.
-        for _ in 0..8 {
-            picker.key(Key::Down);
-        }
+        // While the keyboard is on the modes, Up from what is typed, what
+        // the keys do there (ADR 123).
+        picker.key(Key::Up);
         assert!(picker.on_modes.is_some());
-        assert!(!picker.legend_shown());
+        assert!(picker.legend_shown());
+        let on_modes = [
+            (1, "launcher-legend-go"),
+            (2, "launcher-legend-move"),
+            (1, "launcher-legend-back"),
+        ];
+        assert_eq!(said(&picker), on_modes);
     }
 
     #[test]
@@ -4050,7 +4113,13 @@ mod tests {
             (normal.input.3, normal.heading, normal.first_heading),
             (56, 35, 23)
         );
-        assert_eq!((normal.pitch, normal.top, normal.modes), (56, 56, 56));
+        // The modes on their own glass: a button of 33, a chip of 21 with 6
+        // over and under it, in the modes' border and padding of 8 each
+        // side, and the room of 8 under them (ADR 123).
+        assert_eq!(
+            (normal.pitch, normal.top, normal.modes),
+            (56, 56, 33 + 16 + 8)
+        );
         let large = Theme::parse(
             "launcher > input { font-size: 40pt }\n\
              launcher > list > item, launcher > list > item.top,\n\
@@ -4068,7 +4137,7 @@ mod tests {
         assert_eq!(layout.heading, 36 + 8 + 12);
         assert_eq!(layout.pitch, 36 + 36 + 16);
         assert_eq!(layout.top, 36 + 36 + 18);
-        assert_eq!(layout.modes, 36 + 24);
+        assert_eq!(layout.modes, 36 + 12 + 24);
         // The top hit by its own font, and a mode's button with its own
         // padding as well as the row's.
         let top = Theme::parse("launcher > list > item.top { font-size: 22pt }").unwrap();
@@ -4193,15 +4262,14 @@ mod tests {
         let theme = Theme::parse("launcher > modes > button > kbd { font-size: 40pt }").unwrap();
         let text = &mut Text::new();
         let mut picker = several();
-        let (x, y) = field_at(&theme);
-        picker.hover(Some((x, y)), &theme, text);
-        let canvas = still(&picker, &theme, Scale::ONE, &mut Icons::default());
+        picker.hover(true);
+        let canvas = modes_painted(&picker, &theme);
         // The chip after the name of every program's mode.
         let style = theme.style(Part::LauncherMode, States::NONE);
         let font = theme.font(Part::LauncherMode, States::NONE);
         let area = picker.mode_area(View::Mode(Mode::Programs), &theme, text);
         let (left, top, _, tall) = inset(area.unwrap_or_default(), style.inset());
-        let side = picker.modes_row(&theme).1;
+        let side = modes_row(&theme).1;
         let chip = theme.style(Part::LauncherModeKey, States::NONE);
         let key_font = theme.font(Part::LauncherModeKey, States::NONE);
         let high = chip_tall(&theme, States::NONE);
@@ -4243,6 +4311,21 @@ mod tests {
         }
     }
 
+    /// The modes as they are drawn over the launcher, under `theme`.
+    fn modes_painted(picker: &Picker, theme: &Theme) -> Canvas {
+        let drawn =
+            picker.paint_modes(&mut Text::new(), (theme, Scale::ONE), &mut Icons::default());
+        drawn.expect("the modes are shown")
+    }
+
+    /// A click at a point of the modes, in their own units: pressed and
+    /// let go there.
+    fn clicked_modes(picker: &mut Picker, (x, y): (i32, i32), theme: &Theme) {
+        let text = &mut Text::new();
+        picker.click_modes(x, y, theme, text);
+        picker.let_go_modes(Some((x, y)), theme, text);
+    }
+
     /// The middle of the button for `view` in the row of modes, while it
     /// is shown.
     fn mode_middle(picker: &Picker, view: View) -> Option<(i32, i32)> {
@@ -4255,45 +4338,45 @@ mod tests {
     }
 
     #[test]
-    fn the_modes_are_offered_at_the_bottom_while_the_pointer_is_over_an_empty_launcher() {
+    fn the_modes_are_offered_over_the_launcher_while_the_pointer_is_over_it_whatever_is_typed() {
         let theme = Theme::default();
-        let modes = theme.style(Part::LauncherModes, States::NONE);
-        let row = modes.height + modes.margin.down();
         let text = &mut Text::new();
         let mut picker = several();
+        picker.fit(&theme, 1080);
         let (_, alone) = picker.size(&theme);
-        assert_eq!(
-            mode_middle(&picker, View::Generic),
-            None,
-            "not until hovered"
-        );
-        // The pointer over the field: the row under it, at the bottom.
-        let (x, y) = field_at(&theme);
-        assert!(picker.hover(Some((x, y)), &theme, text));
-        assert_eq!(picker.size(&theme).1, alone + row);
-        let (_, down) = mode_middle(&picker, View::Generic).unwrap_or_default();
-        assert!(down.unsigned_abs() > alone - modes.inset().bottom, "{down}");
-        assert!(!picker.hover(Some((x + 1, y)), &theme, text), "nothing new");
-        // Gone while anything is typed, and back once it is taken back.
-        typed(&mut picker, "f");
-        assert_eq!(mode_middle(&picker, View::Generic), None);
-        let found = picker.size(&theme).1;
-        picker.key(BACKSPACE);
-        assert_eq!(picker.size(&theme).1, alone + row);
-        // Under what is found, in a mode that lists it with nothing typed.
-        picker.set_view(View::Mode(Mode::Programs));
-        let (_, grid) = mode_middle(&picker, View::Generic).unwrap_or_default();
-        let (_, tall) = picker.size(&theme);
-        assert!(
-            grid.unsigned_abs() > tall - row,
-            "{grid} under the grid of {tall}"
-        );
-        // And gone as the pointer leaves.
-        assert!(picker.hover(None, &theme, text));
-        assert_eq!(mode_middle(&picker, View::Generic), None);
-        picker.set_view(View::Generic);
+        assert_eq!(picker.modes_size(&theme, text), None, "not until hovered");
+        let look = (&theme, Scale::ONE);
+        let drawn = picker.paint_modes(text, look, &mut Icons::default());
+        assert!(drawn.is_none(), "nor drawn");
+        // The pointer over the launcher: the modes on their own, as tall as
+        // a mode's button in their border and padding, and the launcher no
+        // taller for them (ADR 123).
+        assert!(picker.hover(true));
+        let modes = theme.style(Part::LauncherModes, States::NONE);
+        let (_, tall) = picker.modes_size(&theme, text).expect("shown");
+        assert_eq!(tall, mode_button(&theme) + modes.inset().down());
         assert_eq!(picker.size(&theme).1, alone);
-        assert!(found > alone);
+        assert!(!picker.hover(true), "nothing new");
+        // Whatever is typed.
+        typed(&mut picker, "f");
+        assert!(picker.modes_size(&theme, text).is_some());
+        // And gone as the pointer leaves.
+        assert!(picker.hover(false));
+        assert_eq!(picker.modes_size(&theme, text), None);
+        // While the keyboard is on them, Up from what is typed, shown with
+        // no pointer.
+        picker.key(Key::Up);
+        assert!(picker.on_modes.is_some());
+        assert!(picker.modes_size(&theme, text).is_some());
+        // On a screen with no room above the launcher for them, never: and
+        // Up does nothing.
+        let mut short = several();
+        short.fit(&theme, 240);
+        assert!(short.top(&theme, 240) < Layout::new(&theme).modes);
+        short.hover(true);
+        assert_eq!(short.modes_size(&theme, text), None);
+        short.key(Key::Up);
+        assert!(short.on_modes.is_none());
     }
 
     #[test]
@@ -4301,48 +4384,68 @@ mod tests {
         let theme = Theme::default();
         let text = &mut Text::new();
         let mut picker = several();
-        let (x, y) = field_at(&theme);
-        picker.hover(Some((x, y)), &theme, text);
+        picker.hover(true);
         let lit = argb(
             theme
                 .style(Part::LauncherMode, States::NONE.with(State::Active))
                 .background,
         );
         // Near the button's left, half-way down, clear of its sign and its
-        // words.
+        // words, on the modes' own surface.
         let at = |picker: &Picker, view| {
             let (_, y) = mode_middle(picker, view).unwrap_or_default();
             let area = picker.mode_area(view, &theme, &mut Text::new());
             let (left, ..) = area.unwrap_or_default();
-            painted(picker).at(left.unsigned_abs() + 3, y.unsigned_abs())
+            modes_painted(picker, &theme).at(left.unsigned_abs() + 3, y.unsigned_abs())
         };
         assert_eq!(at(&picker, View::Generic), lit, "everything, shown");
         let programs = View::Mode(Mode::Programs);
         let unmarked = at(&picker, programs);
         assert_ne!(unmarked, lit);
         // The pointer over a mode marks it, in the theme's see-through
-        // tint over the launcher's glass.
+        // tint over the modes' glass.
         let (x, y) = mode_middle(&picker, programs).unwrap_or_default();
-        assert!(picker.hover(Some((x, y)), &theme, text));
+        assert!(picker.point_modes(Some((x, y)), &theme, text));
+        assert!(
+            !picker.point_modes(Some((x + 1, y)), &theme, text),
+            "nothing new"
+        );
         let marked = at(&picker, programs);
         assert!(![unmarked, lit].contains(&marked), "{marked:#x}");
-        // A click goes to it.
-        assert_eq!(clicked(&mut picker, x, y, &theme, text), Outcome::Stay);
+        // A click goes to it, keeping what is typed.
+        typed(&mut picker, "f");
+        clicked_modes(&mut picker, (x, y), &theme);
         assert_eq!(picker.view(), programs);
+        assert_eq!(picker.query(), "f");
         assert_eq!(at(&picker, programs), lit);
         assert_ne!(at(&picker, View::Generic), lit);
-        let (x, y) = mode_middle(&picker, View::Generic).unwrap_or_default();
-        assert_eq!(clicked(&mut picker, x, y, &theme, text), Outcome::Stay);
+        let all = mode_middle(&picker, View::Generic).unwrap_or_default();
+        clicked_modes(&mut picker, all, &theme);
         assert_eq!(picker.view(), View::Generic);
+        // Pressed on one and let go off the modes, or on another, it goes
+        // nowhere.
+        picker.click_modes(x, y, &theme, text);
+        picker.let_go_modes(None, &theme, text);
+        assert_eq!(picker.view(), View::Generic);
+        picker.click_modes(x, y, &theme, text);
+        picker.pressed_over_modes(Some(all), &theme, text);
+        picker.let_go_modes(Some(all), &theme, text);
+        assert_eq!(picker.view(), View::Generic);
+        // Off the modes the pointer marks none.
+        assert!(picker.point_modes(None, &theme, text));
+        assert!(!picker.point_modes(None, &theme, text), "none already");
         // Each mode has its name, and its digit after it but everything.
         let words = Words::in_languages(&omorfos_i18n::LAUNCHER, &[]);
         assert_eq!(words.say("launcher-mode-all", &[]), "All");
         assert_eq!(words.say("launcher-mode-programs", &[]), "Programs");
-        let all = picker
+        let everything = picker
             .mode_area(View::Generic, &theme, text)
             .unwrap_or_default();
         let grid = picker.mode_area(programs, &theme, text).unwrap_or_default();
-        assert!(grid.0 > all.0 + all.2.cast_signed(), "side by side");
+        assert!(
+            grid.0 > everything.0 + everything.2.cast_signed(),
+            "side by side"
+        );
     }
 
     #[test]
@@ -4528,11 +4631,10 @@ mod tests {
         let theme = Theme::default();
         let text = &mut Text::new();
         let mut picker = several();
-        let (x, y) = field_at(&theme);
-        picker.hover(Some((x, y)), &theme, text);
+        picker.hover(true);
         let style = theme.style(Part::LauncherMode, States::NONE);
         let font = theme.font(Part::LauncherMode, States::NONE);
-        let side = picker.modes_row(&theme).1;
+        let side = modes_row(&theme).1;
         let around = style.inset().across() + side + BESIDE;
         // Its name, and after it the key that goes to it in a chip: the
         // sign of the key held, and the digit, as a menu shows its keys.
@@ -4577,21 +4679,20 @@ mod tests {
             let (left, top, _, tall) = picker
                 .mode_area(View::Mode(Mode::Programs), &theme, text)
                 .unwrap_or_default();
-            let side = picker.modes_row(&theme).1;
+            let side = modes_row(&theme).1;
             let name = text.measure("Programs", font);
             let chip = theme.style(Part::LauncherModeKey, States::NONE);
             let at = left.unsigned_abs() + style.inset().left + side + BESIDE + name;
             let at = at + CHIP_APART + chip.inset().left;
             let down = top.unsigned_abs() + (tall - KEYCAP) / 2;
-            let canvas = painted(picker);
+            let canvas = modes_painted(picker, &theme);
             (at..at + KEYCAP)
                 .flat_map(|x| (down..down + KEYCAP).map(move |y| (x, y)))
                 .map(|(x, y)| canvas.at(x, y))
                 .collect::<Vec<u32>>()
         };
         let mut picker = several();
-        let (x, y) = field_at(&theme);
-        picker.hover(Some((x, y)), &theme, text);
+        picker.hover(true);
         let glass = argb(theme.style(Part::Launcher, States::NONE).background);
         let held = sign(&picker);
         assert!(held.iter().any(|pixel| *pixel != glass), "a sign there");
@@ -4605,7 +4706,7 @@ mod tests {
         let (left, top, _, tall) = picker
             .mode_area(View::Mode(Mode::Programs), &theme, text)
             .unwrap_or_default();
-        let side = picker.modes_row(&theme).1;
+        let side = modes_row(&theme).1;
         let name = text.measure("Programs", font);
         let edge = left.unsigned_abs() + style.inset().left + side + BESIDE + name + CHIP_APART;
         let middle = top.unsigned_abs() + tall / 2;
@@ -4613,8 +4714,8 @@ mod tests {
             "launcher > modes > button > kbd { border: none; background: transparent; }",
         )
         .unwrap();
-        let chipped = painted(&picker).at(edge, middle);
-        let plain = still(&picker, &bare, Scale::ONE, &mut Icons::default()).at(edge, middle);
+        let chipped = modes_painted(&picker, &theme).at(edge, middle);
+        let plain = modes_painted(&picker, &bare).at(edge, middle);
         assert_ne!(chipped, plain, "its edge");
     }
 
@@ -4624,12 +4725,11 @@ mod tests {
         let hidden = Theme::parse("launcher > modes > button > kbd { display: none; }").unwrap();
         let text = &mut Text::new();
         let mut picker = several();
-        let (x, y) = field_at(&shown);
-        picker.hover(Some((x, y)), &shown, text);
+        picker.hover(true);
         let programs = View::Mode(Mode::Programs);
         let style = shown.style(Part::LauncherMode, States::NONE);
         let font = shown.font(Part::LauncherMode, States::NONE);
-        let side = picker.modes_row(&shown).1;
+        let side = modes_row(&shown).1;
         let name = style.inset().across() + side + BESIDE + text.measure("Programs", font);
         // The button as wide as its sign and its name alone.
         let without = picker
@@ -4643,93 +4743,105 @@ mod tests {
         let words = text.measure("Programs", font);
         let key = left.unsigned_abs() + style.inset().left + side + BESIDE + words + CHIP_APART;
         let glass = argb(shown.style(Part::Launcher, States::NONE).background);
-        let canvas = still(&picker, &hidden, Scale::ONE, &mut Icons::default());
-        let ys = top.unsigned_abs()..top.unsigned_abs() + tall;
-        let xs = key..key + KEYCAP;
-        let inked = xs.flat_map(|x| ys.clone().map(move |y| (x, y)));
-        let inked = inked
-            .into_iter()
-            .filter(|(x, y)| canvas.at(*x, *y) != glass)
-            .count();
-        assert_eq!(inked, 0, "no key");
+        // The modes narrower by it, and nothing drawn where it was, as
+        // far as they reach.
+        let narrow = picker.modes_size(&hidden, text).unwrap_or_default().0;
+        let wide = picker.modes_size(&shown, text).unwrap_or_default().0;
+        assert_eq!(wide - narrow, 2 * (with.2 - without.2), "each mode's key");
+        // The chip's own ground, between the key's sign and its digit, with
+        // the keys shown; and nowhere with them left out.
+        let chip = shown
+            .style(Part::LauncherModeKey, States::NONE)
+            .inset()
+            .left;
+        let between = (key + chip + KEYCAP + 1, top.unsigned_abs() + tall / 2);
+        let ground = modes_painted(&picker, &shown).at(between.0, between.1);
+        assert_ne!(ground, glass, "a chip there");
+        // In the buttons' rows, under the light along the modes' top rim,
+        // which is the same see-through white.
+        let canvas = modes_painted(&picker, &hidden);
+        let rows = top.unsigned_abs()..top.unsigned_abs() + tall;
+        let buttons = rows.flat_map(|y| (0..canvas.width()).map(move |x| (x, y)));
+        let chipped = buttons.filter(|(x, y)| canvas.at(*x, *y) == ground).count();
+        assert_eq!(chipped, 0, "no key");
     }
 
     #[test]
-    fn down_from_an_empty_field_takes_the_keyboard_to_the_modes_and_enter_goes_to_one() {
+    fn up_from_the_field_takes_the_keyboard_to_the_modes_and_enter_goes_to_one() {
         let theme = Theme::default();
         let mut picker = several();
         let (_, alone) = picker.size(&theme);
         let programs = View::Mode(Mode::Programs);
-        // Nothing listed: Down goes straight to the row of modes, which
-        // shows, and the field has no cursor while it has the keyboard.
-        assert_eq!(picker.key(Key::Down), Outcome::Stay);
+        // Up from what is typed goes to the modes, which show over the
+        // launcher, no taller for them, and the field has no cursor while
+        // they have the keyboard (ADR 123).
+        assert_eq!(picker.key(Key::Up), Outcome::Stay);
         assert!(mode_middle(&picker, View::Generic).is_some(), "shown");
-        assert!(picker.size(&theme).1 > alone);
+        assert_eq!(picker.size(&theme).1, alone);
         assert!(cursor(&picker).is_empty(), "no cursor");
-        // Left and Right walk the modes, and stop at either end.
+        // Left and Right walk the modes, and stop at either end; Up does
+        // nothing more.
         picker.key(across(Way::Back));
         picker.key(across(Way::On));
         picker.key(across(Way::On));
+        picker.key(Key::Up);
+        assert!(picker.on_modes.is_some());
         assert_eq!(picker.view(), View::Generic, "not gone to yet");
         // Enter goes to the one the keyboard is on, and gives what is
-        // typed the keyboard back, the row gone.
+        // typed the keyboard back, the modes gone.
         assert_eq!(picker.key(Key::Enter), Outcome::Stay);
         assert_eq!(picker.view(), programs);
         assert_eq!(mode_middle(&picker, programs), None);
         assert_ne!(cursor(&picker), Vec::<u32>::new(), "the cursor back");
         // Escape there goes back to the field, and does not close.
         picker.set_view(View::Generic);
-        picker.key(Key::Down);
+        picker.key(Key::Up);
         picker.key(across(Way::On));
         assert_eq!(picker.key(Key::Escape), Outcome::Stay);
         assert_eq!(picker.view(), View::Generic);
         assert_eq!(mode_middle(&picker, View::Generic), None);
-        assert_eq!(picker.size(&theme).1, alone);
-        // And so does Up, with nothing listed to go back to.
-        picker.key(Key::Down);
+        // And so does Down, and typing.
         picker.key(Key::Up);
-        assert_eq!(mode_middle(&picker, View::Generic), None);
         picker.key(Key::Down);
-        assert_eq!(picker.key(Key::Escape), Outcome::Stay, "not closed");
+        assert_eq!(mode_middle(&picker, View::Generic), None);
+        picker.key(Key::Up);
+        typed(&mut picker, "f");
+        assert!(picker.on_modes.is_none());
+        assert_eq!(picker.query(), "f");
+        picker.key(Key::Escape);
         assert_eq!(picker.key(Key::Escape), Outcome::Close);
     }
 
     #[test]
-    fn down_past_the_last_row_takes_the_keyboard_to_the_modes_with_what_is_typed() {
+    fn down_past_the_last_row_stays_on_it_and_a_mode_gone_to_keeps_what_is_typed() {
         let theme = Theme::default();
         let mut picker = several();
         typed(&mut picker, "fi");
         let found = names_of(&picker).len();
         assert!(found > 1, "{found}");
-        // Down lights each row; past the last, the row of modes.
+        // Down lights each row, and past the last stays on it (ADR 123).
         for _ in 0..found {
             picker.key(Key::Down);
-            assert_eq!(mode_middle(&picker, View::Generic), None);
         }
         let last = picker.chosen().map(str::to_owned);
         let lit = picker.lit_place(&theme);
         assert!(lit.is_some());
         picker.key(Key::Down);
-        assert!(mode_middle(&picker, View::Generic).is_some(), "shown");
-        assert_eq!(picker.lit_place(&theme), None, "no row lit meanwhile");
-        // Down there goes nowhere further; Up goes back to the last row.
-        picker.key(Key::Down);
-        picker.key(Key::Up);
         assert_eq!(mode_middle(&picker, View::Generic), None);
         assert_eq!(picker.lit_place(&theme), lit);
         assert_eq!(picker.chosen().map(str::to_owned), last);
-        // A mode gone to keeps what is typed, and finds it there.
-        picker.key(Key::Down);
+        // A mode gone to from what is typed keeps it, and finds it there.
+        picker.key(Key::Escape);
+        typed(&mut picker, "fi");
+        picker.key(Key::Up);
+        assert_eq!(picker.lit_place(&theme), None, "no row lit meanwhile");
         picker.key(across(Way::On));
         picker.key(Key::Enter);
         assert_eq!(picker.view(), View::Mode(Mode::Programs));
         assert_eq!(picker.query(), "fi");
-        // Typing on the row of modes types, and gives the field the
-        // keyboard back.
+        // Typing on the modes types, and gives the field the keyboard back.
         picker.set_view(View::Generic);
-        for _ in 0..=found {
-            picker.key(Key::Down);
-        }
+        picker.key(Key::Up);
         assert!(mode_middle(&picker, View::Generic).is_some());
         typed(&mut picker, "r");
         assert_eq!(picker.query(), "fir");
@@ -4742,7 +4854,7 @@ mod tests {
         let theme = Theme::default();
         let mut picker = several();
         let programs = View::Mode(Mode::Programs);
-        picker.key(Key::Down);
+        picker.key(Key::Up);
         // Just outside each button, half-way down its outer side: the
         // first's left, the last's right, clear of the other's ring.
         let beside = |picker: &Picker, view| {
@@ -4753,7 +4865,7 @@ mod tests {
                 View::Mode(_) => left.saturating_add_unsigned(wide) + 2,
             };
             let y = top.saturating_add_unsigned(tall / 2);
-            painted(picker).at(x.unsigned_abs(), y.unsigned_abs())
+            modes_painted(picker, &theme).at(x.unsigned_abs(), y.unsigned_abs())
         };
         let focused = States::NONE.with(State::Focused);
         let ring = argb(theme.style(Part::LauncherMode, focused).outline.color);
@@ -4765,7 +4877,7 @@ mod tests {
     }
 
     #[test]
-    fn a_down_held_and_taken_again_stops_at_the_last_row_short_of_the_modes() {
+    fn a_down_held_stops_at_the_last_row_and_an_up_held_at_the_field() {
         let mut picker = several();
         typed(&mut picker, "fi");
         let found = names_of(&picker).len();
@@ -4773,18 +4885,23 @@ mod tests {
         for _ in 0..found + 3 {
             assert_eq!(picker.key_again(Key::Down), Outcome::Stay);
         }
-        assert_eq!(mode_middle(&picker, View::Generic), None);
         let last = picker.chosen().map(str::to_owned);
         assert_eq!(names_of(&picker).last().copied(), last.as_deref());
-        // Pressed anew, it goes on to the modes; held there, nowhere.
-        picker.key(Key::Down);
+        // Up held walks back up to what is typed, and stops there, short of
+        // the modes (ADR 123); pressed anew, it goes on to them.
+        for _ in 0..found + 3 {
+            assert_eq!(picker.key_again(Key::Up), Outcome::Stay);
+        }
+        assert!(picker.on_modes.is_none());
+        assert_eq!(mode_middle(&picker, View::Generic), None);
+        picker.key(Key::Up);
         assert!(mode_middle(&picker, View::Generic).is_some());
-        picker.key_again(Key::Down);
-        assert!(mode_middle(&picker, View::Generic).is_some());
-        // Nor from a field with nothing listed; other keys are as pressed.
+        // Held there, it goes nowhere; other keys are as pressed.
+        picker.key_again(Key::Up);
+        assert!(picker.on_modes.is_some());
         let mut empty = several();
-        empty.key_again(Key::Down);
-        assert_eq!(mode_middle(&empty, View::Generic), None);
+        empty.key_again(Key::Up);
+        assert!(empty.on_modes.is_none());
         empty.key_again(Key::Text("f".to_owned()));
         assert_eq!(empty.query(), "f");
     }
