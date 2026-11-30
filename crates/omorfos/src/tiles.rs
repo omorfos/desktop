@@ -220,6 +220,29 @@ impl Lines {
     }
 }
 
+/// Whether a frame drawn at `over` lies across `line`, reaching past it on
+/// both sides, as one does on its way past it: not one beside it, which
+/// the line may touch, as it lies along the edge of the part after it.
+fn astride(over: Rect, line: Rect) -> bool {
+    let upright = line.size.width <= line.size.height;
+    let (from, to, start, end) = if upright {
+        (
+            i64::from(over.origin.x),
+            over.right(),
+            i64::from(line.origin.x),
+            line.right(),
+        )
+    } else {
+        (
+            i64::from(over.origin.y),
+            over.bottom(),
+            i64::from(line.origin.y),
+            line.bottom(),
+        )
+    };
+    over.intersection(line).is_some() && from < start && to > end
+}
+
 /// Where each of `lines` is drawn as of `now`, each with the output it is
 /// on: on its way from where the line it was before was drawn, if they
 /// `move`, and otherwise where it is. A line was the same line of the same
@@ -282,12 +305,24 @@ impl Compositor {
         let before = std::mem::take(&mut self.hover.lines.laid);
         let now = self.clock();
         self.hover.lines.laid = laid(before, lines.collect(), (now, moves));
+        // A line that stays where it is while windows glide across it, as
+        // two changing places do, is not drawn over them until they are
+        // there (#246); one that goes with them, as a cut does that moves,
+        // is drawn on its way.
+        let gliding: Vec<Rect> = self
+            .scene
+            .iter()
+            .filter(|shown| shown.going())
+            .map(|shown| shown.outer)
+            .collect();
         let lines: Vec<Rect> = self
             .hover
             .lines
             .laid
             .iter()
-            .map(|laid| laid.way.now(now))
+            .map(|laid| (laid.way.now(now), laid.way.to()))
+            .filter(|(at, to)| at != to || !gliding.iter().any(|over| astride(*over, *at)))
+            .map(|(at, _)| at)
             .collect();
         // With them, the part a frame being dragged would be put in if it
         // were let go: a wash of the colour of a focused window's border,

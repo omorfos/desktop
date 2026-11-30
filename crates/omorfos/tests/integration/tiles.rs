@@ -763,6 +763,91 @@ fn moving() -> (Session, Client, Toplevel, Toplevel) {
 }
 
 #[test]
+fn the_line_is_not_drawn_over_two_windows_changing_places_and_is_back_once_they_have() {
+    let (mut session, mut client, first, second) = moving();
+    assert_eq!(session.draw().at(320, 300), LINE);
+    session.compositor_mut().perform(&Action::Focus(Half::Left));
+    session.compositor_mut().perform(&Action::Swap(Half::Right));
+    drawn(&mut session, &mut client, &[&first, &second]);
+    // The cut stays where it is while the windows cross it, and so would
+    // the line, over them.
+    session.advance(SENT / 2);
+    let picture = session.draw();
+    assert_ne!(picture.at(320, 50), LINE, "not over them half way");
+    assert!([RED, BLUE].contains(&picture.at(320, 50)), "but they are");
+    session.advance(SENT);
+    let picture = session.draw();
+    assert_eq!(picture.at(320, 300), LINE, "back once they are there");
+    assert_eq!((picture.at(10, 10), picture.at(330, 10)), (BLUE, RED));
+}
+
+#[test]
+fn the_line_across_is_not_drawn_over_two_windows_changing_places_up_and_down() {
+    let mut session = Session::with_config(&[MOVING]);
+    let mut client = session.connect();
+    let first = session.open(&mut client, "first", (200, 100), RED);
+    session.compositor_mut().perform(&Action::Tile(Half::Top));
+    let second = session.open(&mut client, "second", (200, 100), BLUE);
+    drawn(&mut session, &mut client, &[&first, &second]);
+    session.advance(Duration::from_secs(1));
+    assert_eq!(session.draw().at(100, 240), LINE);
+    session.compositor_mut().perform(&Action::Focus(Half::Top));
+    session
+        .compositor_mut()
+        .perform(&Action::Swap(Half::Bottom));
+    drawn(&mut session, &mut client, &[&first, &second]);
+    session.advance(SENT / 2);
+    let picture = session.draw();
+    assert_ne!(picture.at(100, 240), LINE, "not over them half way");
+    assert!(
+        [RED, BLUE].contains(&picture.at(100, 130)),
+        "though they are on their way"
+    );
+    session.advance(SENT);
+    assert_eq!(
+        session.draw().at(100, 240),
+        LINE,
+        "back once they are there"
+    );
+}
+
+#[test]
+fn the_line_beside_a_window_growing_in_its_own_part_stays_drawn() {
+    let (mut session, mut client, first, second) = moving();
+    // The second takes the top of the right half, and a third the bottom.
+    session.compositor_mut().perform(&Action::Tile(Half::Top));
+    let third = session.open(&mut client, "third", (200, 100), GREEN);
+    drawn(&mut session, &mut client, &[&first, &second, &third]);
+    session.advance(Duration::from_secs(1));
+    // With the third gone, the second grows down the right half, beside
+    // the line and not across it.
+    third.role.destroy();
+    third.surface.destroy();
+    session.roundtrip(&mut client);
+    session.advance(SENT / 2);
+    assert_eq!(session.draw().at(320, 50), LINE, "on the way");
+}
+
+#[test]
+fn with_motion_reduced_the_line_never_goes_as_two_windows_change_places() {
+    let reduced = ("config.yaml", "appearance: { reduce_motion: true }\n");
+    let mut session = Session::with_config(&[MOVING, reduced]);
+    let mut client = session.connect();
+    let first = session.open(&mut client, "first", (200, 100), RED);
+    session.compositor_mut().perform(&Action::Tile(Half::Left));
+    let second = session.open(&mut client, "second", (200, 100), BLUE);
+    drawn(&mut session, &mut client, &[&first, &second]);
+    session.advance(Duration::from_secs(1));
+    session.compositor_mut().perform(&Action::Focus(Half::Left));
+    session.compositor_mut().perform(&Action::Swap(Half::Right));
+    drawn(&mut session, &mut client, &[&first, &second]);
+    // At once, the line among them; nothing waits for time to pass.
+    let picture = session.draw();
+    assert_eq!(picture.at(320, 300), LINE);
+    assert_eq!((picture.at(10, 10), picture.at(330, 10)), (BLUE, RED));
+}
+
+#[test]
 fn a_window_given_the_room_of_one_that_closed_eases_into_it() {
     let (mut session, mut client, _first, second) = moving();
     assert_eq!(session.draw().at(330, 50), BLUE);

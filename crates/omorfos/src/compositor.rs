@@ -7149,7 +7149,7 @@ impl Shown {
     }
 
     /// Whether its frame was drawn on its way to where it was sent.
-    fn going(&self) -> bool {
+    pub(crate) fn going(&self) -> bool {
         self.outer != self.way.to()
     }
 
