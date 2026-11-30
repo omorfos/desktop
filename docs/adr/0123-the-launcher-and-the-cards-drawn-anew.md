@@ -148,37 +148,52 @@ which the theme cannot say.
 
 - **Their heads are centred.** "About" has three lines: the mark; the
   name with the version beside it; and the licence under them. The card
-  of the keys has its heading alone; the welcome card's first step is
-  already so. What follows the head is laid out as it is, a list read
+  of the keys has its heading alone; each of the welcome card's steps
+  has its heading centred, as its first step's greeting already is.
+  What follows the head is laid out as it is, a list read
   from the left. The welcome card gets the button that closes too, the
   same on the three cards, doing what Skip does; Skip stays where it is.
 - **The button that closes** is in the card's top corner, on the side a
-  titlebar's is, inside the curve of the corner and clear of the head
+  titlebar's is, as `appearance.buttons` says (ADR 107), on the welcome
+  card as on the other two, and moved as that changes; inside the curve of the corner and clear of the head
   whatever its width, the same on the three. It is a titlebar's button,
   a bead 16 across with its cross, in 32 to hit, **always shown**,
   cross and all: it is the card's only such button, with none beside it
   to be read with. It is `--close` in the dark scheme and `--danger` in
   the light, its cross in `--background`, so that both are seen at 3 to
   1 or more on the glass. The keyboard reaches it by Tab, with a ring.
+  It is one part of the theme, `dialog.about > button.close`, which the
+  welcome card borrows until it has parts of its own (ADR 110); it does
+  not change under the pointer, whose hand says it can be pressed,
+  though a theme may give it `:hover`.
 - **"About"'s Copy** stands at the right of the heading of what it
   copies, This computer, as a small button of the same words; it still
-  says, with a tick, that it has copied.
+  says, with a tick, that it has copied. That heading is the first of
+  the list, and Copy scrolls with it, pressed only while it is in sight;
+  Tab onto it brings it back.
 - **The line at the foot** of "About" and of the card of the keys draws
   a key as a key with
-  `appearance.key_names: signs`, "[Esc] or a click outside puts it
+  `appearance.key_names: signs`, "[Esc], or a click outside, puts it
   away", and writes it as a word with `words`, "Escape, or a click
   outside, puts it away", as it is today. It is a message with the key
   in it. This is the rule for a key in any sentence the desktop writes,
   the launcher's line at its foot among them; a list of keys, as on the
   card of the keys, draws each in a box with either setting, as ADR 120
-  has it.
+  has it. It is a part of its own, `dialog.about > legend`, and its key
+  `dialog.about > legend > kbd`.
 - **The welcome card's steps** are dots ringed in `--text-dim`, the one
   shown wider and filled with the accent, the ones done filled in dim:
   the step is said by the shape as well as the colour, and every dot is
-  seen at 3 to 1.
+  seen at 3 to 1. They are no part of the theme: they take the dim
+  text's colour and the accent, and their sizes are the card's own.
 - **Tab** walks what can be pressed on a card, and stays on it: the
   button that closes, Copy, a list that scrolls, the welcome card's
-  buttons.
+  buttons. On "About" and the card of the keys the keyboard is on
+  nothing as the card opens, and nothing is ringed until Tab is pressed,
+  as a ring is shown only once the keyboard is used (DESIGN.md); the
+  first Tab goes to the button that closes, Shift+Tab goes back, and a
+  list has the keyboard by a ring of its own part, `dialog.about >
+  list`.
 
 ### For all of them
 
@@ -273,3 +288,11 @@ cross from the launcher to them; no modes on a screen with no room for
 them over the launcher; Up held stopping at the field; the modes shown
 for a pointer only once it moves; and the line at the foot's words for
 the modes.
+
+Settled with the maintainer on 30 November 2026, as the sixth step was
+planned: the button that closes on the side `appearance.buttons` says,
+on all three cards; one part for it, which the welcome card borrows; the
+line at the foot a part of its own, its words "[Esc], or a click
+outside, puts it away"; Copy scrolling with its heading; the keyboard on
+nothing as a card opens; every step's heading centred on the welcome
+card; and the dots no part of the theme.
