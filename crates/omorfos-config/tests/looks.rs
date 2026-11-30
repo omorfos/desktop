@@ -42,10 +42,11 @@ fn looks_of_the_built_in_theme() -> String {
         Accent::Own(Color::rgb(0x12, 0x34, 0x56)),
     ];
     // The states there were when the record was made: what is pressed
-    // (ADR 113) is drawn so part by part, and what was is kept the same.
+    // (ADR 113) and a window that fills the screen or a part of it (#276)
+    // are drawn so part by part, and what was is kept the same.
     let kept: Vec<State> = State::ALL
         .into_iter()
-        .filter(|state| *state != State::Pressed)
+        .filter(|state| !matches!(state, State::Pressed | State::Fullscreen))
         .collect();
     let every = 1 << kept.len();
     let holders = 1 << Part::HOLDER_STATES.len();

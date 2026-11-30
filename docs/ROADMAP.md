@@ -280,6 +280,10 @@ calls for them.
       the other's part.
 - [x] Windows that share a workspace keep their titlebars; only the
       panels hide (ADR 39, "Titlebars after all").
+- [x] A tile's titlebar without the rim and the edge of glass that
+      floats, which doubled the lines between tiles: windows that fill
+      the screen or a part of it are `:fullscreen` to the theme, and
+      have no edge (#276, ADR 110).
 - [x] An empty part of a tiled workspace filled by the next window to
       open there.
 - [x] A window that is open already put beside one that is tiled or

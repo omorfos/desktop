@@ -338,10 +338,10 @@ the element of the path it is of, which may be one the element is in:
 | Part | Path | States: internal → spelling (node) |
 |---|---|---|
 | Desktop | `desktop` | — |
-| Window | `window` | Focused → `:focus-within`; Closing → `:state(closing)` |
+| Window | `window` | Focused → `:focus-within`; Closing → `:state(closing)`; Fullscreen → `:fullscreen` |
 | TileLine | `desktop > separator` | — |
 | Offer | `desktop > button.offer` | Hovered → `:hover` |
-| Titlebar | `window > titlebar` | Focused → `window:focus-within` |
+| Titlebar | `window > titlebar` | Focused → `window:focus-within`; Fullscreen → `window:fullscreen` |
 | Tab | `window > titlebar > tab` | Active → `:checked`; Focused → `window:focus-within` |
 | WindowControls | `window > titlebar > controls` | Focused → `window:focus-within`; Hovered → `:hover` |
 | ButtonClose, ButtonMaximize, ButtonMinimize | `window > titlebar > controls > button.close` (`.maximize`, `.minimize`) | Focused → `window:focus-within`; Hovered → `:hover`; holder Hovered → `controls:hover` |
@@ -385,3 +385,24 @@ as this record said above it was: step 1 puts each element's selector
 there, as `theme.css <selector>`, so that the check of what is promised
 holds the tree as ADR 73 has it hold the rest.
 
+## Addendum, 30 November 2026: `:fullscreen`
+
+A tile's titlebar had the rim of glass that floats, a line of light
+along its top, which under the line across between two rows of windows
+was a second line (#276). The theme needed a state to tell a window that
+does not float by, and it is CSS's `:fullscreen`, on `window` and on
+`window > titlebar` through it. The model has a tile as fullscreen
+(ADR 39), and draws the two alike already: square, and casting no
+shadow; so the name means what CSS means by it for a window alone, and
+what the model means for one beside others. The built-in theme takes the
+rim off with it, from both. `:state(tiled)`, for tiles alone, was the
+other way: it would leave the window that fills the screen alone, which
+floats over nothing either, with a rim against the top of the screen,
+and be a name of our own where CSS has one.
+
+The edge round a window, `border` on `window`, was the other look of
+what floats that fell on a tile: down the side of its titlebar beside
+the upright line, and along the edges of the screen. A window that fills
+the screen or a part of it is laid out with no border, whatever the
+theme says, so it is not the theme's to give one: the outline that goes
+on with the border round the top of its titlebar is not drawn either.

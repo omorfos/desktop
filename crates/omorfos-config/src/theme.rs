@@ -1442,6 +1442,18 @@ mod tests {
     }
 
     #[test]
+    fn the_built_in_titlebar_of_a_fullscreen_window_is_without_the_rim_of_glass_that_floats() {
+        let theme = Theme::default();
+        for focus in [States::NONE, States::NONE.with(State::Focused)] {
+            let floating = theme.style(Part::Titlebar, focus);
+            assert!(floating.inset.color.alpha > 0, "a floating one has the rim");
+            let tiled = theme.style(Part::Titlebar, focus.with(State::Fullscreen));
+            assert_eq!(tiled.inset, Shadow::NONE);
+            assert_eq!(tiled.background, floating.background, "only the rim goes");
+        }
+    }
+
+    #[test]
     fn the_built_in_buttons_all_show_their_signs_once_the_pointer_is_on_any_of_them() {
         let theme = Theme::default();
         let hovered = States::NONE.with(State::Hovered);

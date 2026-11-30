@@ -552,6 +552,7 @@ theme.css tooltip
 theme.css tooltip :state(closing)
 theme.css window
 theme.css window :focus-within
+theme.css window :fullscreen
 theme.css window :state(closing)
 theme.css window > titlebar
 theme.css window > titlebar > controls
@@ -573,3 +574,4 @@ theme.css window > titlebar > tab
 theme.css window > titlebar > tab :checked
 theme.css window > titlebar > tab window:focus-within
 theme.css window > titlebar window:focus-within
+theme.css window > titlebar window:fullscreen

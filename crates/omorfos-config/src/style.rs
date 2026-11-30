@@ -14,7 +14,7 @@ pub enum Part {
     /// background is used.
     Desktop,
     /// A window's frame: the border around it and how far its corners are
-    /// rounded. It can be [`State::Focused`].
+    /// rounded. It can be [`State::Focused`] and [`State::Fullscreen`].
     Window,
     /// The line between windows that share a workspace, drawn a hair wide
     /// in its text colour.
@@ -24,8 +24,8 @@ pub enum Part {
     /// colour and font are the title's. It is [`State::Hovered`] while the
     /// pointer is over the box.
     Offer,
-    /// The bar across the top of a frame. It can be [`State::Focused`],
-    /// with its window.
+    /// The bar across the top of a frame. It can be [`State::Focused`]
+    /// and [`State::Fullscreen`], with its window.
     Titlebar,
     /// One window's title in a titlebar. It is [`State::Active`] when it
     /// is the window being shown, and [`State::Focused`] with its frame.
@@ -524,6 +524,8 @@ const MOVING: Node = classed("dialog", &["move"]);
 
 /// A window's focus, said of what is in it.
 const WINDOW_FOCUS: Spelling = own(State::Focused, 0, ":focus-within");
+/// A window that fills the screen or a part of it, said of what is in it.
+const FULLSCREEN: Spelling = own(State::Fullscreen, 0, ":fullscreen");
 /// Coming and going, said of the first element of a path.
 const CLOSING: Spelling = own(State::Closing, 0, ":state(closing)");
 /// The three buttons of a titlebar's states.
@@ -638,8 +640,8 @@ impl Part {
     )]
     pub const fn spellings(self) -> &'static [Spelling] {
         match self {
-            Self::Window => &const { [WINDOW_FOCUS, CLOSING] },
-            Self::Titlebar => &const { [WINDOW_FOCUS] },
+            Self::Window => &const { [WINDOW_FOCUS, CLOSING, FULLSCREEN] },
+            Self::Titlebar => &const { [WINDOW_FOCUS, FULLSCREEN] },
             Self::Tab => &const { [own(State::Active, 2, ":checked"), WINDOW_FOCUS] },
             Self::WindowControls => &const { [WINDOW_FOCUS, own(State::Hovered, 2, ":hover")] },
             Self::ButtonClose | Self::ButtonMaximize | Self::ButtonMinimize => &TITLEBAR_BUTTON,
@@ -903,11 +905,15 @@ pub enum State {
     /// It takes no key and no press for now, as the box that asks for a
     /// password does while what was typed is checked. `:disabled`.
     Disabled,
+    /// Its window fills the screen, or a part of it beside others on a
+    /// workspace they share, which the model has as the same (ADR 39):
+    /// nothing is under it, and it floats over nothing. `:fullscreen`.
+    Fullscreen,
 }
 
 impl State {
     /// Every state there is.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Focused,
         Self::Active,
         Self::Hovered,
@@ -915,6 +921,7 @@ impl State {
         Self::Closing,
         Self::Pressed,
         Self::Disabled,
+        Self::Fullscreen,
     ];
 
     /// What the state is called in a stylesheet, after a `:`.
@@ -928,6 +935,7 @@ impl State {
             Self::Closing => "closing",
             Self::Pressed => "pressed",
             Self::Disabled => "disabled",
+            Self::Fullscreen => "fullscreen",
         }
     }
 
@@ -1446,7 +1454,14 @@ mod tests {
         assert_eq!(
             states,
             [
-                "focus", "active", "hover", "urgent", "closing", "pressed", "disabled"
+                "focus",
+                "active",
+                "hover",
+                "urgent",
+                "closing",
+                "pressed",
+                "disabled",
+                "fullscreen"
             ]
         );
         // The table of looks is laid out by a part's place in the list.
@@ -1632,6 +1647,9 @@ mod tests {
             [(Slot::Own(State::Closing), 0, ":state(closing)")]
         );
         assert_eq!(spelled(Part::Desktop), []);
+        let fullscreen = (Slot::Own(State::Fullscreen), 0, ":fullscreen");
+        assert!(spelled(Part::Window).contains(&fullscreen));
+        assert!(spelled(Part::Titlebar).contains(&fullscreen));
     }
 
     #[test]

@@ -7360,7 +7360,8 @@ impl Chrome {
             .as_mut()
             .map(|chrome| std::mem::take(&mut chrome.spare));
         let room = room.unwrap_or_default();
-        let mut looks = paint::Looks::of_in(room, theme, motion, shown, tabs, state, frame.focused);
+        let framed = (frame.focused, frame.fullscreen);
+        let mut looks = paint::Looks::of_in(room, theme, motion, shown, tabs, state, framed);
         let outline = looks.window.border.top.color;
         // A titlebar laid over a fullscreen window is as square as the
         // screen, and the window under it is not cut to any shape.
@@ -7376,6 +7377,12 @@ impl Chrome {
         // The titlebar rounds its top corners by the frame's radius, which
         // over a fullscreen window is none, as its bottom corners are.
         looks.window.radius = rounded;
+        // Its outline goes on with the border round the top, and a frame
+        // laid out with none, as one that fills the screen or a part of
+        // it is, has none to go on with: nothing floats there (#276).
+        if straight[0].size.width == 0 {
+            looks.window.border.top.width = 0;
+        }
         // Everything painted is kept for as long as it would look the same,
         // which is asked of what it was painted as, part by part.
         let same = |chrome: &Self| {

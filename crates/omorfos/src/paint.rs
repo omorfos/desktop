@@ -82,9 +82,10 @@ impl Looks {
     /// three are in, by which the built-in theme has each say what it does
     /// once the pointer is among them (ADR 97). Whatever has just
     /// changed state is as far on its way as
-    /// `motion` has it. The tabs' looks are worked out in the room `room`
-    /// has, so that a frame with as many tabs as before costs nothing to
-    /// look at again.
+    /// `motion` has it. The frame and its titlebar are `:fullscreen` if
+    /// it fills the screen or a part of it. The tabs' looks are worked out
+    /// in the room `room` has, so that a frame with as many tabs as before
+    /// costs nothing to look at again.
     pub(crate) fn of_in(
         mut room: Vec<Style>,
         theme: &Theme,
@@ -92,9 +93,10 @@ impl Looks {
         shown: u64,
         tabs: impl Iterator<Item = u64>,
         (active, hovered): (usize, Option<Button>),
-        focused: bool,
+        (focused, fullscreen): (bool, bool),
     ) -> Self {
         let states = States::NONE.when(State::Focused, focused);
+        let framed = states.when(State::Fullscreen, fullscreen);
         let controls = states.when(State::Hovered, hovered.is_some());
         let buttons = Button::ALL.map(|button| {
             let own = states.when(State::Hovered, hovered == Some(button));
@@ -111,8 +113,8 @@ impl Looks {
             active,
             tabs: room,
             buttons,
-            window: motion.style(theme, Part::Window, shown, states),
-            titlebar: motion.style(theme, Part::Titlebar, shown, states),
+            window: motion.style(theme, Part::Window, shown, framed),
+            titlebar: motion.style(theme, Part::Titlebar, shown, framed),
         }
     }
 }
@@ -1540,7 +1542,7 @@ mod tests {
             0,
             tabs,
             state,
-            focused,
+            (focused, false),
         );
         super::titlebar(text, theme, decoration, titles, &looks, scale)
     }
@@ -2106,7 +2108,7 @@ mod tests {
                 0,
                 0..1,
                 (0, button),
-                focused,
+                (focused, false),
             );
             super::titlebar(
                 &mut text,

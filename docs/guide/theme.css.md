@@ -153,7 +153,8 @@ desktop { background: var(--background); }
 /* A window's frame. Its sizes are taken from the rule without a state.
  * Its edge is the hairline of everything that floats, with focus or
  * without: focus is in the titlebar, and in the shadow; `border: none`
- * does without it.
+ * does without it. A window that fills the screen, or a part of it beside
+ * others, floats over nothing and has none.
  * The shadow says the window floats over the desktop, and how far: the one
  * with focus is lifted higher. A shadow is black and falls straight down;
  * `box-shadow: none` does without it. */
@@ -196,6 +197,10 @@ window:focus-within > titlebar {
   background: var(--glass-thick);
   color: var(--text);
 }
+/* A window that fills the screen, or a part of it beside others, does not
+ * float, and its titlebar has no rim: under a line between two rows of
+ * windows, the rim would be a second line. */
+window:fullscreen > titlebar { box-shadow: none; }
 
 /* A title in a titlebar: in the middle of it where it is alone. Where
  * there are several, each is a tab, and the border on the left is the
@@ -912,10 +917,10 @@ before what is in them.
 | Element | States |
 |---|---|
 | `desktop` | — |
-| `window` | `:focus-within`, `:state(closing)` |
+| `window` | `:focus-within`, `:state(closing)`, `:fullscreen` |
 | `desktop > separator` | — |
 | `desktop > button.offer` | `:hover` |
-| `window > titlebar` | `window:focus-within` |
+| `window > titlebar` | `window:focus-within`, `window:fullscreen` |
 | `window > titlebar > tab` | `:checked`, `window:focus-within` |
 | `window > titlebar > controls` | `window:focus-within`, `:hover` |
 | `window > titlebar > controls > button.close` | `window:focus-within`, `:hover`, `controls:hover` |
@@ -1012,8 +1017,10 @@ not: `button:checked` is the launcher's mode shown, and no other button.
 pointer is on it), `:focus` (the keyboard is on it), `:focus-within` (a
 window whose content has the keyboard), `:checked` (the one picked or
 shown, as a radio button is, or what is turned on, as a box ticked),
-`:default` (a question's button that gives, the one Enter takes) and
-`::selection` (what is chosen of what is typed). Those the web has no word
+`:default` (a question's button that gives, the one Enter takes),
+`:fullscreen` (a window that fills the screen, or a part of it beside
+others on a workspace they share) and `::selection` (what is chosen of
+what is typed). Those the web has no word
 for are written as CSS writes a state of one's own, `:state(name)`:
 `:state(urgent)` (a notification its sender marked critical),
 `:state(closing)` (it is going from the screen), `:state(today)`,

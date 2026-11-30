@@ -992,3 +992,61 @@ fn a_window_offered_is_put_in_its_part_as_the_button_is_let_go_and_not_if_let_go
     button(&mut session, LEFT, false, 0);
     assert_eq!(parts(&session), [(0, 0, 320, 480), (320, 0, 320, 480)]);
 }
+
+#[test]
+fn a_tile_s_titlebar_has_no_edge_nor_rim_of_glass_that_floats_and_one_on_the_desktop_has() {
+    // Two windows one above the other, each with a titlebar, the line
+    // across between them.
+    let mut session = Session::new();
+    let mut client = session.connect();
+    session.open_decorated(&mut client, "first", (200, 100), RED);
+    session.compositor_mut().perform(&Action::Tile(Half::Top));
+    session.open_decorated(&mut client, "second", (200, 100), BLUE);
+    session.step();
+    assert_eq!(parts(&session), [(0, 0, 640, 240), (0, 240, 640, 240)]);
+    let picture = session.draw();
+    // Under the line, the titlebar is as it is further down: no second
+    // line of light.
+    assert_eq!(picture.at(500, 240), LINE);
+    assert_eq!(picture.at(500, 241), picture.at(500, 244));
+    // Nor along the top of the screen, nor down its sides.
+    assert_eq!(picture.at(500, 0), picture.at(500, 4), "top");
+    assert_eq!(picture.at(0, 20), picture.at(4, 20), "left");
+    assert_eq!(picture.at(639, 20), picture.at(635, 20), "right");
+
+    // Side by side, the line between them is the only one down the side
+    // of either titlebar.
+    let mut session = Session::new();
+    let mut client = session.connect();
+    session.open_decorated(&mut client, "first", (200, 100), RED);
+    session.compositor_mut().perform(&Action::Tile(Half::Left));
+    session.open_decorated(&mut client, "second", (200, 100), BLUE);
+    session.step();
+    let picture = session.draw();
+    assert_eq!(picture.at(320, 20), LINE);
+    assert_eq!(picture.at(319, 20), picture.at(315, 20), "left of it");
+    assert_eq!(picture.at(321, 20), picture.at(325, 20), "right of it");
+
+    // On the desktop, the edge round it and the light along the top of
+    // glass inside it.
+    let mut session = Session::new();
+    let mut client = session.connect();
+    session.open_decorated(&mut client, "floating", (200, 100), RED);
+    session.step();
+    let (x, y, width, _) = parts(&session)[0];
+    let picture = session.draw();
+    let right = x + i32::try_from(width).unwrap() - 1;
+    assert_ne!(picture.at(x + 100, y), picture.at(x + 100, y + 4), "edge");
+    assert_ne!(
+        picture.at(x + 100, y + 1),
+        picture.at(x + 100, y + 4),
+        "rim"
+    );
+    assert_eq!(picture.at(x + 100, y + 2), picture.at(x + 100, y + 4));
+    assert_ne!(picture.at(x, y + 20), picture.at(x + 4, y + 20), "left");
+    assert_ne!(
+        picture.at(right, y + 20),
+        picture.at(right - 4, y + 20),
+        "right"
+    );
+}
