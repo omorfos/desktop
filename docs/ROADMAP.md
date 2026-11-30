@@ -46,6 +46,21 @@ a known gap.
   drag it, and the window above grows or shrinks with it. Fill all four
   parts: every line is drawn whole, as before.
 
+- **The row lit, and the key of Enter (#277, ADR 123, step 3).** Open
+  the launcher and type `f`: the top hit is outlined in the accent, with
+  the key of Enter, a box with the sign of Enter, at its right end, and
+  no other row has it. Press Down twice: the second row is lit by a faint
+  tint of the accent and a ring of it inside its edge, its name and what
+  it says in the ordinary text colour, a program's icon in its own
+  colours; the key of Enter has gone to it, and the top hit has lost its
+  outline. Press Up and Down quickly: the tint and the ring slide from
+  row to row together, with no second ring left on a row. Open the
+  programs' grid (`Super+1`) and point at a tile: it is lit the same.
+  With `appearance: { key_names: words }` the key says Enter. Try the
+  blue and the purple accents over a white window: the ring is still
+  plain against its tint. A row of a menu while it is pressed is a little
+  fainter than it was, as the tint is.
+
 - **One heading for a section (#277, ADR 123, step 2).** Open the
   launcher and type `f`: Top hit and Programs are small, dim and a little
   heavy, not in capitals; Programs has clearly more room above it than
@@ -1527,8 +1542,9 @@ the first than on the last.
       - [x] One heading for a section: the launcher's, and "About"'s
             and the card of the keys' in a part of their own,
             `dialog.about > heading.section`.
-      - [ ] The lit row tinted and ringed, `--accent-tint` at 12%, and
-            the key of Enter on what it takes.
+      - [x] The lit row tinted and ringed, `--accent-tint` at 12%, and
+            the key of Enter on what it takes, by its sign or by its
+            name as `appearance.key_names` says.
       - [ ] The line at the foot of the launcher, and a key in a
             sentence drawn as the setting says.
       - [ ] The modes on glass of their own over the launcher, and Up
