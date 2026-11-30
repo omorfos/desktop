@@ -47,8 +47,10 @@ four groups, as they are bound; asked again, or at Escape, it goes.**
   its group, in the order of the guide's first page, with the words that
   say what each does: a test holds each key of that page to a row of the
   list. Each row's keys are drawn as keys, in boxes of the theme's
-  `dialog.about > kbd`, Super, Ctrl, Alt, Shift and Return by the menus'
-  signs and the rest as `keys.yaml` writes them (#249); of two bindings
+  `dialog.about > kbd`, Super, Ctrl, Alt, Shift and the arrows by the
+  menus' signs, the space bar by its word in the user's language, and the
+  rest by the name printed on the key, as Enter or Page Down (#249); of
+  two bindings
   of one action, the one with Super, as the welcome card does, which
   works its rows out the same way. An action bound to nothing is left
   out, and so is a group with nothing left in it. Copying is said as the

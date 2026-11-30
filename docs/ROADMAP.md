@@ -48,11 +48,13 @@ a known gap.
 
 - **The keys drawn as keys (#249).** "Keyboard shortcuts" in the root
   menu: each key is in a small box of its own, Super, Ctrl, Alt, Shift and
-  Return by the signs the menus use, and other keys by their letters, as
-  ⌘ C, X, V, Z for copying. In both schemes the boxes stand out from the
-  card and what is on them reads easily. With
-  `dialog.about > kbd { background: red; }` in `theme.css`, the boxes are
-  red.
+  the arrows by the signs the menus use, and other keys by the name on
+  them, as Enter, Page Down or Print Screen, letters in capitals, as
+  ⌘ C, X, V, Z for copying. In Polish the space bar is "Spacja". The
+  menus name keys the same way: Super+Enter beside Terminal, not a sign.
+  In both schemes the boxes stand out from the card and what is on them
+  reads easily. With `dialog.about > kbd { background: red; }` in
+  `theme.css`, the boxes are red.
 
 - **A still pointer in the launcher (#180, finding 20).** Open the
   launcher, rest the pointer just below its field, and type a letter so

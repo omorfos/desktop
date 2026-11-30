@@ -634,8 +634,10 @@ pub(crate) fn keys_list(
 ) -> Canvas {
     let key = theme.style(Part::AboutKey, States::NONE);
     let font = theme.font(Part::AboutKey, States::NONE);
+    let space = words.say("key-space", &[]);
+    let caps = |keys: &str| bridge::written_caps(keys, &space);
     let keys = groups.iter().flat_map(|(_, rows)| rows);
-    let widest = keys.map(|(keys, _)| caps_width(text, &bridge::written_caps(keys), (&key, font)));
+    let widest = keys.map(|(keys, _)| caps_width(text, &caps(keys), (&key, font)));
     let column = widest.max().unwrap_or_default() + ABOUT_GAP;
     let mut lines = Vec::new();
     let mut keyed = Vec::new();
@@ -645,7 +647,7 @@ pub(crate) fn keys_list(
         lines.push(Row::alone(Part::AboutHeading, heading, ABOUT_ROW));
         at += ABOUT_ROW.cast_signed();
         for (keys, does) in rows {
-            keyed.push((at, bridge::written_caps(keys)));
+            keyed.push((at, caps(keys)));
             lines.push(Row {
                 first: (Part::AboutKey, String::new()),
                 then: (Part::About, words.say(does, &[])),

@@ -167,13 +167,13 @@ fn each_key_is_drawn_as_a_key_in_a_box_the_theme_gives_its_own_look() {
     let seen = self::seen(&mut themed);
     assert!(counted(&seen, RED) > 1000, "the boxes");
     assert!(counted(&seen, GREEN) > 100, "and what is on them");
-    // With one key bound that is all signs, Super and Return, and nothing
-    // said of copying, what is on the keys is signs alone.
+    // With one key bound that is all signs, Super and Up, and nothing said
+    // of copying, what is on the keys is signs alone.
     let signed = [
         ("theme.css", theme.as_str()),
         (
             "keys.yaml",
-            "defaults: false\nbindings:\n  - { keys: Super+Return, action: { open: terminal } }\n",
+            "defaults: false\nbindings:\n  - { keys: Super+Up, action: maximize }\n",
         ),
         ("config.yaml", "keyboard: { super_as_ctrl: false }\n"),
     ];

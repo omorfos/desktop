@@ -278,3 +278,6 @@ keyed-larger = by 50px at a time
 keyed-finer = by 1px at a time
 keyed-keep = keep
 keyed-cancel = put back
+# The space bar, among the keys a menu or the card of the keys shows,
+# where the other keys are named as they are printed (#249).
+key-space = Space

@@ -1580,7 +1580,8 @@ impl Compositor {
         let (bindings, unknown_keys) = bridge::bindings(&config.keys, &keys_file);
         self.bindings = bindings;
         // A menu open as they change says them as they are now (#148).
-        let keycaps = |action: &Action| bridge::keycaps(&config.keys, action);
+        let space = self.words.say("key-space", &[]);
+        let keycaps = |action: &Action| bridge::keycaps(&config.keys, action, &space);
         if let Some(menu) = self.menu.as_mut() {
             menu.rekey(&keycaps);
         }
@@ -1815,10 +1816,11 @@ impl Compositor {
         let on = self.toggled();
         let say = |name: &str| self.words.say(name, &[]);
         let keys = &self.store.current().keys;
+        let space = say("key-space");
         let entry = |name: &str, action: Action| Item::Entry {
             label: say(name),
             mark: bridge::mark(&action, on),
-            keys: bridge::keycaps(keys, &action),
+            keys: bridge::keycaps(keys, &action, &space),
             action,
         };
         let here = self.desktop.current_output();

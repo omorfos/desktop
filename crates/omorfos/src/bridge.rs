@@ -145,14 +145,15 @@ pub fn menu_items(
     });
     let said = entries.zip(BUILT_IN);
     let said = said.map(|((label, action), name)| (label, action, words.say(name, &[])));
-    converted(items, (on, keys), &said.collect::<Vec<_>>())
+    let space = words.say("key-space", &[]);
+    converted(items, (on, keys, &space), &said.collect::<Vec<_>>())
 }
 
 /// Converts `items`, saying an entry `said` has, by its label and action,
 /// as it says it.
 fn converted(
     items: &[omorfos_config::MenuItem],
-    (on, keys): (Toggled, &Keys),
+    (on, keys, space): (Toggled, &Keys, &str),
     said: &[(String, Action, String)],
 ) -> Vec<Item<Action>> {
     let convert = |item: &omorfos_config::MenuItem| match item {
@@ -168,11 +169,11 @@ fn converted(
                 .clone(),
             action: action.clone(),
             mark: icon.clone().map_or_else(|| mark(action, on), Mark::Icon),
-            keys: keycaps(keys, action),
+            keys: keycaps(keys, action, space),
         },
         omorfos_config::MenuItem::Submenu { label, items, icon } => Item::Submenu {
             label: label.clone(),
-            items: converted(items, (on, keys), said),
+            items: converted(items, (on, keys, space), said),
             mark: icon.clone().map_or(Mark::Blank, Mark::Icon),
         },
         omorfos_config::MenuItem::Separator => Item::Separator,
@@ -183,10 +184,10 @@ fn converted(
 /// The keys of the first binding that does `action`, as a menu shows them
 /// at the end of its row: Super, Ctrl, Alt and Shift, in that order, then
 /// the key, each by its sign where it has one, and what is written on it
-/// otherwise, as `Q`; the chords of a chain apart. None if no binding does
-/// it.
+/// otherwise, as `Q`; the chords of a chain apart; the space bar by
+/// `space`, as the user's language says it. None if no binding does it.
 #[must_use]
-pub fn keycaps(keys: &Keys, action: &Action) -> Vec<Keycap> {
+pub fn keycaps(keys: &Keys, action: &Action, space: &str) -> Vec<Keycap> {
     let held = [
         (Modifiers::SUPER, Sign::Super),
         (Modifiers::CTRL, Sign::Ctrl),
@@ -206,7 +207,7 @@ pub fn keycaps(keys: &Keys, action: &Action) -> Vec<Keycap> {
             .iter()
             .filter(|(modifier, _)| chord.modifiers.contains(*modifier));
         caps.extend(modifiers.map(|(_, sign)| Keycap::Sign(*sign)));
-        caps.push(keycap(&chord.key));
+        caps.push(keycap(&chord.key, space));
     }
     caps
 }
@@ -215,9 +216,9 @@ pub fn keycaps(keys: &Keys, action: &Action) -> Vec<Keycap> {
 /// keys that matter lists them, shown as a menu shows keys: each chord's
 /// Super, Ctrl, Alt and Shift by their signs, then its key, by its sign
 /// where it has one and what is written on it otherwise; chords, of a chain
-/// or of a list as "Super+c, x, v, z", apart.
+/// or of a list as "Super+c, x, v, z", apart; the space bar by `space`.
 #[must_use]
-pub fn written_caps(written: &str) -> Vec<Keycap> {
+pub fn written_caps(written: &str, space: &str) -> Vec<Keycap> {
     let mut caps = Vec::new();
     for (index, chord) in written.split(' ').enumerate() {
         caps.extend((index > 0).then(|| Keycap::Text(" ".to_owned())));
@@ -231,31 +232,40 @@ pub fn written_caps(written: &str) -> Vec<Keycap> {
             "Shift" => Keycap::Sign(Sign::Shift),
             other => Keycap::Text(other.to_owned()),
         }));
-        caps.push(keycap(key));
+        caps.push(keycap(key, space));
     }
     caps
 }
 
-/// How a key, by its XKB name, is shown among the keys at a row's end.
-fn keycap(key: &str) -> Keycap {
+/// How a key, by its XKB name, is shown among the keys at a row's end, as
+/// a person reads it (#249): an arrow by its sign; the space bar by
+/// `space`, the word for it in the user's language; any other by the name
+/// printed on the key, the same in every language, as Enter, Esc, Page Down
+/// and Print Screen, a letter in capitals.
+fn keycap(key: &str, space: &str) -> Keycap {
     let sign = match key {
-        "Return" | "KP_Enter" => Some(Sign::Enter),
-        "space" => Some(Sign::Space),
-        "Tab" => Some(Sign::Tab),
         "Up" => Some(Sign::Up),
         "Down" => Some(Sign::Down),
         "Left" => Some(Sign::Left),
         "Right" => Some(Sign::Right),
-        "BackSpace" => Some(Sign::Backspace),
         _ => None,
     };
     let written = match key {
-        "Delete" => "Del".to_owned(),
+        "space" => space.to_owned(),
+        "Return" | "KP_Enter" => "Enter".to_owned(),
         "Escape" => "Esc".to_owned(),
-        // Begun with a capital, as on the key.
+        "BackSpace" => "Backspace".to_owned(),
+        "Print" => "Print Screen".to_owned(),
+        "Prior" => "Page Up".to_owned(),
+        "Next" => "Page Down".to_owned(),
+        // Each word begun with a capital, as on the key: `Page_Down` is
+        // Page Down, and `c` is C.
         other => {
-            let first = other.chars().take(1).flat_map(char::to_uppercase);
-            first.chain(other.chars().skip(1)).collect()
+            let words = other.split('_').map(|word| {
+                let first = word.chars().take(1).flat_map(char::to_uppercase);
+                first.chain(word.chars().skip(1)).collect::<String>()
+            });
+            words.collect::<Vec<_>>().join(" ")
         }
     };
     sign.map_or(Keycap::Text(written), Keycap::Sign)
@@ -670,7 +680,7 @@ items:
                     label: "Terminal".to_owned(),
                     action: terminal,
                     mark: Mark::Sign(Sign::Terminal),
-                    keys: vec![Keycap::Sign(Sign::Super), Keycap::Sign(Sign::Enter)],
+                    keys: vec![Keycap::Sign(Sign::Super), Keycap::Text("Enter".to_owned())],
                 },
                 Item::Separator,
                 Item::Submenu {
@@ -733,12 +743,13 @@ bindings:
   - { keys: KP_Enter, action: show_welcome }
 ";
         let keys = config("keys.yaml", yaml).keys;
-        let caps = |action: &Action| keycaps(&keys, action);
+        let caps = |action: &Action| keycaps(&keys, action, "Spacja");
         let sign = Keycap::Sign;
         let text = |written: &str| Keycap::Text(written.to_owned());
         assert_eq!(
             caps(&Action::ShowLauncher),
-            [sign(Sign::Super), sign(Sign::Space)]
+            [sign(Sign::Super), text("Spacja")],
+            "the space bar as the user's language says it"
         );
         assert_eq!(
             caps(&Action::Lock),
@@ -746,51 +757,54 @@ bindings:
                 sign(Sign::Ctrl),
                 sign(Sign::Alt),
                 sign(Sign::Shift),
-                sign(Sign::Enter)
+                text("Enter")
             ],
-            "Super, Ctrl, Alt, Shift: in that order"
+            "Super, Ctrl, Alt, Shift: in that order, and the key as printed"
         );
         assert_eq!(
             caps(&Action::Close),
             [sign(Sign::Super), text("X"), text(" "), text("T")],
             "the first binding, a chain, its chords apart"
         );
-        let signed = [
-            (Action::SwitchWindows, Sign::Tab),
+        let arrows = [
             (Action::Maximize, Sign::Up),
             (Action::Minimize, Sign::Down),
             (Action::PreviousWorkspace, Sign::Left),
             (Action::NextWorkspace, Sign::Right),
-            (Action::Quit, Sign::Backspace),
         ];
-        for (action, key) in signed {
+        for (action, key) in arrows {
             assert_eq!(caps(&action), [sign(Sign::Super), sign(key)]);
         }
-        assert_eq!(caps(&Action::About), [sign(Sign::Super), text("Del")]);
+        let printed = [
+            (Action::SwitchWindows, "Tab"),
+            (Action::Quit, "Backspace"),
+            (Action::About, "Delete"),
+        ];
+        for (action, key) in printed {
+            assert_eq!(caps(&action), [sign(Sign::Super), text(key)]);
+        }
         assert_eq!(caps(&Action::ShowMenu), [text("Esc")]);
-        assert_eq!(caps(&Action::ShowWelcome), [sign(Sign::Enter)]);
+        assert_eq!(caps(&Action::ShowWelcome), [text("Enter")]);
         assert_eq!(caps(&Action::ReloadConfig), [], "none bound");
     }
 
     #[test]
     fn keys_written_as_keys_yaml_writes_them_are_shown_as_a_menu_shows_keys() {
+        let caps = |written: &str| written_caps(written, "Space");
         let sign = Keycap::Sign;
         let text = |written: &str| Keycap::Text(written.to_owned());
+        assert_eq!(caps("Super+Return"), [sign(Sign::Super), text("Enter")]);
         assert_eq!(
-            written_caps("Super+Return"),
-            [sign(Sign::Super), sign(Sign::Enter)]
-        );
-        assert_eq!(
-            written_caps("Ctrl+Alt+Shift+Delete"),
+            caps("Ctrl+Alt+Shift+Delete"),
             [
                 sign(Sign::Ctrl),
                 sign(Sign::Alt),
                 sign(Sign::Shift),
-                text("Del")
+                text("Delete")
             ]
         );
         assert_eq!(
-            written_caps("Super+c, x, v, z"),
+            caps("Super+c, x, v, z"),
             [
                 sign(Sign::Super),
                 text("C"),
@@ -803,9 +817,21 @@ bindings:
             ],
             "a list's keys apart, without its commas"
         );
-        assert_eq!(written_caps("Print"), [text("Print")], "a key alone");
+        // Nobody should see `Page_Down` (#249).
+        let named = [
+            ("Print", "Print Screen"),
+            ("Page_Down", "Page Down"),
+            ("Prior", "Page Up"),
+            ("Next", "Page Down"),
+            ("Escape", "Esc"),
+            ("space", "Space"),
+            ("Home", "Home"),
+        ];
+        for (written, printed) in named {
+            assert_eq!(caps(written), [text(printed)], "{written}");
+        }
         assert_eq!(
-            written_caps("Hyper+q"),
+            caps("Hyper+q"),
             [text("Hyper"), text("Q")],
             "what is held that has no sign, as it is written"
         );

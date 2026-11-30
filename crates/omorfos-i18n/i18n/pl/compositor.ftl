@@ -219,3 +219,4 @@ keyed-larger = o 50 px naraz
 keyed-finer = o 1 px naraz
 keyed-keep = zostaw
 keyed-cancel = przywróć
+key-space = Spacja
