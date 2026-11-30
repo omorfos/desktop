@@ -219,20 +219,38 @@ impl Layout {
     fn new(theme: &Theme) -> Self {
         let card = theme.style(Part::Launcher, States::NONE);
         let item = theme.style(Part::LauncherItem, States::NONE);
-        let pitch = item.height.saturating_add(item.margin.down());
+        // A row as tall as a launcher's, two lines, or taller where its
+        // text needs it, as at twice the size (ADR 123): half of it holds
+        // a line, as under the mark and under a picture.
+        let line = theme
+            .font(Part::LauncherItem, States::NONE)
+            .line()
+            .max(theme.font(Part::LauncherDescription, States::NONE).line());
+        let lines = line.saturating_mul(2);
+        let row = theme.tall(Part::LauncherItem, States::NONE, lines);
+        let pitch = row.saturating_add(item.margin.down());
         let room = WIDTH.saturating_sub(card.inset().across());
         let (left, top) = (
             card.inset().left.cast_signed(),
             card.inset().top.cast_signed(),
         );
         let at = |down: u32| top.saturating_add_unsigned(down);
-        let heading = (left, top, room, pitch);
-        let body = (left, at(pitch), room, ROWS * pitch);
-        let problem = (left, at(pitch + ROWS * pitch), room, pitch / 2);
-        let foot = pitch + ROWS * pitch + pitch / 2 + GAP;
+        // The heading a row, or a line of the large font it is written in
+        // where that is taller.
+        let head = pitch.max(theme.font(Part::LauncherInput, States::NONE).line());
+        let heading = (left, top, room, head);
+        let body = (left, at(head), room, ROWS * pitch);
+        let problem = (left, at(head + ROWS * pitch), room, pitch / 2);
+        let foot = head + ROWS * pitch + pitch / 2 + GAP;
         let (wide, tall) = (
             BUTTON,
-            theme.style(Part::QuestionButton, States::NONE).height,
+            // As tall as the line of a button's words, or of Skip's, which
+            // are written as a description is, in whichever state is
+            // tallest, as with the keyboard on it.
+            theme.tallest(Part::QuestionButton, |states| {
+                let words = theme.font(Part::QuestionButton, states).line();
+                words.max(theme.font(Part::LauncherDescription, states).line())
+            }),
         );
         let next = (
             left.saturating_add_unsigned(room - wide),
@@ -933,6 +951,55 @@ mod tests {
         let mut first = self::card(1, 1);
         first.key(Key::Up);
         assert_eq!(first.focus(), Focus::Next);
+    }
+
+    #[test]
+    fn twice_the_text_makes_its_rows_and_buttons_taller_rather_than_cut() {
+        let normal = Layout::new(&theme());
+        assert_eq!((normal.pitch, normal.next.3), (56, 36));
+        let large = Theme::parse(
+            "launcher > list > item, launcher > list > item > description,\n\
+             dialog.question > button { font-size: 22pt }",
+        )
+        .unwrap();
+        let layout = Layout::new(&large);
+        // Two lines of 36 with the row's padding of 8 over and under; half
+        // of it, a line under the mark or a picture, still holds one.
+        assert_eq!(layout.pitch, 36 + 36 + 16);
+        assert!(layout.pitch / 2 >= 36);
+        // A button's one line, with no padding over or under.
+        assert_eq!(layout.next.3, 36);
+        let huge = Theme::parse("dialog.question > button { font-size: 30pt }").unwrap();
+        assert_eq!(Layout::new(&huge).next.3, 50);
+        // Skip is written as a description is: made large alone, the
+        // buttons' row grows to hold its words.
+        let skip = Theme::parse("launcher > list > item > description { font-size: 40pt }");
+        let skip = Layout::new(&skip.unwrap());
+        assert_eq!(skip.skip.3, 66);
+        // And half a row, a line under the mark or a picture, holds a line
+        // of the larger of the two, as the description is here.
+        assert!(skip.pitch / 2 >= 66, "{}", skip.pitch);
+        // The heading, written in the field's large font, made larger
+        // alone: as tall as a line of it, and the body under it.
+        let heading = Theme::parse("launcher > input { font-size: 40pt }").unwrap();
+        let heading = Layout::new(&heading);
+        assert_eq!(heading.heading.3, 66);
+        assert_eq!(heading.body.1, heading.heading.1 + 66);
+        assert_eq!(normal.heading.3, normal.pitch);
+        // Next written larger while it is the one that goes on, or has the
+        // keyboard: the buttons as tall as that.
+        for rule in [
+            "dialog.question > button:default { font-size: 30pt }",
+            "dialog.question > button:focus { font-size: 30pt }",
+        ] {
+            assert_eq!(
+                Layout::new(&Theme::parse(rule).unwrap()).next.3,
+                50,
+                "{rule}"
+            );
+        }
+        // And the card is as much taller.
+        assert!(layout.whole.3 > normal.whole.3);
     }
 
     #[test]
