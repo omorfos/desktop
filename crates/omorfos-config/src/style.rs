@@ -729,6 +729,9 @@ impl Part {
                     ]
                 }
             }
+            // A surface of its own over the launcher, which comes and goes
+            // as it is shown (ADR 123).
+            Self::LauncherModes => &const { [own(State::Closing, 1, ":state(closing)")] },
             Self::Offer | Self::PopoverItem | Self::OverviewAdd => {
                 &const { [own(State::Hovered, 1, ":hover")] }
             }
@@ -805,7 +808,6 @@ impl Part {
             | Self::Capture
             | Self::CaptureBorder
             | Self::LauncherHeading
-            | Self::LauncherModes
             | Self::LauncherLegend
             | Self::LauncherLegendKey
             | Self::NotificationTitle
@@ -860,6 +862,7 @@ impl Part {
         match self {
             Self::Launcher => Some("launcher"),
             Self::LauncherBackdrop => Some("launcher-backdrop"),
+            Self::LauncherModes => Some("launcher-modes"),
             Self::Panel => Some("panel"),
             Self::Notification => Some("notification"),
             Self::Question => Some("question"),
@@ -1687,6 +1690,10 @@ mod tests {
             spelled(Part::LauncherBackdrop),
             [(Slot::Own(State::Closing), 0, ":state(closing)")]
         );
+        assert_eq!(
+            spelled(Part::LauncherModes),
+            [(Slot::Own(State::Closing), 1, ":state(closing)")]
+        );
         assert_eq!(spelled(Part::Desktop), []);
         let fullscreen = (Slot::Own(State::Fullscreen), 0, ":fullscreen");
         assert!(spelled(Part::Window).contains(&fullscreen));
@@ -1702,6 +1709,7 @@ mod tests {
         };
         assert_eq!(found("launcher"), Some(Part::Launcher));
         assert_eq!(found("launcher-backdrop"), Some(Part::LauncherBackdrop));
+        assert_eq!(found("launcher-modes"), Some(Part::LauncherModes));
         assert_eq!(found("panel"), Some(Part::Panel));
         assert_eq!(found("notification"), Some(Part::Notification));
         assert_eq!(found("question"), Some(Part::Question));

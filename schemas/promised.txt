@@ -474,6 +474,7 @@ theme.css launcher > list > item > kbd item:checked
 theme.css launcher > list > item.top
 theme.css launcher > list > item.top :checked
 theme.css launcher > modes
+theme.css launcher > modes :state(closing)
 theme.css launcher > modes > button
 theme.css launcher > modes > button :checked
 theme.css launcher > modes > button :focus

@@ -1007,7 +1007,7 @@ before what is in them.
 | `launcher > grid > item` | `:checked` |
 | `launcher > list > item.top` | `:checked` |
 | `launcher > list > heading` | — |
-| `launcher > modes` | — |
+| `launcher > modes` | `:state(closing)` |
 | `launcher > modes > button` | `:checked`, `:hover`, `:focus` |
 | `launcher > modes > button > kbd` | `button:checked` |
 | `launcher > legend` | — |
