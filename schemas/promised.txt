@@ -462,6 +462,8 @@ theme.css launcher > grid > item
 theme.css launcher > grid > item :checked
 theme.css launcher > input
 theme.css launcher > input ::selection
+theme.css launcher > legend
+theme.css launcher > legend > kbd
 theme.css launcher > list > heading
 theme.css launcher > list > item
 theme.css launcher > list > item :checked

@@ -156,6 +156,13 @@ pub enum Part {
     /// digit; [`State::Active`] on the mode shown. `display: none` leaves
     /// it out, and the mode's button is narrower by it.
     LauncherModeKey,
+    /// The line at the launcher's foot, under a hairline, that says what
+    /// the keys do and how many are found (ADR 123), in its colour and
+    /// font.
+    LauncherLegend,
+    /// A key in the line at the launcher's foot, drawn as a key: its box,
+    /// and its sign or its name in its colour and font.
+    LauncherLegendKey,
     /// The whole of the screen behind the launcher while it is open. Only
     /// its background is used.
     LauncherBackdrop,
@@ -265,7 +272,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 70] = [
+    pub const ALL: [Self; 72] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -305,6 +312,8 @@ impl Part {
         Self::LauncherModes,
         Self::LauncherMode,
         Self::LauncherModeKey,
+        Self::LauncherLegend,
+        Self::LauncherLegendKey,
         Self::LauncherBackdrop,
         Self::Notification,
         Self::NotificationTitle,
@@ -382,6 +391,8 @@ impl Part {
             Self::LauncherModes => "launcher-modes",
             Self::LauncherMode => "launcher-mode",
             Self::LauncherModeKey => "launcher-mode-key",
+            Self::LauncherLegend => "launcher-legend",
+            Self::LauncherLegendKey => "launcher-legend-key",
             Self::LauncherBackdrop => "launcher-backdrop",
             Self::Notification => "notification",
             Self::NotificationTitle => "notification-title",
@@ -610,6 +621,8 @@ impl Part {
             Self::LauncherModes => &const { [LAUNCHER, MODES] },
             Self::LauncherMode => &const { [LAUNCHER, MODES, BUTTON] },
             Self::LauncherModeKey => &const { [LAUNCHER, MODES, BUTTON, node("kbd")] },
+            Self::LauncherLegend => &const { [LAUNCHER, node("legend")] },
+            Self::LauncherLegendKey => &const { [LAUNCHER, node("legend"), node("kbd")] },
             Self::LauncherBackdrop => &const { [backdrop("launcher")] },
             Self::Notification => &const { [NOTIFICATION] },
             Self::NotificationTitle => &const { [NOTIFICATION, node("title")] },
@@ -793,6 +806,8 @@ impl Part {
             | Self::CaptureBorder
             | Self::LauncherHeading
             | Self::LauncherModes
+            | Self::LauncherLegend
+            | Self::LauncherLegendKey
             | Self::NotificationTitle
             | Self::NotificationBody
             | Self::NotificationLevel
@@ -1437,6 +1452,8 @@ mod tests {
                 "launcher-modes",
                 "launcher-mode",
                 "launcher-mode-key",
+                "launcher-legend",
+                "launcher-legend-key",
                 "launcher-backdrop",
                 "notification",
                 "notification-title",
@@ -1492,7 +1509,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 70] = [
+    const PATHS: [(Part, &str); 72] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1544,6 +1561,8 @@ mod tests {
         (Part::LauncherModes, "launcher > modes"),
         (Part::LauncherMode, "launcher > modes > button"),
         (Part::LauncherModeKey, "launcher > modes > button > kbd"),
+        (Part::LauncherLegend, "launcher > legend"),
+        (Part::LauncherLegendKey, "launcher > legend > kbd"),
         (Part::LauncherBackdrop, "launcher::backdrop"),
         (Part::Notification, "notification"),
         (Part::NotificationTitle, "notification > title"),

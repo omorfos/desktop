@@ -37,6 +37,8 @@ Dark-Cyan LauncherHeading 380f3731e87e5660
 Dark-Cyan LauncherModes 43bd27df0f690e60
 Dark-Cyan LauncherMode 8bcf0ed27d7148e0
 Dark-Cyan LauncherModeKey 9173e5e10a9f7b00
+Dark-Cyan LauncherLegend 331b783d102c5de0
+Dark-Cyan LauncherLegendKey 12e154c4c1bdb6a0
 Dark-Cyan LauncherBackdrop aa95d062e133a558
 Dark-Cyan Notification 6a14a6a51280d2a4
 Dark-Cyan NotificationTitle a1fd613de378e560
@@ -107,6 +109,8 @@ Dark-Blue LauncherHeading 380f3731e87e5660
 Dark-Blue LauncherModes 43bd27df0f690e60
 Dark-Blue LauncherMode c48327a56c337970
 Dark-Blue LauncherModeKey 9173e5e10a9f7b00
+Dark-Blue LauncherLegend 331b783d102c5de0
+Dark-Blue LauncherLegendKey 12e154c4c1bdb6a0
 Dark-Blue LauncherBackdrop aa95d062e133a558
 Dark-Blue Notification b8c7cae14eac2e54
 Dark-Blue NotificationTitle a1fd613de378e560
@@ -177,6 +181,8 @@ Dark-Teal LauncherHeading 380f3731e87e5660
 Dark-Teal LauncherModes 43bd27df0f690e60
 Dark-Teal LauncherMode 05d92a4c9f2caa30
 Dark-Teal LauncherModeKey 9173e5e10a9f7b00
+Dark-Teal LauncherLegend 331b783d102c5de0
+Dark-Teal LauncherLegendKey 12e154c4c1bdb6a0
 Dark-Teal LauncherBackdrop aa95d062e133a558
 Dark-Teal Notification 38579c2810971cd4
 Dark-Teal NotificationTitle a1fd613de378e560
@@ -247,6 +253,8 @@ Dark-Purple LauncherHeading 380f3731e87e5660
 Dark-Purple LauncherModes 43bd27df0f690e60
 Dark-Purple LauncherMode 93436db7734fa8d0
 Dark-Purple LauncherModeKey 9173e5e10a9f7b00
+Dark-Purple LauncherLegend 331b783d102c5de0
+Dark-Purple LauncherLegendKey 12e154c4c1bdb6a0
 Dark-Purple LauncherBackdrop aa95d062e133a558
 Dark-Purple Notification cfa0a3d0e48305b4
 Dark-Purple NotificationTitle a1fd613de378e560
@@ -317,6 +325,8 @@ Dark-Pink LauncherHeading 380f3731e87e5660
 Dark-Pink LauncherModes 43bd27df0f690e60
 Dark-Pink LauncherMode cad7e6e6fa73abd0
 Dark-Pink LauncherModeKey 9173e5e10a9f7b00
+Dark-Pink LauncherLegend 331b783d102c5de0
+Dark-Pink LauncherLegendKey 12e154c4c1bdb6a0
 Dark-Pink LauncherBackdrop aa95d062e133a558
 Dark-Pink Notification bd6995e61701da54
 Dark-Pink NotificationTitle a1fd613de378e560
@@ -387,6 +397,8 @@ Dark-Orange LauncherHeading 380f3731e87e5660
 Dark-Orange LauncherModes 43bd27df0f690e60
 Dark-Orange LauncherMode 8d4ec9f1933526a0
 Dark-Orange LauncherModeKey 9173e5e10a9f7b00
+Dark-Orange LauncherLegend 331b783d102c5de0
+Dark-Orange LauncherLegendKey 12e154c4c1bdb6a0
 Dark-Orange LauncherBackdrop aa95d062e133a558
 Dark-Orange Notification 2afb16b3cac373d4
 Dark-Orange NotificationTitle a1fd613de378e560
@@ -457,6 +469,8 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 380
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 43bd27df0f690e60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode f1e3331de8b7a500
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey 8ad149604e12c7e0
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegend 331b783d102c5de0
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendKey 12e154c4c1bdb6a0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop aa95d062e133a558
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification d6d1f39a67825754
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationTitle a1fd613de378e560
@@ -527,6 +541,8 @@ Light-Cyan LauncherHeading 41106854b626f4e0
 Light-Cyan LauncherModes 68474c85a60da420
 Light-Cyan LauncherMode 2ee44097eef23a00
 Light-Cyan LauncherModeKey f82959c4475a61a0
+Light-Cyan LauncherLegend bd5b32e383e83b60
+Light-Cyan LauncherLegendKey 58ec66f50a76e8e0
 Light-Cyan LauncherBackdrop aa95d062e133a558
 Light-Cyan Notification de37dc40a81d0e14
 Light-Cyan NotificationTitle 6261e3e25ba72c60
@@ -597,6 +613,8 @@ Light-Blue LauncherHeading 41106854b626f4e0
 Light-Blue LauncherModes 68474c85a60da420
 Light-Blue LauncherMode 7e8e79732fe14e90
 Light-Blue LauncherModeKey f82959c4475a61a0
+Light-Blue LauncherLegend bd5b32e383e83b60
+Light-Blue LauncherLegendKey 58ec66f50a76e8e0
 Light-Blue LauncherBackdrop aa95d062e133a558
 Light-Blue Notification c89f5bd955a7fb94
 Light-Blue NotificationTitle 6261e3e25ba72c60
@@ -667,6 +685,8 @@ Light-Teal LauncherHeading 41106854b626f4e0
 Light-Teal LauncherModes 68474c85a60da420
 Light-Teal LauncherMode abc38a1ca0f6a460
 Light-Teal LauncherModeKey f82959c4475a61a0
+Light-Teal LauncherLegend bd5b32e383e83b60
+Light-Teal LauncherLegendKey 58ec66f50a76e8e0
 Light-Teal LauncherBackdrop aa95d062e133a558
 Light-Teal Notification 43f7e0f3d34ae5b4
 Light-Teal NotificationTitle 6261e3e25ba72c60
@@ -737,6 +757,8 @@ Light-Purple LauncherHeading 41106854b626f4e0
 Light-Purple LauncherModes 68474c85a60da420
 Light-Purple LauncherMode 74c91f6440728680
 Light-Purple LauncherModeKey f82959c4475a61a0
+Light-Purple LauncherLegend bd5b32e383e83b60
+Light-Purple LauncherLegendKey 58ec66f50a76e8e0
 Light-Purple LauncherBackdrop aa95d062e133a558
 Light-Purple Notification b976211f18cf5044
 Light-Purple NotificationTitle 6261e3e25ba72c60
@@ -807,6 +829,8 @@ Light-Pink LauncherHeading 41106854b626f4e0
 Light-Pink LauncherModes 68474c85a60da420
 Light-Pink LauncherMode 77d349353a0c1a80
 Light-Pink LauncherModeKey f82959c4475a61a0
+Light-Pink LauncherLegend bd5b32e383e83b60
+Light-Pink LauncherLegendKey 58ec66f50a76e8e0
 Light-Pink LauncherBackdrop aa95d062e133a558
 Light-Pink Notification 1a78bb7a61d5a734
 Light-Pink NotificationTitle 6261e3e25ba72c60
@@ -877,6 +901,8 @@ Light-Orange LauncherHeading 41106854b626f4e0
 Light-Orange LauncherModes 68474c85a60da420
 Light-Orange LauncherMode 35b420ea86627c80
 Light-Orange LauncherModeKey f82959c4475a61a0
+Light-Orange LauncherLegend bd5b32e383e83b60
+Light-Orange LauncherLegendKey 58ec66f50a76e8e0
 Light-Orange LauncherBackdrop aa95d062e133a558
 Light-Orange Notification ff0db8b62c5e55e4
 Light-Orange NotificationTitle 6261e3e25ba72c60
@@ -947,6 +973,8 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 41
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 68474c85a60da420
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 37bacbd083e24f20
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey f82959c4475a61a0
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegend bd5b32e383e83b60
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendKey 58ec66f50a76e8e0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop aa95d062e133a558
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification 1453a782ac6e0ef4
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationTitle 6261e3e25ba72c60

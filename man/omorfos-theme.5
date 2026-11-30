@@ -92,6 +92,10 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBlauncher > modes > button > kbd\fR: \fBbutton:checked\fR
 .PP
+\fBlauncher > legend\fR
+.PP
+\fBlauncher > legend > kbd\fR
+.PP
 \fBlauncher::backdrop\fR: \fB:state(closing)\fR
 .PP
 \fBnotification\fR: \fB:state(urgent)\fR, \fB:hover\fR, \fB:focus\fR, \fB:state(closing)\fR
@@ -705,6 +709,24 @@ launcher > modes > button > kbd {
   border\-radius: 6px;
 }
 launcher > modes > button:checked > kbd { color: var(\-\-on\-accent); }
+/* The line at the foot, under a hairline, that says what the keys do to
+ * what is lit or typed, and how many are found, at the caption's size and
+ * dim; and a key in it, drawn as a key is on the card of the keys (ADR
+ * 123). */
+launcher > legend {
+  padding: 9px 12px 0 12px;
+  color: var(\-\-text\-dim);
+  font\-size: 9pt;
+  border\-top: var(\-\-edge);
+}
+launcher > legend > kbd {
+  padding: 0 5px;
+  background: var(\-\-surface\-raised);
+  color: var(\-\-text);
+  font\-size: 9pt;
+  border: 1px solid var(\-\-border\-strong);
+  border\-radius: 6px;
+}
 /* The rest of the screen while the launcher is open. A click on it closes
  * the launcher. Give it a see\-through colour to dim what is behind. */
 launcher::backdrop { background: transparent; }

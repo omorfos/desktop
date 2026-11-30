@@ -2053,12 +2053,14 @@ mod tests {
             | Part::LauncherItem
             | Part::LauncherTop
             | Part::LauncherTile
-            | Part::LauncherHeading => Written::In(Some(Part::Launcher)),
+            | Part::LauncherHeading
+            | Part::LauncherLegend => Written::In(Some(Part::Launcher)),
             Part::LauncherDescription | Part::LauncherItemKey => {
                 Written::In(Some(Part::LauncherItem))
             }
             Part::LauncherMode => Written::In(Some(Part::LauncherModes)),
             Part::LauncherModeKey => Written::In(Some(Part::LauncherMode)),
+            Part::LauncherLegendKey => Written::In(Some(Part::LauncherLegend)),
             Part::NotificationTitle | Part::NotificationBody => {
                 Written::In(Some(Part::Notification))
             }
@@ -2638,6 +2640,8 @@ mod tests {
                 Part::LauncherInput => 20,
                 Part::LauncherModeKey
                 | Part::LauncherItemKey
+                | Part::LauncherLegend
+                | Part::LauncherLegendKey
                 | Part::LauncherHeading
                 | Part::AboutSection => 9,
                 _ => Font::default().size.get(),
