@@ -41,6 +41,8 @@ cp -r docs/guide "${stage}/${name}/"
 # The manual pages, for man1 and man5 of wherever it is put.
 mkdir "${stage}/${name}/man"
 cp man/*.1 man/*.5 "${stage}/${name}/man/"
+# What completes its commands on Tab, a directory for each shell.
+cp -r completions "${stage}/${name}/"
 # The icon and the wallpapers, as they go under share/.
 cp -r target/release/share "${stage}/${name}/"
 # The built-in theme, to copy from.

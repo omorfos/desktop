@@ -16,6 +16,8 @@
 mod action;
 mod bounded;
 mod color;
+#[cfg(feature = "schema")]
+pub mod completion;
 mod config;
 mod css;
 mod daylight;

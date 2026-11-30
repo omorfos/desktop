@@ -25,6 +25,16 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **`omorfosctl` on Tab (#248, ADR 124).** After `sudo make install`, in a
+  new bash, zsh and fish each: `omorfosctl ` and Tab offers its commands
+  and options, zsh and fish each with what it does;
+  `omorfosctl config set appearance.sch` and Tab completes the key, and
+  Tab again offers `dark`, `light` and `auto`;
+  `omorfosctl action ti` and Tab gives `tile`, then `left`, `right`, `top`
+  and `bottom`; `omorfosctl action spawn ` and Tab offers programs, as
+  `foot`; `omorfosctl --socket /tm` and Tab completes a path, then
+  `omorfosctl --socket /tmp/x st` and Tab gives `state`.
+
 - **Lines only between windows (#269).** Put a window in the top left
   quarter of a workspace (drag it to the corner), and choose another
   for the top right from those offered: the line between the two is
@@ -3617,6 +3627,14 @@ usage; there are no manual pages; the guide is `CONFIGURATION.md` alone):
 - [x] The guide lists the built-in bindings in a table of their own, made
       from them by the test that makes the manual pages, in place of the
       keys its table of actions named by hand.
+- [x] `omorfosctl` completes on Tab in bash, zsh and fish (#248, ADR
+      124): its commands and options, the actions and the words they
+      take, a program after `action spawn`, and the keys of `config.yaml`
+      after `config set` with their values; made from its `About` and the
+      schemas by the test that makes the manual pages, kept in
+      `completions/`, and installed by `make install`, the `.deb`, the AUR
+      package and the release's tarball. The other programs' are still to
+      be made, from their `About` the same way.
 - [x] Super is the desktop's (ADR 78): a chord with it that nothing binds
       reaches the program as Ctrl, as Cmd does on macOS (Ctrl+Shift in a
       terminal, by `keyboard.terminals`), unless `keyboard.super_as_ctrl`

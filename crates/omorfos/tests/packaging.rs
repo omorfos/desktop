@@ -171,6 +171,73 @@ fn every_program_installed_has_its_page_in_man_and_every_package_carries_them() 
 }
 
 #[test]
+fn omorfosctl_has_its_completions_and_every_package_puts_them_where_each_shell_looks() {
+    let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for script in ["bash/omorfosctl", "zsh/_omorfosctl", "fish/omorfosctl.fish"] {
+        let path = top.join("completions").join(script);
+        assert!(path.is_file(), "completions/{script} is missing");
+    }
+    let installing = [
+        (
+            "Makefile",
+            "install -Dm644 completions/bash/* -t \"$(DESTDIR)$(BASH_COMPLETION_DIR)/\"",
+        ),
+        (
+            "Makefile",
+            "install -Dm644 completions/zsh/_* -t \"$(DESTDIR)$(ZSH_COMPLETION_DIR)/\"",
+        ),
+        (
+            "Makefile",
+            "install -Dm644 completions/fish/*.fish -t \"$(DESTDIR)$(FISH_COMPLETION_DIR)/\"",
+        ),
+        (
+            "Makefile",
+            "BASH_COMPLETION_DIR ?= $(PREFIX)/share/bash-completion/completions",
+        ),
+        (
+            "Makefile",
+            "ZSH_COMPLETION_DIR ?= $(PREFIX)/share/zsh/site-functions",
+        ),
+        (
+            "Makefile",
+            "FISH_COMPLETION_DIR ?= $(PREFIX)/share/fish/vendor_completions.d",
+        ),
+        (
+            "packaging/aur/PKGBUILD",
+            "install -Dm644 completions/bash/* -t \"$pkgdir/usr/share/bash-completion/completions/\"",
+        ),
+        (
+            "packaging/aur/PKGBUILD",
+            "install -Dm644 completions/zsh/_* -t \"$pkgdir/usr/share/zsh/site-functions/\"",
+        ),
+        (
+            "packaging/aur/PKGBUILD",
+            "install -Dm644 completions/fish/*.fish -t \"$pkgdir/usr/share/fish/vendor_completions.d/\"",
+        ),
+        (
+            "packaging/package.sh",
+            "cp -r completions \"${stage}/${name}/\"",
+        ),
+        // Debian's zsh looks in vendor-completions, not site-functions.
+        (
+            "crates/omorfos/Cargo.toml",
+            "[\"../../completions/bash/*\", \"usr/share/bash-completion/completions/\", \"644\"]",
+        ),
+        (
+            "crates/omorfos/Cargo.toml",
+            "[\"../../completions/zsh/_*\", \"usr/share/zsh/vendor-completions/\", \"644\"]",
+        ),
+        (
+            "crates/omorfos/Cargo.toml",
+            "[\"../../completions/fish/*.fish\", \"usr/share/fish/vendor_completions.d/\", \"644\"]",
+        ),
+    ];
+    for (packaging, line) in installing {
+        assert!(read(packaging).contains(line), "{packaging} carries {line}");
+    }
+}
+
+#[test]
 fn every_package_carries_every_page_of_the_guide() {
     let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide");
     assert!(guide.join("README.md").is_file(), "the guide begins there");

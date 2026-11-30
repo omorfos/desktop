@@ -20,6 +20,8 @@ omorfos-ipc = { path = "../omorfos-ipc" }
 serde_json = "1.0"
 
 [dev-dependencies]
+# Its completions are made from the schemas, as the manual pages are.
+omorfos-config = { path = "../omorfos-config", features = ["schema"] }
 tempfile = "3.27.0"
 
 [lints]

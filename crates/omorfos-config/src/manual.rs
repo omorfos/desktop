@@ -366,6 +366,11 @@ struct Key {
     default: String,
     /// The values it may be given by name, and what each means.
     values: Vec<(String, String)>,
+    /// Whether it may be given one value, written as a word, as `omorfosctl
+    /// config set` gives it, rather than only a list or a mapping.
+    worded: bool,
+    /// Whether it may be `true` or `false`.
+    boolean: bool,
 }
 
 impl Key {
@@ -379,14 +384,14 @@ impl Key {
 
 /// Every key of a file, by its path from the file's top.
 #[derive(Debug, Default)]
-struct Entries(BTreeMap<String, Key>);
+pub(crate) struct Entries(BTreeMap<String, Key>);
 
 impl Entries {
     /// Notes what `schema` says of the key at `path`, and walks what is
     /// under it, as `schema::promised` does; `within` the definitions it is
     /// in, so that one that holds itself, as a menu holds menus, is walked
     /// once.
-    fn walk<'a>(
+    pub(crate) fn walk<'a>(
         &mut self,
         schema: &'a Value,
         defs: &'a Value,
@@ -436,10 +441,51 @@ impl Entries {
         if let Some(key) = self.0.get_mut(path.trim_end_matches("[]")) {
             key.note(schema);
         }
+        // But not that it is a word, which the list is not: the key itself,
+        // as the items of a list have no key of their own.
+        if let Some(key) = self.0.get_mut(path) {
+            key.word(schema);
+        }
+    }
+
+    /// The keys that may be given one value written as a word, but for
+    /// those in a list or under a name of the user's own, which a path
+    /// cannot reach; each with the words it may be given, where they are
+    /// few: the names of its values, and `true` and `false`.
+    pub(crate) fn worded(self) -> Vec<(String, Vec<String>)> {
+        let reached = |path: &String| !path.contains("[]") && !path.contains(".*");
+        let worded = self.0.into_iter();
+        let worded = worded.filter(|(path, key)| key.worded && reached(path));
+        worded.map(|(path, key)| (path, key.words())).collect()
     }
 }
 
 impl Key {
+    /// Notes whether `schema`, one of the shapes the key's value may take,
+    /// is a single value rather than a list or a mapping, and whether it is
+    /// `true` or `false`.
+    fn word(&mut self, schema: &Value) {
+        let types = match schema.get("type") {
+            Some(Value::Array(types)) => types.clone(),
+            Some(one) => vec![one.clone()],
+            None => Vec::new(),
+        };
+        let is = |name: &str| types.iter().any(|named| named == name);
+        self.boolean |= is("boolean");
+        let named = schema.get("const").is_some() || schema.get("enum").is_some();
+        self.worded |= named
+            || ["boolean", "string", "integer", "number"]
+                .into_iter()
+                .any(is);
+    }
+
+    /// The words it may be given, where they are few.
+    fn words(&self) -> Vec<String> {
+        let named = self.values.iter().map(|(value, _)| value.clone());
+        let truth = ["true", "false"].into_iter().filter(|_| self.boolean);
+        named.chain(truth.map(str::to_owned)).collect()
+    }
+
     /// Notes what `schema`, one of the shapes the key's value may take,
     /// says it may be: a value by name, bounds, or a default.
     fn note(&mut self, schema: &Value) {

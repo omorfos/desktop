@@ -1,0 +1,64 @@
+# Completion of omorfosctl on Tab in bash, made by omorfos's tests from what it says of itself:
+# not to be changed by hand.
+_omorfosctl() {
+    local current=${COMP_WORDS[COMP_CWORD]}
+    local -a typed=("${COMP_WORDS[@]:1:COMP_CWORD-1}")
+    while (( ${#typed[@]} > 1 )); do
+        case ${typed[0]} in
+            '--socket') typed=("${typed[@]:2}") ;;
+            *) break ;;
+        esac
+    done
+    local IFS=' '
+    case "${typed[*]}" in
+        '') mapfile -t COMPREPLY < <(compgen -W 'version state screens frames watch action activate config report --socket -h --help -V --version' -- "$current") ;;
+        'config') mapfile -t COMPREPLY < <(compgen -W 'check reload set' -- "$current") ;;
+        'report') mapfile -t COMPREPLY < <(compgen -W '--whole' -- "$current") ;;
+        '--socket') compopt -o filenames; mapfile -t COMPREPLY < <(compgen -f -- "$current") ;;
+        'action') mapfile -t COMPREPLY < <(compgen -W 'close close_program maximize move resize window_menu fullscreen minimize hide_program hide_others show_desktop shade keep_above stick focus_next focus_previous next_tab previous_tab tile focus swap move_to_next_output switch_windows switch_windows_back switch_programs switch_programs_back next_window previous_window overview show_program_windows workspace next_workspace previous_workspace move_workspace new_workspace move_to_workspace move_to_new_workspace join_workspace spawn show_launcher show_programs focus_notifications focus_panel open show_welcome show_menu about show_keys next_screens guess_scales guess_scale next_layout night_light lock sleep restart log_out shut_down stay_awake stay_awake_for show_capturing stop_capturing reload_config restart_compositor quit' -- "$current") ;;
+        'action focus') mapfile -t COMPREPLY < <(compgen -W 'left right top bottom' -- "$current") ;;
+        'action move_workspace') mapfile -t COMPREPLY < <(compgen -W 'left right' -- "$current") ;;
+        'action open') mapfile -t COMPREPLY < <(compgen -W 'browser files editor terminal settings' -- "$current") ;;
+        'action swap') mapfile -t COMPREPLY < <(compgen -W 'left right top bottom' -- "$current") ;;
+        'action tile') mapfile -t COMPREPLY < <(compgen -W 'left right top bottom' -- "$current") ;;
+        'action spawn') mapfile -t COMPREPLY < <(compgen -c -- "$current") ;;
+        'config set') mapfile -t COMPREPLY < <(compgen -W 'appearance.accent appearance.buttons appearance.day.from appearance.day.to appearance.key_names appearance.location appearance.location.latitude appearance.location.longitude appearance.reduce_motion appearance.reduce_transparency appearance.scheme clipboard.enabled clipboard.forget cursor.size cursor.theme focus.model focus.raise_on_focus icons.theme idle.lock idle.screen_off idle.sleep keyboard.layout keyboard.options keyboard.repeat_delay keyboard.repeat_rate keyboard.super_as_ctrl keyboard.variant launcher.descriptions launcher.forget launcher.icons launcher.sums lock.fingerprint lock.key lock.power mouse.acceleration mouse.double_click mouse.natural_scroll mouse.speed night_light.enabled night_light.temperature notifications.enabled notifications.timeout output.scale panel.enabled placement portals.enabled power.ask power.wait screenshots.destination switcher.style touchpad.acceleration touchpad.natural_scroll touchpad.speed touchpad.tap_to_click update.wait wallpaper.color wallpaper.enabled wallpaper.every wallpaper.fade wallpaper.fit wallpaper.order wallpaper.picture wallpaper.picture.dark wallpaper.picture.light xwayland.enabled xwayland.scaling' -- "$current") ;;
+        'config set appearance.accent') mapfile -t COMPREPLY < <(compgen -W 'cyan blue teal purple pink orange' -- "$current") ;;
+        'config set appearance.buttons') mapfile -t COMPREPLY < <(compgen -W 'left right' -- "$current") ;;
+        'config set appearance.key_names') mapfile -t COMPREPLY < <(compgen -W 'signs words' -- "$current") ;;
+        'config set appearance.reduce_motion') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set appearance.reduce_transparency') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set appearance.scheme') mapfile -t COMPREPLY < <(compgen -W 'dark light auto' -- "$current") ;;
+        'config set clipboard.enabled') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set focus.model') mapfile -t COMPREPLY < <(compgen -W 'click sloppy' -- "$current") ;;
+        'config set focus.raise_on_focus') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set keyboard.super_as_ctrl') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set launcher.descriptions') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set launcher.icons') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set launcher.sums') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set lock.fingerprint') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set lock.key') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set lock.power') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set mouse.acceleration') mapfile -t COMPREPLY < <(compgen -W 'adaptive flat' -- "$current") ;;
+        'config set mouse.natural_scroll') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set night_light.enabled') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set notifications.enabled') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set output.scale') mapfile -t COMPREPLY < <(compgen -W 'auto' -- "$current") ;;
+        'config set panel.enabled') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set placement') mapfile -t COMPREPLY < <(compgen -W 'cascade center pointer' -- "$current") ;;
+        'config set portals.enabled') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set power.ask') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set screenshots.destination') mapfile -t COMPREPLY < <(compgen -W 'file clipboard both' -- "$current") ;;
+        'config set switcher.style') mapfile -t COMPREPLY < <(compgen -W 'diagonal flat' -- "$current") ;;
+        'config set touchpad.acceleration') mapfile -t COMPREPLY < <(compgen -W 'adaptive flat' -- "$current") ;;
+        'config set touchpad.natural_scroll') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set touchpad.tap_to_click') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set wallpaper.enabled') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set wallpaper.fit') mapfile -t COMPREPLY < <(compgen -W 'fill fit stretch center tile' -- "$current") ;;
+        'config set wallpaper.order') mapfile -t COMPREPLY < <(compgen -W 'name shuffled' -- "$current") ;;
+        'config set xwayland.enabled') mapfile -t COMPREPLY < <(compgen -W 'true false' -- "$current") ;;
+        'config set xwayland.scaling') mapfile -t COMPREPLY < <(compgen -W 'stretched native' -- "$current") ;;
+        *) COMPREPLY=() ;;
+    esac
+}
+complete -F _omorfosctl omorfosctl

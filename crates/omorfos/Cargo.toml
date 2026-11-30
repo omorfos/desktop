@@ -61,6 +61,10 @@ assets = [
     # The manual pages, which cargo-deb compresses as Debian's policy asks.
     ["../../man/*.1", "usr/share/man/man1/", "644"],
     ["../../man/*.5", "usr/share/man/man5/", "644"],
+    # What completes its commands on Tab, where Debian's shells look.
+    ["../../completions/bash/*", "usr/share/bash-completion/completions/", "644"],
+    ["../../completions/zsh/_*", "usr/share/zsh/vendor-completions/", "644"],
+    ["../../completions/fish/*.fish", "usr/share/fish/vendor_completions.d/", "644"],
     # The icon and the wallpapers, drawn by omorfos-brand as omorfos is
     # built, under the licence of the pictures.
     ["target/release/share/icons/**/*", "usr/share/icons/", "644"],

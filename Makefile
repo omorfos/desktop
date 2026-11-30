@@ -20,6 +20,11 @@ SYSTEMD_USER_DIR ?= /usr/lib/systemd/user
 PAM_DIR ?= /etc/pam.d
 DOC_DIR ?= $(PREFIX)/share/doc/omorfos
 MAN_DIR ?= $(PREFIX)/share/man
+# Where each shell looks for what completes a command on Tab, under the
+# prefix as under /usr.
+BASH_COMPLETION_DIR ?= $(PREFIX)/share/bash-completion/completions
+ZSH_COMPLETION_DIR ?= $(PREFIX)/share/zsh/site-functions
+FISH_COMPLETION_DIR ?= $(PREFIX)/share/fish/vendor_completions.d
 # Where the icon and the wallpapers go, which programs find through
 # XDG_DATA_DIRS, /usr/local/share among them.
 SHARE_DIR ?= $(PREFIX)/share
@@ -87,6 +92,9 @@ install:
 	install -Dm644 crates/omorfos-config/src/default.css "$(DESTDIR)$(DOC_DIR)/theme.css"
 	install -Dm644 man/*.1 -t "$(DESTDIR)$(MAN_DIR)/man1/"
 	install -Dm644 man/*.5 -t "$(DESTDIR)$(MAN_DIR)/man5/"
+	install -Dm644 completions/bash/* -t "$(DESTDIR)$(BASH_COMPLETION_DIR)/"
+	install -Dm644 completions/zsh/_* -t "$(DESTDIR)$(ZSH_COMPLETION_DIR)/"
+	install -Dm644 completions/fish/*.fish -t "$(DESTDIR)$(FISH_COMPLETION_DIR)/"
 	install -Dm644 LICENSE $(CRATES) -t "$(DESTDIR)$(DOC_DIR)/"
 	for of in $(LICENSED); do install -Dm644 "LICENSES/$$of" "$(DESTDIR)$(DOC_DIR)/LICENSE-$$of"; done
 	cd "$(PICTURES)" && find icons backgrounds -type f -exec install -Dm644 {} "$(DESTDIR)$(SHARE_DIR)/{}" \;
@@ -115,6 +123,9 @@ uninstall:
 	rm -f $(foreach of,$(LICENSED),"$(DESTDIR)$(DOC_DIR)/LICENSE-$(of)")
 	rm -f $(foreach page,$(notdir $(wildcard man/*.1)),"$(DESTDIR)$(MAN_DIR)/man1/$(page)")
 	rm -f $(foreach page,$(notdir $(wildcard man/*.5)),"$(DESTDIR)$(MAN_DIR)/man5/$(page)")
+	rm -f $(foreach script,$(notdir $(wildcard completions/bash/*)),"$(DESTDIR)$(BASH_COMPLETION_DIR)/$(script)")
+	rm -f $(foreach script,$(notdir $(wildcard completions/zsh/_*)),"$(DESTDIR)$(ZSH_COMPLETION_DIR)/$(script)")
+	rm -f $(foreach script,$(notdir $(wildcard completions/fish/*.fish)),"$(DESTDIR)$(FISH_COMPLETION_DIR)/$(script)")
 	rm -f "$(DESTDIR)$(SHARE_DIR)"/icons/hicolor/*/apps/omorfos.png "$(DESTDIR)$(SHARE_DIR)"/icons/hicolor/*/apps/omorfos.svg "$(DESTDIR)$(SHARE_DIR)"/icons/hicolor/*/apps/omorfos-symbolic.svg
 	rm -f $(foreach w,$(WALLPAPERS),"$(DESTDIR)$(SHARE_DIR)/backgrounds/omorfos/$(w)-dark.png" "$(DESTDIR)$(SHARE_DIR)/backgrounds/omorfos/$(w)-light.png")
 	rm -rf $(foreach p,$(POINTERS),"$(DESTDIR)$(SHARE_DIR)/icons/$(p)")

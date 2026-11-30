@@ -24,6 +24,7 @@
 
 pub mod actions;
 mod client;
+pub mod completion;
 pub mod copied;
 pub mod handing;
 pub mod help;

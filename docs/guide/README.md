@@ -97,6 +97,9 @@ corner.
 A value of `config.yaml` can be set without opening the file:
 `omorfosctl config set appearance.reduce_motion true` writes it, keeping
 the rest of the file as you wrote it, and makes the file if there is none.
+In bash, zsh and fish, Tab completes the key, and then its value where
+there are few, as `true` and `false`; and `omorfosctl`'s commands and
+actions, everywhere else.
 A key is written with dots between its parts. What would not be read, as
 a key that is not there, a value of the wrong kind, or a section written
 on one line, is refused and the file left alone.

@@ -655,6 +655,49 @@ mod tests {
         assert!(kept, "man/omorfosctl.1 is out of date; {AGAIN}");
     }
 
+    /// What it completes on Tab beside its commands and options: the
+    /// actions, and the words each takes where they are few; a program to
+    /// start; the keys of `config.yaml` it sets, and their values.
+    fn known() -> omorfos_ipc::completion::Offers {
+        use omorfos_ipc::completion::Offer;
+        let words = |words: Vec<String>| {
+            Offer::Words(
+                words
+                    .into_iter()
+                    .map(|word| (word, String::new()))
+                    .collect(),
+            )
+        };
+        let actions = omorfos_ipc::actions::TOLD.iter();
+        let actions = actions.map(|told| (told.name.to_owned(), told.does.to_owned()));
+        let mut known = vec![("action".to_owned(), Offer::Words(actions.collect()))];
+        let worded = omorfos_config::completion::worded_actions().into_iter();
+        known.extend(worded.map(|(name, taken)| (format!("action {name}"), words(taken))));
+        // An action that starts a program, as `spawn` does, takes its name.
+        let starting = omorfos_ipc::actions::TOLD.iter();
+        let starting = starting.filter(|told| told.takes.starts_with("PROGRAM"));
+        known.extend(starting.map(|told| (format!("action {}", told.name), Offer::Programs)));
+        let settable = omorfos_config::completion::settable();
+        let keys = settable.iter().map(|(key, _)| key.clone()).collect();
+        known.push(("config set".to_owned(), words(keys)));
+        let valued = settable
+            .into_iter()
+            .filter(|(_, values)| !values.is_empty());
+        known.extend(valued.map(|(key, values)| (format!("config set {key}"), words(values))));
+        known
+    }
+
+    /// Kept beside its manual page, and made again by the same command.
+    #[test]
+    fn its_completions_are_made_from_what_it_says_as_its_manual_page_is() {
+        let top = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../completions");
+        let bless = std::env::var_os("OMORFOS_BLESS").is_some();
+        for (path, made) in omorfos_ipc::completion::scripts(&ABOUT, known()).unwrap() {
+            let kept = omorfos_ipc::manual::kept(&top.join(&path), &made, bless).unwrap();
+            assert!(kept, "completions/{path} is out of date; {AGAIN}");
+        }
+    }
+
     #[test]
     fn the_action_command_alone_lists_every_action_in_groups_and_needs_no_compositor() {
         for arguments in [&["action"][..], &["action", "--help"], &["action", "-h"]] {
