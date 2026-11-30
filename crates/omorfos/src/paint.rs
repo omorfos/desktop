@@ -442,6 +442,11 @@ const KEYS_BETWEEN: u32 = 4;
 /// card of the keys that matter.
 const CAP_ROOM: u32 = 4;
 
+/// How tall a row of the card of the keys that matter is: a key's box and
+/// room between it and the next, so that the keys of one row stand apart
+/// from the next's.
+const KEYS_ROW: u32 = 26;
+
 /// The most problems the notice lists before summarising the rest.
 const NOTICE_LINES: usize = 6;
 
@@ -652,16 +657,16 @@ pub(crate) fn keys_list(
                 first: (Part::AboutKey, String::new()),
                 then: (Part::About, words.say(does, &[])),
                 column: Some(column),
-                tall: ABOUT_ROW,
+                tall: KEYS_ROW,
             });
-            at += ABOUT_ROW.cast_signed();
+            at += KEYS_ROW.cast_signed();
         }
         lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
         at += ABOUT_GAP.cast_signed();
     }
     let mut canvas = listed(text, theme, lines, (room, scale));
     for (top, caps) in keyed {
-        let row = (top, ABOUT_ROW);
+        let row = (top, KEYS_ROW);
         draw_caps(&mut canvas, (text, icons), &caps, row, (&key, font, scale));
     }
     canvas
