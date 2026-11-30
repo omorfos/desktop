@@ -124,16 +124,25 @@ which the theme cannot say.
   now. Each of its words is a message (ADR 79) with the key in it, so
   that a language puts the key where it goes.
 - **The modes** are on glass of their own, a bar with round ends, 8
-  over the launcher's top, which does not move for them. They come,
-  fading, while the pointer is over the launcher or over them, whatever
-  is typed, the room between the two counting as over them, and go as
-  it leaves; and while the keyboard is on them. Each keeps its sign, its
-  name and its digit; the one shown is lit, and the one the keyboard is
-  on has a ring. **Up from the field** takes the keyboard to them, and
-  Left and Right walk them, Enter goes to one keeping what is typed,
-  and Down, Escape or typing go back to the field. Down past the last
-  row no longer goes to them; it stays on the last. `Super` with a digit
-  is as it was.
+  over the launcher's top, which does not move for them: a surface of
+  their own, on the launcher's screen, which the compositor gives its
+  glass, its shadow and its coming and going as it gives every part
+  named for one. They come, fading, once the pointer moves over the
+  launcher or over them, whatever is typed, and not for a pointer that
+  was only resting where the launcher opened, as a row is not lit by
+  one (#180, finding 20); and go 300 ms after it leaves the two, so that
+  it can cross the room between them, a pointer that stays in that room
+  losing them then; and while the keyboard is on them. Each keeps its
+  sign, its name and its digit; the one shown is lit, and the one the
+  keyboard is on has a ring. **Up from the field** takes the keyboard to
+  them, and Left and Right walk them, Enter goes to one keeping what is
+  typed, and Down, Escape or typing go back to the field; Up held stops
+  at the field, as Down held stops at the last row. Down past the last
+  row no longer goes to them; it stays on the last. While the keyboard
+  is on them the line at the foot says Enter, Go to mode; the arrows,
+  Move; Escape, Back. On a screen with no room above the launcher for
+  them, they are not shown and Up does nothing; `Super` with a digit is
+  as it was, there and everywhere.
 
 ### The cards
 
@@ -226,9 +235,11 @@ which the theme cannot say.
   `--accent-tint` of an accent of one's own is fainter too.
 - New messages to translate: the line at the foot's words and its
   count, and the line under a card with a key in it.
-- The modes' glass is drawn over the launcher's top, in room the
-  launcher's surface keeps above it; a click in that room beside the
-  modes closes the launcher as a click beside it does now.
+- The modes' glass is a surface of its own over the launcher's top,
+  named for `launcher > modes`, which comes and goes as it is shown; the
+  launcher's own surface does not grow for it. A click in the room
+  between the two, or beside the modes, closes the launcher as a click
+  beside it does now.
 - ADR 109's "the row of modes is at the bottom, under a hairline" and
   "Down past the last result ... takes it there" are replaced by this;
   ADR 120's "the same button that closes it on its top corner" is now
@@ -253,6 +264,12 @@ Each a commit that can be seen and tried alone, as DESIGN.md asks:
 6. The cards: their heads centred, the button that closes, Copy on its
    heading, the line at their foot, the welcome card's steps, and Tab.
 
-Left to the builder: how the theme says the ring inside the edge; the
-words of each message; how long the room between the launcher and its
-modes counts as over them, if a time is needed beside the room.
+Left to the builder: how the theme says the ring inside the edge, and
+the words of each message.
+
+Settled with the maintainer on 30 November 2026, as the fifth step was
+planned: the modes a surface of their own; 300 ms for the pointer to
+cross from the launcher to them; no modes on a screen with no room for
+them over the launcher; Up held stopping at the field; the modes shown
+for a pointer only once it moves; and the line at the foot's words for
+the modes.
