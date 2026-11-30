@@ -43,6 +43,21 @@ pub struct Font {
     pub italic: bool,
 }
 
+impl Font {
+    /// How tall a line of it is, in units of layout.
+    #[must_use]
+    pub const fn line(&self) -> u32 {
+        line_height(self.size.get())
+    }
+}
+
+/// How tall a line of text of a size in points is, in units of layout:
+/// five thirds of the size, room for what reaches above and below the
+/// letters.
+const fn line_height(points: u32) -> u32 {
+    points.saturating_mul(5) / 3
+}
+
 impl Default for Font {
     fn default() -> Self {
         Self {
@@ -342,6 +357,33 @@ impl Theme {
     pub fn font(&self, part: Part, states: States) -> &Font {
         let look = self.table.looks.get(index(part, states));
         look.map_or(&self.table.spare, |look| &look.font)
+    }
+
+    /// How tall `part` is in `states` holding `text`, the height of the
+    /// lines written in it: as tall as the theme says, or as the text with
+    /// the part's border and padding, if that is taller. So larger text
+    /// makes a row taller rather than being cut (ADR 123).
+    #[must_use]
+    pub fn tall(&self, part: Part, states: States, text: u32) -> u32 {
+        let style = self.style(part, states);
+        style.height.max(text.saturating_add(style.inset().down()))
+    }
+
+    /// How tall `part` is in whichever of its states it is tallest in, as
+    /// [`Theme::tall`] says of each, `text` saying how tall its lines are
+    /// in each: so that a part laid out once, and drawn in states a theme
+    /// writes larger, as lit or under the pointer, cuts none of them.
+    #[must_use]
+    pub fn tallest(&self, part: Part, text: impl Fn(States) -> u32) -> u32 {
+        self.most(|states| self.tall(part, states, text(states)))
+    }
+
+    /// The most that `measure` says of any combination of states: how wide
+    /// or tall something is at its largest, laid out once for all of them.
+    /// Those a part is never drawn in are measured too, and as the plain
+    /// one, as a stylesheet can give them no look of their own.
+    pub fn most(&self, mut measure: impl FnMut(States) -> u32) -> u32 {
+        States::every().map(&mut measure).fold(0, u32::max)
     }
 }
 
@@ -2616,6 +2658,37 @@ mod tests {
         assert_eq!(font(Part::Task, ACTIVE), ("DejaVu Sans", 11, 400, true));
         assert_eq!(font(Part::Tab, plain), ("DejaVu Sans", 11, 400, false));
         assert_eq!(font(Part::Tab, ACTIVE).1, 14);
+    }
+
+    #[test]
+    fn a_part_is_as_tall_as_the_theme_says_or_as_its_text_needs_if_that_is_more() {
+        let row = Part::LauncherItem;
+        let theme = Theme::default();
+        let line = theme.font(row, States::NONE).line();
+        // 11pt is 18 high, and two lines with the padding are 52: the row
+        // is the 56 the theme gives it.
+        assert_eq!(line, 18);
+        assert_eq!(theme.style(row, States::NONE).height, 56);
+        assert_eq!(theme.tall(row, States::NONE, 2 * line), 56);
+        // Twice the text is 36 a line, and two of them with the padding
+        // 88, which the row grows to; and a border counts as padding does.
+        let large = "launcher > list > item { font-size: 22pt; border: 2px solid red }";
+        let large = Theme::parse(large).unwrap();
+        let line = large.font(row, States::NONE).line();
+        assert_eq!(line, 36);
+        assert_eq!(large.tall(row, States::NONE, 2 * line), 92);
+        // Each state as it is drawn in it.
+        let lit = Theme::parse("launcher > list > item:checked { height: 64px }").unwrap();
+        assert_eq!(lit.tall(row, ACTIVE, 36), 64);
+        assert_eq!(lit.tall(row, States::NONE, 36), 56);
+        // At its tallest: the lit row's height, or its font's line where
+        // a state writes it larger, whichever state that is.
+        assert_eq!(lit.tallest(row, |_| 36), 64);
+        let larger = "launcher > list > item:checked { font-size: 40pt }";
+        let larger = Theme::parse(larger).unwrap();
+        let line = |states| larger.font(row, states).line();
+        assert_eq!(larger.tallest(row, line), 66 + 16);
+        assert_eq!(Theme::default().tallest(row, |_| 18), 56);
     }
 
     #[test]
