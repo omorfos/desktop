@@ -30,3 +30,35 @@ launcher-mode-all = All
 
 # The mode of every program, in the row of modes.
 launcher-mode-programs = Programs
+
+## The line at the foot of the launcher, which says what the keys do to
+## what is lit or typed (ADR 123). Each has the key in it, $key, drawn as
+## a key, or written as its name where keys are named; put it where the
+## language has it.
+
+# Enter, on a program: starts it.
+launcher-legend-open = { $key } Open
+# Enter, on the answer to a sum: puts it on the clipboard.
+launcher-legend-copy = { $key } Copy the answer
+# The arrows: move to another program.
+launcher-legend-move = { $key } Move
+# Escape, with something typed: takes it away.
+launcher-legend-clear = { $key } Clear
+# Escape, in a mode with nothing typed: goes back to the mode that finds
+# everything.
+launcher-legend-all = { $key } Back to all
+
+# At the right of the line: how many are found, $count of them.
+launcher-legend-found = { $count } found
+# Or, with nothing typed in the mode of every program, how many there are.
+launcher-legend-programs = { $count ->
+    [one] { $count } program
+   *[other] { $count } programs
+}
+
+# The arrow keys, by name in that line where `appearance.key_names` is
+# `words`, as the compositor names them (#272).
+key-up = Up
+key-down = Down
+key-left = Left
+key-right = Right

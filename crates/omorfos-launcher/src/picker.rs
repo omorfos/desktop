@@ -196,6 +196,9 @@ struct Layout {
     /// How tall the row of modes is, with the room the theme keeps round
     /// it.
     modes: u32,
+    /// How tall the line at the foot that says what the keys do is, with
+    /// the room the theme keeps round it.
+    legend: u32,
     input: Area,
     /// The room the list has: its left, its top and its width.
     list: (i32, i32, u32),
@@ -268,6 +271,7 @@ impl Layout {
             bare,
             under,
             modes: row_of_modes.saturating_add(modes.margin.down()),
+            legend: legend_tall(theme),
             input: (x, y, wide, typed),
             list: (left, top.saturating_add_unsigned(field), width),
             pitch,
@@ -352,6 +356,124 @@ fn mode_button(theme: &Theme) -> u32 {
         let line = theme.font(Part::LauncherMode, states).line();
         line.max(chip_tall(theme, shown))
     })
+}
+
+/// How tall the line at the foot that says what the keys do is: a line of
+/// its words, or a key drawn as a key where that is taller, in its border
+/// and padding, and its margin round it.
+fn legend_tall(theme: &Theme) -> u32 {
+    let legend = theme.style(Part::LauncherLegend, States::NONE);
+    let inside = line(theme, Part::LauncherLegend).max(legend_key_tall(theme));
+    tall(theme, Part::LauncherLegend, inside).saturating_add(legend.margin.down())
+}
+
+/// How tall a key in the line at the foot is: its sign, or a line of its
+/// name where that is taller, in its border and padding.
+fn legend_key_tall(theme: &Theme) -> u32 {
+    let key = theme.style(Part::LauncherLegendKey, States::NONE);
+    KEYCAP
+        .max(line(theme, Part::LauncherLegendKey))
+        .saturating_add(key.inset().down())
+}
+
+/// A key that the line at the foot names: its sign, and its name where
+/// keys are named, said in the user's language where it is a message.
+#[derive(Debug, Clone, Copy)]
+enum Named {
+    /// A key with a sign, and the message that names it, or its name as
+    /// it is printed on it where it has no message.
+    Sign(Sign, Option<&'static str>, &'static str),
+    /// A key without a sign: its name as it is printed on it, short, and
+    /// whole where keys are named.
+    Printed(&'static str, &'static str),
+}
+
+/// The keys the line at the foot names.
+const ENTER_KEY: Named = Named::Sign(Sign::Enter, None, ENTER);
+const UP_KEY: Named = Named::Sign(Sign::Up, Some("key-up"), "Up");
+const DOWN_KEY: Named = Named::Sign(Sign::Down, Some("key-down"), "Down");
+const LEFT_KEY: Named = Named::Sign(Sign::Left, Some("key-left"), "Left");
+const RIGHT_KEY: Named = Named::Sign(Sign::Right, Some("key-right"), "Right");
+const ESCAPE_KEY: Named = Named::Printed("Esc", "Escape");
+
+/// What stands for the keys in a message of the line at the foot while it
+/// is measured and drawn: a character no message has, where the keys are
+/// drawn as keys.
+const KEYS_HERE: &str = "\u{fffc}";
+
+/// How far apart what the line at the foot says of each key is.
+const LEGEND_APART: u32 = 16;
+
+/// A part of the line at the foot, placed: its words before its keys and
+/// after them, the keys drawn as keys, and where it begins.
+#[derive(Debug)]
+struct Placed {
+    before: String,
+    after: String,
+    keys: Vec<Named>,
+    at: i32,
+}
+
+/// What a key is called where keys are named: the message that names it in
+/// the user's language, or its name as it is printed on it.
+fn key_name(key: &Named, words: &Words) -> String {
+    match *key {
+        Named::Sign(_, Some(message), _) => words.say(message, &[]),
+        Named::Sign(_, None, name) | Named::Printed(_, name) => name.to_owned(),
+    }
+}
+
+/// How wide `keys` are drawn as keys in the line at the foot, side by side,
+/// with a little room between them and after the last.
+fn legend_keys_wide(text: &mut Text, theme: &Theme, keys: &[Named]) -> u32 {
+    let key = theme.style(Part::LauncherLegendKey, States::NONE);
+    let font = theme.font(Part::LauncherLegendKey, States::NONE);
+    let mut inside = |named: &Named| match *named {
+        Named::Sign(..) => KEYCAP,
+        Named::Printed(short, _) => text.measure(short, font),
+    };
+    keys.iter()
+        .map(|named| inside(named) + key.inset().across() + KEYS_BETWEEN)
+        .sum()
+}
+
+/// Draws `keys` as keys from `at`, in the middle of a line `high` tall from
+/// `top`, each by its sign or by its name as printed on it. Says where the
+/// last ends, with the room after it.
+fn paint_legend_keys(
+    canvas: &mut Canvas,
+    (text, icons, scale): (&mut Text, &mut Icons, Scale),
+    theme: &Theme,
+    keys: &[Named],
+    (at, top, high): (i32, i32, u32),
+) -> i32 {
+    let key = theme.style(Part::LauncherLegendKey, States::NONE);
+    let font = theme.font(Part::LauncherLegendKey, States::NONE);
+    let tall = legend_key_tall(theme);
+    let down = top.saturating_add_unsigned(high.saturating_sub(tall) / 2);
+    let mut at = at;
+    for named in keys {
+        let inside = match *named {
+            Named::Sign(..) => KEYCAP,
+            Named::Printed(short, _) => text.measure(short, font),
+        };
+        let boxed = (at, down, inside + key.inset().across(), tall);
+        canvas.draw_box(boxed, &key);
+        let (x, y, across, room) = inset(boxed, key.inset());
+        match *named {
+            Named::Sign(sign, ..) => {
+                let middle = y.saturating_add_unsigned(room.saturating_sub(KEYCAP) / 2);
+                let pixels = scale.pixels(KEYCAP.cast_signed()).unsigned_abs();
+                let drawn = icons.sign(sign, pixels, key.color).into_iter();
+                drawn.for_each(|image| canvas.draw_image((x, middle, KEYCAP, KEYCAP), image));
+            }
+            Named::Printed(short, _) => {
+                text.draw(canvas, short, (x, y, across, room), key.color, font);
+            }
+        }
+        at = at.saturating_add_unsigned(boxed.2 + KEYS_BETWEEN);
+    }
+    at
 }
 
 /// How tall the chip of a mode's key is in `states`: the sign of the key,
@@ -656,6 +778,51 @@ impl Picker {
 
     /// Whether the row of modes is shown: while the pointer is over the
     /// launcher and nothing is typed, and while the keyboard is on it.
+    /// Whether the line at the foot that says what the keys do is shown:
+    /// while something is listed, or nothing matches what is typed, and
+    /// the row of modes is not shown where it is.
+    fn legend_shown(&self) -> bool {
+        !self.modes_shown() && (self.count() > 0 || self.nothing())
+    }
+
+    /// What the line at the foot says, in order: each key with the message
+    /// that says what it does, the keys of the first drawn together.
+    fn legend(&self) -> Vec<(Vec<Named>, &'static str)> {
+        let mut said = Vec::new();
+        // Enter, on what it takes, while something is found.
+        let taken = self.found.get(if self.listing { self.chosen } else { 0 });
+        if let Some((_, found)) = taken {
+            let does = match found.does {
+                Does::Copy(_) => "launcher-legend-copy",
+                Does::Spawn(_) => "launcher-legend-open",
+            };
+            said.push((vec![ENTER_KEY], does));
+        }
+        // The arrows, while there is something to move among, as they move:
+        // all four where they walk the grid, up and down where the list has
+        // the keyboard, and Down alone, which takes it there, while what is
+        // typed has it and Left and Right move in that.
+        if self.count() > 0 {
+            let arrows = if self.walks() && self.grid() {
+                vec![UP_KEY, DOWN_KEY, LEFT_KEY, RIGHT_KEY]
+            } else if self.walks() {
+                vec![UP_KEY, DOWN_KEY]
+            } else {
+                vec![DOWN_KEY]
+            };
+            said.push((arrows, "launcher-legend-move"));
+        }
+        // Escape: takes away what is typed, or with nothing typed in a mode
+        // goes back to everything.
+        let escape = if self.field.text().is_empty() {
+            "launcher-legend-all"
+        } else {
+            "launcher-legend-clear"
+        };
+        said.push((vec![ESCAPE_KEY], escape));
+        said
+    }
+
     fn modes_shown(&self) -> bool {
         self.on_modes.is_some() || (self.hovered && self.field.text().is_empty())
     }
@@ -741,7 +908,9 @@ impl Picker {
     /// under `theme`, and one at least.
     pub fn fit(&mut self, theme: &Theme, height: u32) {
         let layout = self.layout(theme);
+        // The field over the rows, and the line at the foot under them.
         let above = layout.bare.saturating_add(layout.under);
+        let above = above.saturating_add(layout.legend);
         let room = (height / 2).saturating_sub(above) / layout.pitch.max(1);
         self.room = usize::try_from(room).unwrap_or(usize::MAX).max(1);
         self.top = self.top.min(self.last_top());
@@ -752,7 +921,13 @@ impl Picker {
     #[must_use]
     pub fn size(&self, theme: &Theme) -> (u32, u32) {
         let layout = Layout::of(theme, self.grid());
-        let modes = if self.modes_shown() { layout.modes } else { 0 };
+        let modes = if self.modes_shown() {
+            layout.modes
+        } else if self.legend_shown() {
+            layout.legend
+        } else {
+            0
+        };
         let tall = self.tall(&layout).saturating_add(modes);
         (layout.width, layout.bare.saturating_add(tall))
     }
@@ -1367,6 +1542,114 @@ impl Picker {
             text.draw(&mut *canvas, &nothing, area, said.color, font);
         }
         self.paint_modes(&mut *canvas, (text, icons, scale), theme);
+        if self.legend_shown() {
+            self.paint_legend(&mut *canvas, (text, words), (icons, scale), theme);
+        }
+    }
+
+    /// Draws the line at the foot that says what the keys do, under a
+    /// hairline, and at its right how many are found, or with nothing
+    /// typed in the mode of every program how many there are. A key in it
+    /// is drawn as a key, or, where keys are named, written as its name in
+    /// the words (ADR 123). What does not fit across it is left out.
+    fn paint_legend(
+        &self,
+        canvas: &mut Canvas,
+        (text, words): (&mut Text, &Words),
+        (icons, scale): (&mut Icons, Scale),
+        theme: &Theme,
+    ) {
+        let layout = self.layout(theme);
+        let launcher = theme.style(Part::Launcher, States::NONE);
+        let legend = theme.style(Part::LauncherLegend, States::NONE);
+        let font = theme.font(Part::LauncherLegend, States::NONE);
+        let (left, _, width) = layout.list;
+        let above = layout.bare.saturating_sub(launcher.inset().bottom);
+        let top = above.saturating_add(self.tall(&layout)).cast_signed();
+        let row = inset((left, top, width, layout.legend), legend.margin);
+        canvas.draw_box(row, &legend);
+        let (x, y, room, high) = inset(row, legend.inset());
+        let end = x.saturating_add_unsigned(room);
+        // How many, at the right, in the same words.
+        let count = i64::try_from(self.count()).unwrap_or(i64::MAX);
+        let how_many = if self.grid() && self.field.text().is_empty() {
+            "launcher-legend-programs"
+        } else {
+            "launcher-legend-found"
+        };
+        let how_many = words.say(how_many, &[("count", Value::Number(count))]);
+        let counted = text.measure(&how_many, font);
+        let counted_at = end.saturating_sub_unsigned(counted);
+        text.draw(
+            canvas,
+            &how_many,
+            (counted_at, y, counted, high),
+            legend.color,
+            font,
+        );
+        // Each key and what it does, from the left, as far as there is room
+        // before the count.
+        for placed in self.legend_places((text, words), theme, (x, counted_at)) {
+            let mut at = placed.at;
+            let before_wide = text.measure(&placed.before, font);
+            let before = (at, y, before_wide, high);
+            text.draw(canvas, &placed.before, before, legend.color, font);
+            at = at.saturating_add_unsigned(before_wide);
+            let keys = (at, y, high);
+            at = paint_legend_keys(canvas, (text, icons, scale), theme, &placed.keys, keys);
+            let after_wide = text.measure(&placed.after, font);
+            text.draw(
+                canvas,
+                &placed.after,
+                (at, y, after_wide, high),
+                legend.color,
+                font,
+            );
+        }
+    }
+
+    /// Where each part of the line at the foot goes, from `x` across, as
+    /// far as there is room before the count at `counted_at`: its words
+    /// before its keys and after them, the keys drawn as keys if they are
+    /// not named in the words, and where it begins. What does not fit is
+    /// left out.
+    fn legend_places(
+        &self,
+        (text, words): (&mut Text, &Words),
+        theme: &Theme,
+        (x, counted_at): (i32, i32),
+    ) -> Vec<Placed> {
+        let font = theme.font(Part::LauncherLegend, States::NONE);
+        let named = self.key_names == KeyNames::Words;
+        let mut places = Vec::new();
+        let mut at = x;
+        for (keys, does) in self.legend() {
+            let key = if named {
+                let spoken: Vec<String> = keys.iter().map(|key| key_name(key, words)).collect();
+                spoken.join(" ")
+            } else {
+                KEYS_HERE.to_owned()
+            };
+            let said = words.say(does, &[("key", Value::Words(&key))]);
+            // Named in the words, the keys are in what is said; else it is
+            // parted where they are drawn.
+            let (before, after) = said.split_once(KEYS_HERE).unwrap_or((&said, ""));
+            let drawn = if named { Vec::new() } else { keys };
+            let wide = text.measure(before, font)
+                + legend_keys_wide(text, theme, &drawn)
+                + text.measure(after, font);
+            if at.saturating_add_unsigned(wide) > counted_at {
+                break;
+            }
+            places.push(Placed {
+                before: before.to_owned(),
+                after: after.to_owned(),
+                keys: drawn,
+                at,
+            });
+            at = at.saturating_add_unsigned(wide.saturating_add(LEGEND_APART));
+        }
+        places
     }
 
     /// Draws the row of modes, if it is shown: a hairline over it, and
@@ -2278,8 +2561,12 @@ mod tests {
         let mut launcher = several();
         typed(&mut launcher, "zzz");
         let (_, tall) = launcher.size(&theme);
-        let under = layout.bare + layout.under;
-        assert_eq!(tall, under + layout.pitch, "a row to say so");
+        let under = layout.bare + layout.under + layout.legend;
+        assert_eq!(
+            tall,
+            under + layout.pitch,
+            "a row to say so, and the line at the foot"
+        );
         let canvas = painted(&launcher);
         let (left, top, width, height) = layout.row(0);
         let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
@@ -2416,6 +2703,9 @@ mod tests {
         // A border and padding each side, and the text field; and under
         // it, if anything is, the field's margin.
         let (bare, under, wide) = (2 * 13 + 56, 8, 480);
+        // And at the foot, when anything is listed, the line that says what
+        // the keys do: a hairline and 9 above a key 17 tall (ADR 123).
+        let foot = 1 + 9 + 17;
         // Nothing typed, the field alone.
         let mut picker = several();
         picker.fit(&theme, 1080);
@@ -2428,25 +2718,25 @@ mod tests {
         picker.fit(&theme, 1080);
         assert_eq!(
             picker.size(&theme),
-            (wide, bare + under + headings + 5 * 56)
+            (wide, bare + under + headings + 5 * 56 + foot)
         );
         let mut picker = several();
         typed(&mut picker, "fi");
         assert_eq!(
             picker.size(&theme),
-            (wide, bare + under + headings + 2 * 56)
+            (wide, bare + under + headings + 2 * 56 + foot)
         );
         typed(&mut picker, "zzz");
         assert_eq!(
             picker.size(&theme),
-            (wide, bare + under + 56),
+            (wide, bare + under + 56 + foot),
             "a row to say so"
         );
         // A smaller screen has room for fewer: two lines, the top hit and
         // its heading.
         let mut picker = every();
         picker.fit(&theme, 480);
-        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56 + foot));
         // Scrolled to the heading over the rest, that heading at the top
         // of what is in sight leaves out the margin above it, as the first
         // does, so that a heading and the row under it are as tall at the
@@ -2454,14 +2744,14 @@ mod tests {
         // heading under it keeps its margin, and the launcher is taller by
         // it: its height follows what is in sight (ADR 109).
         assert!(picker.scroll(2));
-        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56 + foot));
         assert!(picker.scroll(-1));
-        assert_eq!(picker.size(&theme), (wide, bare + under + 56 + 35));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 56 + 35 + foot));
         assert!(picker.scroll(-1));
         picker.fit(&theme, 100);
         assert_eq!(
             picker.size(&theme),
-            (wide, bare + under + 23),
+            (wide, bare + under + 23 + foot),
             "one at least"
         );
         // Shorter rows, more of them, with text small enough to fit: two
@@ -2480,8 +2770,10 @@ mod tests {
         long.fit(&wide, 480);
         // Its two headings as the built-in theme has them, and its top hit
         // as the rest: the top hit is an item, which `item` reaches, as
-        // `.top` names apart (ADR 110).
-        assert_eq!(long.size(&wide), (600, 40 + 23 + 35 + 7 * 22));
+        // `.top` names apart (ADR 110). Seven lines fit in half the screen
+        // over the line at the foot: a heading, the top hit, the other
+        // heading and four rows.
+        assert_eq!(long.size(&wide), (600, 40 + 23 + 22 + 35 + 4 * 22 + foot));
         let narrow = Theme::parse("launcher { min-width: 10px; }").unwrap();
         assert_eq!(long.size(&narrow).0, NARROWEST);
 
@@ -2530,11 +2822,12 @@ mod tests {
         assert_eq!(at(1), surface);
         assert_eq!(at(4), surface);
         // Nor is there anything where there is no program: the launcher
-        // ends under the last.
+        // ends under the last, with the line at the foot and its padding.
+        let layout = Layout::new(&theme);
         let (_, last) = row(6);
-        let (_, after) = row(7);
-        assert!(canvas.height() > last.unsigned_abs());
-        assert!(canvas.height() < after.unsigned_abs());
+        let under_last = last.unsigned_abs() + layout.pitch / 2;
+        let padding = theme.style(Part::Launcher, States::NONE).inset().bottom;
+        assert_eq!(canvas.height(), under_last + layout.legend + padding);
     }
 
     #[test]
@@ -3001,8 +3294,8 @@ mod tests {
         let wide = 6 * tile.min_width + launcher.inset().across();
         assert_eq!(picker.size(&theme).0, wide);
         assert!(wide > Layout::new(&theme).width);
-        // Room for two lines of the four.
-        let two = layout.bare + layout.under + 2 * layout.pitch;
+        // Room for two lines of the four, and the line at the foot.
+        let two = layout.bare + layout.under + 2 * layout.pitch + layout.legend;
         picker.fit(&theme, 2 * two);
         assert_eq!(picker.size(&theme).1, two);
         picker.key(Key::Down);
@@ -3395,6 +3688,177 @@ mod tests {
         );
     }
 
+    /// What the line at the foot of `picker` says: how many keys each part
+    /// of it draws, and its message.
+    fn said(picker: &Picker) -> Vec<(usize, &'static str)> {
+        let legend = picker.legend().into_iter();
+        legend.map(|(keys, says)| (keys.len(), says)).collect()
+    }
+
+    #[test]
+    fn the_line_at_the_foot_says_what_the_keys_do_to_what_is_lit_or_typed() {
+        // Nothing typed, nothing listed: no line.
+        let mut picker = several();
+        assert!(!picker.legend_shown());
+        // Programs found: Enter opens the first, Down takes the keyboard to
+        // them, Escape takes away what is typed; once they have it, Up and
+        // Down move among them.
+        typed(&mut picker, "fi");
+        assert!(picker.legend_shown());
+        let found = [
+            (1, "launcher-legend-open"),
+            (1, "launcher-legend-move"),
+            (1, "launcher-legend-clear"),
+        ];
+        assert_eq!(said(&picker), found);
+        picker.key(Key::Down);
+        assert_eq!(said(&picker)[1], (2, "launcher-legend-move"));
+        picker.key(Key::Up);
+        // A sum's answer, the top hit: Enter copies it.
+        let mut sum = several();
+        typed(&mut sum, "6*7");
+        assert_eq!(said(&sum)[0], (1, "launcher-legend-copy"));
+        // Nothing found: Escape alone.
+        let mut nothing = several();
+        typed(&mut nothing, "zzz");
+        assert!(nothing.legend_shown());
+        assert_eq!(said(&nothing), [(1, "launcher-legend-clear")]);
+        // The grid, with nothing typed: the four arrows walk it, and Escape
+        // goes back to everything.
+        let tiles = grid(&["Calculator", "Files"]);
+        let walked = [
+            (1, "launcher-legend-open"),
+            (4, "launcher-legend-move"),
+            (1, "launcher-legend-all"),
+        ];
+        assert_eq!(said(&tiles), walked);
+        // Something typed in the grid, which Left and Right move in: Down
+        // alone, until the grid has the keyboard.
+        let mut typed_in = grid(&["Calculator", "Files"]);
+        typed(&mut typed_in, "c");
+        assert_eq!(said(&typed_in)[1], (1, "launcher-legend-move"));
+        typed_in.key(Key::Down);
+        assert_eq!(said(&typed_in)[1], (4, "launcher-legend-move"));
+        // While the row of modes is shown, it has the foot.
+        for _ in 0..8 {
+            picker.key(Key::Down);
+        }
+        assert!(picker.on_modes.is_some());
+        assert!(!picker.legend_shown());
+    }
+
+    #[test]
+    fn the_line_at_the_foot_draws_its_keys_as_keys_or_by_their_names_and_the_count_at_its_right() {
+        let theme = Theme::default();
+        let mut picker = several();
+        typed(&mut picker, "fi");
+        let (_, height) = picker.size(&theme);
+        let layout = Layout::new(&theme);
+        let legend = theme.style(Part::LauncherLegend, States::NONE);
+        let padding = theme.style(Part::Launcher, States::NONE).inset();
+        // The strip of the line, inside its padding and the launcher's.
+        let top = height - padding.bottom - layout.legend + legend.inset().top;
+        let rows = top..height - padding.bottom;
+        let (left, _, room) = layout.list;
+        let across = left.unsigned_abs() + legend.inset().left
+            ..left.unsigned_abs() + room - legend.inset().right;
+        let key = argb(
+            theme
+                .style(Part::LauncherLegendKey, States::NONE)
+                .background,
+        );
+        let has = |canvas: &Canvas, color: u32, columns: std::ops::Range<u32>| {
+            rows.clone()
+                .any(|y| columns.clone().any(|x| canvas.at(x, y) == color))
+        };
+        // By their signs: keys in boxes of their own.
+        let signs = painted(&picker);
+        assert!(has(&signs, key, across.clone()), "keys drawn as keys");
+        // By their names: no boxes, the names in the words.
+        picker.name_keys(KeyNames::Words);
+        let named = painted(&picker);
+        assert!(!has(&named, key, across.clone()), "keys named");
+        // The count at the right: ink in the last tenth of the line, where
+        // no key is.
+        let right = across.end - room / 10..across.end;
+        let near = |canvas: &Canvas| {
+            let ground = canvas.at(across.end - 1, rows.start);
+            rows.clone()
+                .any(|y| right.clone().any(|x| canvas.at(x, y) != ground))
+        };
+        assert!(near(&signs) && near(&named), "how many are found");
+        // Three keys, each in its box, Enter, Down and Escape; Enter's with
+        // its sign drawn in it, in the key's colour.
+        assert_eq!(boxes(&signs, key, (rows.clone(), across.clone())), 3);
+        let sign = argb(theme.style(Part::LauncherLegendKey, States::NONE).color);
+        let first = across.start..across.start + KEYCAP + 12;
+        assert!(has(&signs, sign, first), "the sign of Enter in its box");
+        // Named, the first part is the words with the key's name in them,
+        // all of them drawn: ink at their start and towards their end.
+        let words = Words::in_languages(&omorfos_i18n::LAUNCHER, &[]);
+        let phrase = words.say("launcher-legend-open", &[("key", Value::Words("Enter"))]);
+        let font = theme.font(Part::LauncherLegend, States::NONE);
+        let wide = Text::new().measure(&phrase, font);
+        let ground = named.at(across.end - 1, rows.start);
+        let inked = |columns: std::ops::Range<u32>| {
+            rows.clone()
+                .any(|y| columns.clone().any(|x| named.at(x, y) != ground))
+        };
+        assert!(inked(across.start..across.start + 4), "{phrase}, its start");
+        let end = across.start + wide;
+        assert!(inked(end - 6..end), "{phrase}, its end");
+    }
+
+    /// How many boxes of `color` stand side by side in `rows`, across
+    /// `columns`: how many runs of the columns that have it.
+    fn boxes(
+        canvas: &Canvas,
+        color: u32,
+        (rows, columns): (std::ops::Range<u32>, std::ops::Range<u32>),
+    ) -> usize {
+        let has = |x: u32| rows.clone().any(|y| canvas.at(x, y) == color);
+        let marked: Vec<bool> = columns.map(has).collect();
+        let starts = marked.windows(2).filter(|pair| !pair[0] && pair[1]).count();
+        starts + usize::from(marked.first() == Some(&true))
+    }
+
+    #[test]
+    fn what_does_not_fit_in_the_line_at_the_foot_is_left_out_before_the_count() {
+        let words = Words::in_languages(&omorfos_i18n::LAUNCHER, &[]);
+        // Where each part is placed, and each as wide as its words and its
+        // keys, measured here: before the count, one after the other with
+        // room between them; and how many fit.
+        let placed = |theme: &Theme, picker: &Picker| {
+            let mut text = Text::new();
+            let font = theme.font(Part::LauncherLegend, States::NONE);
+            let counted_at = 400;
+            let places = picker.legend_places((&mut text, &words), theme, (0, counted_at));
+            let mut next = 0;
+            for place in &places {
+                assert_eq!(place.at, next, "one after the other");
+                let wide = text.measure(&place.before, font)
+                    + legend_keys_wide(&mut text, theme, &place.keys)
+                    + text.measure(&place.after, font);
+                let ends = place.at + wide.cast_signed();
+                assert!(ends <= counted_at, "{ends} is past the count");
+                next = ends + LEGEND_APART.cast_signed();
+            }
+            places.len()
+        };
+        let mut picker = several();
+        typed(&mut picker, "fi");
+        assert_eq!(placed(&Theme::default(), &picker), 3, "all fit");
+        picker.name_keys(KeyNames::Words);
+        assert_eq!(placed(&Theme::default(), &picker), 3, "all fit, named");
+        let large = "launcher > legend, launcher > legend > kbd { font-size: 30pt }";
+        let large = Theme::parse(large).unwrap();
+        let fit = placed(&large, &picker);
+        assert!((1..3).contains(&fit), "{fit} of 3 fit, named");
+        picker.name_keys(KeyNames::Signs);
+        let fit = placed(&large, &picker);
+        assert!((1..3).contains(&fit), "{fit} of 3 fit");
+    }
+
     #[test]
     fn a_heading_at_the_top_of_what_is_in_sight_is_drawn_without_the_margin_above_it() {
         let theme = Theme::default();
@@ -3469,7 +3933,9 @@ mod tests {
         assert_eq!(picker.size(&theme).1, layout.bare, "the field alone");
         assert_eq!(picker.key(Key::Enter), Outcome::Stay);
         typed(&mut picker, "zzz");
-        let under = layout.bare + layout.under;
+        // Under the field, its margin, and at the foot the line that says
+        // what the keys do.
+        let under = layout.bare + layout.under + layout.legend;
         assert_eq!(picker.size(&theme).1, under + layout.pitch);
         // Headings are as tall as theirs, not a row's.
         let mut picker = several();
@@ -3566,10 +4032,12 @@ mod tests {
         let (_, top, _, tall) = Layout::new(&theme).input;
         assert_eq!(top.unsigned_abs(), edge);
         assert_eq!(empty.size(&theme).1 - (top.unsigned_abs() + tall), edge);
-        // With something under it, the field's margin parts the two.
+        // With something under it, the field's margin parts the two, and
+        // the line at the foot says what the keys do.
         let mut found = several();
         typed(&mut found, "zzz");
-        let under = input.margin.bottom + Layout::new(&theme).pitch;
+        let layout = Layout::new(&theme);
+        let under = input.margin.bottom + layout.pitch + layout.legend;
         assert_eq!(found.size(&theme).1, 2 * edge + input.height + under);
     }
 
