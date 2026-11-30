@@ -60,6 +60,7 @@ appearance:
   reduce_transparency: false # every surface the theme makes glass solid
   reduce_motion: false    # nothing moves: what comes and goes only fades
   buttons: left           # left | right: the end of a titlebar its buttons stand at, close outermost
+  key_names: signs        # signs | words: keys in the menus and the card of the keys, as signs or by name
 night_light:
   enabled: false          # the screens warmer after dark, by appearance's day and night
   temperature: 4000       # kelvin at night, 1900 to 6500: lower is warmer

@@ -626,21 +626,24 @@ pub(crate) fn about_list(
     listed(text, theme, lines, (room, scale))
 }
 
+/// A group of the keys that matter, as [`omorfos_config::matter::bound`]
+/// lists them: its heading, and each key with what it does.
+pub(crate) type Listed = (omorfos_config::matter::Group, Vec<(String, &'static str)>);
+
 /// Paints the keys that matter, `groups` of them as
 /// [`omorfos_config::matter::bound`] lists them, `room` across: each group
 /// under its heading, and each key drawn as a key, in a box of the theme's
-/// `dialog.about > kbd`, with the menus' sign where it has one (#249),
-/// before what it does.
+/// `dialog.about > kbd`, by its sign or its name as `naming` has it
+/// (#249, #272), before what it does.
 pub(crate) fn keys_list(
     (text, words, icons): (&mut Text, &Words, &mut WindowIcons),
     theme: &Theme,
-    groups: &[(omorfos_config::matter::Group, Vec<(String, &'static str)>)],
+    (groups, naming): (&[Listed], &bridge::KeyWords),
     (room, scale): (u32, Scale),
 ) -> Canvas {
     let key = theme.style(Part::AboutKey, States::NONE);
     let font = theme.font(Part::AboutKey, States::NONE);
-    let space = words.say("key-space", &[]);
-    let caps = |keys: &str| bridge::written_caps(keys, &space);
+    let caps = |keys: &str| bridge::written_caps(keys, naming);
     let keys = groups.iter().flat_map(|(_, rows)| rows);
     let widest = keys.map(|(keys, _)| caps_width(text, &caps(keys), (&key, font)));
     let column = widest.max().unwrap_or_default() + ABOUT_GAP;

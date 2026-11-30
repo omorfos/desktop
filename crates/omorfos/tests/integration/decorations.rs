@@ -1206,6 +1206,36 @@ fn row_top(at: (i32, i32), which: i32) -> i32 {
     at.1 + 1 + which * MENU_ROW + lines
 }
 
+#[test]
+fn the_menu_of_a_window_writes_its_keys_in_words_where_the_configuration_asks_for_words() {
+    // The first row, close, is bound to Super+Shift+Q: its end drawn with
+    // nothing bound, by signs, and in words, which reach further (#272).
+    let close = "defaults: false\nbindings: [{ keys: Super+Shift+q, action: close }]\n";
+    let row = |files: &[(&str, &str)]| {
+        let mut session = Session::with_config(files);
+        let mut client = session.connect();
+        session.open_decorated(&mut client, "first", (200, 100), RED);
+        open_window_menu(&mut session, TITLE);
+        let picture = session.draw();
+        let top = row_top(TITLE, 0);
+        let place =
+            (TITLE.0..TITLE.0 + 400).flat_map(|x| (top..top + MENU_ROW).map(move |y| (x, y)));
+        place.map(|(x, y)| picture.at(x, y)).collect::<Vec<_>>()
+    };
+    let bare = row(&[("keys.yaml", "defaults: false\nbindings: []\n")]);
+    // Where the row first differs from the one with nothing bound, from
+    // the left: where its keys begin.
+    let begun = |seen: Vec<u32>| {
+        let tall = usize::try_from(MENU_ROW).unwrap();
+        let differ = seen.iter().zip(&bare).position(|(seen, bare)| seen != bare);
+        differ.map(|at| at / tall)
+    };
+    let signs = begun(row(&[("keys.yaml", close)])).expect("the keys");
+    let words = ("config.yaml", "appearance: { key_names: words }\n");
+    let words = begun(row(&[("keys.yaml", close), words])).expect("the keys");
+    assert!(words + 30 < signs, "from {signs} to {words}");
+}
+
 /// The colour of a row of a menu opened at `at` at its far end, clear of
 /// any label.
 fn row_colour(picture: &crate::common::Picture, at: (i32, i32), which: i32) -> u32 {

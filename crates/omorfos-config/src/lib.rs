@@ -57,10 +57,10 @@ pub use debounce::Debouncer;
 pub use diagnostic::{Diagnostic, Position, Severity};
 pub use general::{
     Acceleration, Align, Appearance, ButtonSide, Clipboard, Cursor, Focus, FocusModel, Forgotten,
-    General, Icons, Idle, Kept, Keyboard, Launcher, Lock, Mode, ModeOrder, Mouse, NamedOutput,
-    Notifications, OfferedMode, Offset, Output, OutputScale, Outputs, Panel, Place, Placement,
-    Portals, Rotation, ScreenMode, Screenshots, Speed, Switcher, SwitcherStyle, Touchpad, Update,
-    Workspaces, X11Scaling, Xwayland,
+    General, Icons, Idle, Kept, KeyNames, Keyboard, Launcher, Lock, Mode, ModeOrder, Mouse,
+    NamedOutput, Notifications, OfferedMode, Offset, Output, OutputScale, Outputs, Panel, Place,
+    Placement, Portals, Rotation, ScreenMode, Screenshots, Speed, Switcher, SwitcherStyle,
+    Touchpad, Update, Workspaces, X11Scaling, Xwayland,
 };
 pub use gradient::{Direction, Gradient, Run, Stop};
 pub use kept::{KeptScale, KeptScreens, KeptWay, Stands};

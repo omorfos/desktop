@@ -54,6 +54,17 @@ When the desktop turns light, as \fB"07:00"\fR.
 \fBappearance.day.to\fR
 When it turns dark, as \fB"19:00"\fR.
 .TP
+\fBappearance.key_names\fR
+How keys are shown where the desktop says which do what, in the menus and the card of the keys: \fBsigns\fR, Super, Ctrl, Alt, Shift, the arrows, Enter, Tab, Backspace and the space bar drawn as signs, as a Mac draws them; or \fBwords\fR, every key by its name, which anyone can read, the space bar and the arrows in the user's language. A key with no sign is named either way.
+.RS
+.TP
+\fBsigns\fR
+Each key that has a sign by its sign.
+.TP
+\fBwords\fR
+Every key by its name.
+.RE
+.TP
 \fBappearance.location\fR
 Where the user is, for \fBscheme: auto\fR to be light from sunrise to sunset there: a latitude and longitude, a time zone, or \fBsystem\fR, the time zone the system is set to, which is where they are taken to be unless hours of the \fBday\fR are given. It is not told to any program.
 .TP
@@ -752,6 +763,7 @@ appearance:
   reduce_transparency: false # every surface the theme makes glass solid
   reduce_motion: false    # nothing moves: what comes and goes only fades
   buttons: left           # left | right: the end of a titlebar its buttons stand at, close outermost
+  key_names: signs        # signs | words: keys in the menus and the card of the keys, as signs or by name
 night_light:
   enabled: false          # the screens warmer after dark, by appearance's day and night
   temperature: 4000       # kelvin at night, 1900 to 6500: lower is warmer

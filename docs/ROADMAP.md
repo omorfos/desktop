@@ -81,6 +81,16 @@ a known gap.
   `keyboard: { super_as_ctrl: false }` in `config.yaml`, neither says
   either.
 
+- **Keys as signs or as words (#272).** Open the root menu: Terminal ends
+  with the signs of Super and Enter, Run… with Super and the space
+  bar's sign. `omorfosctl action show_keys`: Enter, Tab, Backspace and
+  the space bar are signs on the card as well. Then
+  `omorfosctl config set appearance.key_names words`: the menu, opened
+  again, says "Super+Enter", and the card, at once if it is shown, names
+  every key, "Super" and "Enter" each in its box; in Polish the space bar is "Spacja" and the
+  arrows "Lewo", "Prawo", "Góra" and "Dół". A window's menu does the
+  same.
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -1691,6 +1701,13 @@ the first than on the last.
       are bound now, and the welcome card its step of the keys. A step of
       the keys the card had none for, nothing being bound as it opened,
       is not added while it is up.
+- [x] Keys shown as signs or as words (#272): `appearance.key_names`,
+      `signs` by default, Super, Ctrl, Alt, Shift, the arrows, Enter,
+      Tab, Backspace and the space bar drawn as signs in the menus and
+      the card of the keys; `words` names every key, a menu writing a
+      chord as "Super+Shift+Enter", the space bar and the arrows in the
+      user's language. The welcome card still writes its keys as
+      `keys.yaml` does, until #249 is done.
 - [x] Titlebar buttons at the right, close outermost, as most desktops
       have them; and programs that draw their own titlebars told the
       same: GNOME's `button-layout` through the settings portal, which

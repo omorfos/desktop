@@ -314,7 +314,8 @@ Two kinds, never mixed in one row.
   program has none, a plain rounded square with its initial.
 
 A sign is always beside words or has a tooltip, except the three buttons
-of a titlebar, whose places are learnt.
+of a titlebar, whose places are learnt, and the signs of keys, which
+`appearance.key_names: words` names instead (#272).
 
 In a menu every row keeps room for one, 16 across, as far from its
 label and from the row's start as from its top and bottom, 8 in a row of

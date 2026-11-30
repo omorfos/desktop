@@ -123,6 +123,36 @@ fn an_open_menu_says_the_keys_as_they_are_bound_while_it_is_open() {
 }
 
 #[test]
+fn keys_are_written_in_words_where_the_configuration_asks_for_words() {
+    // Super+2 ends the row, after a label short enough to leave room: by
+    // Super's sign and the 2, and in words, "Super+2", which reaches
+    // further from the row's end (#272).
+    let menu = (
+        "menu.yaml",
+        "items: [{ label: W, action: { workspace: 2 } }]\n",
+    );
+    let reach = |session: &mut Session| {
+        let picture = session.draw();
+        let place = (380..532).flat_map(|x| (205..229).map(move |y| (x, y)));
+        let inked = place.filter(|&(x, y)| picture.at(x, y) != PANEL);
+        inked.map(|(x, _)| x).min()
+    };
+    let mut session = Session::with_config(&[menu]);
+    open_menu(&mut session);
+    let signs = reach(&mut session).expect("the keys");
+    // As the configuration changes while the menu is open, and as it opens.
+    let words = ("config.yaml", "appearance: { key_names: words }\n");
+    session.write_config(words.0, words.1);
+    session.compositor_mut().reload_config();
+    session.step();
+    let changed = reach(&mut session).expect("the keys");
+    assert!(changed + 20 < signs, "from {signs} to {changed}");
+    let mut opened = Session::with_config(&[menu, words]);
+    open_menu(&mut opened);
+    assert_eq!(reach(&mut opened), Some(changed));
+}
+
+#[test]
 fn the_show_menu_action_opens_it_too() {
     let mut session = session();
     move_to(&mut session, 100, 100);

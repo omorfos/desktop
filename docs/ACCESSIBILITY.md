@@ -51,6 +51,11 @@ is, what is not there yet, and how to tell us what stands in your way.
   in `keys.yaml`. Keys repeat as fast and as soon as you set
   (`keyboard.repeat_rate` and `keyboard.repeat_delay` in `config.yaml`),
   or not at all.
+- The menus and the card of the keys show Super, Ctrl, Alt, Shift, the
+  arrows, Enter, Tab, Backspace and the space bar as signs, as a Mac
+  does. `appearance.key_names: words` in `config.yaml` names every key
+  instead, as "Super+Shift+Enter", for anyone who finds the signs hard to
+  read; the space bar and the arrows are said in your language.
 - In the boxes that ask, for a password or about what a program wants,
   the button the keyboard is on has a ring of the accent round it as
   well as its colour.

@@ -280,3 +280,8 @@ keyed-cancel = put back
 # The space bar, among the keys a menu or the card of the keys shows,
 # where the other keys are named as they are printed (#249).
 key-space = Space
+# The arrow keys, by name where `appearance.key_names` is `words` (#272).
+key-up = Up
+key-down = Down
+key-left = Left
+key-right = Right

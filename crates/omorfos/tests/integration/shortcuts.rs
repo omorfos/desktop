@@ -148,6 +148,10 @@ fn counted(rows: &[Vec<u32>], colour: u32) -> usize {
         .count()
 }
 
+/// Keys named in words, and Super kept from being Ctrl, so that nothing is
+/// said of copying.
+const WORDS: &str = "keyboard: { super_as_ctrl: false }\nappearance: { key_names: words }\n";
+
 #[test]
 fn each_key_is_drawn_as_a_key_in_a_box_the_theme_gives_its_own_look() {
     const RED: u32 = 0xffff_0000;
@@ -169,7 +173,7 @@ fn each_key_is_drawn_as_a_key_in_a_box_the_theme_gives_its_own_look() {
     assert!(counted(&seen, GREEN) > 100, "and what is on them");
     // With one key bound that is all signs, Super and Up, and nothing said
     // of copying, what is on the keys is signs alone.
-    let signed = [
+    let signed_config = [
         ("theme.css", theme.as_str()),
         (
             "keys.yaml",
@@ -177,11 +181,23 @@ fn each_key_is_drawn_as_a_key_in_a_box_the_theme_gives_its_own_look() {
         ),
         ("config.yaml", "keyboard: { super_as_ctrl: false }\n"),
     ];
-    let mut signed = Session::with_config(&signed);
+    let mut signed = Session::with_config(&signed_config);
     keys(&mut signed);
     let seen = self::seen(&mut signed);
     assert!(counted(&seen, RED) > 100, "two boxes");
     assert!(counted(&seen, GREEN) > 20, "each with its sign");
+    // Where words are asked for, the same keys are named, "Super" and "Up",
+    // each in a box wider than its sign's (#272).
+    let named = [signed_config[0], signed_config[1], ("config.yaml", WORDS)];
+    let mut named = Session::with_config(&named);
+    keys(&mut named);
+    let boxes = (counted(&seen, RED), counted(&self::seen(&mut named), RED));
+    assert!(boxes.1 > boxes.0 * 5 / 4, "{boxes:?}");
+    // And so does the card shown as the configuration asks for words.
+    signed.write_config("config.yaml", WORDS);
+    signed.compositor_mut().reload_config();
+    signed.settle();
+    assert_eq!(counted(&self::seen(&mut signed), RED), boxes.1);
 }
 
 #[test]

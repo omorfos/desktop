@@ -373,6 +373,26 @@ pub struct Appearance {
     /// `left`, as macOS has them, or `right`, as Windows has them. Programs
     /// that draw their own titlebars are told, to do the same.
     pub buttons: ButtonSide,
+    /// How keys are shown where the desktop says which do what, in the
+    /// menus and the card of the keys: `signs`, Super, Ctrl, Alt, Shift,
+    /// the arrows, Enter, Tab, Backspace and the space bar drawn as signs,
+    /// as a Mac draws them; or `words`, every key by its name, which
+    /// anyone can read, the space bar and the arrows in the user's
+    /// language. A key with no sign is named either way.
+    pub key_names: KeyNames,
+}
+
+/// How keys are shown where the desktop says which do what, as
+/// `appearance.key_names` chooses (#272).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum KeyNames {
+    /// Each key that has a sign by its sign.
+    #[default]
+    Signs,
+    /// Every key by its name.
+    Words,
 }
 
 /// Which end of a titlebar its buttons stand at, as `appearance.buttons`
@@ -1453,6 +1473,16 @@ mod tests {
         let right = parse("appearance: { buttons: right }").unwrap();
         assert_eq!(right.appearance.buttons, ButtonSide::Right);
         assert!(parse("appearance: { buttons: middle }").is_err());
+    }
+
+    #[test]
+    fn keys_are_shown_by_their_signs_unless_words_are_asked_for() {
+        assert_eq!(General::default().appearance.key_names, KeyNames::Signs);
+        let signs = parse("appearance: { key_names: signs }").unwrap();
+        assert_eq!(signs.appearance.key_names, KeyNames::Signs);
+        let words = parse("appearance: { key_names: words }").unwrap();
+        assert_eq!(words.appearance.key_names, KeyNames::Words);
+        assert!(parse("appearance: { key_names: pictures }").is_err());
     }
 
     #[test]

@@ -77,6 +77,10 @@
           ],
           "description": "The hours `scheme: auto` is light between where no location is given."
         },
+        "key_names": {
+          "$ref": "#/$defs/KeyNames",
+          "description": "How keys are shown where the desktop says which do what, in the\nmenus and the card of the keys: `signs`, Super, Ctrl, Alt, Shift,\nthe arrows, Enter, Tab, Backspace and the space bar drawn as signs,\nas a Mac draws them; or `words`, every key by its name, which\nanyone can read, the space bar and the arrows in the user's\nlanguage. A key with no sign is named either way."
+        },
         "location": {
           "anyOf": [
             {
@@ -343,6 +347,21 @@
         {
           "const": "both",
           "description": "Saved and copied.",
+          "type": "string"
+        }
+      ]
+    },
+    "KeyNames": {
+      "description": "How keys are shown where the desktop says which do what, as\n`appearance.key_names` chooses (#272).",
+      "oneOf": [
+        {
+          "const": "signs",
+          "description": "Each key that has a sign by its sign.",
+          "type": "string"
+        },
+        {
+          "const": "words",
+          "description": "Every key by its name.",
           "type": "string"
         }
       ]

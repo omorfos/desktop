@@ -20,8 +20,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use omorfos_brand::pointer::Shape;
 use omorfos_config::{
-    Action, Along, Application, ButtonSide, Config, Debouncer, Font, Half, Part, Scheme, Severity,
-    State, States, Store, Style, Theme, Watcher, WorkspaceNumber,
+    Action, Along, Application, ButtonSide, Config, Debouncer, Font, Half, KeyNames, Part, Scheme,
+    Severity, State, States, Store, Style, Theme, Watcher, WorkspaceNumber,
 };
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
 use omorfos_core::{
@@ -1580,8 +1580,8 @@ impl Compositor {
         let (bindings, unknown_keys) = bridge::bindings(&config.keys, &keys_file);
         self.bindings = bindings;
         // A menu open as they change says them as they are now (#148).
-        let space = self.words.say("key-space", &[]);
-        let keycaps = |action: &Action| bridge::keycaps(&config.keys, action, &space);
+        let naming = bridge::KeyWords::new(config.general.appearance.key_names, &self.words);
+        let keycaps = |action: &Action| bridge::keycaps(&config.keys, action, &naming);
         if let Some(menu) = self.menu.as_mut() {
             menu.rekey(&keycaps);
         }
@@ -1769,7 +1769,8 @@ impl Compositor {
     /// Opens the root menu at the pointer.
     pub(crate) fn open_menu(&mut self) {
         let config = Arc::clone(self.store.current());
-        let on = (self.toggled(), &config.keys);
+        let naming = bridge::KeyWords::new(config.general.appearance.key_names, &self.words);
+        let on = (self.toggled(), &config.keys, &naming);
         let mut items = bridge::menu_items(&config.menu.items, on, &self.words);
         // And, while something is taking pictures, what (ADR 114).
         let capturing = self.capturing_items();
@@ -1815,12 +1816,13 @@ impl Compositor {
         // are; those that turn something on and off are ticked while it is.
         let on = self.toggled();
         let say = |name: &str| self.words.say(name, &[]);
-        let keys = &self.store.current().keys;
-        let space = say("key-space");
+        let config = self.store.current();
+        let naming = bridge::KeyWords::new(config.general.appearance.key_names, &self.words);
+        let keys = &config.keys;
         let entry = |name: &str, action: Action| Item::Entry {
             label: say(name),
             mark: bridge::mark(&action, on),
-            keys: bridge::keycaps(keys, &action, &space),
+            keys: bridge::keycaps(keys, &action, &naming),
             action,
         };
         let here = self.desktop.current_output();
@@ -3389,7 +3391,11 @@ impl Compositor {
         // The keys that matter are worked out from the bindings as they
         // are now, and painted again as soon as they change (ADR 120).
         let shows = |about: &About| match &about.keys {
-            Some((bound, was)) => keys && *bound == config.keys && *was == copy_keys,
+            Some((bound, was, named)) => {
+                keys && *bound == config.keys
+                    && *was == copy_keys
+                    && *named == config.general.appearance.key_names
+            }
             None => !keys,
         };
         let current = had.filter(|about| {
@@ -5832,9 +5838,9 @@ pub(crate) struct About {
     /// where it has one.
     pub(crate) area: Rect,
     copy: Option<Rect>,
-    /// The bindings it lists the keys that matter as, and how copying was
-    /// typed, where it lists them (ADR 120).
-    keys: Option<(omorfos_config::Keys, Option<&'static str>)>,
+    /// The bindings it lists the keys that matter as, how copying was
+    /// typed, and how keys were named, where it lists them (ADR 120).
+    keys: Option<(omorfos_config::Keys, Option<&'static str>, KeyNames)>,
     pixels: Painted,
     /// The button that closes it, the overview's, on its top left corner,
     /// and how much of it there is to see: it is shown while the pointer
@@ -5892,11 +5898,17 @@ impl About {
             }
             Shows::Keys(config) => {
                 let groups = omorfos_config::matter::bound(config);
-                let list = paint::keys_list((text, words, icons), theme, &groups, (room, scale));
+                let naming = bridge::KeyWords::new(config.general.appearance.key_names, words);
+                let listed = (groups.as_slice(), &naming);
+                let list = paint::keys_list((text, words, icons), theme, listed, (room, scale));
                 (
                     list,
                     paint::Head::Titled(&heading),
-                    Some((config.keys.clone(), config.copying())),
+                    Some((
+                        config.keys.clone(),
+                        config.copying(),
+                        config.general.appearance.key_names,
+                    )),
                 )
             }
         };

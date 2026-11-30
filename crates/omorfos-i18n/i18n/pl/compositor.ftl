@@ -219,3 +219,7 @@ keyed-finer = o 1 px naraz
 keyed-keep = zostaw
 keyed-cancel = przywróć
 key-space = Spacja
+key-up = Góra
+key-down = Dół
+key-left = Lewo
+key-right = Prawo
