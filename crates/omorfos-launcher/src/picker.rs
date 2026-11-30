@@ -195,8 +195,10 @@ struct Layout {
     pitch: u32,
     /// How many programs a line has: one in the list, more in the grid.
     columns: usize,
-    /// How far apart a heading's line is from the next, and the top hit's.
+    /// How far apart a heading's line is from the next, and the top hit's;
+    /// and the first heading's, which leaves out the margin above it.
     heading: u32,
+    first_heading: u32,
     top: u32,
 }
 
@@ -263,6 +265,7 @@ impl Layout {
             pitch,
             columns,
             heading: heading_line.saturating_add(heading.margin.down()),
+            first_heading: heading_line.saturating_add(heading.margin.bottom),
             top: top_hit,
         }
     }
@@ -750,7 +753,12 @@ impl Picker {
     /// How tall line `line` is: a heading's, the top hit's, or a row's.
     fn line_height(&self, layout: &Layout, line: usize) -> u32 {
         let (lead, top, _) = self.head();
-        if self.is_heading(line) {
+        // The heading at the top of what is in sight leaves out the margin
+        // above it, wherever the list is scrolled to, so that a heading and
+        // the row under it are as tall together at the top as they were.
+        if self.is_heading(line) && line == self.first() {
+            layout.first_heading
+        } else if self.is_heading(line) {
             layout.heading
         } else if top > 0 && line == lead {
             layout.top
@@ -1301,7 +1309,17 @@ impl Picker {
         let style = theme.style(Part::LauncherHeading, States::NONE);
         let font = theme.font(Part::LauncherHeading, States::NONE);
         for line in sight.filter(|line| self.is_heading(*line)) {
-            let area = inset(self.line_area(&layout, line), style.inset());
+            // Inside its margin, but for the margin above the first in
+            // sight.
+            let margin = Edges {
+                top: if line == self.first() {
+                    0
+                } else {
+                    style.margin.top
+                },
+                ..style.margin
+            };
+            let area = inset(inset(self.line_area(&layout, line), margin), style.inset());
             let says = if line == 0 {
                 "launcher-top-hit"
             } else {
@@ -1821,7 +1839,8 @@ mod tests {
         let layout = Layout::new(&Theme::default());
         let (left, top, width) = layout.list;
         let height = |line: i32| match line {
-            0 | 2 => layout.heading,
+            0 => layout.first_heading,
+            2 => layout.heading,
             1 => layout.top,
             _ => layout.pitch,
         };
@@ -2296,14 +2315,22 @@ mod tests {
         let mut picker = several();
         picker.fit(&theme, 1080);
         assert_eq!(picker.size(&theme), (wide, bare));
-        // Five rows, each of two lines, and a heading of 24 over the top
-        // hit and another over the rest, with room for eight.
+        // Five rows, each of two lines, and a heading over the top hit, a
+        // line of 9pt, 15, with 4 over and under it, and one over the rest
+        // with 12 more above it (ADR 123), with room for eight.
+        let headings = 23 + 35;
         let mut picker = every();
         picker.fit(&theme, 1080);
-        assert_eq!(picker.size(&theme), (wide, bare + under + 2 * 24 + 5 * 56));
+        assert_eq!(
+            picker.size(&theme),
+            (wide, bare + under + headings + 5 * 56)
+        );
         let mut picker = several();
         typed(&mut picker, "fi");
-        assert_eq!(picker.size(&theme), (wide, bare + under + 2 * 24 + 2 * 56));
+        assert_eq!(
+            picker.size(&theme),
+            (wide, bare + under + headings + 2 * 56)
+        );
         typed(&mut picker, "zzz");
         assert_eq!(
             picker.size(&theme),
@@ -2314,11 +2341,22 @@ mod tests {
         // its heading.
         let mut picker = every();
         picker.fit(&theme, 480);
-        assert_eq!(picker.size(&theme), (wide, bare + under + 24 + 56));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56));
+        // Scrolled to the heading over the rest, that heading at the top
+        // of what is in sight leaves out the margin above it, as the first
+        // does, so that a heading and the row under it are as tall at the
+        // top wherever it is scrolled to. Scrolled to the top hit, the
+        // heading under it keeps its margin, and the launcher is taller by
+        // it: its height follows what is in sight (ADR 109).
+        assert!(picker.scroll(2));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56));
+        assert!(picker.scroll(-1));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 56 + 35));
+        assert!(picker.scroll(-1));
         picker.fit(&theme, 100);
         assert_eq!(
             picker.size(&theme),
-            (wide, bare + under + 24),
+            (wide, bare + under + 23),
             "one at least"
         );
         // Shorter rows, more of them, with text small enough to fit: two
@@ -2338,7 +2376,7 @@ mod tests {
         // Its two headings as the built-in theme has them, and its top hit
         // as the rest: the top hit is an item, which `item` reaches, as
         // `.top` names apart (ADR 110).
-        assert_eq!(long.size(&wide), (600, 40 + 2 * 24 + 7 * 22));
+        assert_eq!(long.size(&wide), (600, 40 + 23 + 35 + 7 * 22));
         let narrow = Theme::parse("launcher { min-width: 10px; }").unwrap();
         assert_eq!(long.size(&narrow).0, NARROWEST);
 
@@ -3167,6 +3205,31 @@ mod tests {
     }
 
     #[test]
+    fn a_heading_at_the_top_of_what_is_in_sight_is_drawn_without_the_margin_above_it() {
+        let theme = Theme::default();
+        let mut picker = every();
+        picker.fit(&theme, 480);
+        // Scrolled to the heading over all but the top hit.
+        assert!(picker.scroll(2));
+        let canvas = painted(&picker);
+        let layout = Layout::new(&theme);
+        let (left, top, width) = layout.list;
+        let ground = argb(theme.style(Part::Launcher, States::NONE).background);
+        let across = left.unsigned_abs()..left.unsigned_abs() + width;
+        let top = top.unsigned_abs();
+        let line = top..top + layout.first_heading;
+        let with_ink: Vec<u32> = line
+            .filter(|y| across.clone().any(|x| canvas.at(x, *y) != ground))
+            .collect();
+        let (highest, lowest) = (with_ink[0], with_ink[with_ink.len() - 1]);
+        let middle = top + layout.first_heading / 2;
+        assert!(
+            highest.midpoint(lowest).abs_diff(middle) <= 3,
+            "{highest}..{lowest} round {middle}"
+        );
+    }
+
+    #[test]
     fn a_heading_is_drawn_in_the_launchers_words_and_never_lit() {
         let theme = Theme::default();
         let mut picker = several();
@@ -3174,13 +3237,31 @@ mod tests {
         picker.key(Key::Down);
         let canvas = painted(&picker);
         let (left, _, width) = Layout::new(&theme).list;
+        // The middle of the heading's words: of its line, below the margin
+        // above it.
         let (_, y) = row(2);
+        let margin = theme.style(Part::LauncherHeading, States::NONE).margin.top;
+        let y = y + (margin / 2).cast_signed();
         let ground = argb(theme.style(Part::Launcher, States::NONE).background);
         let across = left.unsigned_abs()..left.unsigned_abs() + width;
         let inked = across
             .clone()
             .filter(|x| canvas.at(*x, y.unsigned_abs()) != ground);
         assert!(inked.count() > 5, "its words");
+        // Its words in the middle of what is under its margin, so that it
+        // has more room above it than below; not in the middle of all of it.
+        let layout = Layout::new(&theme);
+        let line = y - (layout.heading / 2).cast_signed() + (margin / 2).cast_signed();
+        let line = line.unsigned_abs()..line.unsigned_abs() + layout.heading;
+        let with_ink: Vec<u32> = line
+            .filter(|y| across.clone().any(|x| canvas.at(x, *y) != ground))
+            .collect();
+        let (highest, lowest) = (with_ink[0], with_ink[with_ink.len() - 1]);
+        let below = y.unsigned_abs();
+        assert!(
+            highest.midpoint(lowest).abs_diff(below) <= 3,
+            "{highest}..{lowest} round {below}"
+        );
         assert!(
             across
                 .into_iter()
@@ -3202,7 +3283,7 @@ mod tests {
         // Headings are as tall as theirs, not a row's.
         let mut picker = several();
         typed(&mut picker, "fi");
-        let tall = 2 * layout.heading + layout.top + layout.pitch;
+        let tall = layout.first_heading + layout.heading + layout.top + layout.pitch;
         assert_eq!(picker.size(&theme).1, under + tall);
     }
 
@@ -3306,7 +3387,10 @@ mod tests {
         // At the built-in theme's sizes the text fits what the theme gives.
         let theme = Theme::default();
         let normal = Layout::new(&theme);
-        assert_eq!((normal.input.3, normal.heading), (56, 24));
+        assert_eq!(
+            (normal.input.3, normal.heading, normal.first_heading),
+            (56, 35, 23)
+        );
         assert_eq!((normal.pitch, normal.top, normal.modes), (56, 56, 56));
         let large = Theme::parse(
             "launcher > input { font-size: 40pt }\n\
@@ -3318,10 +3402,11 @@ mod tests {
         let layout = Layout::new(&large);
         // 40pt is a line of 66, and the field has no padding over or under.
         assert_eq!(layout.input.3, 66);
-        // 22pt is a line of 36: a heading's alone, a row's two with its
+        // 22pt is a line of 36: a heading's alone with its padding of 4
+        // over and under and its margin of 12 above, a row's two with its
         // padding of 8 over and under, the top hit's with its border too,
         // and the row of modes with its padding and its hairline.
-        assert_eq!(layout.heading, 36);
+        assert_eq!(layout.heading, 36 + 8 + 12);
         assert_eq!(layout.pitch, 36 + 36 + 16);
         assert_eq!(layout.top, 36 + 36 + 18);
         assert_eq!(layout.modes, 36 + 24);
@@ -3638,7 +3723,7 @@ mod tests {
         // The top hit, under its heading, and Files, under the next.
         picker.key(Key::Down);
         let first = picker.lit_place(&theme).unwrap_or_default();
-        assert_eq!(first, (0, layout.heading.cast_signed()));
+        assert_eq!(first, (0, layout.first_heading.cast_signed()));
         picker.key(Key::Down);
         let second = picker.lit_place(&theme).unwrap_or_default();
         let apart = (layout.top + layout.heading).cast_signed();

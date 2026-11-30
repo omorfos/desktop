@@ -494,11 +494,15 @@ launcher > list > item.top:checked {
   background: var(--accent);
   color: var(--on-accent);
 }
-/* The heading over each section of what is found. */
+/* The heading over each section of what is found: small and dim, with
+ * more room above it than below, so that it is the head of what follows
+ * it; the one at the top of what is in sight has none of its margin above
+ * it (ADR 123). */
 launcher > list > heading {
-  height: 24px;
-  padding: 0 8px;
+  margin: 12px 0 0 0;
+  padding: 4px 14px;
   color: var(--text-dim);
+  font-size: 9pt;
   font-weight: 600;
 }
 /* The row of modes at the bottom, under a hairline, while the pointer is

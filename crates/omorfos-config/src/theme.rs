@@ -2605,10 +2605,11 @@ mod tests {
             // Inter where it is installed, and otherwise what the system has.
             assert_eq!(font.family, "Inter, sans-serif", "{part:?}");
             // But for what is typed in the launcher, large, as Spotlight's
-            // is (ADR 109), and a mode's key a size smaller, as a key is.
+            // is (ADR 109), and a mode's key a size smaller, as a key is,
+            // and so the heading of a section (ADR 123).
             let size = match part {
                 Part::LauncherInput => 20,
-                Part::LauncherModeKey => 9,
+                Part::LauncherModeKey | Part::LauncherHeading => 9,
                 _ => Font::default().size.get(),
             };
             assert_eq!(font.size.get(), size, "{part:?}");

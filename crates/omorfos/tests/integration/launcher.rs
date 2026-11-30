@@ -167,10 +167,15 @@ fn row(place: i32) -> (i32, i32) {
 /// The same for line `line` with the list scrolled to line `first`.
 fn line_in_sight(first: i32, line: i32) -> (i32, i32) {
     let (left, top) = corner();
-    // A border and padding, the text field and the room under it.
-    let list = top + 9 + 56 + 8;
+    // A border of 1 and padding of 12, the text field and the room under
+    // it.
+    let list = top + 13 + 56 + 8;
+    // A heading a line of 9pt with 4 over and under it, and 12 more above
+    // it but at the top of what is in sight (ADR 123): the one over the
+    // top hit is line 0, and the one over the rest line 2.
     let height = |line: i32| match line {
-        0 | 2 => 24,
+        0 | 2 if line == first => 23,
+        0 | 2 => 35,
         _ => 56,
     };
     let above: i32 = (first..line).map(height).sum();
@@ -307,14 +312,14 @@ fn the_arrows_and_backspace_work_as_they_do_in_any_list() {
     settle(&mut session, &mut launcher);
     let picture = session.draw();
     let x = row(0).0;
-    // Three lines in sight, scrolled to the heading over the rest as
-    // Down went to the last.
+    // Two lines in sight, scrolled to the second and the last as Down
+    // went to the last; Up lit the second again, already in sight.
     assert_eq!(
-        picture.at(x, line_in_sight(2, 3).1),
+        picture.at(x, line_in_sight(3, 3).1),
         lit(),
         "all three, the second chosen"
     );
-    assert_eq!(picture.at(x, line_in_sight(2, 4).1), surface());
+    assert_eq!(picture.at(x, line_in_sight(3, 4).1), surface());
 
     press(&mut session, key::RETURN);
     settle(&mut session, &mut launcher);
@@ -1831,11 +1836,12 @@ fn the_launcher_grows_to_what_it_lists_over_a_while_unless_nothing_is_to_move() 
     let moving = ("theme.css", "launcher { transition: 180ms; }\n");
     let reduced = ("config.yaml", "appearance: { reduce_motion: true }\n");
     let at = Duration::from_millis;
-    // Of the three that have an e, the heading over all but the top hit,
-    // the last of the three lines the test's screen has room for: well
-    // under the field alone, and further than the launcher has grown half
-    // way.
-    let (x, y) = row(2);
+    // Of the three that have an e, the top hit is the last of the two
+    // lines the test's screen has room for, under its heading; a little
+    // way into the padding under it, at the launcher's foot: well under the
+    // field alone, and further than the launcher has grown half way.
+    let (x, top_hit) = row(1);
+    let y = top_hit + 56 / 2 + 6;
     for (files, moves) in [
         (&[moving][..], true),
         (&[moving, reduced], false),
