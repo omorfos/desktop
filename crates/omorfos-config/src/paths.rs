@@ -47,6 +47,18 @@ pub fn kept_dir(xdg_runtime_dir: Option<&OsStr>) -> Option<PathBuf> {
     runtime.map(|runtime| runtime.join("omorfos").join("last-good"))
 }
 
+/// Resolves the file what was typed in the launcher is kept in once it
+/// closes, for as long as `launcher.forget` says (ADR 122):
+/// `$XDG_RUNTIME_DIR/omorfos/launcher-typed`, which is the user's alone,
+/// in memory and not on a disk, and emptied when they log out. `None`
+/// unless the variable holds an absolute path; nothing is kept then.
+#[must_use]
+pub fn typed_path(xdg_runtime_dir: Option<&OsStr>) -> Option<PathBuf> {
+    let runtime = xdg_runtime_dir.map(PathBuf::from);
+    let runtime = runtime.filter(|path| path.is_absolute());
+    runtime.map(|runtime| runtime.join("omorfos").join("launcher-typed"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +97,15 @@ mod tests {
     fn what_last_loaded_is_kept_in_the_runtime_directory_if_it_is_absolute() {
         let kept = |runtime: Option<&str>| kept_dir(runtime.map(OsStr::new));
         let expected = PathBuf::from("/run/user/1000/omorfos/last-good");
+        assert_eq!(kept(Some("/run/user/1000")), Some(expected));
+        assert_eq!(kept(Some("relative")), None);
+        assert_eq!(kept(None), None);
+    }
+
+    #[test]
+    fn what_was_typed_in_the_launcher_is_kept_in_the_runtime_directory_if_it_is_absolute() {
+        let kept = |runtime: Option<&str>| typed_path(runtime.map(OsStr::new));
+        let expected = PathBuf::from("/run/user/1000/omorfos/launcher-typed");
         assert_eq!(kept(Some("/run/user/1000")), Some(expected));
         assert_eq!(kept(Some("relative")), None);
         assert_eq!(kept(None), None);

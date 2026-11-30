@@ -420,6 +420,13 @@
           "description": "Whether what each program says of itself is shown under its name,\nand looked through for what is typed.",
           "type": "boolean"
         },
+        "forget": {
+          "default": 60,
+          "description": "How many seconds what was typed, and the mode it was typed in, are\nkept once the launcher is closed, to be there again, all of it\nchosen, if it is opened meanwhile (ADR 122). Escape forgets them at\nonce, and so does locking the session. 0 keeps them until then, and\nthe most is a day.",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
+        },
         "icons": {
           "default": true,
           "description": "Whether each program's icon is shown beside its name.",

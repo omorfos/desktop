@@ -588,7 +588,7 @@ impl Compositor {
 
     /// The surface that has the keyboard, if one does that is not an X11
     /// window's.
-    fn focused_surface(&self) -> Option<WlSurface> {
+    pub(crate) fn focused_surface(&self) -> Option<WlSurface> {
         match self.keyboard.current_focus() {
             Some(Focus::Surface(surface)) => Some(surface),
             _ => None,

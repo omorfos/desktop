@@ -416,6 +416,26 @@ impl Picker {
         self.view
     }
 
+    /// What is kept of it once it closes, to be there again if it is
+    /// opened soon (ADR 122): the mode, and what was typed in it, while
+    /// anything is; with nothing typed, nothing, the mode with it.
+    #[must_use]
+    pub fn kept(&self) -> Option<(View, &str)> {
+        let typed = self.field.text();
+        (!typed.is_empty()).then_some((self.view, typed))
+    }
+
+    /// Takes up what was kept: the mode `view`, if it is one it has, and
+    /// `typed`, all of it chosen, so that what is typed next takes its
+    /// place and Enter does again what it did.
+    pub fn take_up(&mut self, view: View, typed: &str) {
+        if self.views().any(|offered| offered == view) {
+            self.set_view(view);
+        }
+        self.change(Edit::Type(typed.to_owned()));
+        self.change(Edit::All);
+    }
+
     /// Whether what is found is shown as a grid, as the programs' mode is.
     const fn grid(&self) -> bool {
         matches!(self.view, View::Mode(Mode::Programs))
@@ -902,8 +922,16 @@ impl Picker {
             Key::Down if self.listing => self.move_lines(1),
             Key::Down => self.listing = true,
             Key::Enter => return self.start(),
-            // In a mode Escape goes back to everything, and only there
-            // closes the launcher.
+            // Escape takes away what is typed first (ADR 122); then, in a
+            // mode, it goes back to everything, and only there closes the
+            // launcher, with nothing in it to keep.
+            Key::Escape if !self.field.text().is_empty() => {
+                self.change(Edit::All);
+                self.change(Edit::Remove {
+                    way: Way::Back,
+                    reach: Reach::Character,
+                });
+            }
             Key::Escape if self.view != View::Generic => self.set_view(View::Generic),
             Key::Escape => return Outcome::Close,
             Key::Mode(number) => self.go_to(number),
@@ -1610,6 +1638,7 @@ mod tests {
         descriptions: false,
         sums: true,
         order: omorfos_config::ModeOrder::BUILT_IN,
+        forget: omorfos_config::Bounded::clamped(60),
     };
 
     fn app(name: &str) -> App {
@@ -2116,10 +2145,40 @@ mod tests {
     }
 
     #[test]
-    fn escape_goes_away_without_starting_anything() {
+    fn escape_takes_away_what_was_typed_and_then_goes_away_without_starting_anything() {
         let mut picker = several();
         typed(&mut picker, "fire");
+        assert_eq!(picker.key(Key::Escape), Outcome::Stay);
+        assert_eq!(picker.query(), "", "what was typed is gone");
+        assert_eq!(picker.kept(), None, "and nothing is kept");
         assert_eq!(picker.key(Key::Escape), Outcome::Close);
+    }
+
+    #[test]
+    fn what_was_typed_is_kept_with_its_mode_and_taken_up_again_all_of_it_chosen() {
+        let mut picker = several();
+        assert_eq!(picker.kept(), None, "nothing typed, nothing kept");
+        picker.set_view(View::Mode(Mode::Programs));
+        assert_eq!(picker.kept(), None, "not even the mode");
+        typed(&mut picker, "fire");
+        assert_eq!(picker.kept(), Some((View::Mode(Mode::Programs), "fire")));
+
+        let mut again = several();
+        again.take_up(View::Mode(Mode::Programs), "fire");
+        assert_eq!(again.view(), View::Mode(Mode::Programs));
+        assert_eq!(again.query(), "fire");
+        assert_eq!(again.chosen(), picker.chosen(), "the same found");
+        // All of it chosen: what is typed next takes its place.
+        typed(&mut again, "l");
+        assert_eq!(again.query(), "l");
+    }
+
+    #[test]
+    fn a_mode_kept_that_is_not_offered_is_not_taken_up() {
+        let mut picker = several();
+        picker.take_up(View::Mode(Mode::Files), "notes");
+        assert_eq!(picker.view(), View::Generic);
+        assert_eq!(picker.query(), "notes");
     }
 
     #[test]

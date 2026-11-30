@@ -13,6 +13,7 @@
 
 mod apps;
 mod client;
+mod kept;
 mod pasting;
 mod picker;
 mod sources;
@@ -73,6 +74,7 @@ pub fn start(variable: &dyn Fn(&str) -> Option<OsString>, grid: bool) -> Result<
     let config = get("XDG_CONFIG_HOME");
     let config = omorfos_config::config_dir(config.as_deref(), home.as_deref());
     let kept = omorfos_config::kept_dir(runtime);
+    let typed = omorfos_config::typed_path(runtime);
     let data = (get("XDG_DATA_HOME"), get("XDG_DATA_DIRS"));
     let (data_home, data_dirs) = (data.0.as_deref(), data.1.as_deref());
     let places = directories(data_home, home.as_deref(), data_dirs);
@@ -83,7 +85,8 @@ pub fn start(variable: &dyn Fn(&str) -> Option<OsString>, grid: bool) -> Result<
             let locales = omorfos_entries::locales(&asked);
             let numbers = numbers(&|name| get(name)?.into_string().ok());
             let offered = (installed(&places, &locales), Icons::new(icons), numbers);
-            client::run(&wayland, &socket, (&config, kept.as_deref()), offered, grid)
+            let places = (wayland.as_path(), socket.as_path(), typed.as_deref());
+            client::run(places, (&config, kept.as_deref()), offered, grid)
         }
         None => Err(
             "this is not an omorfos session: XDG_RUNTIME_DIR, WAYLAND_DISPLAY or HOME \

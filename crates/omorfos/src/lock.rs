@@ -528,6 +528,8 @@ impl SessionLockHandler for Compositor {
         self.menu = None;
         self.cards.about.asked = None;
         self.cards.leave.asked = None;
+        // Nor what was typed in the launcher, which may be private.
+        self.forget_typed();
         self.drag = None;
         for head in self.every_head() {
             head.blanked.set(false);
@@ -563,6 +565,9 @@ impl SessionLockHandler for Compositor {
 
     fn unlock(&mut self) {
         self.lock = None;
+        // Whatever a launcher ended as the session locked kept on its way
+        // out is forgotten too, before anyone can open it again (ADR 122).
+        self.forget_typed();
         // An application may have asked for a drag while the session was
         // locked. It did not get one.
         self.menu = None;

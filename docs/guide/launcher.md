@@ -32,8 +32,9 @@ or Up goes back past the first, which give the field the keyboard again
 with nothing lit; the wheel
 and the touchpad scroll the list, a notch of the wheel a program, and the
 pointer chooses the one it is over, the list staying as it was scrolled.
-Enter starts the chosen one, and Escape closes the launcher. A click on a
-program starts it too, and a click anywhere beside the launcher closes
+Enter starts the chosen one. Escape takes away what is typed, and with
+nothing typed closes the launcher. A click on a program starts it too,
+and a click anywhere beside the launcher, or `Super+Space` again, closes
 it. `Super+A`, as Cmd+A on a Mac, chooses all that is typed (`Ctrl+A`
 with `defaults: ordinary` in `keys.yaml`), for what is typed next to take its place, or Backspace to take it
 all out, as in the box that asks for a password. What is typed is edited
@@ -119,6 +120,26 @@ sum, and nothing typed is ever run: it is read by omorfos's own code,
 which the calculator is to share (ADR 86). An answer has at most 15
 figures, and a very large or very small one is written with a power of
 ten, as `1e20`.
+
+## What was typed
+
+Closed, by `Super+Space`, a click beside it or a program started, the
+launcher keeps what was typed and the mode it was typed in for a minute.
+Opened again meanwhile, it is in that mode with what was typed, all of it
+chosen: typing takes its place, and Enter does what it did. Escape forgets
+it at once, and so does locking the session, so that nothing typed is
+there for whoever unlocks it. With nothing typed, nothing is kept, the
+mode with it. How long is `launcher.forget` in `config.yaml`, in seconds,
+a day at most; `0` keeps it until Escape or a lock:
+
+```yaml
+launcher:
+  forget: 60
+```
+
+It is kept in `$XDG_RUNTIME_DIR/omorfos/launcher-typed`, which is yours
+alone, kept in memory rather than on a disk, and gone when you log out.
+Opened onto every program, below, the launcher starts empty.
 
 ## Every program
 

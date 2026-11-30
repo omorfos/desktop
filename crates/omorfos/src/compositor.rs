@@ -2163,6 +2163,13 @@ impl Compositor {
         self.on_demand.launcher.0 = Some(program.into());
     }
 
+    /// Says where the launcher keeps what was typed in it for a while once
+    /// it closes, if anywhere, which is forgotten as the session locks (ADR
+    /// 122). Until this is called, nothing is.
+    pub fn set_launcher_typed(&mut self, path: Option<PathBuf>) {
+        self.on_demand.typed = path;
+    }
+
     /// Whether the layer `surface` accepts the keyboard: one that has
     /// said it no longer does loses it.
     fn accepts_keyboard(&self, surface: &WlSurface) -> bool {
@@ -2217,7 +2224,58 @@ impl Compositor {
 
     /// Opens the launcher with `arguments`, unless one is open already.
     fn open_launcher(&mut self, arguments: &[String]) {
-        self.open_once(|on_demand| &mut on_demand.launcher, arguments);
+        // Asked for again while it is open, as by the key that opened it,
+        // it closes, keeping what was typed in it (ADR 122): it has the
+        // keyboard all the while it is open. It is known by what it calls
+        // its box, as the panel is, among the programs that may lie over
+        // everything; another of them with the keyboard, as the welcome
+        // card, is left be.
+        let open = self.on_demand.launcher.1;
+        let open = open.is_some_and(|open| self.children.iter().any(|child| child.id() == open));
+        let focused = self.focused_surface();
+        let boxed = self.heads.iter().find_map(|head| {
+            let layers = layer_map_for_output(&head.output);
+            let named = layers.layers().find(|layer| {
+                Some(layer.wl_surface()) == focused.as_ref() && layer.namespace() == "launcher"
+            });
+            named.and_then(|layer| layer.wl_surface().client())
+        });
+        let theirs = boxed.filter(|client| Self::roles(Some(client)).has(Roles::OVERLAY));
+        match theirs.filter(|_| open && arguments.is_empty()) {
+            Some(launcher) => self.close_demanding(&launcher.id()),
+            None => self.open_once(|on_demand| &mut on_demand.launcher, arguments),
+        }
+    }
+
+    /// Ends the launcher if it is open, before it can keep what is typed
+    /// in it, and forgets what it kept, as the session locks and again as
+    /// it is unlocked (ADR 122): one that was already on its way out when
+    /// it was ended may have kept it all the same.
+    pub(crate) fn forget_typed(&mut self) {
+        let open = self.on_demand.launcher.1;
+        let launcher = self
+            .children
+            .iter_mut()
+            .find(|child| Some(child.id()) == open);
+        // It is collected as any child is, once it has ended.
+        let ended = launcher.map_or(Ok(()), Child::kill);
+        // With what was being written beside it, as it ended, if it was.
+        let removed = |path: &Path| match fs::remove_file(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            removed => removed,
+        };
+        let typed = self.on_demand.typed.clone();
+        let forgotten = typed.as_deref().map_or(Ok(()), |path| {
+            let beside = removed(&path.with_extension("new"));
+            removed(path).and(beside)
+        });
+        if let (Some(path), Err(error)) = (typed, ended.and(forgotten)) {
+            let path = path.display().to_string();
+            let why = error.to_string();
+            let said = [("path", Value::Words(&path)), ("why", Value::Words(&why))];
+            let said = self.words.say("cannot-forget-typed", &said);
+            self.problems.push(said);
+        }
     }
 
     /// Says where the welcome card that comes with omorfos is: a name to
@@ -6050,6 +6108,9 @@ struct OnDemand {
     /// The launcher, once a backend has said where it is, and the one that
     /// is open, by the number of its process.
     launcher: (Option<PathBuf>, Option<u32>),
+    /// Where the launcher keeps what was typed in it for a while once it
+    /// closes, once a backend has said (ADR 122).
+    typed: Option<PathBuf>,
     /// The welcome card, once a backend has said where it is, and the one
     /// that is open, by the number of its process.
     welcome: (Option<PathBuf>, Option<u32>),

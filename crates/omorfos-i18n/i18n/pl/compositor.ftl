@@ -65,6 +65,7 @@ no-locker = nic nie jest ustawione do blokowania sesji: wskaż program blokując
 keyboard-layout-invalid = config.yaml: układ klawiatury `{ $layout }` (wariant `{ $variant }`, opcje `{ $options }`) jest nieprawidłowy; zostaje poprzedni układ
 cannot-start = nie można uruchomić `{ $program }`: { $why }
 cannot-find = nie można uruchomić `{ $program }`, bo nie jest zainstalowany: zainstaluj go albo wskaż w konfiguracji inny w jego miejsce
+cannot-forget-typed = nie można zapomnieć tego, co wpisano w programie uruchamiającym, w `{ $path }`: { $why }
 x11-cannot-run = nie można uruchamiać programów napisanych dla X11: { $why }
 x11-sockets-read-only = nie można uruchamiać programów napisanych dla X11: do /tmp/.X11-unix, gdzie serwery X umieszczają swoje gniazda, nie można zapisywać ({ $why })
 x11-sockets-read-only-wsl = nie można uruchamiać programów napisanych dla X11 wewnątrz omorfos: WSL utrzymuje /tmp/.X11-unix tylko do odczytu, dla własnego serwera X ({ $why }); nie dotyczy to programów napisanych dla Waylanda

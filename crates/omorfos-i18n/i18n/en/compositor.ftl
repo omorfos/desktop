@@ -82,6 +82,9 @@ cannot-start = cannot start `{ $program }`: { $why }
 # One that is not installed, as `foot` may not be, which Super+Return
 # starts with no configuration.
 cannot-find = cannot start `{ $program }`, which is not installed: install it, or name another in its place in the configuration
+# What was typed in the launcher, kept for a while once it closes, could
+# not be forgotten as the session locked; $path is where it is kept.
+cannot-forget-typed = cannot forget what was typed in the launcher, at `{ $path }`: { $why }
 x11-cannot-run = cannot run programs written for X11: { $why }
 # /tmp/.X11-unix is there and cannot be written to, so no X server can
 # put its socket there; $why is what the X server said. Under WSL, which

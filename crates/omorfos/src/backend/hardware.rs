@@ -602,6 +602,9 @@ fn set_components(compositor: &mut Compositor) {
     compositor.set_panel(panel());
     compositor.set_wallpaper(wallpaper());
     compositor.set_launcher(launcher());
+    compositor.set_launcher_typed(omorfos_config::typed_path(
+        env::var_os("XDG_RUNTIME_DIR").as_deref(),
+    ));
     compositor.set_welcome(welcome());
     compositor.set_notifier(notifier());
     compositor.set_keeper(keeper());

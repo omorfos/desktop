@@ -428,6 +428,12 @@ pub struct Launcher {
     /// (ADR 109). A mode left out comes after those named, in the built-in
     /// order; this only orders, and turns nothing off.
     pub order: ModeOrder,
+    /// How many seconds what was typed, and the mode it was typed in, are
+    /// kept once the launcher is closed, to be there again, all of it
+    /// chosen, if it is opened meanwhile (ADR 122). Escape forgets them at
+    /// once, and so does locking the session. 0 keeps them until then, and
+    /// the most is a day.
+    pub forget: Bounded<0, 86_400>,
 }
 
 impl Default for Launcher {
@@ -439,6 +445,7 @@ impl Default for Launcher {
             descriptions: true,
             sums: true,
             order: ModeOrder::default(),
+            forget: Bounded::clamped(60),
         }
     }
 }
@@ -1553,6 +1560,20 @@ mod tests {
         let launcher = parse("launcher: { descriptions: false }").unwrap().launcher;
         assert!(launcher.icons && !launcher.descriptions);
         assert!(parse("launcher: { fuzzy: true }").is_err());
+    }
+
+    #[test]
+    fn what_was_typed_in_the_launcher_is_forgotten_after_a_minute_unless_told_otherwise() {
+        assert_eq!(General::default().launcher.forget.get(), 60);
+        let launcher = parse("launcher: { forget: 0 }").unwrap().launcher;
+        assert_eq!(launcher.forget.get(), 0, "kept until Escape or a lock");
+        let launcher = parse("launcher: { forget: 86400 }").unwrap().launcher;
+        assert_eq!(launcher.forget.get(), 86_400);
+        assert!(
+            parse("launcher: { forget: 86401 }").is_err(),
+            "a day at most"
+        );
+        assert!(parse("launcher: { forget: -1 }").is_err());
     }
 
     #[test]

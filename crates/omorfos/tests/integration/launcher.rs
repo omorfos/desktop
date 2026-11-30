@@ -12,7 +12,7 @@
 use std::ffi::OsString;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use omorfos::{Input, Scale};
 use omorfos_config::{Action, Color, Part, State, States, Theme};
@@ -96,13 +96,18 @@ fn launcher(session: &mut Session) -> Launcher {
 /// leave a mark when started.
 fn launcher_of(session: &mut Session, names: &[&str]) -> Launcher {
     let socket = session.listen();
+    launcher_at(session, &socket, names)
+}
+
+/// The same, asking over `socket`, which the session listens at already.
+fn launcher_at(session: &mut Session, socket: &Path, names: &[&str]) -> Launcher {
     let apps: Vec<App> = names.iter().map(|name| marking(session, name)).collect();
     let (ours, theirs) = UnixStream::pair().unwrap();
     session
         .compositor_mut()
         .insert_client(ours, omorfos::Roles::OVERLAY)
         .unwrap();
-    let commands = Ipc::connect(&socket).unwrap();
+    let commands = Ipc::connect(socket).unwrap();
     let config = session.config.path().to_owned();
     let icons = omorfos_launcher::Icons::default();
     Launcher::new(
@@ -873,7 +878,9 @@ fn escape_closes_the_launcher_and_starts_nothing() {
     let mut launcher = launcher(&mut session);
     settle(&mut session, &mut launcher);
 
+    // Escape takes away what was typed, and then closes it.
     press(&mut session, F);
+    press(&mut session, key::ESCAPE);
     press(&mut session, key::ESCAPE);
 
     assert!(settle(&mut session, &mut launcher));
@@ -1283,6 +1290,147 @@ fn the_compositor_opens_the_launcher_when_asked_and_only_one_at_a_time() {
         mark(session, "launcher-opened").len() > 1
     });
     assert_eq!(session.compositor().problems(), [] as [&str; 0]);
+}
+
+/// R, on the layout the tests type with.
+const R: Keycode = Keycode::new(27);
+
+/// A launcher in the session as [`launcher`], asking over `socket`,
+/// keeping what is typed in it at `typed`, with what was kept there taken
+/// up as of now.
+fn keeping(session: &mut Session, socket: &Path, typed: &Path) -> Launcher {
+    let names = ["Files", "Firefox", "Lens"];
+    let launcher = launcher_at(session, socket, &names).keeping(Some(typed));
+    launcher.taking_up(SystemTime::now())
+}
+
+#[test]
+fn the_key_that_opens_the_launcher_closes_it_and_what_was_typed_is_there_again() {
+    let mut session = Session::new();
+    let socket = session.listen();
+    // The compositor's own launcher is open; the one under test is it.
+    session.compositor_mut().set_launcher(stand_in_launcher());
+    session.compositor_mut().perform(&Action::ShowLauncher);
+    session.eventually(|session| mark(session, "launcher-opened") == "x");
+    let typed = session.config.path().join("launcher-typed");
+    let mut launcher = keeping(&mut session, &socket, &typed);
+    settle(&mut session, &mut launcher);
+    for code in [F, I, R] {
+        press(&mut session, code);
+    }
+    session.compositor_mut().perform(&Action::ShowLauncher);
+    assert!(settle(&mut session, &mut launcher), "closed by it");
+    launcher.leave(SystemTime::now()).unwrap();
+    assert_eq!(mark(&session, "launcher-opened"), "x", "and none opened");
+    assert_eq!(mark(&session, "firefox"), "", "nothing started");
+    drop(launcher);
+
+    // Opened again, it has what was typed, and Enter starts what it found.
+    let mut again = keeping(&mut session, &socket, &typed);
+    settle(&mut session, &mut again);
+    press(&mut session, key::RETURN);
+    assert!(settle(&mut session, &mut again));
+    session.eventually(|session| mark(session, "firefox") == "x");
+}
+
+#[test]
+fn the_key_that_opens_the_launcher_leaves_another_part_with_the_keyboard_be() {
+    use wayland_protocols_wlr::layer_shell::v1::client::{
+        zwlr_layer_shell_v1::Layer,
+        zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity},
+    };
+    let mut session = Session::new();
+    session.listen();
+    session.compositor_mut().set_launcher(stand_in_launcher());
+    session.compositor_mut().perform(&Action::ShowLauncher);
+    session.eventually(|session| mark(session, "launcher-opened") == "x");
+    // The welcome card, say, over everything and with the keyboard.
+    let mut card = session.connect_as(omorfos::Roles::OVERLAY);
+    card.layer_name = "welcome";
+    let shape = crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor: Anchor::empty(),
+        size: (200, 100),
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::Exclusive,
+    };
+    session.open_layer(&mut card, &shape, (200, 100), RED);
+    card.take_events();
+    session.compositor_mut().perform(&Action::ShowLauncher);
+    session.roundtrip(&mut card);
+    assert!(!card.take_events().contains(&Event::LayerClosed));
+}
+
+#[test]
+fn escape_takes_away_what_was_typed_then_closes_the_launcher_keeping_nothing() {
+    let mut session = Session::new();
+    let socket = session.listen();
+    let typed = session.config.path().join("launcher-typed");
+    std::fs::write(&typed, "0\neverything\nold").unwrap();
+    let mut launcher = keeping(&mut session, &socket, &typed);
+    settle(&mut session, &mut launcher);
+    press(&mut session, F);
+    press(&mut session, key::ESCAPE);
+    assert!(!settle(&mut session, &mut launcher), "emptied, not closed");
+    press(&mut session, key::ESCAPE);
+    assert!(settle(&mut session, &mut launcher), "then closed");
+    launcher.leave(SystemTime::now()).unwrap();
+    assert!(!typed.exists(), "and what was kept is forgotten");
+}
+
+#[test]
+fn locking_ends_the_launcher_and_forgets_what_was_typed_and_so_does_unlocking() {
+    let mut session = Session::new();
+    session.listen();
+    let typed = session.config.path().join("launcher-typed");
+    let compositor = session.compositor_mut();
+    compositor.set_launcher_typed(Some(typed.clone()));
+    compositor.set_launcher(stand_in_launcher());
+    compositor.perform(&Action::ShowLauncher);
+    session.eventually(|session| mark(session, "launcher-opened") == "x");
+    std::fs::write(&typed, "kept").unwrap();
+    let (mut locker, lock, _surface) = crate::lock::lock(&mut session);
+    assert!(!typed.exists(), "forgotten as it locks");
+    // Kept again on its way out by one ended as it closed, it is forgotten
+    // as the session is unlocked.
+    std::fs::write(&typed, "kept").unwrap();
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    assert!(!typed.exists(), "and as it unlocks");
+    // Ended, the launcher can be opened again at once.
+    session.eventually(|session| {
+        session.compositor_mut().perform(&Action::ShowLauncher);
+        mark(session, "launcher-opened").len() > 1
+    });
+    assert_eq!(session.compositor().problems(), [] as [&str; 0]);
+}
+
+#[test]
+fn locking_with_nothing_kept_is_no_problem() {
+    let mut session = Session::new();
+    let typed = session.config.path().join("launcher-typed");
+    session
+        .compositor_mut()
+        .set_launcher_typed(Some(typed.clone()));
+    let (_locker, _lock, _surface) = crate::lock::lock(&mut session);
+    assert!(!typed.exists());
+    assert_eq!(session.compositor().problems(), [] as [&str; 0]);
+}
+
+#[test]
+fn what_was_typed_that_cannot_be_forgotten_is_said() {
+    let mut session = Session::new();
+    let typed = session.config.path().join("launcher-typed");
+    std::fs::create_dir(&typed).unwrap();
+    session
+        .compositor_mut()
+        .set_launcher_typed(Some(typed.clone()));
+    let (_locker, _lock, _surface) = crate::lock::lock(&mut session);
+    let problems = session.compositor().problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let said = &problems[0];
+    assert!(said.contains("what was typed in the launcher"), "{said}");
+    assert!(said.contains(&typed.display().to_string()), "{said}");
 }
 
 #[test]

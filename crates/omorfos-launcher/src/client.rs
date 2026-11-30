@@ -9,8 +9,8 @@ use std::error::Error;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 
 use omorfos_config::{Config, Easing, Mode, Part, States, Store, Theme};
 use omorfos_i18n::{LAUNCHER, Words};
@@ -33,6 +33,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
+use crate::kept;
 use crate::pasting::{self, Pasting};
 use crate::{App, Icons, Key, Numbers, Outcome, Picker, View};
 
@@ -82,6 +83,10 @@ pub struct Launcher {
     connection: Connection,
     queue: EventQueue<Shell>,
     shell: Shell,
+    /// Where what is typed is kept once it is done with, if anywhere, and
+    /// how many seconds it is kept for, as the configuration says (ADR 122).
+    typed: Option<PathBuf>,
+    forget: u32,
 }
 
 impl Launcher {
@@ -119,6 +124,8 @@ impl Launcher {
                 shell: Shell::new(config.theme.clone(), commands, picker, icons)
                     .blinking(blinks(config))
                     .reading_as(config.keys.ordinary()),
+                typed: None,
+                forget: config.general.launcher.forget.get(),
             }
         })
     }
@@ -135,6 +142,47 @@ impl Launcher {
         };
         self.shell.picker.set_view(view);
         self
+    }
+
+    /// The same launcher, keeping what is typed in it, and the mode, at
+    /// `path` once it is done with ([`Launcher::leave`]), for as long as the
+    /// configuration says (ADR 122); or nowhere, without one.
+    #[must_use]
+    pub fn keeping(mut self, path: Option<&Path>) -> Self {
+        self.typed = path.map(Path::to_owned);
+        self
+    }
+
+    /// The same launcher with what was kept where it keeps what is typed
+    /// taken up again, as of `now`, if it was kept recently enough: the
+    /// mode, and what was typed, all of it chosen.
+    #[must_use]
+    pub fn taking_up(mut self, now: SystemTime) -> Self {
+        let kept = self.typed.as_deref();
+        let kept = kept.and_then(|path| kept::taken_up(path, now, self.forget));
+        if let Some((view, typed)) = kept {
+            self.shell.picker.take_up(view, &typed);
+        }
+        self
+    }
+
+    /// Keeps what is typed in it, and the mode, as of `now`, once it is
+    /// done with, where it was told to keep them; or, with nothing typed,
+    /// as when Escape closed it, forgets what was kept there.
+    ///
+    /// # Errors
+    ///
+    /// Returns why what was typed could not be kept, or forgotten.
+    pub fn leave(&self, now: SystemTime) -> Result<(), Failure> {
+        let picker = &self.shell.picker;
+        let left = self
+            .typed
+            .as_deref()
+            .map_or(Ok(()), |path| match picker.kept() {
+                Some(kept) => kept::keep(path, kept, now),
+                None => kept::forget(path),
+            });
+        left.map_err(Failure::from)
     }
 
     /// Does whatever there is to do, without waiting, at the time `now`,
@@ -318,8 +366,7 @@ fn blinks(config: &Config) -> bool {
 /// at `socket`, themed and set up from the configuration and what is kept
 /// of it, `config`, reading sums as `numbers`; as a grid, if `grid`.
 pub(crate) fn run(
-    wayland: &Path,
-    socket: &Path,
+    (wayland, socket, typed): (&Path, &Path, Option<&Path>),
     config: (&Path, Option<&Path>),
     (apps, icons, numbers): (Vec<App>, Icons, Numbers),
     grid: bool,
@@ -330,9 +377,18 @@ pub(crate) fn run(
         .map_err(Failure::from)
         .and_then(|(wayland, commands)| {
             let launcher = Launcher::new(wayland, commands, config, apps, icons, numbers);
-            launcher.map(|launcher| launcher.in_grid(grid))
+            launcher.map(|launcher| {
+                // Opened onto every program, it is not what was typed that
+                // was asked for, and it keeps nothing, and forgets nothing.
+                let typed = typed.filter(|_| !grid);
+                let launcher = launcher.in_grid(grid).keeping(typed);
+                launcher.taking_up(SystemTime::now())
+            })
         });
-    launcher.and_then(|mut launcher| launcher.serve())
+    launcher.and_then(|mut launcher| {
+        launcher.serve()?;
+        launcher.leave(SystemTime::now())
+    })
 }
 
 /// What the Wayland connection's events act on.

@@ -67,7 +67,7 @@ pub use kept::{KeptScale, KeptScreens, KeptWay, Stands};
 pub use keys::{Binding, KeyChain, KeyChord, Keys, Modifiers};
 pub use menu::{Menu, MenuItem};
 pub use night::{DAYLIGHT, NightLight, between, ramps, tint};
-pub use paths::{cache_dir, config_dir, kept_dir};
+pub use paths::{cache_dir, config_dir, kept_dir, typed_path};
 pub use rules::{Match, Private, Rule, Rules};
 pub use scheme::{Accent, Scheme, SchemeChoice};
 pub use screens::{Facts, NamedScreens, Said, ScreenMatch};

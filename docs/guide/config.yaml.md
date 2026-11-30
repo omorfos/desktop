@@ -68,6 +68,7 @@ launcher:
   descriptions: true      # show, and search, what each program says of itself
   sums: true              # work out a sum typed, its answer to copy
   order: [programs, files, actions, clipboard, commands] # the modes, as Super+1 and on reach them
+  forget: 60              # seconds what was typed is kept once closed; 0 until Escape or a lock
 switcher:
   style: diagonal         # the windows one behind another; or flat, in rows
 notifications:

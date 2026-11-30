@@ -82,6 +82,7 @@ config.yaml keyboard.terminals
 config.yaml keyboard.variant
 config.yaml launcher
 config.yaml launcher.descriptions
+config.yaml launcher.forget
 config.yaml launcher.icons
 config.yaml launcher.order
 config.yaml launcher.order[] = "actions"
