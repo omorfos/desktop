@@ -56,7 +56,9 @@ differently from the right pair.
 ### The lines
 
 - A line is drawn as a hairline, and is taken hold of within a few
-  pixels either side, where the pointer shows that it can be.
+  pixels either side, where the pointer shows that it can be. Only the
+  stretch of it with a window on each side is drawn, but it is taken
+  hold of all along. See "Lines beside a part with nothing in it".
 - Dragging it gives one side more and the other less, as it is dragged.
   A double click puts it back in the middle, where it and the windows
   either side of it ease (ADR 72).
@@ -293,6 +295,22 @@ offers by name under "Send to workspace" for each that has room: a part
 with nothing in it, or one window that has the whole, which then keeps
 the left half. The user is taken there with it, unlike a window sent to
 a desktop, since it was asked to be beside something.
+
+### Lines beside a part with nothing in it
+
+Tried by hand on 30 November 2026 (#269): a workspace in four parts with
+two windows side by side at the top had its lines drawn across the empty
+half below them as well, dividing nothing, and it did not look right. A
+line now is drawn only where it has a window on each side, which in an
+arrangement of at most four parts is one stretch or none; it is still
+taken hold of all along, where the pointer shows that it can be. The
+whole of it was drawn at first while the pointer was on it or it was
+held, and taken back once tried: it did not look right either, and the
+pointer's shape, and the window's edge moving with it, say enough.
+Never drawn was weighed too: the line between two windows tells where
+one ends, which a window drawing to its edge in the colour of its
+neighbour needs. Nothing is drawn round a part with nothing in it but
+the windows offered there.
 
 ### Titlebars after all
 

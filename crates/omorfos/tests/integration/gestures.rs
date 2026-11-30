@@ -823,7 +823,10 @@ fn shared() -> (Session, Client) {
 
 #[test]
 fn the_line_between_windows_that_share_a_workspace_goes_with_it() {
-    let (mut session, _client) = shared();
+    let (mut session, mut client) = shared();
+    // A window beside the blue one, as a line is drawn only between two.
+    session.open(&mut client, "beside", (200, 100), RED);
+    session.step();
     assert_eq!(session.draw().at(320, 300), LINE);
 
     carry(&mut session, fingers(-100.0), 1000);

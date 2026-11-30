@@ -459,6 +459,10 @@ pub struct Line {
     /// Whether it lies across, between a window above and one below, and
     /// is dragged up and down.
     pub across: bool,
+    /// The stretch of it that has a window on each side, which is what of
+    /// it is drawn: none where a part with nothing in it is on either side
+    /// all along it. It is taken hold of all along it all the same.
+    pub drawn: Option<Rect>,
 }
 
 /// A window of a desktop offered in a part of a workspace that has nothing
@@ -1100,21 +1104,65 @@ impl Tiling {
         };
         let sides = halves(area, self.stacked, self.split);
         let whole = self.sides[1].parts[0] == Part::None;
-        let root = (!whole).then(|| Line {
-            which: 0,
-            at: hair(sides[1], self.stacked),
-            across: self.stacked,
+        let root = (!whole).then(|| {
+            let at = hair(sides[1], self.stacked);
+            Line {
+                which: 0,
+                at,
+                across: self.stacked,
+                drawn: self.between(at, area),
+            }
         });
         let within = (0..2).filter_map(|side| {
-            let cut = self.sides[side].parts[1] != Part::None;
+            let [first, second] = self.sides[side].parts;
             let parts = halves(sides[side], !self.stacked, self.sides[side].split);
-            cut.then(|| Line {
+            let at = hair(parts[1], !self.stacked);
+            let filled = |part| matches!(part, Part::Tile(_));
+            (second != Part::None).then(|| Line {
                 which: side + 1,
-                at: hair(parts[1], !self.stacked),
+                at,
                 across: !self.stacked,
+                drawn: (filled(first) && filled(second)).then_some(at),
             })
         });
         root.into_iter().chain(within).collect()
+    }
+
+    /// The stretch of the line `at` between its two sides, on an output of
+    /// `area`, that has a frame on each side of it, if any has.
+    fn between(self, at: Rect, area: Rect) -> Option<Rect> {
+        let across = self.stacked;
+        // How far along the line a part reaches, from where to where.
+        let span = |part: Rect| {
+            if across {
+                (part.origin.x, part.origin.x + part.size.width.cast_signed())
+            } else {
+                (
+                    part.origin.y,
+                    part.origin.y + part.size.height.cast_signed(),
+                )
+            }
+        };
+        let filled = |side: usize| {
+            let slots = self.slots().filter(move |((on, _), _)| *on == side);
+            let filled = slots.filter(|(_, part)| matches!(part, Part::Tile(_)));
+            filled.map(move |(slot, _)| span(self.rect(slot, area)))
+        };
+        // Each side is one part or two, so where both have a frame is one
+        // stretch: the two at either end of it fill the middle between them.
+        let overlaps = filled(0).flat_map(|one| {
+            filled(1).filter_map(move |two| {
+                let (from, to) = (one.0.max(two.0), one.1.min(two.1));
+                (from < to).then_some((from, to))
+            })
+        });
+        let (from, to) = overlaps.reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))?;
+        let length = (to - from).unsigned_abs();
+        Some(if across {
+            Rect::new(Point::new(from, at.origin.y), Size::new(length, 1))
+        } else {
+            Rect::new(Point::new(at.origin.x, from), Size::new(1, length))
+        })
     }
 
     /// The same with one of its lines at `point` on an output of `area`,
@@ -3290,6 +3338,7 @@ impl Desktop {
             let lines = lines.into_iter().flatten();
             lines.map(move |line| Line {
                 at: moved_across(line.at, shift),
+                drawn: line.drawn.map(|drawn| moved_across(drawn, shift)),
                 ..line
             })
         });
@@ -5371,6 +5420,63 @@ mod tests {
         desktop.activate(fifth);
         assert_eq!(desktop.active_workspace(), 0);
         assert_eq!(stack(&desktop), [fifth]);
+    }
+
+    #[test]
+    fn a_line_is_drawn_only_where_it_has_a_window_on_each_side() {
+        let mut desktop = desktop();
+        let a = open(&mut desktop, "a");
+        desktop.arrange(a, Arrangement::Quarters, 0);
+        let drawn = |desktop: &Desktop| -> Vec<Option<Rect>> {
+            desktop.lines(0).iter().map(|line| line.drawn).collect()
+        };
+        let whole = Rect::new(Point::new(960, 0), Size::new(1, 1080));
+        assert_eq!(line(&desktop, 0).map(|line| line.at), Some(whole));
+        assert_eq!(drawn(&desktop), [None, None, None], "nothing beside it");
+
+        // Two side by side at the top: the line between them, and no more.
+        let b = open(&mut desktop, "b");
+        desktop.choose(b, Point::new(1500, 200));
+        let top = Rect::new(Point::new(960, 0), Size::new(1, 540));
+        assert_eq!(drawn(&desktop), [Some(top), None, None]);
+        assert_eq!(
+            line(&desktop, 0).map(|line| line.at),
+            Some(whole),
+            "held whole"
+        );
+
+        // One below the first: the line between them too.
+        let c = open(&mut desktop, "c");
+        desktop.choose(c, Point::new(200, 800));
+        let left = Rect::new(Point::new(0, 540), Size::new(960, 1));
+        assert_eq!(drawn(&desktop), [Some(top), Some(left), None]);
+
+        // One below the second: every line, the whole of it.
+        let d = open(&mut desktop, "d");
+        desktop.choose(d, Point::new(1500, 800));
+        let right = Rect::new(Point::new(960, 540), Size::new(960, 1));
+        assert_eq!(drawn(&desktop), [Some(whole), Some(left), Some(right)]);
+
+        // What is drawn goes with the workspace as it slides.
+        desktop.slide(-300);
+        let moved = Rect::new(Point::new(660, 0), Size::new(1, 1080));
+        assert_eq!(line(&desktop, 0).and_then(|line| line.drawn), Some(moved));
+    }
+
+    #[test]
+    fn a_line_across_is_drawn_only_over_the_window_above_it_that_has_one_below() {
+        let mut desktop = desktop();
+        let a = open(&mut desktop, "a");
+        desktop.arrange(a, Arrangement::TwoAboveOne, 0);
+        let b = open(&mut desktop, "b");
+        desktop.choose(b, Point::new(960, 800));
+        let line = line(&desktop, 0);
+        let whole = Rect::new(Point::new(0, 540), Size::new(1920, 1));
+        let under = Rect::new(Point::new(0, 540), Size::new(960, 1));
+        assert_eq!(
+            line.map(|line| (line.at, line.drawn)),
+            Some((whole, Some(under)))
+        );
     }
 
     #[test]

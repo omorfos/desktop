@@ -297,10 +297,17 @@ impl Compositor {
     pub(crate) fn lay_lines(&mut self, moves: bool) {
         let ink = self.config().theme.style(Part::TileLine, States::NONE);
         let ink = ink.color;
+        // Only the stretch of a line with a window on each side is drawn,
+        // as there is nothing to tell apart across a part with nothing in
+        // it (#269). It is taken hold of all along it all the same, where
+        // the pointer says so.
         let outputs = 0..self.heads.len();
         let lines = outputs.flat_map(|output| {
             let lines = self.desktop.lines(output).into_iter();
-            lines.map(move |line| (output, line))
+            lines.filter_map(move |line| {
+                let at = line.drawn?;
+                Some((output, omorfos_core::Line { at, ..line }))
+            })
         });
         let before = std::mem::take(&mut self.hover.lines.laid);
         let now = self.clock();

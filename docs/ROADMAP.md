@@ -25,6 +25,15 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Lines only between windows (#269).** Put a window in the top left
+  quarter of a workspace (drag it to the corner), and choose another
+  for the top right from those offered: the line between the two is
+  drawn, down to the middle of the screen and no further, and none runs
+  across the empty half below. Rest the pointer on where the line across
+  would be: the pointer shows it can be dragged, and nothing is drawn;
+  drag it, and the window above grows or shrinks with it. Fill all four
+  parts: every line is drawn whole, as before.
+
 - **Workspaces put in another order (#242, ADR 121).** With
   `workspaces: [web, code, chat]` and a window on each, open the
   overview and drag "web" in the strip a little way: it grows a little,

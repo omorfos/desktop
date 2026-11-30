@@ -604,9 +604,8 @@ fn a_window_of_the_desktop_is_offered_small_in_a_part_with_nothing_in_it() {
     assert_eq!(picture.at(348, 200), BACKGROUND, "room inside the box");
     assert_eq!(picture.at(360, 128), BACKGROUND, "and above");
     assert!(!inked(&picture, (352, 324, 608, 328)), "a gap under it");
-    // The box has the border windows have, as the line beside it does.
-    let border = picture.at(320, 200);
-    assert_ne!(border, BACKGROUND);
+    // The box has the border windows have, which lines are drawn in.
+    let border = LINE;
     for (x, y) in [(344, 200), (615, 200), (480, 124), (480, 355)] {
         assert_eq!(picture.at(x, y), border, "at {x}, {y}");
     }
@@ -654,6 +653,22 @@ fn a_window_of_the_desktop_is_offered_small_in_a_part_with_nothing_in_it() {
     button(&mut session, LEFT, true, 0);
     button(&mut session, LEFT, false, 0);
     assert_eq!(parts(&session), [(0, 0, 320, 480), (320, 0, 320, 480)]);
+}
+
+#[test]
+fn the_line_beside_a_part_with_nothing_in_it_is_not_drawn_but_is_taken_hold_of() {
+    let (mut session, _client, _waiting) = waiting(&[]);
+    assert_eq!(session.draw().at(320, 50), BACKGROUND);
+
+    // Not when the pointer is on it, nor while it is held; the pointer's
+    // shape says it can be, and the window's edge where it is.
+    point(&mut session, 322, 50);
+    assert_eq!(session.draw().at(320, 50), BACKGROUND, "pointed at");
+    button(&mut session, LEFT, true, 0);
+    point(&mut session, 400, 240);
+    assert_eq!(session.draw().at(320, 50), BACKGROUND, "held");
+    button(&mut session, LEFT, false, 0);
+    assert_eq!(parts(&session), [(0, 0, 400, 480)], "and it was dragged");
 }
 
 #[test]

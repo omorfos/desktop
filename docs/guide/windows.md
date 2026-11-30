@@ -332,11 +332,12 @@ closed, sent back to the desktop by its second button, or dragged. Only
 the panels are hidden. A window that has a workspace to itself has
 nothing over it, as fullscreen means.
 
-There is a line wherever two parts meet: drag it to give one more room
-and the other less, down to a sixth of the screen or to the least a
-window says it can be, and double-click it to put it back in the middle,
-which it and the windows either side of it go to as a window sent
-somewhere does.
+There is a line wherever two parts meet, drawn where there is a window
+on each side of it; where there is none it is not drawn, but the pointer
+shows it is there. Drag it to give one more room and the other less,
+down to a sixth of the screen or to the least a window says it can be,
+and double-click it to put it back in the middle, which it and the
+windows either side of it go to as a window sent somewhere does.
 Dragged, it keeps pace with the windows, going on as they have drawn
 themselves the size it gave them, and is let go where the pointer is.
 The theme draws it as `desktop > separator`, in a window's border colour unless
