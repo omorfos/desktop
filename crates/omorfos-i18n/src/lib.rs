@@ -162,7 +162,24 @@ impl Words {
         }
         name.to_owned()
     }
+
+    /// What the message `name` says around a key drawn as a key, which it
+    /// is given as `$key`: its words before the key, and after it, where
+    /// the language puts it. A message that leaves the key out is said
+    /// whole, before it.
+    #[must_use]
+    pub fn say_around_key(&self, name: &str) -> (String, String) {
+        let said = self.say(name, &[("key", Value::Words(KEY_HERE))]);
+        match said.split_once(KEY_HERE) {
+            Some((before, after)) => (before.to_owned(), after.to_owned()),
+            None => (said, String::new()),
+        }
+    }
 }
+
+/// What stands for a key drawn as a key while a message is said around
+/// it: a character no message has.
+const KEY_HERE: &str = "\u{fffc}";
 
 /// Which languages it has, as what holds it is shown when looking into it.
 impl fmt::Debug for Words {
@@ -246,11 +263,11 @@ mod tests {
 
     const TOOL: Program = Program {
         name: "tool",
-        english: "hello = Hello, { $name }\nfiles = { $count ->\n    [one] One file\n   *[other] { $count } files\n}\nonly = Only in English\n",
+        english: "hello = Hello, { $name }\nfiles = { $count ->\n    [one] One file\n   *[other] { $count } files\n}\nonly = Only in English\naway = { $key }, or a click outside, puts it away\nkeyless = Nothing to press\n",
         translated: &[
             (
                 "pl",
-                "hello = Cześć, { $name }\nfiles = { $count ->\n    [one] Jeden plik\n    [few] { $count } pliki\n    [many] { $count } plików\n   *[other] { $count } pliku\n}\n",
+                "hello = Cześć, { $name }\nfiles = { $count ->\n    [one] Jeden plik\n    [few] { $count } pliki\n    [many] { $count } plików\n   *[other] { $count } pliku\n}\naway = Klawisz { $key } albo klik obok to schowa\n",
             ),
             // What can be read of a file that is wrong in part is kept.
             ("de", "hello = Hallo, { $name }\nbroken = {\n"),
@@ -280,6 +297,25 @@ mod tests {
         );
         let shown = format!("{polish:?}");
         assert_eq!(shown, r#"Words { languages: ["pl", "en"] }"#);
+    }
+
+    #[test]
+    fn a_message_with_a_key_drawn_as_a_key_is_parted_where_the_language_puts_it() {
+        let english = Words::in_languages(&TOOL, &[]);
+        let (before, after) = english.say_around_key("away");
+        assert_eq!(
+            (before.as_str(), after.as_str()),
+            ("", ", or a click outside, puts it away")
+        );
+        let polish = Words::in_languages(&TOOL, &languages(&["pl"]));
+        let (before, after) = polish.say_around_key("away");
+        assert_eq!(
+            (before.as_str(), after.as_str()),
+            ("Klawisz ", " albo klik obok to schowa")
+        );
+        // A message that leaves the key out is said whole, before it.
+        let (before, after) = english.say_around_key("keyless");
+        assert_eq!((before.as_str(), after.as_str()), ("Nothing to press", ""));
     }
 
     #[test]

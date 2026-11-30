@@ -418,11 +418,6 @@ const LEFT_KEY: Named = Named::Sign(Sign::Left, Some("key-left"), "Left");
 const RIGHT_KEY: Named = Named::Sign(Sign::Right, Some("key-right"), "Right");
 const ESCAPE_KEY: Named = Named::Printed("Esc", "Escape");
 
-/// What stands for the keys in a message of the line at the foot while it
-/// is measured and drawn: a character no message has, where the keys are
-/// drawn as keys.
-const KEYS_HERE: &str = "\u{fffc}";
-
 /// How far apart what the line at the foot says of each key is.
 const LEGEND_APART: u32 = 16;
 
@@ -1686,26 +1681,28 @@ impl Picker {
         let mut places = Vec::new();
         let mut at = x;
         for (keys, does) in self.legend() {
-            let key = if named {
-                let spoken: Vec<String> = keys.iter().map(|key| key_name(key, words)).collect();
-                spoken.join(" ")
-            } else {
-                KEYS_HERE.to_owned()
-            };
-            let said = words.say(does, &[("key", Value::Words(&key))]);
             // Named in the words, the keys are in what is said; else it is
             // parted where they are drawn.
-            let (before, after) = said.split_once(KEYS_HERE).unwrap_or((&said, ""));
+            let (before, after) = if named {
+                let spoken: Vec<String> = keys.iter().map(|key| key_name(key, words)).collect();
+                let key = spoken.join(" ");
+                (
+                    words.say(does, &[("key", Value::Words(&key))]),
+                    String::new(),
+                )
+            } else {
+                words.say_around_key(does)
+            };
             let drawn = if named { Vec::new() } else { keys };
-            let wide = text.measure(before, font)
+            let wide = text.measure(&before, font)
                 + legend_keys_wide(text, theme, &drawn)
-                + text.measure(after, font);
+                + text.measure(&after, font);
             if at.saturating_add_unsigned(wide) > counted_at {
                 break;
             }
             places.push(Placed {
-                before: before.to_owned(),
-                after: after.to_owned(),
+                before,
+                after,
                 keys: drawn,
                 at,
             });
