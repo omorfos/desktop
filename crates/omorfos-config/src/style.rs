@@ -124,6 +124,11 @@ pub enum Part {
     /// What a program in the launcher's list says of itself, under its
     /// name. It is [`State::Active`] with its program.
     LauncherDescription,
+    /// The key that Enter is, drawn as a key at the end of the row of the
+    /// launcher's list that Enter will take (ADR 123): its box, and its
+    /// sign or its name in its colour and font. It is [`State::Active`]
+    /// with its row.
+    LauncherItemKey,
     /// A program in the launcher's grid of every program: its icon, and
     /// its name under it, in one line. It is as wide as its `min-width`,
     /// the icon half as wide as the room inside its padding, and as tall
@@ -260,7 +265,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 69] = [
+    pub const ALL: [Self; 70] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -293,6 +298,7 @@ impl Part {
         Self::LauncherInput,
         Self::LauncherItem,
         Self::LauncherDescription,
+        Self::LauncherItemKey,
         Self::LauncherTile,
         Self::LauncherTop,
         Self::LauncherHeading,
@@ -369,6 +375,7 @@ impl Part {
             Self::LauncherInput => "launcher-input",
             Self::LauncherItem => "launcher-item",
             Self::LauncherDescription => "launcher-description",
+            Self::LauncherItemKey => "launcher-item-key",
             Self::LauncherTile => "launcher-tile",
             Self::LauncherTop => "launcher-top",
             Self::LauncherHeading => "launcher-heading",
@@ -596,6 +603,7 @@ impl Part {
             Self::LauncherInput => &const { [LAUNCHER, node("input")] },
             Self::LauncherItem => &const { [LAUNCHER, LIST, ITEM] },
             Self::LauncherDescription => &const { [LAUNCHER, LIST, ITEM, node("description")] },
+            Self::LauncherItemKey => &const { [LAUNCHER, LIST, ITEM, node("kbd")] },
             Self::LauncherTile => &const { [LAUNCHER, node("grid"), ITEM] },
             Self::LauncherTop => &const { [LAUNCHER, LIST, classed("item", &["top"])] },
             Self::LauncherHeading => &const { [LAUNCHER, LIST, node("heading")] },
@@ -715,6 +723,7 @@ impl Part {
             Self::LauncherInput => &const { [own(State::Active, 1, "::selection")] },
             Self::LauncherItem
             | Self::LauncherDescription
+            | Self::LauncherItemKey
             | Self::LauncherTile
             | Self::LauncherTop
             | Self::LauncherModeKey => &const { [own(State::Active, 2, ":checked")] },
@@ -1421,6 +1430,7 @@ mod tests {
                 "launcher-input",
                 "launcher-item",
                 "launcher-description",
+                "launcher-item-key",
                 "launcher-tile",
                 "launcher-top",
                 "launcher-heading",
@@ -1482,7 +1492,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 69] = [
+    const PATHS: [(Part, &str); 70] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1527,6 +1537,7 @@ mod tests {
             Part::LauncherDescription,
             "launcher > list > item > description",
         ),
+        (Part::LauncherItemKey, "launcher > list > item > kbd"),
         (Part::LauncherTile, "launcher > grid > item"),
         (Part::LauncherTop, "launcher > list > item.top"),
         (Part::LauncherHeading, "launcher > list > heading"),

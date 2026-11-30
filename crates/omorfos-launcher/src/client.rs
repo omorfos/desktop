@@ -115,7 +115,8 @@ impl Launcher {
             connection.display().get_registry(&queue.handle(), ());
             let store = Store::open(config).starting_from(kept);
             let config = store.current();
-            let picker = Picker::new(apps, config.general.launcher, numbers);
+            let mut picker = Picker::new(apps, config.general.launcher, numbers);
+            picker.name_keys(config.general.appearance.key_names);
             let mut icons = icons;
             icons.set_theme(&config.general.icons.theme);
             Self {

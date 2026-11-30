@@ -17,7 +17,7 @@
   --border-strong: #7482b3;  /* the edge of what takes input */
   --accent: #22d3ee;         /* what has focus, and what is picked out */
   --on-accent: #0c1226;      /* text on the accent */
-  --accent-tint: rgba(34, 211, 238, 0.2); /* behind what is on, faintly */
+  --accent-tint: rgba(34, 211, 238, 0.12); /* behind what is on, faintly */
   --danger: #f8616d;         /* what is urgent or wrong */
   --warning: #fde047;        /* what to be wary of */
   --success: #a3e635;        /* what is done, or well */
@@ -442,13 +442,20 @@ launcher > list > item {
   color: var(--text);
   border-radius: 28px;
 }
+/* The row lit, by the arrows or the pointer: a tint of the accent behind
+ * it and a ring of the accent 2 wide inside its edge, its padding 2 less
+ * so that its words stay where they were; its words in the text's colour,
+ * as dim is under 4.5 to 1 on the tint, and a program's icon in its own
+ * colours (ADR 123). */
 launcher > list > item:checked {
-  background: var(--accent);
-  color: var(--on-accent);
+  padding: 6px 12px;
+  background: var(--accent-tint);
+  color: var(--text);
+  border: 2px solid var(--accent);
 }
 /* What a program says of itself, where the launcher is set to show it. */
 launcher > list > item > description { color: var(--text-dim); }
-launcher > list > item:checked > description { color: var(--on-accent); }
+launcher > list > item:checked > description { color: var(--text); }
 /* A program in the grid of every program: its icon, half as wide as the
  * room inside its padding, over its name. It is as wide as its min-width. */
 launcher > grid > item {
@@ -458,11 +465,14 @@ launcher > grid > item {
   border-radius: 16px;
 }
 launcher > grid > item:checked {
-  background: var(--accent);
-  color: var(--on-accent);
+  padding: 6px;
+  background: var(--accent-tint);
+  color: var(--text);
+  border: 2px solid var(--accent);
 }
-/* The best of all, alone at the top of what is found: outlined while the
- * field has the keyboard, as what Enter takes, and lit as any row. */
+/* The best of all, alone at the top of what is found: outlined while
+ * nothing is lit, as what Enter takes, and lit as any row, its outline
+ * left out while another is lit. */
 launcher > list > item.top {
   height: 56px;
   padding: 8px 14px;
@@ -471,8 +481,21 @@ launcher > list > item.top {
   border-radius: 28px;
 }
 launcher > list > item.top:checked {
-  background: var(--accent);
-  color: var(--on-accent);
+  padding: 7px 13px;
+  background: var(--accent-tint);
+  color: var(--text);
+  border: 2px solid var(--accent);
+}
+/* The key that Enter is, at the end of the row it will take: the top hit
+ * while what is typed has the keyboard, the row lit once one is; drawn as
+ * a key is on the card of the keys. */
+launcher > list > item > kbd {
+  padding: 0 6px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 9pt;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
 }
 /* The heading over each section of what is found: small and dim, with
  * more room above it than below, so that it is the head of what follows

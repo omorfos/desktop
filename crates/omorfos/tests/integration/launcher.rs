@@ -59,12 +59,22 @@ fn surface() -> u32 {
 
 /// The colour of the row of the program that would be started.
 fn lit() -> u32 {
+    // The row lit is a tint of the accent over the launcher's glass (ADR
+    // 123), the glass seen as `surface` is.
+    let theme = Theme::default();
     let chosen = States::NONE.with(State::Active);
-    argb(
-        Theme::default()
-            .style(Part::LauncherItem, chosen)
-            .background,
-    )
+    let glass = theme.style(Part::Launcher, States::NONE).background;
+    let mut canvas = omorfos_ui::Canvas::scaled(1, 1, Scale::ONE);
+    let opaque = Color {
+        alpha: u8::MAX,
+        ..glass
+    };
+    canvas.fill((0, 0, 1, 1), opaque);
+    canvas.fill(
+        (0, 0, 1, 1),
+        theme.style(Part::LauncherItem, chosen).background,
+    );
+    canvas.at(0, 0)
 }
 
 /// A program that leaves a mark in the session's directory when started.

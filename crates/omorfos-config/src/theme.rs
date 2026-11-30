@@ -2054,7 +2054,9 @@ mod tests {
             | Part::LauncherTop
             | Part::LauncherTile
             | Part::LauncherHeading => Written::In(Some(Part::Launcher)),
-            Part::LauncherDescription => Written::In(Some(Part::LauncherItem)),
+            Part::LauncherDescription | Part::LauncherItemKey => {
+                Written::In(Some(Part::LauncherItem))
+            }
             Part::LauncherMode => Written::In(Some(Part::LauncherModes)),
             Part::LauncherModeKey => Written::In(Some(Part::LauncherMode)),
             Part::NotificationTitle | Part::NotificationBody => {
@@ -2216,6 +2218,29 @@ mod tests {
                 "the launcher's top hit",
                 style(Part::LauncherTop, States::NONE).border.top.color,
                 on_glass(Part::Launcher, States::NONE),
+            ),
+            // The ring of the row lit, against the glass beside it and its
+            // own tint inside it (ADR 123), in the list and the grid.
+            (
+                "the launcher's lit row, on the glass",
+                style(Part::LauncherItem, ACTIVE).border.top.color,
+                on_glass(Part::Launcher, States::NONE),
+            ),
+            (
+                "the launcher's lit row, on its tint",
+                style(Part::LauncherItem, ACTIVE).border.top.color,
+                over(
+                    style(Part::LauncherItem, ACTIVE).background,
+                    on_glass(Part::Launcher, States::NONE),
+                ),
+            ),
+            (
+                "the launcher's lit tile, on its tint",
+                style(Part::LauncherTile, ACTIVE).border.top.color,
+                over(
+                    style(Part::LauncherTile, ACTIVE).background,
+                    on_glass(Part::Launcher, States::NONE),
+                ),
             ),
             (
                 "a notification the keyboard is on",
@@ -2611,7 +2636,10 @@ mod tests {
             // and so the heading of a section (ADR 123).
             let size = match part {
                 Part::LauncherInput => 20,
-                Part::LauncherModeKey | Part::LauncherHeading | Part::AboutSection => 9,
+                Part::LauncherModeKey
+                | Part::LauncherItemKey
+                | Part::LauncherHeading
+                | Part::AboutSection => 9,
                 _ => Font::default().size.get(),
             };
             assert_eq!(font.size.get(), size, "{part:?}");
@@ -2735,7 +2763,11 @@ mod tests {
                 .color,
             RED
         );
-        assert_eq!(theme.style(Part::LauncherItem, ACTIVE).background, RED);
+        // The row lit is ringed in the accent (ADR 123).
+        assert_eq!(
+            theme.style(Part::LauncherItem, ACTIVE).border.top.color,
+            RED
+        );
         assert_eq!(
             theme.style(Part::Picker, States::NONE).border.top.color,
             RED

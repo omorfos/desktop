@@ -3,7 +3,9 @@
 //!
 //! Nothing here knows of Wayland or of sockets.
 
-use omorfos_config::{Color, Edges, Launcher as Show, Mode, Part, State, States, Style, Theme};
+use omorfos_config::{
+    Color, Edges, KeyNames, Launcher as Show, Mode, Part, State, States, Style, Theme,
+};
 use omorfos_i18n::{Value, Words};
 use omorfos_ipc::Request;
 use omorfos_ui::field::{Edit, Field, Reach, Way};
@@ -23,6 +25,10 @@ const LONGEST: usize = 64;
 
 /// The room between a program's icon and its name.
 const GAP: u32 = 10;
+
+/// The name of the key that Enter is, where keys are named rather than
+/// drawn by their signs, as it is printed on the key.
+const ENTER: &str = "Enter";
 
 /// The room between a mode's sign, its name and its digit, in the row of
 /// modes, and between one mode and the next: enough for the ring round
@@ -174,6 +180,8 @@ pub struct Picker {
     /// each mode's name: Super, or Ctrl where the keys are the ordinary
     /// way's.
     held: Sign,
+    /// Whether a key with a sign is drawn by its sign, or by its name.
+    key_names: KeyNames,
 }
 
 /// Where the launcher's boxes are, under a theme.
@@ -389,10 +397,17 @@ fn whole_units(length: f32) -> u32 {
 /// `style` as a row is drawn in it: with the ground of a row not lit if
 /// its ground is drawn `apart`, as it slides from one row to another.
 fn grounded(style: &Style, theme: &Theme, part: Part, apart: bool) -> Style {
-    let ground = theme.style(part, States::NONE).background;
-    let background = if apart { ground } else { style.background };
+    if !apart {
+        return *style;
+    }
+    // Its ground, and the ring round the row lit, are drawn apart as they
+    // slide: here, the row as it is unlit, with as much room inside its
+    // edge, so that its words stay where they are.
+    let plain = theme.style(part, States::NONE);
     Style {
-        background,
+        background: plain.background,
+        border: plain.border,
+        padding: plain.padding,
         ..*style
     }
 }
@@ -457,6 +472,7 @@ impl Picker {
             faded: None,
             names: [String::new(), String::new()],
             held: Sign::Super,
+            key_names: KeyNames::Signs,
         };
         picker.speak(&Words::in_languages(&omorfos_i18n::LAUNCHER, &[]));
         picker.search();
@@ -546,6 +562,12 @@ impl Picker {
     pub fn speak(&mut self, words: &Words) {
         let name = |view| words.say(says_of(view), &[]);
         self.names = [name(View::Generic), name(View::Mode(Mode::Programs))];
+    }
+
+    /// Draws a key that has a sign by its sign, or by its name, as `names`
+    /// says, as `appearance.key_names` does everywhere.
+    pub const fn name_keys(&mut self, names: KeyNames) {
+        self.key_names = names;
     }
 
     /// Shows the key held with a digit for a mode as Ctrl's sign if the
@@ -1289,6 +1311,12 @@ impl Picker {
             let area = self.line_area(&layout, line);
             let theme = (theme, scale);
             let icon = item.icon.as_deref();
+            // The key of Enter on what it takes: the row lit, or with what
+            // is typed having the keyboard, the first (ADR 123); on none
+            // while the modes have it, as Enter goes to a mode.
+            let taken = if self.listing { self.chosen } else { 0 };
+            let enter = self.on_modes.is_none() && row == taken;
+            let area = (area, enter);
             match &item.does {
                 Does::Copy(_) => {
                     let said = (item.name.as_str(), Some(copies.as_str()), None);
@@ -1431,13 +1459,35 @@ impl Picker {
         (canvas, text, icons, motion): &mut Drawing<'_>,
         (theme, scale): (&Theme, Scale),
         (part, key, (states, apart)): (Part, u64, (States, bool)),
-        place: Area,
+        (place, enter): (Area, bool),
         (name, says, icon): (&str, Option<&str>, Option<&str>),
     ) {
         let style = motion.style(theme, part, key, states);
+        let mut drawn = grounded(&style, theme, part, apart);
+        // The top hit is outlined as what Enter takes while nothing is lit,
+        // and not while another row is, nor while the ground, which rings
+        // it once there, slides to it or from it. Its line keeps its width,
+        // so that nothing in it moves.
+        if part == Part::LauncherTop && self.listing && (!states.has(State::Active) || apart) {
+            let clear = |line: omorfos_config::Line| omorfos_config::Line {
+                color: Color::rgba(0, 0, 0, 0),
+                ..line
+            };
+            let border = drawn.border;
+            drawn.border = Edges {
+                top: clear(border.top),
+                right: clear(border.right),
+                bottom: clear(border.bottom),
+                left: clear(border.left),
+            };
+        }
         let area = inset(place, style.margin);
-        canvas.draw_box(area, &grounded(&style, theme, part, apart));
+        canvas.draw_box(area, &drawn);
         let mut room = inset(area, style.inset());
+        if enter {
+            let wide = self.paint_enter(canvas, text, icons, (theme, scale), (states, room));
+            room.2 = room.2.saturating_sub(wide.saturating_add(GAP));
+        }
         if self.show.icons {
             // A square as tall as the row's two lines.
             let side = room.3;
@@ -1464,6 +1514,48 @@ impl Picker {
         } else {
             text.draw(canvas, name, room, style.color, font);
         }
+    }
+
+    /// Draws the key that Enter is at the right of `room`, in the middle
+    /// of it from top to bottom, lit with its row if `states` say so: by
+    /// its sign, or by its name where keys are named. Says how wide it is.
+    fn paint_enter(
+        &self,
+        canvas: &mut Canvas,
+        text: &mut Text,
+        icons: &mut Icons,
+        (theme, scale): (&Theme, Scale),
+        (states, room): (States, Area),
+    ) -> u32 {
+        let lit = States::NONE.when(State::Active, states.has(State::Active));
+        let key = theme.style(Part::LauncherItemKey, lit);
+        let font = theme.font(Part::LauncherItemKey, lit);
+        let named = self.key_names == KeyNames::Words;
+        let inside = if named {
+            text.measure(ENTER, font)
+        } else {
+            KEYCAP
+        };
+        let wide = inside.saturating_add(key.inset().across());
+        let high = KEYCAP.max(font.line()).saturating_add(key.inset().down());
+        let (left, top, width, tall) = room;
+        let boxed = (
+            left.saturating_add_unsigned(width.saturating_sub(wide)),
+            top.saturating_add_unsigned(tall.saturating_sub(high) / 2),
+            wide,
+            high,
+        );
+        canvas.draw_box(boxed, &key);
+        let (x, y, across, down) = inset(boxed, key.inset());
+        if named {
+            text.draw(canvas, ENTER, (x, y, across, down), key.color, font);
+        } else {
+            let middle = y.saturating_add_unsigned(down.saturating_sub(KEYCAP) / 2);
+            let pixels = scale.pixels(KEYCAP.cast_signed()).unsigned_abs();
+            let drawn = icons.sign(Sign::Enter, pixels, key.color).into_iter();
+            drawn.for_each(|image| canvas.draw_image((x, middle, KEYCAP, KEYCAP), image));
+        }
+        wide
     }
 
     /// Draws a program's tile in the grid at `place`: its icon, if icons
@@ -1824,10 +1916,23 @@ mod tests {
         u32::from_be_bytes([color.alpha, red, green, blue])
     }
 
-    /// The colour a row is filled with when it is the chosen one.
+    /// The colour a row is filled with when it is the chosen one: its
+    /// tint over the launcher's glass, as it is drawn there.
     fn lit(theme: &Theme) -> u32 {
+        lit_ground(theme, Part::LauncherItem)
+    }
+
+    /// The colour `part` is filled with when it is the chosen one, a row
+    /// or a tile: its tint over the launcher's glass, as it is drawn there.
+    fn lit_ground(theme: &Theme, part: Part) -> u32 {
         let chosen = States::NONE.with(State::Active);
-        argb(theme.style(Part::LauncherItem, chosen).background)
+        let mut canvas = Canvas::scaled(1, 1, Scale::ONE);
+        canvas.fill(
+            (0, 0, 1, 1),
+            theme.style(Part::Launcher, States::NONE).background,
+        );
+        canvas.fill((0, 0, 1, 1), theme.style(part, chosen).background);
+        canvas.at(0, 0)
     }
 
     /// The middle of the row `place` rows down the list, under the
@@ -2410,14 +2515,15 @@ mod tests {
         // While what is typed has the keyboard, no program is lit.
         let canvas = painted(&picker);
         let (x, y) = row(3);
-        assert_eq!(canvas.at(x.unsigned_abs() + 200, y.unsigned_abs()), surface);
+        assert_eq!(canvas.at(x.unsigned_abs() + 150, y.unsigned_abs()), surface);
         picker.key(Key::Down);
         picker.key(Key::Down);
         let canvas = painted(&picker);
         let at = |place: i32| {
             let (x, y) = row(place);
-            // Towards the right-hand end, clear of the name.
-            canvas.at(x.unsigned_abs() + 200, y.unsigned_abs())
+            // Towards the right-hand end, clear of the name and of the key
+            // of Enter at the end of the row it takes.
+            canvas.at(x.unsigned_abs() + 150, y.unsigned_abs())
         };
         // The second, under the heading over all but the first.
         assert_eq!(at(3), lit(&theme));
@@ -2778,7 +2884,7 @@ mod tests {
         };
         let (x, y) = row(7);
         assert_eq!(
-            canvas.at(x.unsigned_abs() + 200, y.unsigned_abs()),
+            canvas.at(x.unsigned_abs() + 150, y.unsigned_abs()),
             lit(&theme)
         );
         // The pointer on the first row is on the program four above.
@@ -2996,11 +3102,7 @@ mod tests {
         assert!(ink(inside(0, 0), argb(on_accent)), "the chosen one's name");
         assert!(ink(inside(0, 1), argb(style.color)), "another's");
         // The chosen one is lit, and no other.
-        let lit_tile = argb(
-            theme
-                .style(Part::LauncherTile, States::NONE.with(State::Active))
-                .background,
-        );
+        let lit_tile = lit_ground(&theme, Part::LauncherTile);
         let corner = |(left, top, _, _): Area| canvas.at(left.unsigned_abs(), top.unsigned_abs());
         assert_eq!(corner(inside(0, 0)), lit_tile);
         assert_ne!(corner(inside(0, 1)), lit_tile);
@@ -3089,10 +3191,9 @@ mod tests {
         assert_eq!(inked(&picker), 0);
         assert!(!picker.point(x, y, &theme), "nothing new");
         let canvas = painted(&picker);
-        let tiled = theme.style(Part::LauncherTile, States::NONE.with(State::Active));
         assert_eq!(
             canvas.at(x.unsigned_abs(), (y - 30).unsigned_abs()),
-            argb(tiled.background)
+            lit_ground(&theme, Part::LauncherTile)
         );
     }
 
@@ -3202,6 +3303,96 @@ mod tests {
         let (x, y) = row(3);
         assert!(picker.point(x, y, &theme));
         assert_eq!(picker.chosen(), Some("Firefox"));
+    }
+
+    /// Where on line `line` of `picker` the key of Enter would be, from
+    /// the right end of the room inside the row's padding, `back` units
+    /// in; and the middle of the line, from top to bottom.
+    fn enter_at(picker: &Picker, theme: &Theme, line: usize, back: u32) -> (u32, u32) {
+        let layout = picker.layout(theme);
+        let (left, top, width, tall) = picker.line_area(&layout, line);
+        let item = theme.style(Part::LauncherItem, States::NONE);
+        let right = left.unsigned_abs() + width - item.inset().right;
+        (right - back, top.unsigned_abs() + tall / 2)
+    }
+
+    #[test]
+    fn the_key_of_enter_is_drawn_on_what_enter_takes_and_on_no_other_row() {
+        let theme = Theme::default();
+        let mut picker = every();
+        let surface = argb(theme.style(Part::Launcher, States::NONE).background);
+        // While what is typed has the keyboard, on the top hit, line 1, and
+        // not on the rows under the heading, lines 3 and 4.
+        let at = |picker: &Picker, line: usize| {
+            let (x, y) = enter_at(picker, &theme, line, 8);
+            painted(picker).at(x, y)
+        };
+        assert_ne!(at(&picker, 1), surface, "on the top hit");
+        assert_eq!(at(&picker, 3), surface);
+        assert_eq!(at(&picker, 4), surface);
+        // Down to the second: on it, lit, and no longer on the top hit.
+        picker.key(Key::Down);
+        picker.key(Key::Down);
+        assert_ne!(at(&picker, 3), lit(&theme), "on the row lit");
+        assert_eq!(at(&picker, 1), surface, "not on the top hit");
+        // Drawn by its name where keys are named: wider than by its sign.
+        let key = theme.style(Part::LauncherItemKey, States::NONE);
+        let sign = KEYCAP + key.inset().across();
+        let beyond = sign + 6;
+        let (x, y) = enter_at(&picker, &theme, 3, beyond);
+        assert_eq!(painted(&picker).at(x, y), lit(&theme), "a sign is narrower");
+        picker.name_keys(KeyNames::Words);
+        assert_ne!(painted(&picker).at(x, y), lit(&theme), "its name is wider");
+        // While the modes have the keyboard, Enter goes to a mode: no row
+        // has the key, the first among them.
+        let mut modes = every();
+        for _ in 0..12 {
+            modes.key(Key::Down);
+        }
+        assert!(modes.on_modes.is_some(), "the modes have the keyboard");
+        assert_eq!(at(&modes, 1), surface, "not on the top hit");
+    }
+
+    #[test]
+    fn the_row_lit_is_ringed_in_the_accent_and_the_top_hit_outlined_only_while_none_is() {
+        let theme = Theme::default();
+        let accent = argb(
+            theme
+                .style(Part::LauncherItem, States::NONE.with(State::Active))
+                .border
+                .left
+                .color,
+        );
+        let mut picker = every();
+        // The left end of line `line`, in the middle from top to bottom: the
+        // ring of a lit row, or the outline of the top hit.
+        let edge = |picker: &Picker, line: usize| {
+            let layout = picker.layout(&theme);
+            let (left, top, _, tall) = picker.line_area(&layout, line);
+            painted(picker).at(left.unsigned_abs(), top.unsigned_abs() + tall / 2)
+        };
+        assert_eq!(edge(&picker, 1), accent, "the top hit, outlined");
+        assert_ne!(edge(&picker, 3), accent);
+        picker.key(Key::Down);
+        picker.key(Key::Down);
+        assert_eq!(edge(&picker, 3), accent, "the row lit, ringed");
+        assert_ne!(edge(&picker, 1), accent, "the top hit not outlined");
+        // While its ground slides to it, the row lit draws no ring of its
+        // own: the ring is the ground's, where it has got to; and the top
+        // hit stays without its outline.
+        let layout = picker.layout(&theme);
+        let below = picker.line_area(&layout, 5).1;
+        picker.slide_lit(Some((0, below)));
+        assert_ne!(edge(&picker, 3), accent, "not yet there");
+        assert_ne!(edge(&picker, 1), accent, "the top hit, while it slides");
+        // Nor while the ground slides back to it, before it gets there.
+        picker.key(Key::Up);
+        picker.slide_lit(Some((0, below)));
+        assert_ne!(
+            edge(&picker, 1),
+            accent,
+            "the top hit, the ground on its way"
+        );
     }
 
     #[test]
@@ -3712,11 +3903,12 @@ mod tests {
         let theme = Theme::default();
         let lit = lit(&theme);
         let layout = Layout::new(&theme);
-        // Towards the right-hand end of line `line`, clear of any words.
+        // Towards the right-hand end of line `line`, clear of any words
+        // and of the key of Enter.
         let at = |canvas: &Canvas, line: i32| {
             let (_, y) = row(line);
             let (left, _, width) = layout.list;
-            canvas.at(left.unsigned_abs() + width - 20, y.unsigned_abs())
+            canvas.at(left.unsigned_abs() + width - 80, y.unsigned_abs())
         };
         let mut picker = every();
         assert_eq!(picker.lit_place(&theme), None, "nothing lit");
@@ -3753,11 +3945,7 @@ mod tests {
         back.key(Key::Up);
         assert_eq!(back.lit_place(&theme), Some(first));
         back.slide_lit(Some((0, first.1 + apart / 2)));
-        let top = argb(
-            theme
-                .style(Part::LauncherTop, States::NONE.with(State::Active))
-                .background,
-        );
+        let top = lit_ground(&theme, Part::LauncherTop);
         assert_eq!(at(&painted(&back), 2), top, "the top hit's ground, between");
         // Across the grid, half way from the first tile to the second.
         let mut grid = several();
@@ -3772,11 +3960,7 @@ mod tests {
         let cell = Layout::of(&theme, true).cell().cast_signed();
         assert_eq!(grid.lit_place(&theme), Some((cell, down)));
         grid.slide_lit(Some((cell / 2, down)));
-        let tile = argb(
-            theme
-                .style(Part::LauncherTile, States::NONE.with(State::Active))
-                .background,
-        );
+        let tile = lit_ground(&theme, Part::LauncherTile);
         let (left, top_, wide, _) = Layout::of(&theme, true).tile(0, 0);
         let canvas = painted(&grid);
         let y = top_.unsigned_abs() + 10;

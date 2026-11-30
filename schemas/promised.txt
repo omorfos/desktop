@@ -467,6 +467,8 @@ theme.css launcher > list > item
 theme.css launcher > list > item :checked
 theme.css launcher > list > item > description
 theme.css launcher > list > item > description item:checked
+theme.css launcher > list > item > kbd
+theme.css launcher > list > item > kbd item:checked
 theme.css launcher > list > item.top
 theme.css launcher > list > item.top :checked
 theme.css launcher > modes

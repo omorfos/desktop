@@ -191,8 +191,10 @@ pub(crate) const fn grounds(scheme: Scheme) -> [Color; 3] {
 }
 
 /// What `scheme` and `accent` lay over the built-in theme: the variables
-/// of the scheme, and the accent, what is written on it, and a fifth of it
-/// to stand behind what is written in it.
+/// of the scheme, and the accent, what is written on it, and an eighth of
+/// it, a little less, to stand behind what is written in it: faint enough
+/// that a ring of the accent round it stands at 3 to 1 against it with
+/// every accent that comes with omorfos, in both schemes (ADR 123).
 pub(crate) fn sheet(scheme: Scheme, accent: Accent) -> String {
     let hex = |color: Color| format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue);
     let colors = match scheme {
@@ -200,7 +202,7 @@ pub(crate) fn sheet(scheme: Scheme, accent: Accent) -> String {
         Scheme::Light => LIGHT,
     };
     let color = accent.color(scheme);
-    let tint = format!("rgba({}, {}, {}, 0.2)", color.red, color.green, color.blue);
+    let tint = format!("rgba({}, {}, {}, 0.12)", color.red, color.green, color.blue);
     format!(
         "{colors}\n:root {{ --accent: {}; --on-accent: {}; --accent-tint: {tint}; }}\n",
         hex(color),
@@ -318,7 +320,7 @@ mod tests {
         assert!(!dark.contains("--background"), "{dark}");
         assert!(
             dark.contains(
-                "--accent: #22d3ee; --on-accent: #0c1226; --accent-tint: rgba(34, 211, 238, 0.2);"
+                "--accent: #22d3ee; --on-accent: #0c1226; --accent-tint: rgba(34, 211, 238, 0.12);"
             ),
             "{dark}"
         );
@@ -326,7 +328,7 @@ mod tests {
         assert!(light.contains("--background: #fcf7e3;"), "{light}");
         assert!(light.contains("--accent: #abcdef;"), "{light}");
         assert!(
-            light.contains("--accent-tint: rgba(171, 205, 239, 0.2);"),
+            light.contains("--accent-tint: rgba(171, 205, 239, 0.12);"),
             "{light}"
         );
     }
