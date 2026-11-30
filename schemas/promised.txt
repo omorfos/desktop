@@ -433,6 +433,7 @@ theme.css dialog.about > button :hover
 theme.css dialog.about > button :state(copied)
 theme.css dialog.about > detail
 theme.css dialog.about > heading
+theme.css dialog.about > kbd
 theme.css dialog.move
 theme.css dialog.move :state(closing)
 theme.css dialog.move > detail

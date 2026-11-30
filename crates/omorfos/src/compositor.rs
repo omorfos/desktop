@@ -3401,7 +3401,12 @@ impl Compositor {
         self.cards.about.shown = match (current, wanted) {
             (Some(about), _) => Some(about),
             (None, true) => {
-                let tools = (&mut self.text, &mut self.animation.shades, &self.words);
+                let tools = (
+                    &mut self.text,
+                    &mut self.animation.shades,
+                    &self.words,
+                    &mut self.switch.icons,
+                );
                 let side = config.general.appearance.buttons;
                 let shows = if keys {
                     Shows::Keys(config)
@@ -5850,7 +5855,7 @@ pub(crate) struct About {
 
 impl About {
     fn paint(
-        (text, shades, words): (&mut Text, &mut Shades, &Words),
+        (text, shades, words, icons): (&mut Text, &mut Shades, &Words, &mut WindowIcons),
         (theme, scheme, content, buttons): (&Theme, Scheme, Shows<'_>, ButtonSide),
         within: Rectangle<i32, Logical>,
         scale: Scale,
@@ -5885,7 +5890,7 @@ impl About {
             }
             Shows::Keys(config) => {
                 let groups = omorfos_config::matter::bound(config);
-                let list = paint::keys_list((text, words), theme, &groups, (room, scale));
+                let list = paint::keys_list((text, words, icons), theme, &groups, (room, scale));
                 (
                     list,
                     paint::Head::Titled(&heading),

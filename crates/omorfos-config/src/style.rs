@@ -239,6 +239,9 @@ pub enum Part {
     /// The button of "About" that copies what the computer is, `:hover`
     /// under the pointer.
     AboutButton,
+    /// A key on the card of the keys that matter, drawn as a key (#249):
+    /// its box, and its name or sign in its colour and font.
+    AboutKey,
     /// What says a window is being moved or resized by the keyboard, in
     /// the middle of it while it is (ADR 116): what is done to which, where
     /// it is or how large, and the keys, in its text colour.
@@ -252,7 +255,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 67] = [
+    pub const ALL: [Self; 68] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -317,6 +320,7 @@ impl Part {
         Self::AboutHeading,
         Self::AboutDetail,
         Self::AboutButton,
+        Self::AboutKey,
         Self::Moving,
         Self::MovingDetail,
         Self::MovingKey,
@@ -391,6 +395,7 @@ impl Part {
             Self::AboutHeading => "about-heading",
             Self::AboutDetail => "about-detail",
             Self::AboutButton => "about-button",
+            Self::AboutKey => "about-key",
             Self::Moving => "moving",
             Self::MovingDetail => "moving-detail",
             Self::MovingKey => "moving-key",
@@ -616,6 +621,7 @@ impl Part {
             Self::AboutHeading => &const { [ABOUT, node("heading")] },
             Self::AboutDetail => &const { [ABOUT, node("detail")] },
             Self::AboutButton => &const { [ABOUT, BUTTON] },
+            Self::AboutKey => &const { [ABOUT, node("kbd")] },
             Self::Moving => &const { [MOVING] },
             Self::MovingDetail => &const { [MOVING, node("detail")] },
             Self::MovingKey => &const { [MOVING, node("kbd")] },
@@ -781,6 +787,7 @@ impl Part {
             | Self::Sealed
             | Self::AboutHeading
             | Self::AboutDetail
+            | Self::AboutKey
             | Self::MovingDetail
             | Self::MovingKey => &const { [] },
         }
@@ -1429,6 +1436,7 @@ mod tests {
                 "about-heading",
                 "about-detail",
                 "about-button",
+                "about-key",
                 "moving",
                 "moving-detail",
                 "moving-key"
@@ -1449,7 +1457,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 67] = [
+    const PATHS: [(Part, &str); 68] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1526,6 +1534,7 @@ mod tests {
         (Part::AboutHeading, "dialog.about > heading"),
         (Part::AboutDetail, "dialog.about > detail"),
         (Part::AboutButton, "dialog.about > button"),
+        (Part::AboutKey, "dialog.about > kbd"),
         (Part::Moving, "dialog.move"),
         (Part::MovingDetail, "dialog.move > detail"),
         (Part::MovingKey, "dialog.move > kbd"),

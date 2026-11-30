@@ -14,7 +14,7 @@ use omorfos_ui::{Area, Image, inset};
 pub(crate) use omorfos_ui::{Canvas, Motion, Text};
 
 use crate::Scale;
-use crate::bridge::button_part;
+use crate::bridge::{self, button_part};
 use crate::icons::{WindowIcons, icon_pixels};
 
 /// The width set aside on a menu row for the arrow that marks a submenu.
@@ -438,6 +438,10 @@ const KEYS_APART: u32 = 16;
 const KEYCAP: u32 = 14;
 const KEYS_BETWEEN: u32 = 4;
 
+/// The room above and below a key's sign, or its words, in its box on the
+/// card of the keys that matter.
+const CAP_ROOM: u32 = 4;
+
 /// The most problems the notice lists before summarising the rest.
 const NOTICE_LINES: usize = 6;
 
@@ -617,34 +621,109 @@ pub(crate) fn about_list(
     listed(text, theme, lines, (room, scale))
 }
 
-/// The keys that matter, `groups` of them, as the card of them lists them
-/// (ADR 120), `room` across: each group's heading, and in it each key
-/// with, after the widest, what it does, in `words`.
+/// Paints the keys that matter, `groups` of them as
+/// [`omorfos_config::matter::bound`] lists them, `room` across: each group
+/// under its heading, and each key drawn as a key, in a box of the theme's
+/// `dialog.about > kbd`, with the menus' sign where it has one (#249),
+/// before what it does.
 pub(crate) fn keys_list(
-    (text, words): (&mut Text, &Words),
+    (text, words, icons): (&mut Text, &Words, &mut WindowIcons),
     theme: &Theme,
     groups: &[(omorfos_config::matter::Group, Vec<(String, &'static str)>)],
     (room, scale): (u32, Scale),
 ) -> Canvas {
-    let font = theme.font(Part::AboutDetail, States::NONE);
+    let key = theme.style(Part::AboutKey, States::NONE);
+    let font = theme.font(Part::AboutKey, States::NONE);
     let keys = groups.iter().flat_map(|(_, rows)| rows);
-    let widest = keys.map(|(keys, _)| text.measure(keys, font)).max();
-    let column = widest.unwrap_or_default() + ABOUT_GAP;
+    let widest = keys.map(|(keys, _)| caps_width(text, &bridge::written_caps(keys), (&key, font)));
+    let column = widest.max().unwrap_or_default() + ABOUT_GAP;
     let mut lines = Vec::new();
+    let mut keyed = Vec::new();
+    let mut at = 0;
     for (group, rows) in groups {
         let heading = words.say(group.message(), &[]);
         lines.push(Row::alone(Part::AboutHeading, heading, ABOUT_ROW));
+        at += ABOUT_ROW.cast_signed();
         for (keys, does) in rows {
+            keyed.push((at, bridge::written_caps(keys)));
             lines.push(Row {
-                first: (Part::AboutDetail, keys.clone()),
+                first: (Part::AboutKey, String::new()),
                 then: (Part::About, words.say(does, &[])),
                 column: Some(column),
                 tall: ABOUT_ROW,
             });
+            at += ABOUT_ROW.cast_signed();
         }
         lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
+        at += ABOUT_GAP.cast_signed();
     }
-    listed(text, theme, lines, (room, scale))
+    let mut canvas = listed(text, theme, lines, (room, scale));
+    for (top, caps) in keyed {
+        let row = (top, ABOUT_ROW);
+        draw_caps(&mut canvas, (text, icons), &caps, row, (&key, font, scale));
+    }
+    canvas
+}
+
+/// How tall a key drawn as a key is: its sign, or a line of its words,
+/// in its box.
+fn cap_tall(key: &Style) -> u32 {
+    KEYCAP + CAP_ROOM + key.inset().down()
+}
+
+/// How wide `caps` are drawn as keys, each in a box of `key` but for the
+/// room between chords, in `font`.
+fn caps_width(text: &mut Text, caps: &[Keycap], (key, font): (&Style, &Font)) -> u32 {
+    let widths = caps.iter().map(|cap| cap_width(text, cap, (key, font)));
+    let count = u32::try_from(caps.len()).unwrap_or(u32::MAX);
+    widths.sum::<u32>() + KEYS_BETWEEN * count.saturating_sub(1)
+}
+
+/// How wide `cap` is drawn as a key: its sign or its words in its box; the
+/// room between chords, which is blank, as wide as it is written.
+fn cap_width(text: &mut Text, cap: &Keycap, (key, font): (&Style, &Font)) -> u32 {
+    match cap {
+        Keycap::Sign(_) => KEYCAP + key.inset().across(),
+        Keycap::Text(said) if said.trim().is_empty() => text.measure(said, font),
+        Keycap::Text(said) => text.measure(said, font) + key.inset().across(),
+    }
+}
+
+/// Draws `caps` as keys from the left of `canvas`, in the middle of a row
+/// `tall` from `top`: each in a box of `key`, its sign or its words inside
+/// in its colour and `font`.
+fn draw_caps(
+    canvas: &mut Canvas,
+    (text, icons): (&mut Text, &mut WindowIcons),
+    caps: &[Keycap],
+    (top, tall): (i32, u32),
+    (key, font, scale): (&Style, &Font, Scale),
+) {
+    let high = cap_tall(key);
+    let down = top.saturating_add_unsigned(tall.saturating_sub(high) / 2);
+    let mut at = 0;
+    for cap in caps {
+        let wide = cap_width(text, cap, (key, font));
+        let boxed = (at, down, wide, high);
+        let (left, inner, across, _) = inset(boxed, key.inset());
+        match cap {
+            Keycap::Text(said) if said.trim().is_empty() => {}
+            Keycap::Sign(sign) => {
+                canvas.draw_box(boxed, key);
+                let pixels = icon_pixels(KEYCAP, scale);
+                let drawn = icons.mark(&Mark::Sign(*sign), pixels, key.color);
+                let middle = inner.saturating_add_unsigned(CAP_ROOM / 2);
+                let place = (left, middle, KEYCAP, KEYCAP);
+                let _ = drawn.inspect(|image| canvas.draw_image(place, image));
+            }
+            Keycap::Text(said) => {
+                canvas.draw_box(boxed, key);
+                let line = (left, inner, across, high - key.inset().down());
+                text.draw(canvas, said, line, key.color, font);
+            }
+        }
+        at = at.saturating_add_unsigned(wide + KEYS_BETWEEN);
+    }
 }
 
 /// Draws `lines`, one under the other, `room` across.

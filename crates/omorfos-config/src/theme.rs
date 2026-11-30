@@ -2010,7 +2010,7 @@ mod tests {
                 Written::In(Some(Part::Question))
             }
             Part::SwitcherTitle => Written::In(Some(Part::Switcher)),
-            Part::AboutHeading | Part::AboutDetail | Part::AboutButton => {
+            Part::AboutHeading | Part::AboutDetail | Part::AboutButton | Part::AboutKey => {
                 Written::In(Some(Part::About))
             }
             Part::MovingDetail | Part::MovingKey => Written::In(Some(Part::Moving)),

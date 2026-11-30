@@ -770,6 +770,15 @@ dialog.move {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
 }
 dialog.move > detail { color: var(--text-dim); }
+/* A key on the card of the keys that matter, as a key is drawn on the
+ * card of a window moved by the keyboard. */
+dialog.about > kbd {
+  padding: 0 6px;
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
 dialog.move > kbd {
   padding: 0 6px;
   background: var(--surface-raised);
@@ -966,6 +975,7 @@ before what is in them.
 | `dialog.about > heading` | — |
 | `dialog.about > detail` | — |
 | `dialog.about > button` | `:hover`, `:state(copied)` |
+| `dialog.about > kbd` | — |
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |
 | `dialog.move > kbd` | — |

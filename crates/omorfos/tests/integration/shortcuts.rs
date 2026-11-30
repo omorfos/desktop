@@ -140,6 +140,50 @@ fn in_the_ordinary_way_copying_with_super_is_not_said() {
     assert_eq!(said, inked(&seen(&mut without)));
 }
 
+/// How many pixels of `rows` are `colour`.
+fn counted(rows: &[Vec<u32>], colour: u32) -> usize {
+    rows.iter()
+        .flatten()
+        .filter(|pixel| **pixel == colour)
+        .count()
+}
+
+#[test]
+fn each_key_is_drawn_as_a_key_in_a_box_the_theme_gives_its_own_look() {
+    const RED: u32 = 0xffff_0000;
+    const GREEN: u32 = 0xff00_ff00;
+    let mut plain = session(&[]);
+    keys(&mut plain);
+    let seen = seen(&mut plain);
+    assert_eq!(counted(&seen, RED) + counted(&seen, GREEN), 0);
+    // Each key's box is the theme's `dialog.about > kbd`, and so is the
+    // colour its sign or its name is drawn in.
+    let theme = format!(
+        "{}dialog.about > kbd {{ background: #ff0000; color: #00ff00; }}\n",
+        BARE_THEME.1
+    );
+    let mut themed = Session::with_config(&[("theme.css", &theme)]);
+    keys(&mut themed);
+    let seen = self::seen(&mut themed);
+    assert!(counted(&seen, RED) > 1000, "the boxes");
+    assert!(counted(&seen, GREEN) > 100, "and what is on them");
+    // With one key bound that is all signs, Super and Return, and nothing
+    // said of copying, what is on the keys is signs alone.
+    let signed = [
+        ("theme.css", theme.as_str()),
+        (
+            "keys.yaml",
+            "defaults: false\nbindings:\n  - { keys: Super+Return, action: { open: terminal } }\n",
+        ),
+        ("config.yaml", "keyboard: { super_as_ctrl: false }\n"),
+    ];
+    let mut signed = Session::with_config(&signed);
+    keys(&mut signed);
+    let seen = self::seen(&mut signed);
+    assert!(counted(&seen, RED) > 100, "two boxes");
+    assert!(counted(&seen, GREEN) > 20, "each with its sign");
+}
+
 #[test]
 fn the_keys_are_not_shown_on_a_locked_session() {
     let mut session = session(&[]);

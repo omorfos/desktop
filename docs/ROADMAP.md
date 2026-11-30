@@ -46,6 +46,14 @@ a known gap.
   the one that had it keeps it. Let go there: it glides back to its place
   in the strip, and the pointer picks windows again.
 
+- **The keys drawn as keys (#249).** "Keyboard shortcuts" in the root
+  menu: each key is in a small box of its own, Super, Ctrl, Alt, Shift and
+  Return by the signs the menus use, and other keys by their letters, as
+  ⌘ C, X, V, Z for copying. In both schemes the boxes stand out from the
+  card and what is on them reads easily. With
+  `dialog.about > kbd { background: red; }` in `theme.css`, the boxes are
+  red.
+
 - **A still pointer in the launcher (#180, finding 20).** Open the
   launcher, rest the pointer just below its field, and type a letter so
   that the list grows under the pointer: no row is lit, and Enter starts

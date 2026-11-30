@@ -211,6 +211,31 @@ pub fn keycaps(keys: &Keys, action: &Action) -> Vec<Keycap> {
     caps
 }
 
+/// The keys `written` as `keys.yaml` writes them, and as the card of the
+/// keys that matter lists them, shown as a menu shows keys: each chord's
+/// Super, Ctrl, Alt and Shift by their signs, then its key, by its sign
+/// where it has one and what is written on it otherwise; chords, of a chain
+/// or of a list as "Super+c, x, v, z", apart.
+#[must_use]
+pub fn written_caps(written: &str) -> Vec<Keycap> {
+    let mut caps = Vec::new();
+    for (index, chord) in written.split(' ').enumerate() {
+        caps.extend((index > 0).then(|| Keycap::Text(" ".to_owned())));
+        let chord = chord.trim_end_matches(',');
+        let (held, key) = chord.rsplit_once('+').unwrap_or(("", chord));
+        let held = held.split('+').filter(|held| !held.is_empty());
+        caps.extend(held.map(|held| match held {
+            "Super" => Keycap::Sign(Sign::Super),
+            "Ctrl" => Keycap::Sign(Sign::Ctrl),
+            "Alt" => Keycap::Sign(Sign::Alt),
+            "Shift" => Keycap::Sign(Sign::Shift),
+            other => Keycap::Text(other.to_owned()),
+        }));
+        caps.push(keycap(key));
+    }
+    caps
+}
+
 /// How a key, by its XKB name, is shown among the keys at a row's end.
 fn keycap(key: &str) -> Keycap {
     let sign = match key {
@@ -745,6 +770,45 @@ bindings:
         assert_eq!(caps(&Action::ShowMenu), [text("Esc")]);
         assert_eq!(caps(&Action::ShowWelcome), [sign(Sign::Enter)]);
         assert_eq!(caps(&Action::ReloadConfig), [], "none bound");
+    }
+
+    #[test]
+    fn keys_written_as_keys_yaml_writes_them_are_shown_as_a_menu_shows_keys() {
+        let sign = Keycap::Sign;
+        let text = |written: &str| Keycap::Text(written.to_owned());
+        assert_eq!(
+            written_caps("Super+Return"),
+            [sign(Sign::Super), sign(Sign::Enter)]
+        );
+        assert_eq!(
+            written_caps("Ctrl+Alt+Shift+Delete"),
+            [
+                sign(Sign::Ctrl),
+                sign(Sign::Alt),
+                sign(Sign::Shift),
+                text("Del")
+            ]
+        );
+        assert_eq!(
+            written_caps("Super+c, x, v, z"),
+            [
+                sign(Sign::Super),
+                text("C"),
+                text(" "),
+                text("X"),
+                text(" "),
+                text("V"),
+                text(" "),
+                text("Z")
+            ],
+            "a list's keys apart, without its commas"
+        );
+        assert_eq!(written_caps("Print"), [text("Print")], "a key alone");
+        assert_eq!(
+            written_caps("Hyper+q"),
+            [text("Hyper"), text("Q")],
+            "what is held that has no sign, as it is written"
+        );
     }
 
     #[test]
