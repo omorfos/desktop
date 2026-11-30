@@ -574,16 +574,49 @@ struct Row {
     then: (Part, String),
     column: Option<u32>,
     tall: u32,
+    /// Where on it its words are written: how far down, and how tall.
+    inside: (u32, u32),
 }
 
 impl Row {
     /// A line with `text` alone on it, in `part`.
     const fn alone(part: Part, text: String, tall: u32) -> Self {
+        Self::of((part, text), (Part::About, String::new()), (None, tall))
+    }
+
+    /// A line with `first` on it, then `then` from `column` across, or
+    /// straight after it, `tall` high and written all the way down it.
+    const fn of(
+        first: (Part, String),
+        then: (Part, String),
+        (column, tall): (Option<u32>, u32),
+    ) -> Self {
         Self {
-            first: (part, text),
-            then: (Part::About, String::new()),
-            column: None,
+            first,
+            then,
+            column,
             tall,
+            inside: (0, tall),
+        }
+    }
+
+    /// The heading over a section, `text`, as the theme's
+    /// `heading.section` draws it: its line in its border and padding,
+    /// with its margin round it, but for the margin above the `first`, so
+    /// that it has more room above it than below (ADR 123).
+    fn section(theme: &Theme, text: String, first: bool) -> Self {
+        let style = theme.style(Part::AboutSection, States::NONE);
+        let line = theme.font(Part::AboutSection, States::NONE).line();
+        let boxed = theme.tall(Part::AboutSection, States::NONE, line);
+        let above = if first { 0 } else { style.margin.top };
+        let inset = style.inset();
+        Self {
+            inside: (above + inset.top, boxed.saturating_sub(inset.down())),
+            ..Self::alone(
+                Part::AboutSection,
+                text,
+                above + boxed + style.margin.bottom,
+            )
         }
     }
 }
@@ -627,36 +660,35 @@ pub(crate) fn about_list(
     let column = widest.max().unwrap_or_default() + ABOUT_GAP;
     let row = about_row(theme);
     let heading = words.say("this-computer", &[]);
-    lines.push(Row::alone(Part::AboutHeading, heading, row));
+    lines.push(Row::section(theme, heading, true));
     for ((_, things), name) in system.things.iter().zip(&named) {
         for (index, thing) in things.iter().enumerate() {
             // The kind is said once, beside the first of its things.
             let name = if index == 0 { name.as_str() } else { "" };
-            lines.push(Row {
-                first: (Part::AboutDetail, name.to_owned()),
-                then: (Part::About, thing.clone()),
-                column: Some(column),
-                tall: row,
-            });
+            let (kind, thing) = (
+                (Part::AboutDetail, name.to_owned()),
+                (Part::About, thing.clone()),
+            );
+            lines.push(Row::of(kind, thing, (Some(column), row)));
         }
     }
-    lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
+    // Each section is set apart from the one before by its heading's
+    // margin, and the last from the foot by a little room.
     for section in credits {
         let heading = credits_heading(words, &section.heading);
-        lines.push(Row::alone(Part::AboutHeading, heading, row));
+        lines.push(Row::section(theme, heading, false));
         for credit in &section.credits {
             let licence = format!(" \u{b7} {}", credit.licence);
-            lines.push(Row {
-                first: (Part::About, credit.what.clone()),
-                then: (Part::AboutDetail, licence),
-                column: None,
-                tall: row,
-            });
+            let (what, licence) = (
+                (Part::About, credit.what.clone()),
+                (Part::AboutDetail, licence),
+            );
+            lines.push(Row::of(what, licence, (None, row)));
             let by = credit.by.clone();
             lines.push(Row::alone(Part::AboutDetail, by, row));
         }
-        lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
     }
+    lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
     listed(text, theme, lines, (room, scale))
 }
 
@@ -681,27 +713,27 @@ pub(crate) fn keys_list(
     let keys = groups.iter().flat_map(|(_, rows)| rows);
     let widest = keys.map(|(keys, _)| caps_width(text, &caps(keys), (&key, font)));
     let column = widest.max().unwrap_or_default() + ABOUT_GAP;
-    let (row, keys_tall) = (about_row(theme), keys_row(theme));
+    let keys_tall = keys_row(theme);
     let mut lines = Vec::new();
     let mut keyed = Vec::new();
     let mut at = 0;
-    for (group, rows) in groups {
-        let heading = words.say(group.message(), &[]);
-        lines.push(Row::alone(Part::AboutHeading, heading, row));
-        at += row.cast_signed();
+    for (index, (group, rows)) in groups.iter().enumerate() {
+        // Each group set apart from the one before by its heading's margin.
+        let heading = Row::section(theme, words.say(group.message(), &[]), index == 0);
+        at += heading.tall.cast_signed();
+        lines.push(heading);
         for (keys, does) in rows {
             keyed.push((at, caps(keys)));
-            lines.push(Row {
-                first: (Part::AboutKey, String::new()),
-                then: (Part::About, words.say(does, &[])),
-                column: Some(column),
-                tall: keys_tall,
-            });
+            let does = (Part::About, words.say(does, &[]));
+            lines.push(Row::of(
+                (Part::AboutKey, String::new()),
+                does,
+                (Some(column), keys_tall),
+            ));
             at += keys_tall.cast_signed();
         }
-        lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
-        at += ABOUT_GAP.cast_signed();
     }
+    lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
     let mut canvas = listed(text, theme, lines, (room, scale));
     for (top, caps) in keyed {
         let row = (top, keys_tall);
@@ -785,12 +817,14 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
     let mut at = 0;
     for line in lines {
         let ((part, first), (then_part, then)) = (line.first, line.then);
+        let (down, high) = line.inside;
+        let top = at + down.cast_signed();
         let (ink, font) = looks(part);
         let wide = text.measure(&first, font).min(room);
-        text.draw(&mut canvas, &first, (0, at, wide, line.tall), ink, font);
+        text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
         let after = line.column.unwrap_or(wide).min(room);
         let (ink, font) = looks(then_part);
-        let rest = (after.cast_signed(), at, room - after, line.tall);
+        let rest = (after.cast_signed(), top, room - after, high);
         text.draw(&mut canvas, &then, rest, ink, font);
         at += line.tall.cast_signed();
     }
@@ -1705,6 +1739,47 @@ mod tests {
     }
 
     #[test]
+    fn a_section_of_about_is_headed_small_with_more_room_above_than_below() {
+        let theme = Theme::default();
+        // A line of 9pt, 15, with 4 over and under it; and 12 more above
+        // but for the first, its words always below the room above them.
+        let first = Row::section(&theme, String::new(), true);
+        let later = Row::section(&theme, String::new(), false);
+        assert_eq!((first.tall, first.inside), (23, (4, 15)));
+        assert_eq!((later.tall, later.inside), (35, (16, 15)));
+        // Drawn so: what the computer is, under its heading, then the
+        // credits' heading, its words in the middle of what is under its
+        // margin and padding.
+        let words = english();
+        let system = omorfos_core::System {
+            things: vec![("Processor", vec![TALL.to_owned()])],
+        };
+        let credits = [omorfos_core::Credits {
+            heading: "Built in".to_owned(),
+            credits: Vec::new(),
+        }];
+        let list = about_list(
+            (&mut Text::new(), &words),
+            &theme,
+            (&system, &credits),
+            (600, Scale::ONE),
+        );
+        let ground = canvas_ground(&list);
+        let top = first.tall + about_row(&theme);
+        let inked: Vec<u32> = (top..top + later.tall)
+            .filter(|&y| (0..600).any(|x| list.at(x, y) != ground))
+            .collect();
+        let (highest, lowest) = (inked[0], inked[inked.len() - 1]);
+        let middle = top + later.inside.0 + later.inside.1 / 2;
+        assert!(
+            highest.midpoint(lowest).abs_diff(middle) <= 3,
+            "{highest}..{lowest} round {middle}"
+        );
+        // And the list ends with a little room under its last line.
+        assert_eq!(list.height(), top + later.tall + ABOUT_GAP);
+    }
+
+    #[test]
     fn abouts_list_and_the_keys_are_drawn_whole_at_a_size_that_needs_more_room() {
         let large = large_cards();
         let words = english();
@@ -1735,10 +1810,12 @@ mod tests {
         );
         let ground = canvas_ground(&list);
         let band = |from: u32| (from..from + row, 0..room);
-        // Its heading, the processor, then past the room after them the
-        // heading of the credits, the credit, and whose it is.
-        assert!(inked_rows(&list, ground, band(row)) + 2 >= rows_alone(TALL, about));
-        let whose = 2 * row + ABOUT_GAP + 2 * row;
+        // Its heading, the processor, then the heading of the credits with
+        // its margin above it, the credit, and whose it is.
+        let first = Row::section(&large, String::new(), true).tall;
+        let later = Row::section(&large, String::new(), false).tall;
+        assert!(inked_rows(&list, ground, band(first)) + 2 >= rows_alone(TALL, about));
+        let whose = first + row + later + row;
         assert!(inked_rows(&list, ground, band(whose)) + 2 >= rows_alone(TALL, detail));
 
         // A key drawn as a key: its words whole in its box, and its sign
@@ -1758,7 +1835,7 @@ mod tests {
         let key = large.style(Part::AboutKey, States::NONE);
         let key_font = large.font(Part::AboutKey, States::NONE);
         let high = cap_tall(&key, key_font);
-        let down = row + (keys_row(&large) - high) / 2;
+        let down = first + (keys_row(&large) - high) / 2;
         let inner = down + key.inset().top..down + high - key.inset().bottom;
         let ground = argb_of(key.background);
         let sign = key.inset().left..key.inset().left + KEYCAP;
