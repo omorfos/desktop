@@ -1,6 +1,6 @@
 # 122. The launcher keeps what was typed for a while
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 - Takes up: [ADR 109](0109-the-launcher-is-spotlights-with-modes-and-providers.md),
   for what closing the launcher keeps
