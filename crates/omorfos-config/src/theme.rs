@@ -2064,9 +2064,11 @@ mod tests {
                 Written::In(Some(Part::Question))
             }
             Part::SwitcherTitle => Written::In(Some(Part::Switcher)),
-            Part::AboutHeading | Part::AboutDetail | Part::AboutButton | Part::AboutKey => {
-                Written::In(Some(Part::About))
-            }
+            Part::AboutHeading
+            | Part::AboutSection
+            | Part::AboutDetail
+            | Part::AboutButton
+            | Part::AboutKey => Written::In(Some(Part::About)),
             Part::MovingDetail | Part::MovingKey => Written::In(Some(Part::Moving)),
         }
     }
@@ -2609,7 +2611,7 @@ mod tests {
             // and so the heading of a section (ADR 123).
             let size = match part {
                 Part::LauncherInput => 20,
-                Part::LauncherModeKey | Part::LauncherHeading => 9,
+                Part::LauncherModeKey | Part::LauncherHeading | Part::AboutSection => 9,
                 _ => Font::default().size.get(),
             };
             assert_eq!(font.size.get(), size, "{part:?}");
@@ -2625,7 +2627,8 @@ mod tests {
             [
                 Part::LauncherHeading,
                 Part::NotificationTitle,
-                Part::AboutHeading
+                Part::AboutHeading,
+                Part::AboutSection
             ]
         );
         let theme = Theme::parse(
@@ -3186,8 +3189,9 @@ mod tests {
         stylesheet.push_str(" }\n");
         let everything = Part::ALL.map(Part::selector).join(", ");
         // As many rules naming every element as come to the most selectors
-        // a stylesheet may have, each using a variable of the 5000.
-        for index in (0..5000).step_by(84) {
+        // a stylesheet may have, 4,096, each using a variable of the 5000.
+        let rules = 4096 / Part::ALL.len();
+        for index in (0..5000).step_by(5000_usize.div_ceil(rules)) {
             writeln!(stylesheet, "{everything} {{ color: var(--v{index}); }}").unwrap();
         }
         stylesheet.push_str("panel > clock { color: #f00; }");

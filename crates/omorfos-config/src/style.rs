@@ -230,9 +230,14 @@ pub enum Part {
     /// mark, the version, and what omorfos is made with that is someone
     /// else's, in its text colour.
     About,
-    /// The name and version at the top of "About", and the heading of each
-    /// list of what is someone else's.
+    /// The name at the top of "About", and the heading of the card of the
+    /// keys that matter.
     AboutHeading,
+    /// The heading over a section of what "About" and the card of the keys
+    /// list: what the computer is, each list of what is someone else's, and
+    /// each group of keys; drawn as a section's heading in the launcher is,
+    /// with the margin above the first left out (ADR 123).
+    AboutSection,
     /// Whose each thing is, under it, and the kind of each thing the
     /// computer has.
     AboutDetail,
@@ -255,7 +260,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 69] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -318,6 +323,7 @@ impl Part {
         Self::Sealed,
         Self::About,
         Self::AboutHeading,
+        Self::AboutSection,
         Self::AboutDetail,
         Self::AboutButton,
         Self::AboutKey,
@@ -393,6 +399,7 @@ impl Part {
             Self::Sealed => "sealed",
             Self::About => "about",
             Self::AboutHeading => "about-heading",
+            Self::AboutSection => "about-section",
             Self::AboutDetail => "about-detail",
             Self::AboutButton => "about-button",
             Self::AboutKey => "about-key",
@@ -621,6 +628,7 @@ impl Part {
             Self::Sealed => &const { [node("sealed")] },
             Self::About => &const { [ABOUT] },
             Self::AboutHeading => &const { [ABOUT, node("heading")] },
+            Self::AboutSection => &const { [ABOUT, classed("heading", &["section"])] },
             Self::AboutDetail => &const { [ABOUT, node("detail")] },
             Self::AboutButton => &const { [ABOUT, BUTTON] },
             Self::AboutKey => &const { [ABOUT, node("kbd")] },
@@ -788,6 +796,7 @@ impl Part {
             | Self::Picker
             | Self::Sealed
             | Self::AboutHeading
+            | Self::AboutSection
             | Self::AboutDetail
             | Self::AboutKey
             | Self::MovingDetail
@@ -1442,6 +1451,7 @@ mod tests {
                 "sealed",
                 "about",
                 "about-heading",
+                "about-section",
                 "about-detail",
                 "about-button",
                 "about-key",
@@ -1472,7 +1482,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 68] = [
+    const PATHS: [(Part, &str); 69] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1547,6 +1557,7 @@ mod tests {
         (Part::Sealed, "sealed"),
         (Part::About, "dialog.about"),
         (Part::AboutHeading, "dialog.about > heading"),
+        (Part::AboutSection, "dialog.about > heading.section"),
         (Part::AboutDetail, "dialog.about > detail"),
         (Part::AboutButton, "dialog.about > button"),
         (Part::AboutKey, "dialog.about > kbd"),
