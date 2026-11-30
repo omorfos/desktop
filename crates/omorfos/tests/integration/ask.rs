@@ -1388,10 +1388,27 @@ fn a_gnupg_passphrase_given_up_on_signs_nothing() {
 
 #[test]
 fn a_pinentry_not_started_by_gpg_agent_is_not_heard() {
-    use std::io::Write;
+    use std::io::{Read, Write};
 
     let mut session = Session::new();
     let asker = start(&mut session);
+    // Whatever is not the pinentry gpg-agent started, as this test is not,
+    // is let in at the door and turned away at once: what it holds of the
+    // door is closed on it, unread, which it is waited for, so that it is so
+    // every time rather than as the threads happen to run. Closed with what
+    // it said unread, it is told so first, and that the end has come after.
+    // It asks as a pinentry would: let in, it would be asked for, and
+    // its connection kept open for the answer.
+    let door = asker.directory.path().join(omorfos_ask::DOOR);
+    let mut stranger = UnixStream::connect(&door).unwrap();
+    stranger.write_all(b"ASK passphrase first - -\n").unwrap();
+    stranger.set_nonblocking(true).unwrap();
+    let mut read = [0; 1];
+    session.eventually(|_| match stranger.read(&mut read) {
+        Ok(read) => read == 0,
+        Err(error) => error.kind() == std::io::ErrorKind::ConnectionReset,
+    });
+    assert!(!up(&mut session), "it is asked for nothing");
     let mut started = Command::new(pinentry())
         .env("XDG_RUNTIME_DIR", asker.directory.path())
         .stdin(Stdio::piped())
