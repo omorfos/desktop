@@ -436,6 +436,32 @@ fn what_about_says_at_its_foot_is_in_the_middle() {
 }
 
 #[test]
+fn an_arrow_scrolls_about_by_a_line_as_tall_as_its_words_make_it() {
+    // A line is 20 units at the built-in size, and 36 at 22pt (ADR 123).
+    for (font, line) in [("", 20.0), ("font-size: 22pt;", 36.0)] {
+        let theme = format!("dialog.about {{ backdrop-filter: none; box-shadow: none; {font} }}\n");
+        let files = [
+            ("theme.css", theme.as_str()),
+            ("config.yaml", "output: { scale: 2 }\n"),
+        ];
+        let mut session = Session::with_config(&files);
+        about(&mut session);
+        let top = seen(&mut session);
+        tap(&mut session, key::DOWN);
+        let arrow = seen(&mut session);
+        assert_ne!(arrow, top, "{font}");
+        // A wheel's scroll of a line moves it as far as the arrow did, and
+        // one of a little less does not.
+        tap(&mut session, key::HOME);
+        scroll(&mut session, line);
+        assert_eq!(seen(&mut session), arrow, "a line of {line}: {font}");
+        tap(&mut session, key::HOME);
+        scroll(&mut session, line - 4.0);
+        assert_ne!(seen(&mut session), arrow, "less than a line: {font}");
+    }
+}
+
+#[test]
 fn about_has_the_keyboard_its_keys_scroll_it_and_a_window_sees_none_but_bindings_work() {
     let keys = (
         "keys.yaml",

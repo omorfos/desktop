@@ -15,9 +15,8 @@ use smithay::wayland::shell::wlr_layer::Layer;
 use smithay::wayland::shell::xdg::PopupSurface;
 
 use crate::bridge::{self, Chord};
-use crate::compositor::{About, Card, Compositor, Look, MENU_DRAG, Ours};
+use crate::compositor::{Card, Compositor, Look, MENU_DRAG, Ours};
 use crate::holding::Held;
-use crate::paint;
 use crate::reveal::Placing;
 use crate::roles::Roles;
 use crate::surfaces;
@@ -198,11 +197,11 @@ impl Handed {
     }
 }
 
-/// How far a key scrolls "About", in units of layout, a page being `page`
-/// of them: a line for an arrow, a page for the keys of a page and for
-/// space, and all the way for Home and End. None for any other key.
-fn about_scroll(keysym: Keysym, page: f64) -> Option<f64> {
-    let line = f64::from(paint::ABOUT_ROW);
+/// How far a key scrolls "About", in units of layout, a line being `line`
+/// of them and a page `page`: a line for an arrow, a page for the keys of a
+/// page and for space, and all the way for Home and End. None for any
+/// other key.
+fn about_scroll(keysym: Keysym, (line, page): (f64, f64)) -> Option<f64> {
     match keysym {
         Keysym::Down | Keysym::KP_Down => Some(line),
         Keysym::Up | Keysym::KP_Up => Some(-line),
@@ -1239,8 +1238,10 @@ impl Compositor {
             _ => {}
         }
         let shown = self.cards.about.shown.as_mut();
-        let page = shown.as_deref().map_or(0.0, About::page);
-        let by = about_scroll(keysym, page);
+        let far = shown
+            .as_deref()
+            .map_or((0.0, 0.0), |about| (about.line(), about.page()));
+        let by = about_scroll(keysym, far);
         let _ = shown.zip(by).map(|(about, by)| about.scroll(by));
         by.is_some()
     }

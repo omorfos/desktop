@@ -5995,11 +5995,17 @@ impl About {
         self.scrolled = (self.scrolled + by).clamp(0.0, f64::from(hidden));
     }
 
+    /// How far a line of what it lists is, as an arrow scrolls it.
+    pub(crate) fn line(&self) -> f64 {
+        f64::from(paint::about_row(&self.theme))
+    }
+
     /// How far a page of what it lists is: all that is shown of it, less a
     /// line, so that the last line of one page is the first of the next.
     pub(crate) fn page(&self) -> f64 {
-        let lines = self.shown.size.height.saturating_sub(paint::ABOUT_ROW);
-        f64::from(lines.max(paint::ABOUT_ROW))
+        let line = paint::about_row(&self.theme);
+        let lines = self.shown.size.height.saturating_sub(line);
+        f64::from(lines.max(line))
     }
 
     /// It, then the shadow under it, as see-through as `opacity` says;
