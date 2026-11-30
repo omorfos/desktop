@@ -64,6 +64,9 @@ four groups, as they are bound; asked again, or at Escape, it goes.**
   was painted with, while it is up.
 - **Where it is.** In the built-in root menu, as "Keyboard shortcuts",
   after "About omorfos"; `show_keys` has no key until one is chosen.
+  Taken out of the root menu again on 30 November 2026, by the
+  maintainer's word, as not needed there for now: `show_keys` is offered
+  by nothing built in until a key or an entry of `menu.yaml` is given it.
 
 ## Consequences
 

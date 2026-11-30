@@ -46,16 +46,6 @@ a known gap.
   the one that had it keeps it. Let go there: it glides back to its place
   in the strip, and the pointer picks windows again.
 
-- **The keys drawn as keys (#249).** "Keyboard shortcuts" in the root
-  menu: each key is in a small box of its own, Super, Ctrl, Alt, Shift and
-  the arrows by the signs the menus use, and other keys by the name on
-  them, as Enter, Page Down or Print Screen, letters in capitals, as
-  ⌘ C, X, V, Z for copying. In Polish the space bar is "Spacja". The
-  menus name keys the same way: Super+Enter beside Terminal, not a sign.
-  In both schemes the boxes stand out from the card and what is on them
-  reads easily. With `dialog.about > kbd { background: red; }` in
-  `theme.css`, the boxes are red.
-
 - **A still pointer in the launcher (#180, finding 20).** Open the
   launcher, rest the pointer just below its field, and type a letter so
   that the list grows under the pointer: no row is lit, and Enter starts
@@ -86,19 +76,10 @@ a known gap.
 
 - **Copying said as it is typed (#254).** With `defaults: ordinary` in
   `keys.yaml`, start the welcome card (`omorfos-welcome`): it says
-  "Ctrl+c, x, v, z" for copying, not Super's. So does "Keyboard
-  shortcuts" in the root menu. With the Mac's way and
+  "Ctrl+c, x, v, z" for copying, not Super's. So does the card of the
+  keys, from `omorfosctl action show_keys`. With the Mac's way and
   `keyboard: { super_as_ctrl: false }` in `config.yaml`, neither says
   either.
-
-- **The keys that matter (#147).** "Keyboard shortcuts" in the root menu
-  shows a card like "About", headed so, with the keys in four groups:
-  programs and windows, workspaces, the screen, the session; each key as
-  `keys.yaml` writes it, and what it does. With it shown, change a key in
-  `keys.yaml` and save: the card changes at once. Put
-  `defaults: ordinary` there and it lists the ordinary way's keys. "About
-  omorfos" from the menu takes its place; Escape puts it away. In Polish
-  (`LANG=pl_PL.UTF-8`) it is "Skróty klawiszowe".
 
 ## Where this is going
 
@@ -1699,7 +1680,8 @@ the first than on the last.
       shown: no window sees a key, a binding still works; and it is put
       away when the session is locked.
 - [x] A card of the keys that matter (#147, ADR 120): `show_keys`, in the
-      root menu as "Keyboard shortcuts" and with no key of its own,
+      root menu as "Keyboard shortcuts" until 30 November 2026, when it
+      was taken out as not needed there for now, and with no key of its own,
       shows "About"'s card with the keys of the guide's first page in four
       groups, as they are bound, painted again as they change while it is
       up; "About" and it take each other's place. It is drawn with

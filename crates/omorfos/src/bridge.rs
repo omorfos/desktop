@@ -111,7 +111,7 @@ pub fn rules(rules: &Rules) -> Vec<Rule> {
 
 /// The messages the entries of the built-in root menu are said by, in its
 /// order.
-const BUILT_IN: [&str; 14] = [
+const BUILT_IN: [&str; 13] = [
     "run",
     "browser",
     "files",
@@ -120,7 +120,6 @@ const BUILT_IN: [&str; 14] = [
     "settings",
     "stay-awake",
     "about-omorfos",
-    "keyboard-shortcuts",
     "lock-screen",
     "sleep",
     "log-out-session",
@@ -856,7 +855,6 @@ bindings:
                 "Ustawienia",
                 "Nie usypiaj",
                 "O omorfos",
-                "Skróty klawiszowe",
                 "Zablokuj ekran",
                 "Uśpij",
                 "Wyloguj\u{2026}",

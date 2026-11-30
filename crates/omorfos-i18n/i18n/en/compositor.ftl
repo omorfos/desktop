@@ -224,7 +224,6 @@ editor = Editor
 settings = Settings
 stay-awake = Stay awake
 about-omorfos = About omorfos
-keyboard-shortcuts = Keyboard shortcuts
 lock-screen = Lock screen
 sleep = Sleep
 log-out-session = Log out…

@@ -169,7 +169,6 @@ editor = Edytor
 settings = Ustawienia
 stay-awake = Nie usypiaj
 about-omorfos = O omorfos
-keyboard-shortcuts = Skróty klawiszowe
 lock-screen = Zablokuj ekran
 sleep = Uśpij
 log-out-session = Wyloguj…
