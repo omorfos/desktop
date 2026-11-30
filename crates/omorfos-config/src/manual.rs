@@ -12,6 +12,7 @@ use omorfos_ipc::actions::TOLD;
 use omorfos_ipc::manual::Page;
 use serde_json::Value;
 
+use crate::completion::Worded;
 use crate::schema::root;
 use crate::{Action, General, Keys, Menu, MenuItem, Part, Rules};
 
@@ -450,13 +451,18 @@ impl Entries {
 
     /// The keys that may be given one value written as a word, but for
     /// those in a list or under a name of the user's own, which a path
-    /// cannot reach; each with the words it may be given, where they are
-    /// few: the names of its values, and `true` and `false`.
-    pub(crate) fn worded(self) -> Vec<(String, Vec<String>)> {
+    /// cannot reach; each with what it is and the words it may be given,
+    /// where they are few: the names of its values, and `true` and `false`.
+    pub(crate) fn worded(self) -> Vec<Worded> {
         let reached = |path: &String| !path.contains("[]") && !path.contains(".*");
         let worded = self.0.into_iter();
         let worded = worded.filter(|(path, key)| key.worded && reached(path));
-        worded.map(|(path, key)| (path, key.words())).collect()
+        let worded = worded.map(|(name, key)| Worded {
+            words: key.words(),
+            what: key.description,
+            name,
+        });
+        worded.collect()
     }
 }
 
@@ -479,11 +485,12 @@ impl Key {
                 .any(is);
     }
 
-    /// The words it may be given, where they are few.
-    fn words(&self) -> Vec<String> {
-        let named = self.values.iter().map(|(value, _)| value.clone());
+    /// The words it may be given, where they are few, each with what it
+    /// means, or nothing where that is not said.
+    fn words(&self) -> Vec<(String, String)> {
         let truth = ["true", "false"].into_iter().filter(|_| self.boolean);
-        named.chain(truth.map(str::to_owned)).collect()
+        let truth = truth.map(|word| (word.to_owned(), String::new()));
+        self.values.iter().cloned().chain(truth).collect()
     }
 
     /// Notes what `schema`, one of the shapes the key's value may take,

@@ -40,6 +40,11 @@ packaging, as the manual pages are.**
   as a word after `config set`, and after each its values by name, or
   `true` and `false`. A key in a list, or under a name of the user's own,
   is left out, as a path cannot reach it.
+- **A key, and a value by name, are told by the first sentence their
+  schema says them in**, on one line without its full stop, where the
+  shell shows what a word is, as `git`'s completions are in zsh and fish;
+  as are the words an action takes. More than a sentence would not fit on
+  the line; the manual page says the rest.
 - **Only words every shell reads as themselves** are offered: letters,
   digits, `_`, `.`, `+` and `-`. Making a script fails on any other, as
   bash would split it and zsh read a `:` in it as the start of what it

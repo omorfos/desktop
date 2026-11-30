@@ -29,7 +29,9 @@ a known gap.
   new bash, zsh and fish each: `omorfosctl ` and Tab offers its commands
   and options, zsh and fish each with what it does;
   `omorfosctl config set appearance.sch` and Tab completes the key, and
-  Tab again offers `dark`, `light` and `auto`;
+  Tab again offers `dark`, `light` and `auto`, in zsh and fish each with
+  what it means; `omorfosctl config set ` and Tab lists the keys, in zsh
+  and fish each with what it is;
   `omorfosctl action ti` and Tab gives `tile`, then `left`, `right`, `top`
   and `bottom`; `omorfosctl action spawn ` and Tab offers programs, as
   `foot`; `omorfosctl --socket /tm` and Tab completes a path, then
@@ -3630,7 +3632,9 @@ usage; there are no manual pages; the guide is `CONFIGURATION.md` alone):
 - [x] `omorfosctl` completes on Tab in bash, zsh and fish (#248, ADR
       124): its commands and options, the actions and the words they
       take, a program after `action spawn`, and the keys of `config.yaml`
-      after `config set` with their values; made from its `About` and the
+      after `config set` with their values, in zsh and fish each key and
+      value with the first sentence its schema says of it, and each command,
+      option and action with what it does; made from its `About` and the
       schemas by the test that makes the manual pages, kept in
       `completions/`, and installed by `make install`, the `.deb`, the AUR
       package and the release's tarball. The other programs' are still to

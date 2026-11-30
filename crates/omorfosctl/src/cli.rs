@@ -660,30 +660,29 @@ mod tests {
     /// start; the keys of `config.yaml` it sets, and their values.
     fn known() -> omorfos_ipc::completion::Offers {
         use omorfos_ipc::completion::Offer;
-        let words = |words: Vec<String>| {
-            Offer::Words(
-                words
-                    .into_iter()
-                    .map(|word| (word, String::new()))
-                    .collect(),
-            )
-        };
         let actions = omorfos_ipc::actions::TOLD.iter();
         let actions = actions.map(|told| (told.name.to_owned(), told.does.to_owned()));
         let mut known = vec![("action".to_owned(), Offer::Words(actions.collect()))];
         let worded = omorfos_config::completion::worded_actions().into_iter();
-        known.extend(worded.map(|(name, taken)| (format!("action {name}"), words(taken))));
+        known.extend(worded.map(|action| {
+            (
+                format!("action {}", action.name),
+                Offer::Words(action.words),
+            )
+        }));
         // An action that starts a program, as `spawn` does, takes its name.
         let starting = omorfos_ipc::actions::TOLD.iter();
         let starting = starting.filter(|told| told.takes.starts_with("PROGRAM"));
         known.extend(starting.map(|told| (format!("action {}", told.name), Offer::Programs)));
         let settable = omorfos_config::completion::settable();
-        let keys = settable.iter().map(|(key, _)| key.clone()).collect();
-        known.push(("config set".to_owned(), words(keys)));
-        let valued = settable
-            .into_iter()
-            .filter(|(_, values)| !values.is_empty());
-        known.extend(valued.map(|(key, values)| (format!("config set {key}"), words(values))));
+        let keys = settable
+            .iter()
+            .map(|key| (key.name.clone(), key.what.clone()));
+        known.push(("config set".to_owned(), Offer::Words(keys.collect())));
+        let valued = settable.into_iter().filter(|key| !key.words.is_empty());
+        known.extend(
+            valued.map(|key| (format!("config set {}", key.name), Offer::Words(key.words))),
+        );
         known
     }
 
