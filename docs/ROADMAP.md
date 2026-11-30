@@ -46,6 +46,20 @@ a known gap.
   drag it, and the window above grows or shrinks with it. Fill all four
   parts: every line is drawn whole, as before.
 
+- **One heading for a section (#277, ADR 123, step 2).** Open the
+  launcher and type `f`: Top hit and Programs are small, dim and a little
+  heavy, not in capitals; Programs has clearly more room above it than
+  below, so that it reads as the head of the rows under it; Top hit sits
+  close under the field. Type enough that the list scrolls, and scroll
+  it a line at a time with the wheel: with Programs at the top of the
+  list, it sits as close under the field as Top hit does, and the
+  launcher is as tall as with Top hit there; with a row at the top and
+  Programs under it, the launcher is 12 taller, gliding to it, as it
+  grows with what is in sight. Say whether that is too much. Open
+  "About": This computer, Built in and the rest are headed the same,
+  each set apart from what is above it by the room over its heading.
+  The card of the keys (`Super+?`) the same for its groups.
+
 - **Text too large for a row makes it taller (#277, ADR 123, step 1).**
   Put `* { font-size: 22pt; }` in `theme.css`. Open the launcher and
   type `f`: the field, the headings Top hit and Programs, and each row's
@@ -1510,7 +1524,9 @@ the first than on the last.
             no less than the theme says, each in whichever state it is
             drawn in is largest: the launcher's, the welcome card's,
             "About"'s and the card of the keys'.
-      - [ ] One heading for a section.
+      - [x] One heading for a section: the launcher's, and "About"'s
+            and the card of the keys' in a part of their own,
+            `dialog.about > heading.section`.
       - [ ] The lit row tinted and ringed, `--accent-tint` at 12%, and
             the key of Enter on what it takes.
       - [ ] The line at the foot of the launcher, and a key in a
