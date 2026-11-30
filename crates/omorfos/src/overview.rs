@@ -1024,6 +1024,9 @@ impl Compositor {
             Some(Closing::Workspace(_)) => (under, looking.hovered),
             None => (under, strip.or(adding)),
         };
+        // Nor a window picked under it, as letting go there does nothing
+        // to the window (#268).
+        let under = under.filter(|_| !lifted);
         looking.picked = under.or(looking.picked);
         looking.hovered = strip;
         true
@@ -1404,6 +1407,11 @@ impl Compositor {
         };
         let mut stacked: Vec<&Card> = cards.iter().collect();
         stacked.sort_by_key(|card| height(card.window));
+        // A workspace carried along the strip over everything, the windows
+        // among them, wherever the pointer takes it (#268).
+        let strip = (output, looking, drawn);
+        let pass = (view, open, screen);
+        self.strip_elements(renderer, strip, pass, true, (elements, panes));
         // A button to close the window under the pointer, and the workspace
         // in the strip under it while there are others, over them, as much
         // as there is of each to see as it comes and goes.
@@ -1462,12 +1470,7 @@ impl Compositor {
                 self.picture_elements(renderer, fading, exact(rect), pass, (elements, panes));
             }
         }
-        self.strip_elements(
-            renderer,
-            (output, looking, drawn),
-            (view, open, screen),
-            (elements, panes),
-        );
+        self.strip_elements(renderer, strip, pass, false, (elements, panes));
         // The screen behind, dimmed, and blurred if the theme says so.
         let scale = view.scale.factor();
         let dim = &self.cards.overview.dim;
@@ -1487,32 +1490,27 @@ impl Compositor {
     }
 
     /// Adds the overview's strip of workspaces, `looking` as `drawn` has it,
-    /// on `output`, as open as `open`: each workspace, the one under the
-    /// pointer with a button to close it while there are others, and the
-    /// overview is open the whole way; and after them, the button that
-    /// makes a new one.
+    /// on `output`, as open as `open`: if `carried`, only the one carried
+    /// along it, if one is, to be drawn over all else; if not, each other
+    /// workspace, the one under the pointer with a button to close it while
+    /// there are others, and the overview is open the whole way, and after
+    /// them, the button that makes a new one.
     fn strip_elements<R>(
         &self,
         renderer: &mut R,
         (output, looking, drawn): (&Output, &Looking, &Drawn),
         (view, open, screen): (View, f32, bool),
+        carried: bool,
         (elements, panes): (&mut Vec<Element<R>>, &mut Vec<Pane>),
     ) where
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
     {
-        // One carried along the strip is drawn over the others: before
-        // them, as what comes first is drawn over what comes after.
         let lift = self.cards.overview.lifting.filter(|lift| lift.carried);
         let ids = self.strip_places(looking.output).into_iter();
-        let below = ids.map(|(.., id)| lift.is_none_or(|lift| lift.workspace != id));
-        let mut strip: Vec<_> = self
-            .strip(looking)
-            .into_iter()
-            .enumerate()
-            .zip(below)
-            .collect();
-        strip.sort_by_key(|(_, below)| *below);
+        let lifted = ids.map(|(.., id)| lift.is_some_and(|lift| lift.workspace == id));
+        let strip = self.strip(looking).into_iter().enumerate().zip(lifted);
+        let strip = strip.filter(|(_, lifted)| *lifted == carried);
         for ((at, (rect, index, _, shown)), _) in strip {
             let closing = Closing::Workspace(index);
             let seen = looking.close_seen(closing);
@@ -1535,7 +1533,8 @@ impl Compositor {
         }
         // After them, the button that makes a new workspace, while one can
         // be made.
-        let Some(add) = self.adder(looking) else {
+        let add = self.adder(looking).filter(|_| !carried);
+        let Some(add) = add else {
             return;
         };
         let hovered = looking.hovered == Some(self.overview_desktops(looking.output).len());

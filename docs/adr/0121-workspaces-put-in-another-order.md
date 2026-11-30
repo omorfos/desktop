@@ -140,3 +140,9 @@ the order, each name staying with its workspace.
 - Through a restart, each window says its desktop's name as well as its
   number, and the session the order of each screen's desktops (ADR 61),
   so that a window finds its desktop even if the order is lost.
+- Tried on real hardware, a workspace dragged over the windows laid out
+  below the strip went under them, and the window under it was picked,
+  its border lit as if letting go there would do something to it (#268).
+  Being "above the others" means above everything the overview draws:
+  the one dragged is drawn before the windows, and while it is dragged
+  the pointer picks no window, so that nothing but the strip answers it.

@@ -6,7 +6,7 @@ use std::time::Duration;
 use omorfos::Input;
 use omorfos_config::{Action, Along, Part, State, States, Theme};
 use omorfos_core::WindowId;
-use omorfos_core::geometry::Rect;
+use omorfos_core::geometry::{Point, Rect};
 use smithay::input::keyboard::Keycode;
 
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
@@ -665,6 +665,66 @@ fn a_workspace_carried_off_the_strip_or_at_escape_goes_back_and_nothing_is_gone_
         1,
         "nor gone to"
     );
+}
+
+#[test]
+fn a_workspace_carried_over_the_windows_is_drawn_over_them_and_picks_none_of_them() {
+    // Two windows on the workspace shown, "three" picked, as it has focus.
+    let mut session = Session::with_workspaces();
+    session.write_config(UNBLURRED.0, UNBLURRED.1);
+    session.compositor_mut().reload_config();
+    let mut client = session.connect();
+    session.open(&mut client, "one", (300, 200), RED);
+    session.compositor_mut().perform(&Action::NextWorkspace);
+    session.settle();
+    session.open(&mut client, "two", (300, 200), BLUE);
+    session.open(&mut client, "three", (300, 200), GREEN);
+    session.step();
+    open(&mut session);
+    let picked = |session: &Session| shown(session).and_then(|(_, picked)| picked);
+    assert_eq!(picked(&session).as_deref(), Some("three"));
+
+    // The first workspace carried down the screen, over "two".
+    let first = strip_now(&session)[0];
+    pointer(&mut session, middle(first), Some(true));
+    let (x, y) = middle(first);
+    pointer(&mut session, (x + 20, y + 20), None);
+    let two = place(&session, "two");
+    pointer(&mut session, middle(two), None);
+    session.advance(GLIDE);
+    let overviewed = session.compositor().overview_layout().unwrap();
+    assert_eq!(overviewed.hovered, None, "nothing lit in the strip");
+    assert_eq!(
+        picked(&session).as_deref(),
+        Some("three"),
+        "nor a window picked under it"
+    );
+
+    // Its border is drawn where it is over "two", and not "two" over it.
+    let carried = strip_now(&session)[0];
+    assert_eq!(middle(carried), middle(two), "about the pointer");
+    let (_, y) = middle(carried);
+    let edge = carried.origin.x;
+    assert!(
+        two.contains(Point::new(edge, y)),
+        "its edge over two: {carried:?} {two:?}"
+    );
+    let frame = session.draw();
+    assert_eq!(
+        frame.at(edge, y),
+        border(Part::OverviewWorkspace, States::NONE),
+        "its edge, over the window"
+    );
+
+    // Let go there, it goes back, and the window picked is as it was.
+    pointer(&mut session, middle(two), Some(false));
+    session.advance(GLIDE);
+    assert_eq!(strip_now(&session)[0], first);
+    assert_eq!(picked(&session).as_deref(), Some("three"));
+    // And the pointer picks the window under it again.
+    let (x, y) = middle(two);
+    pointer(&mut session, (x + 2, y), None);
+    assert_eq!(picked(&session).as_deref(), Some("two"));
 }
 
 #[test]

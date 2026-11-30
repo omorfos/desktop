@@ -39,12 +39,12 @@ a known gap.
   `omorfosctl action restart_compositor`: the order and each window are
   as they were. Log out and in: the order is `config.yaml`'s again.
 
-- **Titlebar buttons follow the setting (#205).** Log out and in, so
-  that Ghostty's service starts afresh with the session: a Ghostty window
-  has its buttons where `appearance.buttons` says, and not GNOME's
-  close alone at the right. With foot open, change `appearance.buttons`
-  from `left` to `right` and back: foot's titlebar follows at once,
-  without its window being touched.
+- **A workspace dragged over the windows (#268).** In the overview, with
+  two windows on the workspace shown, drag a workspace from the strip
+  down over one of the windows: it is drawn over the window, not under
+  it, and that window does not take the lit border of the one picked;
+  the one that had it keeps it. Let go there: it glides back to its place
+  in the strip, and the pointer picks windows again.
 
 - **A still pointer in the launcher (#180, finding 20).** Open the
   launcher, rest the pointer just below its field, and type a letter so
