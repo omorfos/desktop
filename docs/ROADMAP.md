@@ -59,8 +59,22 @@ a known gap.
   With `appearance: { key_names: words }` the keys are written in the
   words, Enter, Down, Escape, with no boxes; in Polish the arrows are
   said in Polish, and the rest of the line in English until it is
-  translated. Point at the launcher with nothing typed: the modes are
-  shown at the foot in its place, until they move over the launcher.
+  translated. Press Up from the field: the line says Go to mode, Move
+  and Back.
+
+- **The modes over the launcher (#277, ADR 123, step 5).** Open the
+  launcher and leave the pointer where it is: no modes. Move it over the
+  launcher: a pill of glass 8 over its top, in the middle, All lit,
+  Programs with its key; the launcher no taller, and they stay as you
+  type. Move up across the gap onto them: they stay, and the mode under
+  the pointer is tinted; a click goes to it, keeping what is typed. Move
+  off both: they go after about a third of a second, fading. A click in
+  the gap closes the launcher. Press Up from the field: the modes with a
+  ring round the one shown, Left and Right move it, Enter goes, Escape
+  and Down go back; Up held through the list stops at the field. With
+  two screens, open it on one, move the pointer to the other and press
+  Up: the modes are over the launcher, not under the pointer. At scale 2
+  on a small screen, no modes, and Up does nothing.
 
 - **The row lit, and the key of Enter (#277, ADR 123, step 3).** Open
   the launcher and type `f`: the top hit is outlined in the accent, with
@@ -1564,7 +1578,7 @@ the first than on the last.
       - [x] The line at the foot of the launcher, and a key in a
             sentence drawn as the setting says: in the launcher's line;
             the cards' line at their foot comes with their step.
-      - [ ] The modes on glass of their own over the launcher, and Up
+      - [x] The modes on glass of their own over the launcher, and Up
             from the field.
       - [ ] The cards: their heads centred, the button that closes,
             Copy on its heading, their foot, the welcome card's steps,
