@@ -46,6 +46,22 @@ a known gap.
   drag it, and the window above grows or shrinks with it. Fill all four
   parts: every line is drawn whole, as before.
 
+- **The line at the launcher's foot (#277, ADR 123, step 4).** Open
+  the launcher: with nothing typed, there is no line at its foot. Type
+  `f`: under a hairline, Enter's key and Open, the key down and Move,
+  Esc and Clear, and at the right how many are found; press Down, and the
+  keys up and down and Move. Type a sum,
+  `6*7`: Enter's key says Copy the answer. Type `zzz`: Esc and Clear
+  alone, and 0 found. Open the programs' grid (`Super+1`): the four
+  arrows and Move, Esc and Back to all, and how many programs there are;
+  type a letter, and the key down alone, as Left and Right move in what
+  is typed.
+  With `appearance: { key_names: words }` the keys are written in the
+  words, Enter, Down, Escape, with no boxes; in Polish the arrows are
+  said in Polish, and the rest of the line in English until it is
+  translated. Point at the launcher with nothing typed: the modes are
+  shown at the foot in its place, until they move over the launcher.
+
 - **The row lit, and the key of Enter (#277, ADR 123, step 3).** Open
   the launcher and type `f`: the top hit is outlined in the accent, with
   the key of Enter, a box with the sign of Enter, at its right end, and
@@ -1545,8 +1561,9 @@ the first than on the last.
       - [x] The lit row tinted and ringed, `--accent-tint` at 12%, and
             the key of Enter on what it takes, by its sign or by its
             name as `appearance.key_names` says.
-      - [ ] The line at the foot of the launcher, and a key in a
-            sentence drawn as the setting says.
+      - [x] The line at the foot of the launcher, and a key in a
+            sentence drawn as the setting says: in the launcher's line;
+            the cards' line at their foot comes with their step.
       - [ ] The modes on glass of their own over the launcher, and Up
             from the field.
       - [ ] The cards: their heads centred, the button that closes,
