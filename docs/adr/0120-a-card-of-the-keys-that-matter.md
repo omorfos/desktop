@@ -68,6 +68,10 @@ four groups, as they are bound; asked again, or at Escape, it goes.**
   Taken out of the root menu again on 30 November 2026, by the
   maintainer's word, as not needed there for now: `show_keys` is offered
   by nothing built in until a key or an entry of `menu.yaml` is given it.
+  Then given `Super+?`, as `Super+Shift+slash`, in the Mac's way, the
+  same day, by the maintainer's word, as `?` asks for help in many
+  programs; the ordinary way leaves Super's chords to programs (ADR 101),
+  and has no key for it.
 
 ## Consequences
 

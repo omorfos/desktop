@@ -91,6 +91,11 @@ a known gap.
   arrows "Lewo", "Prawo", "Góra" and "Dół". A window's menu does the
   same.
 
+- **`Super+?` shows the keys.** Press Super, Shift and `/` together: the
+  card of the keys comes up; again, or Escape, and it goes. With
+  `defaults: ordinary` in `keys.yaml` the chord reaches the program
+  instead.
+
 ## Where this is going
 
 omorfos is small, fast and driven by text files, but what is being asked
@@ -1695,7 +1700,9 @@ the first than on the last.
       shows "About"'s card with the keys of the guide's first page in four
       groups, as they are bound, painted again as they change while it is
       up; "About" and it take each other's place. It is drawn with
-      "About"'s parts until it has its own (#180, finding 22).
+      "About"'s parts until it has its own (#180, finding 22). Given
+      `Super+?` (`Super+Shift+slash`) in the Mac's way on 30 November
+      2026; the ordinary way has no key for it.
 - [x] What says the keys follows them while it is shown (#148): a menu
       open as `keys.yaml` changes shows the keys at its rows' ends as they
       are bound now, and the welcome card its step of the keys. A step of

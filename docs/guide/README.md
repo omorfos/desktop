@@ -61,8 +61,9 @@ manual pages and `--help` are in English.
 | `Super+Ctrl+q` | Lock the screen |
 | `Super+Shift+q` | Log out, asking first |
 
-The `show_keys` action shows these, as they are bound now, once a key or
-an entry of `menu.yaml` is given it.
+`Super+Shift+slash`, which is `Super+?` on a US or Polish keyboard, shows
+these, as they are bound now; in the ordinary way, the `show_keys`
+action does, once a key or an entry of `menu.yaml` is given it.
 Every key there is before you write any is in the table of
 [the built-in bindings](keys.yaml.md#built-in-bindings), and what windows
 do with the pointer, as moving, resizing and tiling them, in

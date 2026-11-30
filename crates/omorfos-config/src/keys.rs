@@ -225,6 +225,9 @@ fn super_way() -> Vec<Binding> {
         bind("Super+Ctrl+q", Action::Lock),
         bind("XF86ScreenSaver", Action::Lock),
         bind("Super+Shift+q", Action::LogOut),
+        // Super with `?`, which Shift makes of `/` on a US or Polish
+        // keyboard, as `?` asks for help in many programs.
+        bind("Super+Shift+slash", Action::ShowKeys),
         bind("Print", Action::Spawn(Started::screenshot())),
         bind("Shift+Print", Action::Spawn(Started::screenshot_copied())),
         bind("Alt+Print", Action::Spawn(Started::screenshot_window())),
@@ -930,6 +933,7 @@ bindings:
         assert_eq!(action_for("Super+Ctrl+q"), Some(Action::Lock));
         assert_eq!(action_for("XF86ScreenSaver"), Some(Action::Lock));
         assert_eq!(action_for("Super+Shift+q"), Some(Action::LogOut));
+        assert_eq!(action_for("Super+Shift+slash"), Some(Action::ShowKeys));
         assert_eq!(action_for("Super+F1"), Some(Action::NextScreens));
         assert_eq!(action_for("XF86Keyboard"), Some(Action::NextLayout));
         // What the review left without a key: the next layout but on its
