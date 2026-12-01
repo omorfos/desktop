@@ -1630,7 +1630,7 @@ the first than on the last.
             17](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#17-what-the-dock-and-the-apps-need-is-built-twice-or-held-where-they-cannot-reach-it)).
       - [ ] Low, the mocks: in the apps' light scheme, red stays the dark scheme's ([finding
             18](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#18-in-the-apps-light-scheme-red-stays-the-dark-schemes)).
-      - [ ] Low, DESIGN.md: dESIGN.md still says a chosen row is the accent ([finding
+      - [x] Low, DESIGN.md: DESIGN.md still says a chosen row is the accent ([finding
             19](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#19-designmd-still-says-a-chosen-row-is-the-accent)).
 - [ ] A question's button as tall as its words everywhere, as the
       welcome card's is (ADR 123): the boxes that ask, the lock screen

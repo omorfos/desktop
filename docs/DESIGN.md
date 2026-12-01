@@ -270,12 +270,61 @@ made 24% on 28 November 2026.
 - Inside a surface, what the keyboard is on has a ring: 2 pixels of the
   accent, 2 pixels out from the thing. It shows when the keyboard is
   being used and not when the pointer is.
-- A row under the pointer is `--surface-raised`. A row that is chosen, or
-  that the keyboard is on, is the accent with `--on-accent`.
+- A row under the pointer is `--surface-raised`. In a menu, the row the
+  keyboard is on is the accent with `--on-accent`. In a list, as the
+  launcher's, the row that is lit is the accent's tint with a ring of 2
+  pixels of the accent inside its edge, its text in `--text`, so that a
+  program's picture keeps its colours; a tint alone, or a hairline, is
+  under 3 to 1 over glass
+  ([ADR 123](adr/0123-the-launcher-and-the-cards-drawn-anew.md)).
+- A list or a grid is one stop of Tab, walked by the arrows; Enter acts on
+  what is lit, as the launcher's are. Its row that is lit is kept in sight.
+- Escape undoes the innermost thing first: a tooltip
+  ([ADR 117](adr/0117-a-tooltip-stays-goes-at-escape-and-is-shown-to-the-keyboard.md)),
+  then a menu, then what was typed in a search, then a mode, then the card
+  or the launcher itself. Whatever takes the keyboard gives it back on
+  Escape alone.
 - What takes no key and no press for now is `:disabled`: its text in
   `--text-dim`, on nothing picked out, the button that goes on as well,
   as the box that asks for a password is while what was typed is checked.
   Dim text is still read at 4.5 to 1, so what it says can be read.
+
+## Lists, fields and cards
+
+What the launcher and the cards do, and every part that has the same
+pieces is to do the same, so that the hand learns them once.
+
+- **A list** has its labels at the left, in Inter, and its figures at the
+  right, in JetBrains Mono: sizes, counts, versions, what a computer is.
+  In a card, its rows stand under hairlines of `--edge`; in the launcher,
+  where the rows are what is chosen, they have none. A heading over a part of
+  it is a caption, 9pt at 600, in `--text-dim`, with more room above it
+  than below.
+- **Emptiness, failure and overflow are said in words.** A list with
+  nothing in it says so, as the launcher's "Nothing matches"; a list
+  never shows a blank where there is nothing.
+- **A list that changes as it is looked at,** as of what is running,
+  never moves a row from under the pointer or the keyboard, keeps the
+  row the keyboard is on as it changes, and can be held still.
+- **What is folded away**, as a sidebar shut, is no stop of Tab.
+- **A field's caption** says what to type, in `--text-dim`. It stays while
+  the field has the keyboard, until the first character is typed, and
+  comes back as the field is emptied.
+- **A wrong answer is said until the person acts on it**, by typing
+  again or moving away; it never goes by itself, nor with a key let go.
+  Said to a screen reader, it is said once, as it happens; so is any
+  state that changes, as Caps Lock, never again at every key.
+- **A card**, as "About", the card of the keys and the welcome card are
+  ([ADR 123](adr/0123-the-launcher-and-the-cards-drawn-anew.md),
+  [ADR 126](adr/0126-the-welcome-card-is-the-compositors.md)), has three
+  parts on thick glass: its head, in the middle, clear of its corners,
+  with the titlebar's red bead that closes it in the corner
+  `appearance.buttons` names, in a box of 32 to press; its body, in rows
+  and sections as a list's, what is long and secondary in a sunken box
+  that scrolls where the screen has the room for it; and its foot, under a
+  hairline from edge to edge, how it is put away at the left, its keys
+  drawn as keys, and its buttons at the right, the two standing in the
+  middle of the foot.
 
 ## Movement
 
@@ -391,6 +440,7 @@ reduced, through the settings portal, so that applications can match.
 11. Does a press on it act as the button is let go?
 12. What does it do at twice the text, and on a screen 384 units tall?
 13. What is a screen reader told of it, and when?
+14. Do its emptiness, its failure and its overflow each have words?
 
 ## How a part is redesigned
 
