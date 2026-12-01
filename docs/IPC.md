@@ -97,7 +97,7 @@ shows with black, and says `veiled` in the state once that is on every
 screen; it shows the locker again at the first thing it draws after the
 machine woke, so that a clock it showed as the machine went to sleep is never
 what the screen shows on waking
-([ADR 126](adr/0126-the-locker-covered-as-the-machine-sleeps.md)).
+([ADR 127](adr/0127-the-locker-covered-as-the-machine-sleeps.md)).
 Unlocked, it does nothing.
 
 After `"subscribe"` the connection carries updates only. Each update is the

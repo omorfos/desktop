@@ -1,4 +1,4 @@
-# 126. The locker covered as the machine sleeps
+# 127. The locker covered as the machine sleeps
 
 - Status: accepted
 - Date: 2026-12-01

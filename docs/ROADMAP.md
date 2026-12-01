@@ -3004,7 +3004,7 @@ Security:
       the timer the configuration's watcher wakes by (#283). What the
       screen showed as it went to sleep, shown again on waking before
       the lock screen has drawn, is covered with black before the
-      machine sleeps (#289, ADR 126). Not yet: a
+      machine sleeps (#289, ADR 127). Not yet: a
       change of the time zone alone, which sets no clock; and the panel's
       clock, which waits for its minute as the lock screen did.
 - [x] Low: the relay takes a version not offered

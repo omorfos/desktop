@@ -77,7 +77,7 @@ pub enum Request {
     /// black, so that what it showed is not what the screen shows on
     /// waking, and says so in [`State::veiled`] once that is on every
     /// screen. It shows the locker again at the first thing the locker
-    /// draws after the machine woke (ADR 126).
+    /// draws after the machine woke (ADR 127).
     Sleeping {
         /// About to sleep if `true`; woken if `false`.
         sleeping: bool,

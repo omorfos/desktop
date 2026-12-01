@@ -85,7 +85,7 @@ pub(crate) struct Lock {
 /// Whether what the locker shows is covered with black, as it is while
 /// the machine sleeps: what is on the screen as it goes to sleep is what
 /// it shows again on waking, before the locker has drawn anew, and the
-/// time among it would be wrong (ADR 126).
+/// time among it would be wrong (ADR 127).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Veil {
     /// Not covered.
