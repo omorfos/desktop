@@ -14,6 +14,7 @@ mod canvas;
 pub mod closing;
 pub mod field;
 mod glide;
+pub mod legend;
 mod motion;
 pub mod pressing;
 pub mod question;

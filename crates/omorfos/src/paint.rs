@@ -930,17 +930,10 @@ pub(crate) fn about(
     (canvas, below)
 }
 
-/// What is pressed to put a card away, as it is printed on the key, drawn
-/// as a key; and its name, where keys are named.
-const ESCAPE: (&str, &str) = ("Esc", "Escape");
-
 /// How tall the line at a card's foot is: a line of "About", or of the
 /// line's own words, or the key drawn in it, whichever is tallest.
 fn about_foot_tall(theme: &Theme) -> u32 {
-    let legend = theme.font(Part::AboutLegend, States::NONE).line();
-    let key = theme.style(Part::AboutLegendKey, States::NONE);
-    let keyed = theme.font(Part::AboutLegendKey, States::NONE).line() + key.inset().down();
-    about_row(theme).max(legend).max(keyed)
+    omorfos_ui::legend::tall(theme, about_row(theme))
 }
 
 /// Draws the line at a card's foot on `canvas`, from `top`, in the middle
@@ -954,47 +947,31 @@ fn about_foot(
     named: KeyNames,
     (left, top, room): (i32, i32, u32),
 ) {
-    let (legend, font) = (
-        theme.style(Part::AboutLegend, States::NONE),
-        theme.font(Part::AboutLegend, States::NONE),
-    );
-    let (key, key_font) = (
-        theme.style(Part::AboutLegendKey, States::NONE),
-        theme.font(Part::AboutLegendKey, States::NONE),
-    );
-    let (before, keyed, after) = match named {
-        KeyNames::Words => {
-            let said = words.say("put-away", &[("key", Value::Words(ESCAPE.1))]);
-            (said, None, String::new())
-        }
+    let said = put_away(words, named);
+    let place = (left, top, room, about_foot_tall(theme));
+    omorfos_ui::legend::paint(canvas, (text, theme), &said, place);
+}
+
+/// What the line at a card's foot says, in `words`: Escape drawn as a key
+/// where keys are drawn by their signs, as `named` has it, or its name in
+/// the words where they are named.
+fn put_away(words: &Words, named: KeyNames) -> omorfos_ui::legend::Said {
+    let escape = omorfos_ui::legend::ESCAPE;
+    match named {
+        KeyNames::Words => omorfos_ui::legend::Said {
+            before: words.say("put-away", &[("key", Value::Words(escape.1))]),
+            key: None,
+            after: String::new(),
+        },
         KeyNames::Signs => {
             let (before, after) = words.say_around_key("put-away");
-            (before, Some(ESCAPE.0), after)
+            omorfos_ui::legend::Said {
+                before,
+                key: Some(escape.0),
+                after,
+            }
         }
-    };
-    let boxed = keyed.map_or(0, |cap| text.measure(cap, key_font) + key.inset().across());
-    let (first, last) = (text.measure(&before, font), text.measure(&after, font));
-    let whole = first + boxed + last;
-    let end = left.saturating_add_unsigned(room);
-    let mut at = left + (room.saturating_sub(whole) / 2).cast_signed();
-    let tall = about_foot_tall(theme);
-    // Each part of it as far as there is room, and no further.
-    let put = |at: i32, wide: u32| (at, wide.min(end.saturating_sub(at).max(0).unsigned_abs()));
-    let (x, wide) = put(at, first);
-    text.draw(canvas, &before, (x, top, wide, tall), legend.color, font);
-    at = at.saturating_add_unsigned(first);
-    // Escape, drawn as a key, where keys are drawn by their signs.
-    if let Some(cap) = keyed {
-        let (x, wide) = put(at, boxed);
-        let high = key_font.line() + key.inset().down();
-        let down = top + (tall.saturating_sub(high) / 2).cast_signed();
-        let area = (x, down, wide, high);
-        canvas.draw_box(area, &key);
-        text.draw(canvas, cap, inset(area, key.inset()), key.color, key_font);
     }
-    at = at.saturating_add_unsigned(boxed);
-    let (x, wide) = put(at, last);
-    text.draw(canvas, &after, (x, top, wide, tall), legend.color, font);
 }
 
 /// Draws "About"'s own head on `canvas`, inside its padding from `left`
@@ -1845,7 +1822,10 @@ mod tests {
         let band = |from: u32| (from..from + row, across.clone());
         assert!(inked_rows(&canvas, ground, band(top)) + 2 >= rows_alone(TALL, heading));
         let foot = canvas.height() - style.inset().bottom - about_foot_tall(&large);
-        let help = words.say("put-away", &[("key", Value::Words(ESCAPE.1))]);
+        let help = words.say(
+            "put-away",
+            &[("key", Value::Words(omorfos_ui::legend::ESCAPE.1))],
+        );
         let legend = large.font(Part::AboutLegend, States::NONE);
         assert!(inked_rows(&canvas, ground, band(foot)) + 2 >= rows_alone(&help, legend));
         // "About"'s name, on the first of its two lines under the mark.
