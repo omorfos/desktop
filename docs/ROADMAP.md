@@ -25,6 +25,21 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **A state of any element further out (#301, ADR 110, step 2).** With
+  no `theme.css`, nothing looks other than it did. Then write, in
+  `theme.css`, `window:fullscreen titlebar tab { color: red; }`, and tile
+  two windows side by side: their titles red; float one, and its title
+  is as it was. `notification:hover > title { color: red; }`, and
+  `notify-send hello`: the title red while the pointer is on it. `menu >
+  item:checked > kbd { color: red; }`, and a window's menu: the keys of
+  "Keep above" red only while it is on. `launcher > modes > button:hover
+  > kbd { background: red; }`, and the launcher's modes under the
+  pointer: the key of the mode pointed at, red. `dialog.about > list:focus
+  > shade { color: red; }`, and "About", Shift+Tab: the shade at the foot
+  of its list red. `menu:state(closing) item { color: red; }` is refused,
+  with what to write instead, and the session goes on with the theme
+  before.
+
 - **"About", keys and the welcome card's heading (#277).** Build with
   `make nightly` and open "About": the pill beside omorfos says
   `nightly-` and the commit, where it said "Version 0.1.0"; a package
@@ -1550,12 +1565,20 @@ the first than on the last.
             web's states, matched once as the theme is loaded, a
             selector that reaches nothing an error naming what is near,
             and every theme renamed (#192).
-      - [ ] States at any depth, as `window:focus-within titlebar
-            controls button`, an element's looks capped at 4,096.
+      - [x] States at any depth, as `window:focus-within titlebar
+            controls button`, an element's looks capped at 4,096: every
+            state of an element further out that what is in it is drawn
+            in, but going and `::selection`, the cap held as the tree is
+            built (ADR 110, addendum of 1 December, #301).
       - [ ] `color` and the font inherited, `:root` an element above
             every surface, a `dialog` for each program that draws one,
             a notification's own `button`, and `::selection` an element
             of its own rather than a state of its field.
+- [ ] Known gaps in states further out, found in step 2 (#301): the
+      launcher's modes are laid out as wide as each button and its key
+      are in no state, so a theme that writes either wider while it is
+      shown, pointed at or has the keyboard, as `button:checked > kbd`
+      could before, has it run past the button's end.
 - [ ] The launcher and the cards drawn anew, from the maintainer's
       mockups (ADR 123, #277), in steps that can each be seen:
       - [x] Rows, fields and buttons as tall as their text needs, and
