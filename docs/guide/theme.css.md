@@ -58,7 +58,8 @@ it.
   --glass-thick-dim: rgba(16, 23, 47, 0.84); /* a titlebar, where focus is elsewhere */
   --shade: rgba(0, 0, 0, 0.16); /* over what scrolls, at an edge with more past it */
   --sunken: rgba(0, 0, 0, 0.14); /* what is set into a card, as a box that scrolls */
-  --scrollbar: rgba(255, 255, 255, 0.24); /* where in what scrolls one is */
+  --scrollbar: rgba(255, 255, 255, 0.5); /* where in what scrolls one is */
+  --scrollbar-hover: rgba(255, 255, 255, 0.72);
   /* What is the same for everything that floats, and for a window: the
    * hairline round it, and how far what is behind it is blurred where it
    * is glass. The hairline is light that can be seen through, so that it
@@ -908,12 +909,15 @@ dialog.about > list > shade {
 }
 /* The thin bar that says where in a card's list one is, at its right, while
  * the pointer is over the list and for a moment after it is scrolled by
- * any means (ADR 123). */
+ * any means (ADR 123); seen at 3 to 1, as what is pressed is, brighter
+ * under the pointer and brighter again while it is dragged. */
 dialog.about > list > scrollbar {
   min-width: 4px;
   background: var(--scrollbar);
   border-radius: 2px;
 }
+dialog.about > list > scrollbar:hover { background: var(--scrollbar-hover); }
+dialog.about > list > scrollbar:active { background: var(--text); }
 /* What the keyboard is on, after Tab, has a ring of the accent a little
  * way out from it, as a question's button has: Copy, and what a card
  * lists, which the keys of scrolling then scroll (ADR 123). */
@@ -985,7 +989,8 @@ light:
   /* A box set into a card is lighter than its cream: dim words are read on
    * the cream at no darker a ground. */
   --sunken: rgba(255, 255, 255, 0.5);
-  --scrollbar: rgba(12, 18, 38, 0.24);
+  --scrollbar: rgba(12, 18, 38, 0.5);
+  --scrollbar-hover: rgba(12, 18, 38, 0.72);
   --button-rim: rgba(12, 18, 38, 0.14);
   --edge: 1px solid rgba(12, 18, 38, 0.1); /* navy, on cream */
 }
@@ -1150,7 +1155,7 @@ before what is in them.
 | `dialog.about > legend > kbd` | — |
 | `dialog.about > list` | `:focus` |
 | `dialog.about > list > shade` | — |
-| `dialog.about > list > scrollbar` | — |
+| `dialog.about > list > scrollbar` | `:hover`, `:active` |
 | `dialog.about > item` | — |
 | `dialog.about > value` | — |
 | `dialog.about > version` | — |

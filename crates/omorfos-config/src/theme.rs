@@ -1944,6 +1944,41 @@ mod tests {
     }
 
     #[test]
+    fn the_bar_of_a_list_answers_the_pointer_and_is_seen_as_a_control_is() {
+        let pointed = States::NONE.with(State::Hovered);
+        let held = States::NONE.with(State::Pressed);
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let theme = Theme::parse_in("", scheme, Accent::default()).unwrap();
+            let bar = |states| theme.style(Part::AboutScrollbar, states).background;
+            // Lighter under the pointer, and again while held.
+            assert_ne!(bar(pointed), bar(States::NONE), "{scheme:?}");
+            assert_ne!(bar(held), bar(pointed), "{scheme:?}");
+            // In every state seen at 3 to 1 on the card and on the box set
+            // into it, over an ordinary ground and the worst (WCAG 1.4.11).
+            let worst = if theme.dark() {
+                Color::rgb(255, 255, 255)
+            } else {
+                Color::rgb(0, 0, 0)
+            };
+            let boxed = theme.style(Part::AboutBox, States::NONE).background;
+            for behind in [ORDINARY, worst] {
+                let card = ground_of(&theme, Part::About, States::NONE, behind);
+                for under in [card, over(boxed, card)] {
+                    for states in [States::NONE, pointed, held] {
+                        let ratio = over(bar(states), under).contrast(under);
+                        assert!(ratio >= 3.0, "{scheme:?} {states:?}: {ratio:.2} to 1");
+                    }
+                }
+            }
+        }
+        // A theme may say how it looks held.
+        let held_red = "dialog.about > list > scrollbar:active { background: #ff0000; }";
+        let theme = Theme::parse(held_red).unwrap();
+        let red = theme.style(Part::AboutScrollbar, held).background;
+        assert_eq!(red, Color::rgb(255, 0, 0));
+    }
+
+    #[test]
     fn the_built_in_theme_meets_the_contrast_the_design_language_asks() {
         for scheme in [Scheme::Dark, Scheme::Light] {
             for (name, accent) in ACCENTS {

@@ -288,7 +288,8 @@ pub enum Part {
     AboutShade,
     /// The thin bar that says where in a card's list one is, while the
     /// pointer is over it and for a moment after it is scrolled (ADR 123):
-    /// its ground and corners, and its `min-width`, how wide it is.
+    /// its ground and corners, and its `min-width`, how wide it is; under
+    /// the pointer, and held, as it is dragged.
     AboutScrollbar,
     /// A row of what a card lists, which has a line over it (ADR 123): its
     /// border, and its `height`, the least it is drawn.
@@ -899,6 +900,14 @@ impl Part {
                 }
             }
             Self::AboutList => &const { [own(State::Focused, 1, ":focus")] },
+            Self::AboutScrollbar => {
+                &const {
+                    [
+                        own(State::Hovered, 2, ":hover"),
+                        own(State::Pressed, 2, ":active"),
+                    ]
+                }
+            }
             Self::AboutClose => {
                 &const {
                     [
@@ -939,7 +948,6 @@ impl Part {
             | Self::MovingDetail
             | Self::MovingKey
             | Self::AboutShade
-            | Self::AboutScrollbar
             | Self::AboutItem
             | Self::AboutValue
             | Self::AboutVersion
