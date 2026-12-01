@@ -79,8 +79,12 @@ impl Compositor {
     /// Whether a card shown takes `keysym`, pressed with `held`: "About",
     /// or the card of the keys, or the welcome card (ADR 126).
     pub(crate) fn cards_take(&mut self, keysym: Keysym, held: Modifiers) -> bool {
-        let about = self.cards.about.asked.is_some();
-        about && self.about_takes(keysym, held) || self.welcome_takes(keysym, held)
+        // The card on top has the keys: "About", or the card of the keys,
+        // over the welcome card where both are shown.
+        if self.cards.about.asked.is_some() {
+            return self.about_takes(keysym, held);
+        }
+        self.welcome_takes(keysym, held)
     }
 
     /// Whether "About", shown, takes `keysym`, pressed with `held`: as

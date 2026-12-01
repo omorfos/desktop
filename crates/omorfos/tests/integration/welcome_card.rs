@@ -437,3 +437,33 @@ fn a_choice_config_yaml_cannot_take_leaves_it_as_it_was_and_is_said_on_the_card(
     assert_eq!(std::fs::read_to_string(&at).unwrap(), written);
     assert_ne!(pixels(&mut session, place), chosen, "why, said on the card");
 }
+
+#[test]
+fn under_the_card_of_the_keys_the_welcome_card_takes_neither_keys_nor_the_pointer() {
+    const YELLOW: u32 = 0xffff_ff00;
+    let rings = "dialog.about { background: #ff00ff; backdrop-filter: none; \
+                 box-shadow: none; }\n\
+                 dialog.welcome > thumbnail:focus, dialog.question > button:focus \
+                 { outline: 2px solid #00ffff; }\n";
+    let mut session = shown(rings);
+    let place = card(&mut session);
+    // On to the schemes, the ring on one of them.
+    for code in [key::RETURN, key::RETURN, key::UP] {
+        tap(&mut session, code);
+    }
+    let ring = ringed(&mut session, place);
+    // The card of the keys over it, by its binding.
+    session.compositor_mut().perform(&Action::ShowKeys);
+    session.settle();
+    tap(&mut session, key::RIGHT);
+    // Over the card of the keys, above where Next is under it: the arrow.
+    let themes =
+        session.install_cursors("default", &[("default", 8, GREEN), ("pointer", 8, YELLOW)]);
+    session.compositor_mut().set_cursor_themes(themes);
+    session.compositor_mut().show_pointer();
+    let (x, y) = next(place);
+    let over = crate::cursors::pointer_at(&mut session, x - 40, y);
+    tap(&mut session, key::ESCAPE);
+    assert_eq!(ringed(&mut session, place), ring, "the ring stayed");
+    assert_eq!(over, GREEN, "no hand over the card of the keys");
+}

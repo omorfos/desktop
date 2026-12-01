@@ -234,8 +234,11 @@ impl Compositor {
     }
 
     /// The pointer moved, to `position`, while the welcome card is shown.
+    /// Under "About" or the card of the keys, it is as if the pointer had
+    /// left it, the card on top having the pointer.
     pub(crate) fn point_welcome(&mut self, position: DomainPoint) {
-        let local = self.on_welcome(position);
+        let under = self.cards.about.asked.is_some();
+        let local = self.on_welcome(position).filter(|_| !under);
         self.drive_welcome(&mut |open, theme| {
             open.stale |= match local {
                 Some((x, y)) => open.card.point(x, y, theme),
@@ -278,9 +281,11 @@ impl Compositor {
 
     /// Whether `position` is on what of the welcome card a press does
     /// something with, for the pointer to be a hand over it.
+    /// None under "About" or the card of the keys.
     pub(crate) fn welcome_presses_at(&self, position: DomainPoint) -> bool {
         let theme = &self.store.current().theme;
-        let open = self.cards.welcome.open.as_ref();
+        let under = self.cards.about.asked.is_some();
+        let open = self.cards.welcome.open.as_ref().filter(|_| !under);
         let local = self.on_welcome(position);
         open.zip(local)
             .is_some_and(|(open, (x, y))| open.card.focus_at(x, y, theme).is_some())
