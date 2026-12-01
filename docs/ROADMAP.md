@@ -75,8 +75,8 @@ a known gap.
   box goes and the whole list scrolls as one, the mark kept as long as a
   few lines are left. The card of the keys: what each key does at the
   left, its keys at the right. The welcome card: its dots under each
-  step, its foot the put-away line at the left with Skip, Back and Next
-  at the right, its headings bold.
+  step, its foot the put-away line at the left with Back and Next at the
+  right, its headings bold.
   Every card's foot line at its left under a hairline. In the launcher:
   the top hit larger, icon 48 and its name bold; keys in one quiet look
   everywhere; faint dots between the foot's things, the count in a font
@@ -89,7 +89,7 @@ a known gap.
   size (`* { font-size: 22pt }` in `theme.css`), open the card of the
   keys: a row cut short shows all of itself under the pointer, and Tab
   rings it. The line at each card's foot wraps rather than being cut, in
-  Polish too, where Skip reads "Pomiń" whole. On the welcome card: the
+  Polish too, where Back reads "Wstecz" whole. On the welcome card: the
   keys step's rows and a picture's name cut short show whole the same
   way; the rows of applications are each a whole row; the picture in use
   has a tick in its corner, the ring only where the keyboard is; the mark
@@ -106,7 +106,7 @@ a known gap.
 - **The welcome card the compositor's (#277, ADR 126).** Log in with
   the state directory's `omorfos/welcomed` taken away: the card in the
   middle, on the same glass and in the same corners as "About", 740
-  wide. Move over Skip, Back and Next: each lit under the pointer, the
+  wide. Move over Back and Next: each lit under the pointer, the
   pointer a hand, and none left lit once the pointer is off the card.
   Tab: the bead ringed first, its ring inside the card's corner, then
   the choices and the buttons; a click takes the ring away, and no ring
@@ -134,7 +134,7 @@ a known gap.
   ring away. The card of the keys (`Super+Shift+/`) has the same bead,
   heading in the middle, foot and Tab, without Copy. Open the welcome
   card (`show_welcome`): the heading of each step in the middle, the
-  same bead closing it as Skip does, and at the foot the dots, those
+  same bead closing it, and at the foot the dots, those
   done filled, the one shown a wider pill of the accent, those to come
   hollow.
 

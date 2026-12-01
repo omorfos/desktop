@@ -291,7 +291,7 @@ key-right = Right
 
 ## The welcome card, shown at the first login and from the menu (ADR 126).
 welcome-title = Welcome to omorfos
-welcome-greeting = A few steps to make it yours. Each can be changed later, and Skip keeps everything as it is.
+welcome-greeting = A few steps to make it yours. Each can be changed later, and putting the card away keeps everything as it is.
 welcome-keys = The keys that matter
 welcome-scheme = Light or dark
 welcome-wallpaper = Wallpaper
@@ -314,7 +314,6 @@ welcome-music = Music
 welcome-video = Video
 welcome-none-set = None set
 welcome-chosen-elsewhere = These are chosen by the system for now; Settings will let you change them.
-welcome-skip = Skip
 welcome-back = Back
 welcome-next = Next
 welcome-finish = Finish

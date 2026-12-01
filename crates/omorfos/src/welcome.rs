@@ -43,7 +43,6 @@ pub(crate) fn said(words: &Words) -> Said {
         chosen_elsewhere: say("chosen-elsewhere"),
         none: say("none-set"),
         schemes: [say("dark"), say("light"), say("auto")],
-        skip: say("skip"),
         back: say("back"),
         next: say("next"),
         finish: say("finish"),
@@ -583,5 +582,9 @@ Icon=browser
         assert_eq!(said.finish, "Gotowe");
         assert_eq!(said.schemes[2], "Wraz z porą dnia");
         assert_eq!(super::said(&english()).title, "Welcome to omorfos");
+        // Its greeting names no button it has not: Skip is gone.
+        let greeting = (super::said(&english()).greeting, said.greeting);
+        assert!(!greeting.0.contains("Skip"), "{}", greeting.0);
+        assert!(!greeting.1.contains("Pomiń"), "{}", greeting.1);
     }
 }

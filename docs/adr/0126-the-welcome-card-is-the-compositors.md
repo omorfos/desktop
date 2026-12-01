@@ -54,8 +54,8 @@ its shades and its bar, and what the pointer is over.**
   file `welcomed` is in the session's state directory, the same file
   as before, so that whoever closed it is not greeted again; and from
   `show_welcome` and the menu. Asked for while it is shown, it stays,
-  so that a step half done is not lost. Closing it, by Skip, Finish,
-  its button, Escape or a press beside it, marks it closed.
+  so that a step half done is not lost. Closing it, by Finish, its
+  button, Escape or a press beside it, marks it closed.
 - **The compositor writes `config.yaml` for it, and only so**: through
   `omorfos_config::edit` alone (ADR 81), only on a person's own choice
   on the card, only the keys and values the card offers, on the
@@ -118,3 +118,11 @@ The alternatives were to put the card away, which loses the step and
 marks it closed for something the user did not mean to close; and to
 have it take only its own keys once something else has the keyboard,
 which leaves a card over the window being typed into.
+
+## Addendum: no Skip
+
+Asked by the maintainer on 1 December 2026, trying the card: Skip did
+what the bead in its corner, Escape and a press beside it already do,
+which the line at its foot says, and took room from Back and Next. It
+is gone; the foot has Back and Next alone, the line's words running as
+far as Back's place. This undoes ADR 123's "Skip stays where it is".

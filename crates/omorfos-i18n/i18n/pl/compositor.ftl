@@ -226,7 +226,7 @@ key-left = Lewo
 key-right = Prawo
 
 welcome-title = Witaj w omorfos
-welcome-greeting = Kilka kroków, by urządzić go po swojemu. Każdy można później zmienić, a Pomiń zostawia wszystko tak, jak jest.
+welcome-greeting = Kilka kroków, by urządzić go po swojemu. Każdy można później zmienić, a zamknięcie karty zostawia wszystko tak, jak jest.
 welcome-keys = Najważniejsze klawisze
 welcome-scheme = Jasny czy ciemny
 welcome-wallpaper = Tapeta
@@ -247,7 +247,6 @@ welcome-music = Muzyka
 welcome-video = Wideo
 welcome-none-set = Nie ustawiono
 welcome-chosen-elsewhere = Na razie wybiera je system; Ustawienia pozwolą je zmienić.
-welcome-skip = Pomiń
 welcome-back = Wstecz
 welcome-next = Dalej
 welcome-finish = Gotowe

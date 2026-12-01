@@ -13,7 +13,7 @@ written, so the desktop behind the card changes at once; and the keys it
 shows are as `keys.yaml` binds them, said as the card of the keys says
 them, with the key that shows them all. Next goes on and Back goes back;
 the arrows, Tab and Enter, or the pointer, choose, Up and Down a row at a
-time among the wallpapers. Skip, its button that closes it in its top
+time among the wallpapers. Its button that closes it in its top
 corner, on the side `appearance.buttons` puts a titlebar's, Escape, a
 click beside it, or Finish on the last step closes it, keeping what was
 chosen, and it is not shown at a login again: the session's state

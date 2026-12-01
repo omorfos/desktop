@@ -252,9 +252,11 @@ fn a_scheme_chosen_is_saved_to_config_yaml_keeping_what_else_it_says() {
     assert!(written.contains("scheme: light"), "{written}");
 }
 
-/// Whether the card is shown, on its magenta ground, in the middle.
+/// Whether the card is shown, on its magenta ground: in its padding at its
+/// left, half way down, where no words of it reach, the card 740 wide in
+/// the middle.
 fn on_screen(session: &mut Session) -> bool {
-    session.draw().at(SCREEN.0 / 2, SCREEN.1 / 2) == MAGENTA
+    session.draw().at(SCREEN.0 / 2 - 740 / 2 + 8, SCREEN.1 / 2) == MAGENTA
 }
 
 #[test]
