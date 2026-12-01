@@ -1681,6 +1681,26 @@ the first than on the last.
                   9](reviews/2026-12-01-the-welcome-card.md#9-the-same-keys-are-said-otherwise-than-on-the-card-of-the-keys-and-nothing-says-which-key-shows-them-all)).
             - [x] Low: the wallpapers have no names ([finding
                   10](reviews/2026-12-01-the-welcome-card.md#10-the-wallpapers-have-no-names)).
+- [ ] What the [review of the three cards](reviews/2026-12-01-the-three-cards.md)
+      found, once the welcome card is the compositor's:
+      - [ ] Medium: a row cut short on the card of the keys or the welcome card cannot be read whole ([finding
+            1](reviews/2026-12-01-the-three-cards.md#1-a-row-cut-short-on-the-card-of-the-keys-or-the-welcome-card-cannot-be-read-whole-as-on-about-it-can)).
+      - [ ] Medium: at twice the size the line that says how a card is put away is cut, and Polish "Pomiń" too ([finding
+            2](reviews/2026-12-01-the-three-cards.md#2-at-twice-the-size-the-line-that-says-how-a-card-is-put-away-is-cut-and-polish-pomiń-too)).
+      - [ ] Medium: at twice the size the welcome card's rows of applications are shorter than their text ([finding
+            3](reviews/2026-12-01-the-three-cards.md#3-at-twice-the-size-the-welcome-cards-rows-of-applications-are-shorter-than-their-text)).
+      - [ ] Medium: the welcome card keeps the keyboard while the keys it teaches open what is to be typed into ([finding
+            4](reviews/2026-12-01-the-three-cards.md#4-the-welcome-card-keeps-the-keyboard-while-the-keys-it-teaches-open-what-is-to-be-typed-into)).
+      - [ ] Low: with the card of the keys over the welcome card, the welcome card under it still answers ([finding
+            5](reviews/2026-12-01-the-three-cards.md#5-with-the-card-of-the-keys-over-the-welcome-card-the-welcome-card-under-it-still-answers)).
+      - [ ] Low: on the pictures, the one in use and the one the keyboard is on look nearly alike ([finding
+            6](reviews/2026-12-01-the-three-cards.md#6-on-the-pictures-the-one-in-use-and-the-one-the-keyboard-is-on-look-nearly-alike)).
+      - [ ] Low: Shift and Tab, as a step opens, goes to Back, not to the last stop as on "About" ([finding
+            7](reviews/2026-12-01-the-three-cards.md#7-shift-and-tab-as-a-step-opens-goes-to-back-not-to-the-last-stop-as-on-about)).
+      - [ ] Low: why a choice was refused is said in English in a Polish sentence, and the mark is always dark ([finding
+            8](reviews/2026-12-01-the-three-cards.md#8-why-a-choice-was-refused-is-said-in-english-in-a-polish-sentence-and-the-mark-is-always-dark)).
+      - [ ] Low: on a screen narrower or shorter than the welcome card, part of it is off the screen ([finding
+            9](reviews/2026-12-01-the-three-cards.md#9-on-a-screen-narrower-or-shorter-than-the-welcome-card-part-of-it-is-off-the-screen)).
 - [ ] A question's button as tall as its words everywhere, as the
       welcome card's is (ADR 123): the boxes that ask, the lock screen
       and the notifications each size theirs from the theme's `height`
