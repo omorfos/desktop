@@ -89,6 +89,8 @@ pub enum Key {
 enum Spot {
     Mode(View),
     Row(usize),
+    /// Escape, drawn as a key at the right end of the field.
+    Escape,
 }
 
 /// What the launcher shows: everything it finds, or one mode's own.
@@ -416,7 +418,10 @@ const UP_KEY: Named = Named::Sign(Sign::Up, Some("key-up"), "Up");
 const DOWN_KEY: Named = Named::Sign(Sign::Down, Some("key-down"), "Down");
 const LEFT_KEY: Named = Named::Sign(Sign::Left, Some("key-left"), "Left");
 const RIGHT_KEY: Named = Named::Sign(Sign::Right, Some("key-right"), "Right");
-const ESCAPE_KEY: Named = Named::Printed("Esc", "Escape");
+const ESCAPE_KEY: Named = Named::Printed(ESCAPE.0, ESCAPE.1);
+
+/// Escape as it is printed on the key, short, and its name, whole.
+const ESCAPE: (&str, &str) = ("Esc", "Escape");
 
 /// How far apart what the line at the foot says of each key is.
 const LEGEND_APART: u32 = 16;
@@ -1343,6 +1348,8 @@ impl Picker {
     ) -> Option<Spot> {
         if modes {
             self.mode_at(x, y, theme, text).map(Spot::Mode)
+        } else if self.on_escape((x, y), theme, text) {
+            Some(Spot::Escape)
         } else {
             self.row_at(x, y, theme).map(Spot::Row)
         }
@@ -1386,6 +1393,12 @@ impl Picker {
     /// row it holds that until the button is let go (ADR 113).
     /// `text` measures what is typed.
     pub fn click(&mut self, x: i32, y: i32, theme: &Theme, text: &mut Text) -> Outcome {
+        // Escape at the end of the field is pressed as it is let go.
+        if self.on_escape((x, y), theme, text) {
+            self.dragging = false;
+            self.pressing.press(Some(Spot::Escape));
+            return Outcome::Stay;
+        }
         let (left, top, width, height) = self.layout(theme).input;
         let across = x.checked_sub(left).and_then(|x| u32::try_from(x).ok());
         let down = y.checked_sub(top).and_then(|y| u32::try_from(y).ok());
@@ -1413,6 +1426,8 @@ impl Picker {
                 self.chosen = row;
                 self.start()
             }
+            // As Escape: what is typed goes, and then the launcher closes.
+            Some(Spot::Escape) => self.key(Key::Escape),
             Some(Spot::Mode(_)) | None => Outcome::Stay,
         }
     }
@@ -1432,19 +1447,65 @@ impl Picker {
 
     /// Where what is typed is written: the field less its padding and its
     /// border.
-    fn typed_area(&self, theme: &Theme) -> Area {
+    fn typed_area(&self, theme: &Theme, text: &mut Text) -> Area {
         let input = theme.style(Part::LauncherInput, States::NONE);
         let inside = inset(self.layout(theme).input, input.inset());
         // After the mode's sign, half as tall as the field, and the room
-        // beside it.
-        inset(inside, on_the_left(inside.3 / 2 + GAP))
+        // beside it; and short of Escape at its end, and the room before it.
+        let (left, top, room, tall) = inset(inside, on_the_left(inside.3 / 2 + GAP));
+        let (_, _, key, _) = self.escape_place(theme, text);
+        (left, top, room.saturating_sub(key + GAP), tall)
+    }
+
+    /// Where Escape is drawn as a key at the right end of the field, in the
+    /// middle of it down: by the name printed on it, or by its name where
+    /// keys are named (ADR 123).
+    fn escape_place(&self, theme: &Theme, text: &mut Text) -> Area {
+        let input = theme.style(Part::LauncherInput, States::NONE);
+        let (left, top, room, tall) = inset(self.layout(theme).input, input.inset());
+        let key = theme.style(Part::LauncherInputKey, States::NONE);
+        let font = theme.font(Part::LauncherInputKey, States::NONE);
+        let name = self.escape_name();
+        let wide = text
+            .measure(name, font)
+            .saturating_add(key.inset().across());
+        let high = font.line().saturating_add(key.inset().down());
+        (
+            left.saturating_add_unsigned(room.saturating_sub(wide)),
+            top.saturating_add_unsigned(tall.saturating_sub(high) / 2),
+            wide,
+            high,
+        )
+    }
+
+    /// What Escape is called in the field: as printed on it, or its name
+    /// where keys are named.
+    fn escape_name(&self) -> &'static str {
+        if self.key_names == KeyNames::Words {
+            ESCAPE.1
+        } else {
+            ESCAPE.0
+        }
+    }
+
+    /// Whether `x`, `y` is on Escape at the end of the field: as far down
+    /// as the field goes, from a little before the key to the field's end,
+    /// so that a press need not find the key itself.
+    fn on_escape(&self, (x, y): (i32, i32), theme: &Theme, text: &mut Text) -> bool {
+        let (_, field_top, field_wide, field_tall) = self.layout(theme).input;
+        let (field_left, ..) = self.layout(theme).input;
+        let (left, ..) = self.escape_place(theme, text);
+        let across =
+            left.saturating_sub_unsigned(GAP / 2)..field_left.saturating_add_unsigned(field_wide);
+        let down = field_top..field_top.saturating_add_unsigned(field_tall);
+        across.contains(&x) && down.contains(&y)
     }
 
     /// The first place in what is typed that is shown: where what comes
     /// before the cursor fits in the field from, as far back as it goes,
     /// so that the cursor is always in sight.
     fn first_shown(&self, text: &mut Text, theme: &Theme) -> usize {
-        let (_, _, room, _) = self.typed_area(theme);
+        let (_, _, room, _) = self.typed_area(theme, text);
         let font = theme.font(Part::LauncherInput, States::NONE);
         let (typed, cursor) = (self.field.text(), self.field.cursor());
         let mut places = self.field.boundaries().take_while(|at| *at <= cursor);
@@ -1455,7 +1516,7 @@ impl Picker {
     /// The place in what is typed nearest a point `x` across the launcher,
     /// as it is shown.
     fn place_at(&self, x: i32, text: &mut Text, theme: &Theme) -> usize {
-        let (left, ..) = self.typed_area(theme);
+        let (left, ..) = self.typed_area(theme, text);
         let font = theme.font(Part::LauncherInput, States::NONE);
         let first = self.first_shown(text, theme);
         let typed = self.field.text();
@@ -2019,7 +2080,20 @@ impl Picker {
             let drawn = icons.sign(sign, pixels, input.color).into_iter();
             drawn.for_each(|image| canvas.draw_image(square, &image.faded(share)));
         }
-        let typed = self.typed_area(theme);
+        // Escape at its right end, drawn as a key.
+        let key = theme.style(Part::LauncherInputKey, States::NONE);
+        let key_font = theme.font(Part::LauncherInputKey, States::NONE);
+        let escape = self.escape_place(theme, text);
+        canvas.draw_box(escape, &key);
+        let name = self.escape_name();
+        text.draw(
+            canvas,
+            name,
+            inset(escape, key.inset()),
+            key.color,
+            key_font,
+        );
+        let typed = self.typed_area(theme, text);
         if self.field.text().is_empty() {
             let said = theme.style(Part::LauncherDescription, States::NONE);
             let words = words.say(says, &[]);
@@ -2236,7 +2310,7 @@ mod tests {
     /// Where what is typed begins, across, and the middle of its line,
     /// down, under the built-in theme.
     fn field_at(theme: &Theme) -> (i32, i32) {
-        let (left, top, _, tall) = several().typed_area(theme);
+        let (left, top, _, tall) = several().typed_area(theme, &mut Text::new());
         (left, top + tall.cast_signed() / 2)
     }
 
@@ -2470,7 +2544,7 @@ mod tests {
     /// Which columns of what is typed, in the upper half of its line, hold
     /// anything but `ground`, under the built-in theme.
     fn inked_columns(picker: &Picker, ground: impl Fn(u32) -> u32) -> Vec<bool> {
-        let (left, top, room, tall) = several().typed_area(&Theme::default());
+        let (left, top, room, tall) = several().typed_area(&Theme::default(), &mut Text::new());
         let canvas = painted(picker);
         let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
         let inked = |x: u32| (top..top + tall / 2).any(|y| canvas.at(x, y) != ground(x));
@@ -2502,7 +2576,7 @@ mod tests {
     fn choosing_a_part_of_what_is_typed_leaves_every_letter_where_it_was() {
         let theme = Theme::default();
         let marked = theme.style(Part::LauncherInput, States::NONE.with(State::Active));
-        let (left, top, _, _) = several().typed_area(&theme);
+        let (left, top, _, _) = several().typed_area(&theme, &mut Text::new());
         let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
         // On the mark where it is chosen, and on the field elsewhere.
         let inked = |picker: &Picker| {
@@ -2558,7 +2632,11 @@ mod tests {
         // Just inside where the text starts, past the mode's sign, half-way
         // down.
         let at = (
-            several().typed_area(&theme).0.unsigned_abs() + 1,
+            several()
+                .typed_area(&theme, &mut Text::new())
+                .0
+                .unsigned_abs()
+                + 1,
             top.unsigned_abs() + height / 2,
         );
         let mut picker = several();
@@ -2952,7 +3030,7 @@ mod tests {
         let (left, _, width, _) = layout.input;
         let mut picker = several();
         // At the start of where the text goes, past the mode's sign.
-        let start = picker.typed_area(&theme).0.unsigned_abs();
+        let start = picker.typed_area(&theme, &mut Text::new()).0.unsigned_abs();
         assert_eq!(cursor(&picker), [start]);
         typed(&mut picker, "fire");
         let some = cursor(&picker);
@@ -3115,7 +3193,7 @@ mod tests {
         assert!(first > 0, "{first}");
         // The cursor is at the end, in sight: what comes before it, from
         // there, fits, and from a character sooner it would not.
-        let (_, _, room, _) = several().typed_area(&theme);
+        let (_, _, room, _) = several().typed_area(&theme, &mut Text::new());
         let font = theme.font(Part::LauncherInput, States::NONE).clone();
         assert!(text.measure(&picker.query()[first..], &font) < room);
         assert!(text.measure(&picker.query()[first - 1..], &font) >= room);
@@ -3566,7 +3644,7 @@ mod tests {
         assert_eq!(picker.chosen(), Some("Music"));
         // A click in the field gives the field the keyboard back.
         let theme = Theme::default();
-        let (x, top, _, tall) = picker.typed_area(&theme);
+        let (x, top, _, tall) = picker.typed_area(&theme, &mut Text::new());
         let mut text = Text::new();
         picker.click(x, top + tall.cast_signed() / 2, &theme, &mut text);
         picker.release();
@@ -3864,6 +3942,53 @@ mod tests {
         assert_eq!(inked(0..fifth), 0, "and nothing else in its colour");
         let font = theme.font(Part::LauncherLegendCount, States::NONE);
         assert_eq!(font.family, "JetBrains Mono, monospace");
+    }
+
+    #[test]
+    fn escape_is_drawn_as_a_key_at_the_end_of_the_field_and_pressed_there_as_escape_is() {
+        let theme = Theme::parse("launcher > input > kbd { background: #ff00ff }").unwrap();
+        let magenta = 0xffff_00ff;
+        let text = &mut Text::new();
+        let mut picker = several();
+        // At the right end of the field, with nothing typed and with
+        // something (ADR 123).
+        let (x, y, wide, high) = picker.escape_place(&theme, text);
+        let (field_left, _, field_wide, _) = picker.layout(&theme).input;
+        assert!(x + wide.cast_signed() <= field_left + field_wide.cast_signed());
+        assert!(
+            x > field_left + field_wide.cast_signed() / 2,
+            "at its right end"
+        );
+        let ground = |picker: &Picker| {
+            let canvas = still(picker, &theme, Scale::ONE, &mut Icons::default());
+            // In its padding, half way down, clear of its corners.
+            let middle = y.unsigned_abs() + high / 2;
+            canvas.at((x + 3).unsigned_abs(), middle)
+        };
+        assert_eq!(ground(&picker), magenta, "with nothing typed");
+        typed(&mut picker, "f");
+        assert_eq!(ground(&picker), magenta, "with something typed");
+        // What is typed never runs under it.
+        let (left, _, room, _) = picker.typed_area(&theme, text);
+        assert!(left + room.cast_signed() < x, "typed short of it");
+        // Pressed and let go on it, anywhere down the field's end: what is
+        // typed goes, and then the launcher closes.
+        let end = (x + wide.cast_signed() / 2, y - 6);
+        assert_eq!(
+            clicked(&mut picker, end.0, end.1, &theme, text),
+            Outcome::Stay
+        );
+        assert_eq!(picker.query(), "");
+        assert_eq!(clicked(&mut picker, end.0, y, &theme, text), Outcome::Close);
+        // Let go off it, nothing.
+        let mut kept = several();
+        typed(&mut kept, "f");
+        let _ = kept.click(end.0, y, &theme, text);
+        let _ = kept.let_go(field_left + 4, y + high.cast_signed() * 4, &theme, text);
+        assert_eq!(kept.query(), "f");
+        // Where keys are named, its name, wider.
+        kept.name_keys(KeyNames::Words);
+        assert!(kept.escape_place(&theme, text).2 > wide);
     }
 
     #[test]
@@ -4195,7 +4320,7 @@ mod tests {
         };
         // The sign in the field's start, before where the text begins.
         let mut picker = several();
-        let text_left = picker.typed_area(&theme).0.unsigned_abs();
+        let text_left = picker.typed_area(&theme, &mut Text::new()).0.unsigned_abs();
         let sign = left.unsigned_abs()..text_left;
         let generic = painted(&picker);
         assert!(
@@ -4215,7 +4340,7 @@ mod tests {
         let mut grid = several();
         grid.set_view(View::Mode(Mode::Programs));
         let tiles = painted(&grid);
-        let (tile_left, _, _, _) = grid.typed_area(&theme);
+        let (tile_left, _, _, _) = grid.typed_area(&theme, &mut Text::new());
         let tile_sign = Layout::of(&theme, true).input.0.unsigned_abs()..tile_left.unsigned_abs();
         let picture = |canvas: &Canvas, xs: std::ops::Range<u32>, y: u32| {
             xs.map(|x| canvas.at(x, y)).collect::<Vec<_>>()
@@ -4600,7 +4725,7 @@ mod tests {
         let theme = Theme::default();
         let mut picker = several();
         let natural = picker.size(&theme);
-        let start = picker.typed_area(&theme).0;
+        let start = picker.typed_area(&theme, &mut Text::new()).0;
         let (_, _, field, _) = picker.layout(&theme).input;
         // Wider and taller on its way: drawn as large as it is so far, the
         // field as much wider, and the sign and the text as far from the
@@ -4610,7 +4735,7 @@ mod tests {
         assert_eq!(picker.size(&theme), natural, "where it is going");
         let canvas = painted(&picker);
         assert_eq!((canvas.width(), canvas.height()), on_its_way);
-        assert_eq!(picker.typed_area(&theme).0, start);
+        assert_eq!(picker.typed_area(&theme, &mut Text::new()).0, start);
         assert_eq!(picker.layout(&theme).input.2, field + 200);
         picker.draw_at(None);
         assert_eq!(painted(&picker).width(), natural.0);
