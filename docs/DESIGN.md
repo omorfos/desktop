@@ -40,7 +40,7 @@ slower, or less safe, the effect goes.
 | Use | Family | Falls back to |
 |---|---|---|
 | The interface | Inter | `sans-serif` |
-| Code, figures in columns, the terminal | JetBrains Mono | `monospace` |
+| Code, figures in columns, the terminal, a key drawn as a key | JetBrains Mono | `monospace` |
 
 Both are under the SIL Open Font Licence. Packages of omorfos recommend
 them and do not require them: without them the system's `sans-serif` and

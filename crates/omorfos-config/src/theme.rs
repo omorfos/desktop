@@ -543,17 +543,19 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
     // a later one an earlier.
     let declared = declared(built_in, false).chain(declared(own, true));
     let variables: Variables = declared.map(|one| (one.name, one)).collect();
-    let rules = [(false, &built_in.rules[..]), (true, &own.rules[..])];
-    let resting = understand(rules, &variables, false)?;
-    let rules = [(false, &built_in.starting[..]), (true, &own.starting[..])];
-    let arriving = understand(rules, &variables, true)?;
-    let (resting, arriving) = (ranked(&resting), ranked(&arriving));
-    // The built-in stylesheet names it, so it is always there.
+    // The built-in stylesheet names it, so it is always there. It is read
+    // before the rules, which use it too, so that what is wrong with it is
+    // said of it by its name.
     let monospace = variables.get(MONOSPACE).map(|found| {
         let (value, origin) = resolve(found.value, found.origin, &variables)?;
         family(&value).map_err(|message| (origin, format!("`{MONOSPACE}`: {message}")))
     });
     let monospace = monospace.transpose()?.unwrap_or_default();
+    let rules = [(false, &built_in.rules[..]), (true, &own.rules[..])];
+    let resting = understand(rules, &variables, false)?;
+    let rules = [(false, &built_in.starting[..]), (true, &own.starting[..])];
+    let arriving = understand(rules, &variables, true)?;
+    let (resting, arriving) = (ranked(&resting), ranked(&arriving));
 
     let every = States::COMBINATIONS;
     let held = Part::HELD.len() * HOLDER_COMBINATIONS;
@@ -2646,16 +2648,56 @@ mod tests {
     }
 
     #[test]
+    fn a_key_drawn_as_a_key_looks_the_same_wherever_it_is() {
+        // On the launcher, its line at the foot, the cards and the card of a
+        // window moved by the keyboard (ADR 123), in either scheme.
+        let keys = [
+            Part::LauncherItemKey,
+            Part::LauncherModeKey,
+            Part::LauncherLegendKey,
+            Part::AboutKey,
+            Part::AboutLegendKey,
+            Part::MovingKey,
+        ];
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let theme = Theme::built_in(scheme, Accent::default());
+            let look = |part| {
+                let style = theme.style(part, States::NONE);
+                let font = theme.font(part, States::NONE);
+                (style.background, style.border, style.radius, font.clone())
+            };
+            let first = look(keys[0]);
+            for part in keys {
+                assert_eq!(look(part), first, "{scheme:?}: {part:?}");
+            }
+        }
+    }
+
+    #[test]
     fn every_part_is_written_in_the_same_font_unless_told_otherwise() {
         let theme = Theme::default();
         for part in Part::ALL {
             let font = theme.font(part, States::NONE);
-            // Inter where it is installed, and otherwise what the system has.
-            assert_eq!(font.family, "Inter, sans-serif", "{part:?}");
+            // Inter where it is installed, and otherwise what the system has;
+            // a key drawn as a key in the monospaced font (ADR 123).
+            let keys = [
+                Part::LauncherItemKey,
+                Part::LauncherModeKey,
+                Part::LauncherLegendKey,
+                Part::AboutKey,
+                Part::AboutLegendKey,
+                Part::MovingKey,
+            ];
+            let family = if keys.contains(&part) {
+                "JetBrains Mono, monospace"
+            } else {
+                "Inter, sans-serif"
+            };
+            assert_eq!(font.family, family, "{part:?}");
             // But for what is typed in the launcher, large, as Spotlight's
             // is (ADR 109), and a mode's key a size smaller, as a key is,
-            // and so the heading of a section, and "About"'s Copy on it
-            // (ADR 123).
+            // and so the heading of a section, "About"'s Copy on it, and
+            // every key drawn as a key (ADR 123).
             let size = match part {
                 Part::LauncherInput => 20,
                 Part::LauncherModeKey
@@ -2664,7 +2706,10 @@ mod tests {
                 | Part::LauncherLegendKey
                 | Part::LauncherHeading
                 | Part::AboutSection
-                | Part::AboutButton => 9,
+                | Part::AboutButton
+                | Part::AboutKey
+                | Part::AboutLegendKey
+                | Part::MovingKey => 9,
                 _ => Font::default().size.get(),
             };
             assert_eq!(font.size.get(), size, "{part:?}");

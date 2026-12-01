@@ -4138,12 +4138,13 @@ mod tests {
             (normal.input.3, normal.heading, normal.first_heading),
             (56, 35, 23)
         );
-        // The modes on their own glass: a button of 33, a chip of 21 with 6
-        // over and under it, in the modes' border and padding of 8 each
-        // side, and the room of 8 under them (ADR 123).
+        // The modes on their own glass: a button of 30, its key a line of
+        // 9pt and a hairline over and under it, with 6 over and under that,
+        // in the modes' border and padding of 8 each side, and the room of 8
+        // under them (ADR 123).
         assert_eq!(
             (normal.pitch, normal.top, normal.modes),
-            (56, 56, 33 + 16 + 8)
+            (56, 56, 30 + 16 + 8)
         );
         let large = Theme::parse(
             "launcher > input { font-size: 40pt }\n\
