@@ -1670,15 +1670,15 @@ impl Picker {
             "launcher-legend-found"
         };
         let how_many = words.say(how_many, &[("count", Value::Number(count))]);
-        let counted = text.measure(&how_many, font);
-        let counted_at = end.saturating_sub_unsigned(counted);
-        text.draw(
-            canvas,
-            &how_many,
-            (counted_at, y, counted, high),
-            legend.color,
-            font,
+        // In a part of its own, its figures in a font of fixed width.
+        let (status, status_font) = (
+            theme.style(Part::LauncherLegendCount, States::NONE),
+            theme.font(Part::LauncherLegendCount, States::NONE),
         );
+        let counted = text.measure(&how_many, status_font);
+        let counted_at = end.saturating_sub_unsigned(counted);
+        let place = (counted_at, y, counted, high);
+        text.draw(canvas, &how_many, place, status.color, status_font);
         // Each key and what it does, from the left, as far as there is room
         // before the count, a faint dot between one and the next.
         let dot = theme
@@ -3835,6 +3835,35 @@ mod tests {
         let things = said(&picker).len();
         assert_eq!(things, 3);
         assert_eq!(runs, things - 1);
+    }
+
+    #[test]
+    fn how_many_are_found_is_written_in_a_part_of_its_own_at_the_right() {
+        let theme = Theme::parse("launcher > legend > status { color: #ff00ff }").unwrap();
+        let mut picker = several();
+        typed(&mut picker, "f");
+        let canvas = still(&picker, &theme, Scale::ONE, &mut Icons::default());
+        let layout = picker.layout(&theme);
+        let launcher = theme.style(Part::Launcher, States::NONE);
+        let above = layout.bare.saturating_sub(launcher.inset().bottom);
+        let rows = above + picker.tall(&layout)..canvas.height();
+        let magenta = |pixel: u32| {
+            let [_, red, green, blue] = pixel.to_be_bytes();
+            red > 0x70 && blue > 0x70 && green < 0x50
+        };
+        let inked = |columns: std::ops::Range<u32>| {
+            columns
+                .filter(|x| rows.clone().any(|y| magenta(canvas.at(*x, y))))
+                .count()
+        };
+        // In its own colour, in the last fifth of the line, and nowhere else
+        // (ADR 123); its font is the theme's monospaced one, so that its
+        // figures stand in columns.
+        let fifth = canvas.width() * 4 / 5;
+        assert!(inked(fifth..canvas.width()) > 10, "how many, at the right");
+        assert_eq!(inked(0..fifth), 0, "and nothing else in its colour");
+        let font = theme.font(Part::LauncherLegendCount, States::NONE);
+        assert_eq!(font.family, "JetBrains Mono, monospace");
     }
 
     #[test]
