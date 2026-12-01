@@ -406,3 +406,59 @@ the upright line, and along the edges of the screen. A window that fills
 the screen or a part of it is laid out with no border, whatever the
 theme says, so it is not the theme's to give one: the outline that goes
 on with the border round the top of its titlebar is not drawn either.
+
+## Addendum, 1 December 2026: states at any depth, step 2
+
+Settled as the second step was built (#301). The maintainer accepted the
+two choices that change what the record said, on 2 December 2026: the
+limit of 4,096 looks held as omorfos is built rather than as a theme is
+read, and `:state(closing)` and `::selection` not reaching what is in an
+element.
+
+**A state of an element further out is passed with the part's own.**
+Step 1 passes a window's focus as its titlebar's, one bit of the
+`States` drawing gives the titlebar; step 2 passes the rest the same
+way, rather than a list of states for each element of the path. Each
+part spells, in its table, every state of every element it is in, on
+that element, and drawing gives the part those states with its own. A
+part has no state of its own that is also one of an element it is in but
+for a titlebar's buttons, whose pointer and their controls' are both
+`:hover`, and keep the controls' apart as since ADR 105; a build in which
+a part spelled one state for two fails. So nothing is added to what is
+drawn, nor to how a look is found: each part still has a look for each
+combination of its states, worked out as the theme is loaded.
+
+What was added: `window:fullscreen` for a tab, the controls and the three
+buttons; `item:checked` for a menu row's keys; `button:hover` and
+`button:focus` for a mode's key in the launcher; a notification's
+`:state(urgent)`, `:hover` and `:focus` for its title, body and meter;
+`item:checked` for a title in the switcher; `thumbnail:checked` for the
+overview's close button, which a workspace's, not in a thumbnail, is
+never; and `list:focus` for a card's shade and scrollbar. A test holds
+the table to it: every state an element is spelled in by any part is
+spelled for what is in it, but for the two below.
+
+**Two states do not reach what is in an element.** `:state(closing)`:
+what is in something going from the screen is not drawn again as it
+goes, a program's surface being gone and the compositor fading what it
+last drew, so `menu:state(closing) item` would style what is never seen.
+It is an error, which says to name the `menu` itself; the guide had said
+it would be read in this step. It is valid CSS, but a rule that could
+never be seen is one this record already has refused rather than, as
+CSS would, passed over without a word. And `::selection`, what is
+chosen of what is typed, which has nothing in it, and which CSS lets
+nothing follow. A state that the element further out
+is never in, though others of its type are, as `switcher item:focus`, is
+an error saying which states that element can be in.
+
+**The 4,096 looks are a limit on the tree.** Only the states the tree
+gives an element are counted, so the looks a theme can ask of one are
+the combinations of those, whatever it names; and that is fixed as omorfos
+is built. No part is in more than five states today, a question's button,
+so no theme can come to the limit, and no error is given while a theme
+is read, which could never be: a tree that gave a part more than twelve
+states, more than 4,096 looks, fails to build instead.
+
+Where a part is laid out once and drawn in its states, it is laid out as
+it is tallest in any of them: a place in the switcher by its title, and a
+mode's button by its key, which is in the button's states now.
