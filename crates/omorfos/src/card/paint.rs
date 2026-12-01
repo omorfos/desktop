@@ -289,7 +289,7 @@ fn computer_rows(
     for (thing, name) in system.things.iter().zip(&named) {
         let (kind, things) = (
             (Part::AboutDetail, name.clone()),
-            (Part::AboutValue, thing.lines.join(" \u{b7} ")),
+            (Part::AboutValue, thing.brief.clone()),
         );
         lines.push(Row::item(theme, (kind, things), row.max(value)));
     }
@@ -470,14 +470,12 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
         let open = room.saturating_sub(line.kept);
         let natural = text.measure(&first, font);
         let (wide, after) = if line.right {
-            // Each whole where both fit; else what is first as wide as it
-            // is up to half the room, or as what is at the right leaves it,
-            // and what is at the right cut short of it.
-            let then_wide = text.measure(&then, then_font);
-            let leaves = open.saturating_sub(then_wide + ABOUT_GAP);
-            let wide = natural.min(leaves.max(open / 2));
-            let after = room.saturating_sub(then_wide).max(wide + ABOUT_GAP);
-            (wide, after.min(room))
+            // Each whole where both fit; else what is at the right in three
+            // fifths of the room at most, cut short, and what is first in
+            // what that leaves (ADR 123's addendum).
+            let then_wide = text.measure(&then, then_font).min(open * 3 / 5);
+            let wide = natural.min(open.saturating_sub(then_wide + ABOUT_GAP));
+            (wide, room.saturating_sub(then_wide))
         } else {
             let wide = natural.min(open);
             (wide, line.column.unwrap_or(wide).min(room))
@@ -1026,8 +1024,11 @@ mod tests {
         let named = english().say("thing", &[("kind", Value::Words("Storage"))]);
         let wide = text.measure(&named, detail);
         assert!(kind.last() >= Some(&(wide - 4)), "{kind:?} of {wide}");
-        // What it is after it, to the right, cut short.
+        // What it is after it, to the right, cut short, in three fifths of
+        // the row at most, so that its kind has the rest (ADR 123's
+        // addendum).
         assert!(thing.first() > kind.last(), "{thing:?}");
+        assert!(thing.first() >= Some(&(room * 2 / 5)), "{thing:?}");
         assert!(thing.last() >= Some(&(room - 12)), "{thing:?}");
         // A credit's long name leaves its licence half the room at least.
         let credits = [omorfos_core::Credits {
@@ -1056,6 +1057,32 @@ mod tests {
         let licence = columns_of(&list, top..top + row, 0xffff_0000);
         assert!(what.last() < licence.first(), "{what:?} {licence:?}");
         assert!(licence.last() >= Some(&(room - 12)), "{licence:?}");
+    }
+
+    #[test]
+    fn what_the_computer_is_is_said_in_short() {
+        // All of it long, in short a word: the word is drawn.
+        let theme = Theme::parse("dialog.about > value { color: #ff0000 }").unwrap();
+        let thing = omorfos_core::Thing {
+            brief: "Hjgy".to_owned(),
+            ..omorfos_core::Thing::of("Storage", vec!["Hjgy ".repeat(40)])
+        };
+        let system = omorfos_core::System {
+            things: vec![thing],
+        };
+        let (list, _) = about_list(
+            (&mut Text::new(), &english()),
+            &theme,
+            (&system, &[]),
+            (600, (0, 0), Scale::ONE),
+        );
+        let first = Row::section(&theme, String::new(), true).tall;
+        let thing = columns_of(&list, first..list.height(), 0xffff_0000);
+        let wide = thing
+            .last()
+            .zip(thing.first())
+            .map(|(last, first)| last - first);
+        assert!(wide < Some(60), "{wide:?}");
     }
 
     #[test]
