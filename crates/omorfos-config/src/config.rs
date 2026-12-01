@@ -238,6 +238,27 @@ fn laid(
 
 /// Reads a file, treating one that does not exist as empty.
 pub(crate) fn read(path: &Path) -> Result<String, Diagnostic> {
+    read_raw(path).map_err(|unread| match unread {
+        Unread::Io(error) => Diagnostic::io(path, &error),
+        Unread::TooLarge => Diagnostic::new(
+            path,
+            format!("file is larger than the {} KiB limit", MAX_FILE_SIZE / 1024),
+        ),
+    })
+}
+
+/// Why a file could not be read.
+#[derive(Debug)]
+pub(crate) enum Unread {
+    /// As the system says.
+    Io(io::Error),
+    /// It is larger than [`MAX_FILE_SIZE`].
+    TooLarge,
+}
+
+/// Reads a file of the configuration, or says why it could not; a missing
+/// file is an empty one.
+pub(crate) fn read_raw(path: &Path) -> Result<String, Unread> {
     let mut text = String::new();
     match File::open(path) {
         Ok(file) => {
@@ -245,16 +266,13 @@ pub(crate) fn read(path: &Path) -> Result<String, Diagnostic> {
             // without reading all of it.
             file.take(MAX_FILE_SIZE + 1)
                 .read_to_string(&mut text)
-                .map_err(|error| Diagnostic::io(path, &error))?;
+                .map_err(Unread::Io)?;
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(Diagnostic::io(path, &error)),
+        Err(error) => return Err(Unread::Io(error)),
     }
     if text.len() as u64 > MAX_FILE_SIZE {
-        return Err(Diagnostic::new(
-            path,
-            format!("file is larger than the {} KiB limit", MAX_FILE_SIZE / 1024),
-        ));
+        return Err(Unread::TooLarge);
     }
     Ok(text)
 }

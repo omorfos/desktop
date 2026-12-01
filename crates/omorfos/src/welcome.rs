@@ -275,7 +275,38 @@ pub(crate) fn save(
                 })
         }
     };
-    saved.map_err(|why| words.say("welcome-refused", &[("why", Value::Words(&why.0))]))
+    saved.map_err(|why| {
+        let why = refusal(&why, words);
+        words.say("welcome-refused", &[("why", Value::Words(&why))])
+    })
+}
+
+/// Why `config.yaml` was left as it was, said in `words`, the words of a
+/// parser or of the system in it as they are (finding 8 of the review of
+/// the three cards).
+fn refusal(why: &edit::Refused, words: &Words) -> String {
+    use edit::Refused;
+    let said = |name: &str, values: &[(&str, &str)]| {
+        let values: Vec<(&str, Value<'_>)> = values
+            .iter()
+            .map(|(name, value)| (*name, Value::Words(value)))
+            .collect();
+        words.say(name, &values)
+    };
+    match why {
+        Refused::Unread(why) => said("refused-unread", &[("why", why)]),
+        Refused::TooLarge(most) => said("refused-too-large", &[("most", &most.to_string())]),
+        Refused::Unwritten(why) => why.clone(),
+        Refused::Mistaken(why) => said("refused-mistaken", &[("why", why)]),
+        Refused::Unreadable(why) => said("refused-unreadable", &[("why", why)]),
+        Refused::Unsafe => said("refused-unsafe", &[]),
+        Refused::Unparsed(why) => said("refused-unparsed", &[("why", why)]),
+        Refused::Documents => said("refused-documents", &[]),
+        Refused::NoRoom => said("refused-no-room", &[]),
+        Refused::NoKey => said("refused-no-key", &[]),
+        Refused::Twice(key) => said("refused-twice", &[("key", key)]),
+        Refused::Written(key) => said("refused-written", &[("key", key)]),
+    }
 }
 
 /// How `config.yaml` writes `scheme`.
@@ -493,6 +524,57 @@ Icon=browser
         assert_eq!(openers[0].icon, None, "no icon of that name installed");
         assert_eq!(openers[1].name, None, "an entry that is not there");
         assert_eq!(openers[2].name, None, "none set");
+    }
+
+    #[test]
+    fn why_a_choice_was_refused_is_said_whole_in_the_users_language() {
+        use omorfos_config::edit::Refused;
+        // Each in Polish, and in English as omorfosctl says it, the key or
+        // the parser's words in it as they are.
+        let all = [
+            Refused::Unread("x".to_owned()),
+            Refused::TooLarge(1024),
+            Refused::Mistaken("x".to_owned()),
+            Refused::Unreadable("x".to_owned()),
+            Refused::Unsafe,
+            Refused::Unparsed("x".to_owned()),
+            Refused::Documents,
+            Refused::NoRoom,
+            Refused::NoKey,
+            Refused::Twice("appearance".to_owned()),
+            Refused::Written("appearance".to_owned()),
+        ];
+        for why in &all {
+            let (polish, english) = (refusal(why, &polish()), refusal(why, &english()));
+            assert_eq!(english, why.to_string());
+            assert_ne!(polish, english, "{why:?}");
+        }
+        let written = refusal(&Refused::Written("appearance".to_owned()), &polish());
+        assert!(written.starts_with("`appearance`"), "{written}");
+        // The system's own words, as they are.
+        let why = Refused::Unwritten("full".to_owned());
+        assert_eq!(refusal(&why, &polish()), why.to_string());
+    }
+
+    #[test]
+    fn a_config_yaml_that_cannot_be_read_is_said_so_in_the_users_language() {
+        // A directory where config.yaml would be, and one too large to read:
+        // why, in Polish, the system's own words alone after it (the review
+        // of the three cards, as its verifier found).
+        let config = folder();
+        fs::create_dir(config.path().join("config.yaml")).unwrap();
+        let light = Choice::Scheme(SchemeChoice::Light);
+        let said = save(config.path(), light, (&[], &polish())).unwrap_err();
+        assert!(
+            said.starts_with("config.yaml pozostał bez zmian: nie da się odczytać pliku: "),
+            "{said}"
+        );
+        let large = folder();
+        let text = "#".repeat(2 * 1024 * 1024);
+        fs::write(large.path().join("config.yaml"), text).unwrap();
+        let said = save(large.path(), light, (&[], &polish())).unwrap_err();
+        assert!(!said.contains("file is larger"), "{said}");
+        assert!(said.contains("KiB"), "{said}");
     }
 
     #[test]

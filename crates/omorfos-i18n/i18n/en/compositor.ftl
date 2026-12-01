@@ -320,5 +320,19 @@ welcome-next = Next
 welcome-finish = Finish
 # Why a choice was not saved, in English, as $why.
 welcome-refused = config.yaml was left as it was: { $why }
+# Why config.yaml was left as it was, after the colon of welcome-refused;
+# $why is the parser's own words, $key a key of config.yaml.
+refused-unread = cannot read file: { $why }
+# $most is how many KiB the configuration reads at most.
+refused-too-large = file is larger than the { $most } KiB limit
+refused-mistaken = it has a mistake to mend first: { $why }
+refused-unreadable = the change would not be read: { $why }
+refused-unsafe = the change could not be made safely
+refused-unparsed = it cannot be read: { $why }
+refused-documents = it has more than one document
+refused-no-room = a key cannot be added to what it would go in
+refused-no-key = no key was named
+refused-twice = `{ $key }` is written more than once
+refused-written = `{ $key }` is written in a way this cannot change
 # The welcome card could not be marked as closed, as $why says.
 welcome-unmarked = The welcome card could not be marked as closed, and will be shown at the next login: { $why }

@@ -16,7 +16,7 @@ use std::path::Path;
 
 use granit_parser::{Event, Parser, ScalarStyle, Span, StructureStyle};
 
-use crate::config::{GENERAL, parse, read};
+use crate::config::{GENERAL, MAX_FILE_SIZE, Unread, parse, read_raw};
 use crate::general::General;
 
 /// A value to set: one word, or a mapping of words written on one line,
@@ -33,14 +33,55 @@ pub enum Value<'a> {
     Read(&'a str),
 }
 
-/// Why a file was left as it was, in English, as the configuration's own
-/// diagnostics are.
+/// Why a file was left as it was: said in English by its `Display`, as the
+/// configuration's own diagnostics are, and by its kind by a program that
+/// speaks the user's language, the words of a parser or of the system in
+/// it as they are.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Refused(pub String);
+pub enum Refused {
+    /// It could not be read, as the system says.
+    Unread(String),
+    /// It is larger than the configuration reads, this many KiB.
+    TooLarge(u64),
+    /// It has a mistake to mend first, as the diagnostic says.
+    Mistaken(String),
+    /// What the change would write would not be read, as the diagnostic
+    /// says.
+    Unreadable(String),
+    /// The change could not be made safely.
+    Unsafe,
+    /// It cannot be read as YAML, as the parser says.
+    Unparsed(String),
+    /// It has more than one document.
+    Documents,
+    /// A key cannot be added to what it would go in.
+    NoRoom,
+    /// No key was named.
+    NoKey,
+    /// This key is written more than once.
+    Twice(String),
+    /// This key is written in a way this cannot change.
+    Written(String),
+    /// It could not be written, as the system says.
+    Unwritten(String),
+}
 
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        match self {
+            Self::Unread(why) => write!(f, "cannot read file: {why}"),
+            Self::TooLarge(most) => write!(f, "file is larger than the {most} KiB limit"),
+            Self::Unwritten(why) => f.write_str(why),
+            Self::Mistaken(why) => write!(f, "it has a mistake to mend first: {why}"),
+            Self::Unreadable(why) => write!(f, "the change would not be read: {why}"),
+            Self::Unsafe => f.write_str("the change could not be made safely"),
+            Self::Unparsed(why) => write!(f, "it cannot be read: {why}"),
+            Self::Documents => f.write_str("it has more than one document"),
+            Self::NoRoom => f.write_str("a key cannot be added to what it would go in"),
+            Self::NoKey => f.write_str("no key was named"),
+            Self::Twice(key) => write!(f, "`{key}` is written more than once"),
+            Self::Written(key) => write!(f, "`{key}` is written in a way this cannot change"),
+        }
     }
 }
 
@@ -54,27 +95,21 @@ impl std::fmt::Display for Refused {
 /// Returns why the file was left as it was.
 pub fn change(directory: &Path, changes: &[(&[&str], Value<'_>)]) -> Result<(), Refused> {
     let path = directory.join(GENERAL);
-    let text = read(&path).map_err(|diagnostic| Refused(diagnostic.message))?;
-    parse::<General>(&path, &text).map_err(|diagnostic| {
-        Refused(format!(
-            "it has a mistake to mend first: {}",
-            diagnostic.message
-        ))
+    let text = read_raw(&path).map_err(|unread| match unread {
+        Unread::Io(error) => Refused::Unread(error.to_string()),
+        Unread::TooLarge => Refused::TooLarge(MAX_FILE_SIZE / 1024),
     })?;
+    parse::<General>(&path, &text).map_err(|diagnostic| Refused::Mistaken(diagnostic.message))?;
     let mut after = text.clone();
     for (key, value) in changes {
         after = set(&after, key, *value)?;
     }
-    parse::<General>(&path, &after).map_err(|diagnostic| {
-        Refused(format!(
-            "the change would not be read: {}",
-            diagnostic.message
-        ))
-    })?;
+    parse::<General>(&path, &after)
+        .map_err(|diagnostic| Refused::Unreadable(diagnostic.message))?;
     if after == text {
         return Ok(());
     }
-    written(&path, &after).map_err(|error| Refused(error.to_string()))
+    written(&path, &after).map_err(|error| Refused::Unwritten(error.to_string()))
 }
 
 /// Writes `text` to `path` whole or not at all: to a file beside it, then
@@ -123,7 +158,7 @@ pub fn set(text: &str, path: &[&str], value: Value<'_>) -> Result<String, Refuse
     if holds(&changed, path, value)? {
         Ok(changed)
     } else {
-        Err(Refused("the change could not be made safely".to_owned()))
+        Err(Refused::Unsafe)
     }
 }
 
@@ -192,7 +227,7 @@ impl Read {
 fn tree(text: &str) -> Result<Option<Node>, Refused> {
     let mut events = Vec::new();
     for next in Parser::new_from_str(text) {
-        let (event, span) = next.map_err(|error| Refused(format!("it cannot be read: {error}")))?;
+        let (event, span) = next.map_err(|error| Refused::Unparsed(error.to_string()))?;
         let structural = matches!(
             event,
             Event::StreamStart | Event::StreamEnd | Event::DocumentEnd
@@ -205,7 +240,7 @@ fn tree(text: &str) -> Result<Option<Node>, Refused> {
         .iter()
         .filter(|(event, _)| matches!(event, Event::DocumentStart(..)));
     if documents.count() > 1 {
-        return Err(Refused("it has more than one document".to_owned()));
+        return Err(Refused::Documents);
     }
     let mut events = events
         .into_iter()
@@ -333,17 +368,15 @@ fn change_in(
         ..
     } = node
     else {
-        return Err(Refused(
-            "a key cannot be added to what it would go in".to_owned(),
-        ));
+        return Err(Refused::NoRoom);
     };
     let Some((key, rest)) = path.split_first() else {
-        return Err(Refused("no key was named".to_owned()));
+        return Err(Refused::NoKey);
     };
     let mut matching = entries.iter().filter(|entry| entry.key == *key);
     let (Some(entry), None) = (matching.next(), matching.next()) else {
         if entries.iter().any(|entry| entry.key == *key) {
-            return Err(Refused(format!("`{key}` is written more than once")));
+            return Err(Refused::Twice((*key).to_owned()));
         }
         // A key not there yet goes after the mapping's last line, as deep
         // as the keys beside it.
@@ -380,9 +413,7 @@ fn change_in(
             },
             true,
         ) if matches!(value, Value::Pairs(_)) => Ok((*span, written_value(value))),
-        _ => Err(Refused(format!(
-            "`{key}` is written in a way this cannot change"
-        ))),
+        _ => Err(Refused::Written((*key).to_owned())),
     }
 }
 
@@ -787,14 +818,18 @@ mod tests {
         let scheme: &[&str] = &["appearance", "scheme"];
         let said = change(there.path(), &[(scheme, Value::Scalar("dark"))]).unwrap_err();
         assert!(
-            said.0.starts_with("it has a mistake to mend first"),
+            said.to_string()
+                .starts_with("it has a mistake to mend first"),
             "{said}"
         );
         assert_eq!(fs::read_to_string(&file).unwrap(), mistaken);
 
         fs::write(&file, "appearance:\n  scheme: dark\n").unwrap();
         let said = change(there.path(), &[(scheme, Value::Scalar("purple"))]).unwrap_err();
-        assert!(said.0.starts_with("the change would not be read"), "{said}");
+        assert!(
+            said.to_string().starts_with("the change would not be read"),
+            "{said}"
+        );
         let accent: &[&str] = &["appearance", "accent"];
         let refused_by_set = "appearance: { scheme: dark }\n";
         fs::write(&file, refused_by_set).unwrap();
