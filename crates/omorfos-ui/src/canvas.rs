@@ -965,8 +965,25 @@ impl Chosen {
     }
 }
 
+/// The monospaced families `monospace` is, the first of them installed, as
+/// fontconfig's own defaults have them. The font library's own is a family
+/// seldom installed on Linux, and without it each glyph is looked for in
+/// whatever font has it, as one that draws a box with the glyph's number
+/// in it.
+const MONOSPACED: [&str; 8] = [
+    "DejaVu Sans Mono",
+    "Noto Sans Mono",
+    "Liberation Mono",
+    "Cascadia Mono",
+    "Source Code Pro",
+    "Fira Mono",
+    "Ubuntu Mono",
+    "Nimbus Mono PS",
+];
+
 /// The family `list` comes to, as CSS has it: the first it names that is a
-/// generic one or is installed in `fonts`, and `sans-serif` if none is.
+/// generic one or is installed in `fonts`, and `sans-serif` if none is;
+/// `monospace` the first of [`MONOSPACED`] that is installed, where one is.
 fn choose(fonts: &FontSystem, list: &str) -> Chosen {
     let installed = |name: &str| {
         let mut faces = fonts.db().faces();
@@ -976,13 +993,19 @@ fn choose(fonts: &FontSystem, list: &str) -> Chosen {
                 .any(|(family, _)| family.eq_ignore_ascii_case(name))
         })
     };
+    let monospace = || {
+        let usual = MONOSPACED.into_iter().find(|name| installed(name));
+        usual.map_or(Chosen::Generic(Family::Monospace), |name| {
+            Chosen::Named(name.to_owned())
+        })
+    };
     let mut found = list
         .split(',')
         .map(str::trim)
         .filter_map(|name| match name {
             "sans-serif" => Some(Chosen::Generic(Family::SansSerif)),
             "serif" => Some(Chosen::Generic(Family::Serif)),
-            "monospace" => Some(Chosen::Generic(Family::Monospace)),
+            "monospace" => Some(monospace()),
             name => installed(name).then(|| Chosen::Named(name.to_owned())),
         });
     found.next().unwrap_or(Chosen::Generic(Family::SansSerif))
@@ -2432,6 +2455,28 @@ mod tests {
             drawn(&format!("Not This, {installed}, serif")) == alone,
             "{installed}"
         );
+    }
+
+    #[test]
+    fn monospace_is_the_first_of_the_usual_monospaced_families_that_is_installed() {
+        // As fontconfig would have it, and not a font found glyph by glyph,
+        // which may draw each as a box with its number in it.
+        let mut text = Text::new();
+        let installed = |text: &Text, name: &str| {
+            let mut faces = text.fonts.db().faces();
+            faces.any(|face| face.families.iter().any(|(family, _)| family == name))
+        };
+        // DejaVu Sans Mono, which the tests have, or another of them.
+        let usual = MONOSPACED.iter().find(|name| installed(&text, name));
+        let usual = usual.unwrap();
+        let mut drawn = |family: &str| {
+            let mut canvas = Canvas::new(100, 28);
+            text.draw(&mut canvas, "Esc 5", (0, 0, 100, 28), RED, &font(family));
+            drawn(&canvas)
+        };
+        let generic = drawn("monospace");
+        assert_ne!(generic, Vec::<(u32, u32)>::new());
+        assert!(generic == drawn(usual), "monospace is {usual}");
     }
 
     #[test]
