@@ -1398,15 +1398,24 @@ fn a_pinentry_not_started_by_gpg_agent_is_not_heard() {
     // every time rather than as the threads happen to run. Closed with what
     // it said unread, it is told so first, and that the end has come after.
     // It asks as a pinentry would: let in, it would be asked for, and
-    // its connection kept open for the answer.
+    // its connection kept open for the answer. It may be turned away before
+    // it has said all of it, and then it is told so as it writes (#292).
     let door = asker.directory.path().join(omorfos_ask::DOOR);
     let mut stranger = UnixStream::connect(&door).unwrap();
-    stranger.write_all(b"ASK passphrase first - -\n").unwrap();
+    let turned_away = |error: &std::io::Error| {
+        use std::io::ErrorKind::{BrokenPipe, ConnectionReset};
+        matches!(error.kind(), BrokenPipe | ConnectionReset)
+    };
+    let said = stranger.write_all(b"ASK passphrase first - -\n");
+    assert!(
+        said.as_ref().map_or_else(turned_away, |()| true),
+        "{said:?}"
+    );
     stranger.set_nonblocking(true).unwrap();
     let mut read = [0; 1];
     session.eventually(|_| match stranger.read(&mut read) {
         Ok(read) => read == 0,
-        Err(error) => error.kind() == std::io::ErrorKind::ConnectionReset,
+        Err(error) => turned_away(&error),
     });
     assert!(!up(&mut session), "it is asked for nothing");
     let mut started = Command::new(pinentry())
