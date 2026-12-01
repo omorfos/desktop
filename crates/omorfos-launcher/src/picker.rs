@@ -741,8 +741,14 @@ impl Picker {
     }
 
     /// Draws the lit row's ground where it has slid to, if it is sliding,
-    /// within the lines in sight and no further.
-    fn paint_slid(&self, canvas: &mut Canvas, layout: &Layout, theme: &Theme) {
+    /// within the lines in sight and no further; and on it, in the list,
+    /// the key of Enter, which goes where the ground goes (#277).
+    fn paint_slid(
+        &self,
+        (canvas, text, icons): (&mut Canvas, &mut Text, &mut Icons),
+        layout: &Layout,
+        (theme, scale): (&Theme, Scale),
+    ) {
         let Some((across, down)) = self.slid.filter(|_| self.listing) else {
             return;
         };
@@ -767,6 +773,16 @@ impl Picker {
         let shown = sight.map(|line| self.line_height(layout, line));
         let within = (left, top, width, shown.fold(0, u32::saturating_add));
         canvas.draw_box_within(area, &style, (within, 0));
+        // The key, while the whole of the ground is in sight and Enter
+        // takes the row it slides to.
+        let (_, low, _, high) = within;
+        let inside =
+            at.1 >= low && at.1.saturating_add_unsigned(tall) <= low.saturating_add_unsigned(high);
+        if part != Part::LauncherTile && inside && self.on_modes.is_none() {
+            let lit = States::NONE.with(State::Active);
+            let room = inset(area, style.inset());
+            self.paint_enter((canvas, text, icons), (theme, scale), (lit, room), true);
+        }
     }
 
     /// The sources of what is shown: every one that is on, or the mode's.
@@ -1520,7 +1536,11 @@ impl Picker {
         let copies = words.say("enter-copies", &[]);
         let described = self.show.descriptions;
         let sight = self.first()..self.first() + self.room;
-        self.paint_slid(&mut *canvas, &layout, theme);
+        self.paint_slid(
+            (&mut *canvas, &mut *text, &mut *icons),
+            &layout,
+            (theme, scale),
+        );
         let mut drawing = (&mut *canvas, &mut *text, &mut *icons, motion);
         for (row, (_, item)) in self.found.iter().enumerate() {
             let (line, column) = self.line_of(row);
@@ -1820,7 +1840,11 @@ impl Picker {
         canvas.draw_box(area, &drawn);
         let mut room = inset(area, style.inset());
         if enter {
-            let wide = self.paint_enter(canvas, text, icons, (theme, scale), (states, room));
+            // Drawn on the ground while that slides, which carries it; its
+            // room kept here meanwhile, so that the words do not move.
+            let drawn = !(apart && states.has(State::Active));
+            let looks = (theme, scale);
+            let wide = self.paint_enter((canvas, text, icons), looks, (states, room), drawn);
             room.2 = room.2.saturating_sub(wide.saturating_add(GAP));
         }
         if self.show.icons {
@@ -1853,14 +1877,14 @@ impl Picker {
 
     /// Draws the key that Enter is at the right of `room`, in the middle
     /// of it from top to bottom, lit with its row if `states` say so: by
-    /// its sign, or by its name where keys are named. Says how wide it is.
+    /// its sign, or by its name where keys are named; or, unless `drawn`,
+    /// only measures it. Says how wide it is.
     fn paint_enter(
         &self,
-        canvas: &mut Canvas,
-        text: &mut Text,
-        icons: &mut Icons,
+        (canvas, text, icons): (&mut Canvas, &mut Text, &mut Icons),
         (theme, scale): (&Theme, Scale),
         (states, room): (States, Area),
+        drawn: bool,
     ) -> u32 {
         let lit = States::NONE.when(State::Active, states.has(State::Active));
         let key = theme.style(Part::LauncherItemKey, lit);
@@ -1872,6 +1896,9 @@ impl Picker {
             KEYCAP
         };
         let wide = inside.saturating_add(key.inset().across());
+        if !drawn {
+            return wide;
+        }
         let high = KEYCAP.max(font.line()).saturating_add(key.inset().down());
         let (left, top, width, tall) = room;
         let boxed = (
@@ -4465,6 +4492,41 @@ mod tests {
         assert_eq!(picker.layout(&theme).input.2, field + 200);
         picker.draw_at(None);
         assert_eq!(painted(&picker).width(), natural.0);
+    }
+
+    #[test]
+    fn while_the_lit_row_slides_the_key_of_enter_goes_with_its_ground() {
+        let theme = Theme::parse("launcher > list > item > kbd { background: #ff00ff }").unwrap();
+        let magenta = 0xffff_00ff;
+        let keyed = |picker: &Picker| {
+            let canvas = still(picker, &theme, Scale::ONE, &mut Icons::default());
+            let all = (0..canvas.height()).flat_map(|y| (0..canvas.width()).map(move |x| (x, y)));
+            let ys: Vec<i32> = all
+                .filter(|(x, y)| canvas.at(*x, *y) == magenta)
+                .map(|(_, y)| y.cast_signed())
+                .collect();
+            ys
+        };
+        // From the top hit, line 1, to Files, line 3, past the heading.
+        let mut picker = every();
+        picker.key(Key::Down);
+        let first = picker.lit_place(&theme).unwrap_or_default();
+        picker.key(Key::Down);
+        let second = picker.lit_place(&theme).unwrap_or_default();
+        let (from, to) = (row(1).1, row(3).1);
+        // Half way, the key is between the two, on the ground as it goes,
+        // and on neither row.
+        picker.slide_lit(Some((0, first.1.midpoint(second.1))));
+        let ys = keyed(&picker);
+        assert!(!ys.is_empty(), "drawn");
+        assert!(
+            ys.iter().all(|y| (from + 10..to - 10).contains(y)),
+            "{ys:?} between {from} and {to}"
+        );
+        // Arrived, on Files' row.
+        picker.slide_lit(None);
+        let ys = keyed(&picker);
+        assert!(ys.iter().all(|y| y.abs_diff(to) <= 12), "{ys:?} on {to}");
     }
 
     #[test]
