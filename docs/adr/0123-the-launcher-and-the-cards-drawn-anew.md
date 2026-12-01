@@ -296,3 +296,75 @@ line at the foot a part of its own, its words "[Esc], or a click
 outside, puts it away"; Copy scrolling with its heading; the keyboard on
 nothing as a card opens; every step's heading centred on the welcome
 card; and the dots no part of the theme.
+
+## Addendum: after the six steps
+
+Asked by the maintainer on 1 December 2026, from the six steps as built,
+and settled then:
+
+- **A card's list is set apart from its head and its foot** by 16, where
+  it was 12, so that what scrolls does not run up against either.
+- **A list that scrolls is shaded at an edge past which there is more**:
+  at its top once it has been scrolled, the shade growing with each unit
+  scrolled until it is whole after 24; at its foot while there is more
+  below, shrinking over the last 24. It is drawn from how far the list is
+  scrolled, so it seems to come and go without being an animation, and is
+  the same with `reduce_motion`. Its colour and depth are a part of the
+  theme of their own.
+- **"About" keeps This computer still, and lists what is someone else's
+  in a box of its own that scrolls**, which Tab reaches, where the screen
+  leaves that box room for four lines at least; where it does not, as on
+  a screen of 540 units or with text twice the size, the whole of what
+  "About" lists scrolls as one, as before. Only one thing on the card
+  scrolls at a time, for the keyboard and a screen reader alike. As the
+  maintainer's mockup of "About" has them:
+  - **This computer has a row for each kind of thing**, what there is of
+    it joined by a middle dot, as "1.1 TB · 8.6 GB", so that it is as
+    tall on any computer and the box keeps its room on more screens;
+    each thing's name at the left, what it is at the right, in a font of
+    fixed width, a hairline between rows.
+  - **The box is set into the card**, rounded and a little darker than
+    its glass; each credit has its licence at the right of its name, and
+    whose it is under them, dim, as `CREDITS.md` says it, which the
+    mockup left out and is kept so that the card credits as much as the
+    file does.
+  - **A thin scroll bar** shows where in the box one is, while the
+    pointer is over the box and for a moment after it is scrolled by any
+    means, so that one scrolling by the keyboard sees it too; the shades
+    say at all times that there is more.
+  - The version stands in a small pill beside the name; headings of
+    sections are in small capitals; a hairline is over the line at the
+    foot.
+- **From the maintainer's mockups of the card of the keys and the
+  welcome card**, taken as they asked:
+  - The card of the keys has what each key does at the left and its keys
+    at the right, a hairline between rows, as This computer has; its
+    headings in small capitals. What the mockup says of recording a new
+    key is left out, as nothing records one yet.
+  - The welcome card has its dots in its body, under what each step
+    shows, and its foot under a hairline: the line saying how it is put
+    away at the left, and Skip, Back and Next at the right. The heading
+    of each step is bold. Its dots keep their ring, so that a step is
+    told by shape as well as colour.
+  - On all three cards the line at the foot is at its left, under a
+    hairline, where it was in the middle.
+- **From the maintainer's mockups of the launcher**, taken as they
+  asked, its accent bar at the left of the top hit, and its modes under
+  the field, being ruled out above:
+  - A key drawn as a key looks the same everywhere, on the launcher, the
+    lines at the foot and the cards: small and quiet, a dark ground, a
+    hairline round it, its name in small letters of fixed width.
+  - The top hit is larger than the other rows: its icon 48 and its name
+    bold.
+  - The line at the foot has the keys of each thing close together, a
+    faint middle dot between one thing and the next, its words lighter,
+    and what is counted at its right in a font of fixed width; its
+    hairline runs from edge to edge; and the cards' lines at their foot
+    are spaced as it is.
+  - The field shows Esc, as a key, at its right end, which clears what
+    is typed and then closes the launcher.
+- **The launcher's list and grid are set apart from the line at its
+  foot** by more room than the line's own padding.
+- The modes as buttons of their own, coming out of the launcher, are to
+  be tried apart, and decided once they have been seen.
+
