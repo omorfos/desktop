@@ -1339,8 +1339,8 @@ fn the_launcher_shows_icons_and_descriptions_when_the_configuration_asks() {
     let green = across.clone().filter(|x| picture.at(*x, y) == 0xff00_ff00);
     assert_eq!(
         green.count(),
-        38,
-        "the icon, as tall as the row's two lines"
+        48,
+        "the icon, as tall as the top hit inside its padding (ADR 123)"
     );
     // Something is written in the bottom half of the row, under the name,
     // as only what the program says of itself is.
@@ -2106,7 +2106,10 @@ fn the_lit_rows_ground_slides_to_the_next_row_lit_unless_nothing_is_to_move() {
         }
         assert!(lit_at(&mut session, 2, 3), "{files:?}");
         assert!(!lit_at(&mut session, 2, 2), "{files:?}");
-        assert_ne!(launcher.deadline(), Some(at(3166)), "{files:?}");
+        // The launcher 8 shorter for the taller top hit gone from sight,
+        // which it glides to over 200 ms: then still.
+        settle_at(&mut session, &mut launcher, at(3200));
+        assert_ne!(launcher.deadline(), Some(at(3216)), "{files:?}");
     }
 }
 

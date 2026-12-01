@@ -1860,16 +1860,14 @@ mod tests {
         assert_eq!(2 * launcher.radius, field.height + 2 * edge);
         assert_eq!(field.radius, field.height / 2);
         assert_eq!(launcher.radius, field.radius + edge);
-        // Its rows and its top hit as tall as its field and as round, so
-        // that every curve in it runs evenly about the next.
-        for part in [Part::LauncherItem, Part::LauncherTop] {
-            let row = theme.style(part, States::NONE);
-            assert_eq!(
-                (row.height, row.radius),
-                (field.height, field.radius),
-                "{part:?}"
-            );
-        }
+        // Its rows as tall as its field and as round, so that every curve
+        // in it runs evenly about the next; its top hit larger, for an icon
+        // of 48 (ADR 123), and as round for its height.
+        let row = theme.style(Part::LauncherItem, States::NONE);
+        assert_eq!((row.height, row.radius), (field.height, field.radius));
+        let top = theme.style(Part::LauncherTop, States::NONE);
+        assert_eq!((top.height, top.radius), (64, 32));
+        assert_eq!(top.height - top.inset().down(), 48, "room for its icon");
         // The modes, on glass of their own over it (ADR 123), keep each
         // mode as far in from their corners as its curve is from theirs, so
         // the two run evenly, with room inside them for the ring round one
@@ -2714,8 +2712,9 @@ mod tests {
             };
             assert_eq!(font.size.get(), size, "{part:?}");
         }
-        // Only a notification's title, and the headings of "About" and of
-        // the launcher's sections, are heavier than the rest.
+        // Only the launcher's top hit, a notification's title, and the
+        // headings of "About" and of the launcher's sections, are heavier
+        // than the rest.
         let heavy = Part::ALL.into_iter();
         let heavy: Vec<Part> = heavy
             .filter(|part| theme.font(*part, States::NONE).weight != 400)
@@ -2723,6 +2722,7 @@ mod tests {
         assert_eq!(
             heavy,
             [
+                Part::LauncherTop,
                 Part::LauncherHeading,
                 Part::NotificationTitle,
                 Part::AboutHeading,

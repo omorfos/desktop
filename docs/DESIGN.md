@@ -83,6 +83,8 @@ Everything is a multiple of 4 pixels of layout.
 | A control: a field, a button | 32 |
 | The top bar | 28 |
 | The dock | 56, with icons of 40 |
+| A row of the launcher | 56, with icons of 40 |
+| The launcher's top hit | 64, with an icon of 48 |
 
 Nothing that can be clicked is smaller than 24 by 24, however small it is
 drawn: the buttons of a titlebar are 16 across and are hit in 24 by 48.

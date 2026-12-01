@@ -2795,21 +2795,22 @@ mod tests {
         let mut picker = several();
         picker.fit(&theme, 1080);
         assert_eq!(picker.size(&theme), (wide, bare));
-        // Five rows, each of two lines, and a heading over the top hit, a
-        // line of 9pt, 15, with 4 over and under it, and one over the rest
-        // with 12 more above it (ADR 123), with room for eight.
+        // Five rows, each of two lines, the top hit 64 for its larger icon
+        // and the rest 56, and a heading over the top hit, a line of 9pt,
+        // 15, with 4 over and under it, and one over the rest with 12 more
+        // above it (ADR 123), with room for eight.
         let headings = 23 + 35;
         let mut picker = every();
         picker.fit(&theme, 1080);
         assert_eq!(
             picker.size(&theme),
-            (wide, bare + under + headings + 5 * 56 + foot)
+            (wide, bare + under + headings + 64 + 4 * 56 + foot)
         );
         let mut picker = several();
         typed(&mut picker, "fi");
         assert_eq!(
             picker.size(&theme),
-            (wide, bare + under + headings + 2 * 56 + foot)
+            (wide, bare + under + headings + 64 + 56 + foot)
         );
         typed(&mut picker, "zzz");
         assert_eq!(
@@ -2821,7 +2822,7 @@ mod tests {
         // its heading.
         let mut picker = every();
         picker.fit(&theme, 480);
-        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56 + foot));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 64 + foot));
         // Scrolled to the heading over the rest, that heading at the top
         // of what is in sight leaves out the margin above it, as the first
         // does, so that a heading and the row under it are as tall at the
@@ -2831,7 +2832,7 @@ mod tests {
         assert!(picker.scroll(2));
         assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 56 + foot));
         assert!(picker.scroll(-1));
-        assert_eq!(picker.size(&theme), (wide, bare + under + 56 + 35 + foot));
+        assert_eq!(picker.size(&theme), (wide, bare + under + 64 + 35 + foot));
         assert!(picker.scroll(-1));
         picker.fit(&theme, 100);
         assert_eq!(
@@ -4144,7 +4145,7 @@ mod tests {
         // under them (ADR 123).
         assert_eq!(
             (normal.pitch, normal.top, normal.modes),
-            (56, 56, 30 + 16 + 8)
+            (56, 64, 30 + 16 + 8)
         );
         let large = Theme::parse(
             "launcher > input { font-size: 40pt }\n\
@@ -4158,16 +4159,17 @@ mod tests {
         assert_eq!(layout.input.3, 66);
         // 22pt is a line of 36: a heading's alone with its padding of 4
         // over and under and its margin of 12 above, a row's two with its
-        // padding of 8 over and under, the top hit's with its border too,
-        // and the row of modes with its padding and its hairline.
+        // padding of 8 over and under, the top hit's with its padding of 7
+        // and its border, and the row of modes with its padding and its
+        // hairline.
         assert_eq!(layout.heading, 36 + 8 + 12);
         assert_eq!(layout.pitch, 36 + 36 + 16);
-        assert_eq!(layout.top, 36 + 36 + 18);
+        assert_eq!(layout.top, 36 + 36 + 14 + 2);
         assert_eq!(layout.modes, 36 + 12 + 24);
         // The top hit by its own font, and a mode's button with its own
         // padding as well as the row's.
         let top = Theme::parse("launcher > list > item.top { font-size: 22pt }").unwrap();
-        assert_eq!(Layout::new(&top).top, 36 + 18 + 18);
+        assert_eq!(Layout::new(&top).top, 36 + 18 + 14 + 2);
         let modes = "launcher > modes > button { font-size: 22pt; padding: 8px 0 }";
         let modes = Theme::parse(modes).unwrap();
         assert_eq!(Layout::new(&modes).modes, 36 + 16 + 24);
