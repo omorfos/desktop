@@ -169,7 +169,6 @@ credits = { $heading ->
     [thanks] Thanks
    *[other] { $original }
 }
-version = Version { $version }
 licence = Under the MIT licence
 # The faint line at its foot saying how it is put away (ADR 123). $key is
 # Escape, drawn as a key, or written as its name where keys are named;

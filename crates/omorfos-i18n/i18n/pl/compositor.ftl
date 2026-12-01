@@ -122,7 +122,6 @@ credits = { $heading ->
     [thanks] Podziękowania
    *[other] { $original }
 }
-version = Wersja { $version }
 licence = Na licencji MIT
 put-away = Naciśnij { $key } lub kliknij obok, aby zamknąć
 copy = Kopiuj

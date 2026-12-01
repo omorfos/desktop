@@ -61,6 +61,18 @@ pub(crate) enum OnCard {
     List,
 }
 
+/// What "About" says omorfos is: its version, for a release, as `0.1.0` or
+/// `0.2.0-rc1`; or the build `make` names anything else, built from a
+/// commit no release is tagged on, as `nightly-07dde664`.
+pub(crate) fn shown_version() -> &'static str {
+    named_build(option_env!("OMORFOS_BUILD"), env!("CARGO_PKG_VERSION"))
+}
+
+/// `build`, where it names one, or else `version`.
+fn named_build(build: Option<&'static str>, version: &'static str) -> &'static str {
+    build.filter(|build| !build.is_empty()).unwrap_or(version)
+}
+
 /// omorfos's mark in `scheme`, as large as "About" draws it, in pixels at
 /// `scale`; none where it cannot be drawn.
 fn about_mark(scheme: Scheme, scale: Scale) -> Option<omorfos_ui::Image> {
@@ -231,7 +243,7 @@ impl About {
         let style = theme.style(Part::About, States::NONE);
         let room = width.saturating_sub(style.inset().across());
         let says = (words.say("copy", &[]), words.say("copied", &[]));
-        let version = env!("CARGO_PKG_VERSION");
+        let version = shown_version();
         let heading = words.say("keys-heading", &[]);
         // As much of it as there is room for on the screen, within the
         // margins, which is all of it on most screens.
@@ -793,9 +805,24 @@ impl Compositor {
         if self.cards.about.keys {
             return;
         }
-        let text = self.cards.about.system.text(env!("CARGO_PKG_VERSION"));
+        let text = self.cards.about.system.text(shown_version());
         self.copy(text.into());
         // Its button says so for a while.
         self.cards.about.copied = Some(self.animation.clock);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn about_says_the_version_of_a_release_and_the_build_of_anything_else() {
+        assert_eq!(named_build(None, "0.1.0"), "0.1.0");
+        assert_eq!(named_build(Some(""), "0.2.0-rc1"), "0.2.0-rc1", "a release");
+        assert_eq!(
+            named_build(Some("nightly-07dde664"), "0.1.0"),
+            "nightly-07dde664"
+        );
     }
 }

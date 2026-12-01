@@ -746,10 +746,11 @@ fn about_titles(
     for mark in mark.into_iter().flatten() {
         canvas.draw_image((across, top, ABOUT_MARK, ABOUT_MARK), mark);
     }
-    let version = words.say("version", &[("version", Value::Words(version))]);
+    // The version alone in its pill, or the build where it is not a
+    // release.
     let named = [
         (Part::AboutHeading, "omorfos"),
-        (Part::AboutVersion, &version),
+        (Part::AboutVersion, version),
     ];
     let marked = mark.map_or(0, |_| ABOUT_MARK + UNDER_MARK);
     let under = top + marked.cast_signed();

@@ -58,8 +58,14 @@ all: build
 nightly:
 	$(MAKE) build PROFILE=nightly
 
+# What "About" says the build is: nothing for a release, built at its tag or
+# from a package's source with no git, where its version says it; else
+# `nightly-` and the commit it was built from.
+BUILD := $(shell git describe --exact-match --tags --match 'v*' HEAD >/dev/null 2>&1 \
+	|| git rev-parse --short=8 HEAD 2>/dev/null | sed 's/^/nightly-/')
+
 build:
-	cargo build --profile $(PROFILE) --locked $(addprefix -p ,$(PROGRAMS)) -p omorfos-brand
+	OMORFOS_BUILD=$(BUILD) cargo build --profile $(PROFILE) --locked $(addprefix -p ,$(PROGRAMS)) -p omorfos-brand
 	$(MAKE) $(PICTURES).drawn $(CRATES)
 
 # Gathered again only when the crates, or what is said of them, change.
