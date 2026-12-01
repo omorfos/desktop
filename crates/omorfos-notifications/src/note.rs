@@ -1522,6 +1522,33 @@ mod tests {
     }
 
     #[test]
+    fn what_is_in_a_notification_is_drawn_in_its_states() {
+        let theme = Theme::parse(
+            "notification:state(urgent) > meter { color: #ff0000; }\n\
+             notification:state(urgent) > title { color: #ff0000; }",
+        )
+        .unwrap();
+        let mut stack = Stack::new(5);
+        let urgent = Note {
+            urgent: true,
+            ..level(1, Some("volume"), 100)
+        };
+        stack.show(urgent, START);
+        stack.show(level(2, Some("brightness"), 100), START);
+        // The newest first: the plain one, then the critical one.
+        let red = |index: usize| {
+            let canvas = painted(&stack, &theme, index);
+            let middle = 1 + 12 + 18 + 8 + 3;
+            let red = |pixel: u32| pixel >> 16 & 0xff > 150 && pixel >> 8 & 0xff < 80;
+            let title = (13..300).flat_map(|x| (13..31).map(move |y| (x, y)));
+            let title = title.filter(|(x, y)| red(canvas.at(*x, *y))).count();
+            (title > 5, red(canvas.at(100, middle)))
+        };
+        assert_eq!(red(0), (false, false), "plain");
+        assert_eq!(red(1), (true, true), "critical");
+    }
+
+    #[test]
     fn notifications_are_stacked_with_room_around_each() {
         let theme = Theme::default();
         let mut stack = Stack::new(5);
