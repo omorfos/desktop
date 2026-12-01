@@ -47,7 +47,8 @@ const MARK: u32 = 96;
 /// How large a dot is that says which step it is, and the room between;
 /// and how wide the one of the step it is at is.
 const DOT: u32 = 8;
-/// How much room is between a step's heading and what it shows.
+/// How much room is over a step's heading, and between it and what it
+/// shows.
 const UNDER_HEADING: u32 = 24;
 /// How large the tick on the picture in use is, in its top right corner.
 const TICK: u32 = 18;
@@ -352,9 +353,11 @@ impl Layout {
         let bead = theme.style(Part::AboutClose, States::NONE);
         let (pressed, _) = omorfos_ui::closing::place(&bead, fit.width, ButtonSide::Left);
         let kept = pressed.2.saturating_sub(card.inset().left);
+        // As much room over the heading as under it, the button that
+        // closes it left in its corner, as the maintainer asked.
         let heading = (
             left.saturating_add_unsigned(kept),
-            top,
+            at(UNDER_HEADING),
             room.saturating_sub(2 * kept),
             head,
         );
@@ -364,7 +367,7 @@ impl Layout {
         let (_, pictured) = picture_size(room, told);
         let step = (ROWS * pitch).max(GAP + fit.pictures * pictured);
         // Set apart from the heading, as the maintainer asked trying it.
-        let below = head + UNDER_HEADING;
+        let below = UNDER_HEADING + head + UNDER_HEADING;
         let body = (left, at(below), room, step);
         // Why a choice was not saved, in two lines of its words.
         let problem = (left, at(below + step), room, 2 * told);
@@ -1675,6 +1678,10 @@ mod tests {
             heading.body.1,
             heading.heading.1 + (66 + UNDER_HEADING).cast_signed()
         );
+        // As much room over the heading as under it, inside the card's
+        // padding.
+        let padding = theme().style(Part::About, States::NONE).inset().top;
+        assert_eq!(heading.heading.1, (padding + UNDER_HEADING).cast_signed());
         // Next written larger while it is the one that goes on, or has the
         // keyboard: the buttons as tall as that.
         for rule in [
