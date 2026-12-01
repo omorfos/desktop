@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use omorfos_config::Role;
+use omorfos_ipc::relay::roles;
 use smithay::delegate_security_context;
 use smithay::reexports::wayland_server::Client;
 use smithay::wayland::security_context::{
@@ -27,27 +28,28 @@ impl Roles {
     /// No role: an ordinary program.
     pub const NONE: Self = Self(0);
     /// Every role there is.
-    pub const ALL: Self = Self(u8::MAX);
+    pub const ALL: Self = Self(roles::ALL);
     /// Put surfaces on the screen outside windows, and list the windows.
-    pub const PANEL: Self = Self(1);
+    pub const PANEL: Self = Self(roles::PANEL);
     /// Put surfaces on the screen as a panel may, and with one of them
     /// take the keyboard from whatever has it.
-    pub const OVERLAY: Self = Self(1 << 1);
+    pub const OVERLAY: Self = Self(roles::OVERLAY);
     /// Lock the session.
-    pub const LOCK: Self = Self(1 << 2);
+    pub const LOCK: Self = Self(roles::LOCK);
     /// Take pictures of the screen.
-    pub const CAPTURE: Self = Self(1 << 3);
+    pub const CAPTURE: Self = Self(roles::CAPTURE);
     /// Read the clipboard and set it at any time, not only while one of
     /// its windows has the keyboard.
-    pub const CLIPBOARD: Self = Self(1 << 4);
+    pub const CLIPBOARD: Self = Self(roles::CLIPBOARD);
     /// See what is typed into fields and type as the user, as an input
     /// method does.
-    pub const INPUT: Self = Self(1 << 5);
+    pub const INPUT: Self = Self(roles::INPUT);
     /// Show the sealed prompt, which asks for a secret: the session is
     /// dimmed behind it and the keyboard is its alone.
-    pub const ASK: Self = Self(1 << 6);
+    pub const ASK: Self = Self(roles::ASK);
 
-    /// These roles as a number, as the relay carries them (ADR 61).
+    /// These roles as a number, as the relay carries them (ADR 61), laid
+    /// out by `omorfos_ipc::relay::roles`.
     #[must_use]
     pub const fn bits(self) -> u8 {
         self.0
@@ -316,6 +318,23 @@ mod tests {
         let most = Roles::ALL.without(Roles::ASK);
         assert!(most.has(Roles::LOCK) && !most.has(Roles::ASK));
         assert!(!Roles::NONE.has(Roles::ALL));
+    }
+
+    #[test]
+    fn no_role_and_not_all_of_them_is_taken_for_a_part_the_user_started() {
+        let roles = [
+            Roles::PANEL,
+            Roles::OVERLAY,
+            Roles::LOCK,
+            Roles::CAPTURE,
+            Roles::CLIPBOARD,
+            Roles::INPUT,
+            Roles::ASK,
+            Roles::ALL,
+        ];
+        for role in roles {
+            assert_eq!(role.bits() & roles::USERS, 0, "{role:?}");
+        }
     }
 
     #[test]

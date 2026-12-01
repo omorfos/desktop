@@ -745,8 +745,8 @@ impl Compositor {
         program: omorfos_ipc::relay::Program,
         roles: u8,
     ) -> io::Result<Client> {
-        let users = roles & USERS != 0;
-        let roles = Roles::from_bits(roles & !USERS);
+        let (roles, users) = omorfos_ipc::relay::roles::split(roles);
+        let roles = Roles::from_bits(roles);
         let inserted = self.insert(stream, roles, false, Some(program));
         let known = self.autostarted.parts.known.get(&program.pid).cloned();
         let keeper = roles
@@ -2431,10 +2431,9 @@ impl Compositor {
     /// that cannot be told has gone, and the compositor steps down with it,
     /// for the next to start the part again.
     fn relay_part(&self, ours: &UnixStream, process: u32, roles: Roles, users: bool) {
-        let mark = if users { USERS } else { 0 };
         let started = omorfos_ipc::relay::Started {
             pid: process,
-            roles: roles.bits() | mark,
+            roles: omorfos_ipc::relay::roles::join(roles.bits(), users),
         };
         let hand = omorfos_ipc::relay::Hand::Started(started);
         let relay = self.autostarted.parts.relay.as_ref();
@@ -6337,13 +6336,6 @@ fn has_ended(opened: &OwnedFd) -> bool {
     let _ = poll(&mut polled, Some(&Timespec::default()));
     !polled[0].revents().is_empty()
 }
-
-/// What the relay is told, beside a part's roles, of one the configuration
-/// started: that it is the user's, which the next compositor is not to take
-/// for one of those that come with omorfos, such as the keeper of the
-/// clipboard. A part without it is one of those, as each was handed before
-/// there was this.
-const USERS: u8 = 1 << 7;
 
 /// A program that comes with omorfos and runs for the whole session.
 #[derive(Debug)]

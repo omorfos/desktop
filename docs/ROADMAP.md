@@ -2894,8 +2894,11 @@ Security:
       `omorfos_ipc::protocols::OFFERED` lists, `known::offered` (#279).
 - [ ] Low: a drag below a window's least
       ([finding 22](reviews/2026-11-16-the-whole-tree.md#22-dragging-a-windows-edge-takes-it-below-what-its-program-says-is-its-least)).
-- [ ] Low: the relay's records and the roles' byte
-      ([finding 23](reviews/2026-11-16-the-whole-tree.md#23-what-the-relay-hands-the-compositor-is-mostly-written-only-in-the-code-and-a-roles-bit-can-be-taken-for-the-users)).
+- [x] Low: the relay's records and the roles' byte
+      ([finding 23](reviews/2026-11-16-the-whole-tree.md#23-what-the-relay-hands-the-compositor-is-mostly-written-only-in-the-code-and-a-roles-bit-can-be-taken-for-the-users)):
+      the byte is laid out in `omorfos_ipc::relay::roles`, `Roles::ALL`
+      is the roles alone, without the user's bit, and every record is in
+      `docs/IPC.md` (#280).
 - [ ] Low: four components reach the domain
       ([finding 24](reviews/2026-11-16-the-whole-tree.md#24-the-architecture-says-no-component-reaches-the-domain-and-four-do)).
 - [ ] Low: the password box drops a failed drawing

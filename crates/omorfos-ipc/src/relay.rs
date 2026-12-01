@@ -45,8 +45,50 @@ pub struct Program {
 pub struct Started {
     /// Its process.
     pub pid: u32,
-    /// The roles it has, as the compositor counts them.
+    /// The roles it has, as [`roles`] lays them out.
     pub roles: u8,
+}
+
+/// The byte a part of the session is handed with, in `started` and `part`:
+/// a bit for each role, and one that says the configuration started it.
+/// The relay keeps it as it is; each compositor reads it as the one before
+/// wrote it, so a bit is never given another meaning.
+pub mod roles {
+    /// Put surfaces on the screen outside windows, and list the windows.
+    pub const PANEL: u8 = 1;
+    /// Put surfaces on the screen as a panel may, and take the keyboard.
+    pub const OVERLAY: u8 = 1 << 1;
+    /// Lock the session.
+    pub const LOCK: u8 = 1 << 2;
+    /// Take pictures of the screen.
+    pub const CAPTURE: u8 = 1 << 3;
+    /// Read and set the clipboard at any time.
+    pub const CLIPBOARD: u8 = 1 << 4;
+    /// See what is typed into fields and type as the user.
+    pub const INPUT: u8 = 1 << 5;
+    /// Show the sealed prompt.
+    pub const ASK: u8 = 1 << 6;
+    /// Every role, and nothing else.
+    pub const ALL: u8 = PANEL | OVERLAY | LOCK | CAPTURE | CLIPBOARD | INPUT | ASK;
+    /// Not a role: the part is the user's, started by the configuration,
+    /// which the next compositor is not to take for one of those that come
+    /// with omorfos, such as the keeper of the clipboard. A part without it
+    /// is one of those, as each was handed before there was this.
+    pub const USERS: u8 = 1 << 7;
+
+    /// The byte for `roles`, of a part that is the `users` or not. A bit
+    /// past the roles in `roles` is not handed.
+    #[must_use]
+    pub const fn join(roles: u8, users: bool) -> u8 {
+        let mark = if users { USERS } else { 0 };
+        (roles & ALL) | mark
+    }
+
+    /// The roles in `byte`, and whether the part is the user's.
+    #[must_use]
+    pub const fn split(byte: u8) -> (u8, bool) {
+        (byte & ALL, byte & USERS != 0)
+    }
 }
 
 /// A hand, with the descriptors it says come with it.
@@ -324,6 +366,34 @@ mod tests {
     use std::os::fd::AsFd;
 
     use super::*;
+
+    #[test]
+    fn each_role_keeps_its_bit_and_none_is_the_users() {
+        // Written by one compositor and read by the next: never moved.
+        let bits = [
+            roles::PANEL,
+            roles::OVERLAY,
+            roles::LOCK,
+            roles::CAPTURE,
+            roles::CLIPBOARD,
+            roles::INPUT,
+            roles::ASK,
+            roles::USERS,
+        ];
+        assert_eq!(bits, [1, 2, 4, 8, 16, 32, 64, 128]);
+        assert_eq!(roles::ALL, 127);
+        assert_eq!(roles::ALL & roles::USERS, 0);
+    }
+
+    #[test]
+    fn a_parts_byte_says_its_roles_and_whether_it_is_the_users() {
+        let both = roles::PANEL | roles::LOCK;
+        assert_eq!(roles::join(both, true), both | roles::USERS);
+        assert_eq!(roles::split(roles::join(both, true)), (both, true));
+        assert_eq!(roles::split(roles::join(both, false)), (both, false));
+        assert_eq!(roles::join(u8::MAX, false), roles::ALL, "only roles");
+        assert_eq!(roles::split(roles::USERS), (0, true));
+    }
 
     const PROGRAM: Hand = Hand::Program(Program {
         pid: 4321,

@@ -435,6 +435,24 @@ not known is passed over, with its descriptors closed.
 | `compositor` | the holder | the relay's end of a connection to a compositor started anew | Hand that compositor the programs that connect from now on. The programs of the one before are let go. |
 | `going` | the compositor | nothing | It is ending, to be started again, and closes every program's connection to it as it does: each is the compositor going, however long its own connection to the relay stays open after, and the program is kept for the next. |
 | `program PID UID GID NUMBER` | the relay | the compositor's end of a program's connection | A program has connected, which is the process PID of the user UID and group GID, as its socket said. The compositor takes this as who the program is, and does not ask the connection, which is the relay's own. NUMBER, which a relay before it did not give, is the relay's for the program, and stays the same when the program is handed to a compositor started anew. |
+| `sandboxed PID UID GID NUMBER` | the relay | the compositor's end of the connection of a program that connected through a sandbox | As `program`, and the program is inside the sandbox, as one that connected there to the compositor would be. |
+| `started PID ROLES` | the compositor | the relay's end of the connection of a part of the session it started | Keep the part as programs are kept, with ROLES, which the relay hands back as it was given without reading its bits; a part handed with none would be handed back as a `program`, so ROLES is never 0. |
+| `part PID UID GID ROLES NUMBER` | the relay | the compositor's end of a part's connection | A part of the session that a compositor started, as `program` says who, with the ROLES that compositor gave it in `started`. Handed at once to the compositor that started it, which gave the relay its own end in `started` and has the part's connection only so, and to each compositor after; each gives the part those roles. |
+| `kept` | the relay | nothing | Every program it kept for this compositor has been handed over. |
+| `ready` | the relay | nothing | Every program it kept for this compositor has had all it had made again there, and the relay has sent all of it: the session may be shown as it was (ADR 62). |
+| `placed NUMBER TOPLEVEL PLACE` | the compositor, and the relay | nothing | Where a window is: that of the program the relay numbered NUMBER whose toplevel is the program's object TOPLEVEL. PLACE, to the end of the line, is the compositor's own words, which the relay keeps as they are while the toplevel lives and hands back to the next compositor after the program. |
+| `desk DESK` | the compositor, and the relay | nothing | Where the session is as a whole: DESK, to the end of the line, is the compositor's own words, which the relay keeps and hands back to the next compositor first. |
+| `listed IDENTIFIER NUMBER TOPLEVEL` | the compositor | nothing | A window is listed to the programs that may see the list of windows, by IDENTIFIER, which has no space in it; NUMBER and TOPLEVEL, left out for a window not relayed, are as in `placed`. Handed before the programs are told of it, so that one that listed it under the compositor before is told of it once. |
+| `unlisted IDENTIFIER` | the compositor | nothing | The window listed by IDENTIFIER is listed no longer. |
+
+ROLES is a byte, a bit for each role and one more, laid out by
+`omorfos_ipc::relay::roles`: 1 panel, 2 overlay, 4 lock, 8 capture, 16
+clipboard, 32 input, 64 ask, and 128, which is no role, that the part is
+the user's, started by the configuration, which the next compositor is not
+to take for one of those that come with omorfos, such as the keeper of the
+clipboard. A part written without it, as each was before there was this,
+is one of those. A bit keeps its meaning across versions: each compositor
+reads what the one before wrote.
 
 When the relay's connection to the compositor closes, the compositor steps
 down. When its connection to the holder closes, the relay ends.

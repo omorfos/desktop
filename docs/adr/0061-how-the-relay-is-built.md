@@ -548,8 +548,9 @@ and fails while that is other than what 3e still has to come.
   with a role, from `autostart` or a key's `spawn`, has its connection
   handed to the relay, with its roles, and is handed back to each
   compositor after. One of those is marked as the user's, by a bit beside
-  its roles, which the roles leave free, so that the next compositor does
-  not take one with the role of the clipboard for the keeper and leave the
+  its roles, which the roles leave free (`omorfos_ipc::relay::roles`
+  lays the byte out, and `docs/IPC.md` says it), so that the next
+  compositor does not take one with the role of the clipboard for the keeper and leave the
   keeper unstarted; the keeper is the one unmarked, as each was handed
   before there was the mark, so that a keeper kept across the update is
   still known. A part is not known by the file its process runs, as one
