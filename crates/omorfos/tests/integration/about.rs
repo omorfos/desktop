@@ -640,8 +640,8 @@ const HEAD: std::ops::Range<usize> = 24..146;
 
 /// How tall the line at "About"'s foot is on a short screen, in units: on a
 /// card 296 wide it takes two lines of 20, under its hairline and padding
-/// of 10 (finding 2 of the review of the three cards).
-const FOOT: i32 = 50;
+/// of 21 (finding 2 of the review of the three cards).
+const FOOT: i32 = 61;
 
 #[test]
 fn what_about_lists_is_set_apart_from_its_head_and_runs_to_its_foot_as_it_scrolls() {
@@ -1059,9 +1059,9 @@ fn what_about_says_at_its_foot_is_at_its_left_under_a_hairline_from_edge_to_edge
     let left = usize::try_from(12 + 21).unwrap();
     assert!((left..left + 3).contains(first), "{first}: from its left");
     // Over it, the hairline, from its border on one side to its border on
-    // the other: the row over its padding of 9, the same at either edge as
-    // in the middle, and not the ground.
-    let hairline = &rows[foot(1).start - 9 - 1];
+    // the other: the row over its padding of 20, as much as under it, the
+    // same at either edge as in the middle, and not the ground.
+    let hairline = &rows[foot(1).start - 20 - 1];
     let edges = [
         13,
         usize::try_from(WIDTH / 2).unwrap(),

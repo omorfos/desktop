@@ -1625,6 +1625,22 @@ mod tests {
     }
 
     #[test]
+    fn its_buttons_and_the_line_at_its_foot_stand_in_the_middle_of_the_foot() {
+        // As much room over them, under the hairline, as under them, over
+        // the card's edge (as the maintainer asked).
+        let theme = theme();
+        let layout = Layout::new(&theme);
+        let ((_, hairline, _, _), _) = layout.legend;
+        let (_, top, _, tall) = layout.next;
+        let (_, _, _, height) = layout.whole;
+        // Inside the hairline over them and the card's border under them.
+        let edge = theme.style(Part::About, States::NONE).border.top.width;
+        let over = top - hairline - edge.cast_signed();
+        let under = height.cast_signed() - edge.cast_signed() - (top + tall.cast_signed());
+        assert_eq!(over, under, "over {over}, under {under}");
+    }
+
+    #[test]
     fn up_and_down_go_a_row_at_a_time_among_the_wallpapers() {
         // Five wallpapers, three to a row: Up from Next to the last row,
         // Up to the first, Down to the last, Down to Next (finding 6).

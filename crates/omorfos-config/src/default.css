@@ -821,7 +821,9 @@ dialog.about > detail { color: var(--text-dim); }
  * card's border; and a key in it, drawn as a key where keys are drawn by
  * their signs (ADR 123). */
 dialog.about > legend {
-  padding: 9px 20px 0 20px;
+  /* As much room over what it says as the card's padding under it, so
+   * that it and a card's buttons stand in the middle of the foot. */
+  padding: 20px 20px 0 20px;
   color: var(--text-dim);
   border-top: var(--edge);
 }
