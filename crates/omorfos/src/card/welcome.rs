@@ -1469,6 +1469,25 @@ mod tests {
     }
 
     #[test]
+    fn a_row_cut_short_is_a_stop_of_tab_that_enter_leaves_as_it_is() {
+        let mut card = card(0, 0);
+        card.key(Key::Enter);
+        assert_eq!(card.step(), Step::Keys);
+        card.cut(vec![Cut {
+            on: Focus::Row(0),
+            place: (0, 0, 10, 10),
+            says: vec!["Open a terminal".to_owned(), "Super+Return".to_owned()],
+        }]);
+        // From Next, ringed by Enter: round to the bead, then the row.
+        card.key(Key::Next);
+        card.key(Key::Next);
+        assert_eq!(card.focus(), Focus::Row(0));
+        assert_eq!(card.key(Key::Enter), Outcome::Stay);
+        assert_eq!(card.step(), Step::Keys, "nothing pressed");
+        assert_eq!(card.tip(None).map(|cut| cut.on), Some(Focus::Row(0)));
+    }
+
+    #[test]
     fn up_and_down_go_a_row_at_a_time_among_the_wallpapers() {
         // Five wallpapers, three to a row: Up from Next to the last row,
         // Up to the first, Down to the last, Down to Next (finding 6).

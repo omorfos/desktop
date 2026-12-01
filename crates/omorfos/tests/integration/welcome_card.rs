@@ -515,12 +515,23 @@ fn a_row_of_its_keys_cut_short_shows_all_of_itself_by_the_pointer_or_tab() {
     let said = found.unwrap_or_default();
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(said[1].contains('+'), "its keys: {said:?}");
+    // Drawn beside the row, over the card and what is under it.
+    let with = session.draw();
     // Off it, none; by Tab, the bead first, then the row.
     point(&mut session, (2, 2));
     assert_eq!(session.compositor().welcome_tooltip(), [] as [&str; 0]);
+    let without = session.draw();
+    let all = (0..SCREEN.1).flat_map(|y| (0..SCREEN.0).map(move |x| (x, y)));
+    let shown = all
+        .filter(|&(x, y)| with.at(x, y) != without.at(x, y))
+        .count();
+    assert!(shown > 500, "drawn: {shown}");
     tap(&mut session, key::TAB);
     tap(&mut session, key::TAB);
     assert_eq!(session.compositor().welcome_tooltip(), said, "by Tab");
+    // Enter on the row does nothing to it.
+    tap(&mut session, key::RETURN);
+    assert_eq!(session.compositor().welcome_tooltip(), said, "Enter");
     // Escape takes it, and leaves the card; again, the card goes.
     tap(&mut session, key::ESCAPE);
     assert_eq!(session.compositor().welcome_tooltip(), [] as [&str; 0]);
@@ -653,4 +664,72 @@ fn on_a_screen_shorter_than_it_the_card_moves_to_keep_what_the_keyboard_is_on_in
         foot[foot.len() - 1] < 400 - 10,
         "its foot in sight: {foot:?}"
     );
+}
+
+#[test]
+fn asked_for_while_the_session_is_locked_the_card_is_not_shown() {
+    // On the screen of 640 by 480 the locker fills.
+    let mut session = Session::with_config(&[("theme.css", MARKED)]);
+    let (mut locker, lock, _surface) = crate::lock::lock(&mut session);
+    session.compositor_mut().perform(&Action::ShowWelcome);
+    session.settle();
+    // Nor once it is unlocked: asked for while locked, it was not shown.
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    session.settle();
+    // In its padding at its left, inside the margin and its border.
+    assert_ne!(session.draw().at(16, 240), MAGENTA, "not shown");
+}
+
+#[test]
+fn enter_goes_through_the_steps_and_finish_on_the_last_puts_it_away() {
+    let mut session = shown(MARKED);
+    let place = card(&mut session);
+    let (left, top, ..) = place;
+    // Each step drawn otherwise than the one before, until Finish.
+    let mut steps = 1;
+    let mut before = pixels(&mut session, place);
+    while session.draw().at(left + 4, top + 4) == MAGENTA && steps < 10 {
+        tap(&mut session, key::RETURN);
+        let now = pixels(&mut session, place);
+        assert_ne!(now, before, "step {steps}");
+        before = now;
+        steps += 1;
+    }
+    // A welcome, the keys and the schemes at least, then put away.
+    assert!((4..10).contains(&steps), "{steps}");
+}
+
+#[test]
+fn its_bead_follows_appearance_buttons_as_config_yaml_changes() {
+    let green = "dialog.about { background: #ff00ff; backdrop-filter: none; \
+                 box-shadow: none; }\n\
+                 dialog.about > button.close { background: #00ff00; }\n";
+    let mut session = shown(green);
+    let (left, top, right, _) = card(&mut session);
+    let corner = |session: &mut Session, from: i32| {
+        let screen = session.draw();
+        let all = (top..top + 40).flat_map(|y| (from..from + 40).map(move |x| (x, y)));
+        all.filter(|&(x, y)| screen.at(x, y) == 0xff00_ff00).count()
+    };
+    assert!(corner(&mut session, left) > 50, "at the left");
+    assert_eq!(corner(&mut session, right - 40), 0);
+    session.write_config("config.yaml", "appearance: { buttons: right }\n");
+    session.settle();
+    assert_eq!(corner(&mut session, left), 0, "gone from the left");
+    assert!(corner(&mut session, right - 40) > 50, "at the right");
+}
+
+#[test]
+fn its_keys_follow_keys_yaml_as_it_changes() {
+    let mut session = shown(MARKED);
+    tap(&mut session, key::RETURN);
+    let place = card(&mut session);
+    let before = pixels(&mut session, place);
+    session.write_config(
+        "keys.yaml",
+        "bindings:\n  - { keys: Super+t, action: { open: terminal } }\nunbind: [Super+Return]\n",
+    );
+    session.settle();
+    assert_ne!(pixels(&mut session, place), before, "the terminal's keys");
 }
