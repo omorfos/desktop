@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use omorfos_brand::{DESIGNS, Design};
+use omorfos_brand::{DESIGNS, Design, Scheme as Brand};
 use omorfos_config::edit::{self, Value as Edited};
 use omorfos_config::{
     Accent, Config, Part, Picture, Scheme as Colours, SchemeChoice, States, Theme, matter,
@@ -82,7 +82,7 @@ pub(crate) fn shown(
         .map(|(design, ..)| words.say(&format!("welcome-{}", design.name()), &[]));
     let mut icons = omorfos_icons::Icons::new(omorfos_icons::icon_directories(data));
     let shown = Shown {
-        mark: the_mark(),
+        marks: (the_mark(Brand::Dark), the_mark(Brand::Light)),
         rows: rows(config, words),
         schemes: schemes(config.general.appearance.accent),
         wallpapers: wallpapers.collect(),
@@ -92,12 +92,9 @@ pub(crate) fn shown(
     (shown, offered)
 }
 
-/// The mark of omorfos, for the first step.
-fn the_mark() -> Option<Image> {
-    let png = omorfos_brand::draw(
-        &omorfos_brand::mark(omorfos_brand::Scheme::Dark),
-        (MARK, MARK),
-    );
+/// The mark of omorfos in `scheme`, for the first step.
+fn the_mark(scheme: Brand) -> Option<Image> {
+    let png = omorfos_brand::draw(&omorfos_brand::mark(scheme), (MARK, MARK));
     png.and_then(|png| omorfos_icons::decode_png(&png))
 }
 
@@ -351,7 +348,7 @@ mod tests {
         assert_eq!(shown.wallpaper_names[0], polish().say("welcome-prism", &[]));
         assert_ne!(shown.wallpaper_names[0], shown.wallpaper_names[1]);
         assert_eq!(shown.schemes.len(), 3);
-        assert!(shown.mark.is_some());
+        assert!(shown.marks.0.is_some() && shown.marks.1.is_some());
     }
 
     #[test]

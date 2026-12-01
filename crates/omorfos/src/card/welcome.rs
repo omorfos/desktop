@@ -7,7 +7,8 @@
 //! Nothing here knows of Wayland or of files.
 
 use omorfos_config::{
-    ButtonSide, Color, Edges, KeyNames, Line, Part, SchemeChoice, State, States, Style, Theme,
+    ButtonSide, Color, Edges, KeyNames, Line, Part, Scheme, SchemeChoice, State, States, Style,
+    Theme,
 };
 use omorfos_ui::{Area, Canvas, Image, Pressing, Text, inset};
 
@@ -184,8 +185,8 @@ pub(crate) struct Opener {
 /// What the card offers and shows, besides its words.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Shown {
-    /// The mark, for the first step.
-    pub(crate) mark: Option<Image>,
+    /// The mark, for the first step, dark and light.
+    pub(crate) marks: (Option<Image>, Option<Image>),
     /// Keys, as they are pressed, and what they do.
     pub(crate) rows: Vec<(String, String)>,
     /// A small picture of the desktop in each of [`SCHEMES`].
@@ -208,6 +209,8 @@ pub(crate) struct Card {
     steps: Vec<Step>,
     /// Which of them it is at.
     step: usize,
+    /// The scheme it is drawn in, whose mark it shows.
+    drawn_in: Scheme,
     /// Which wallpaper is in use, if one of those offered is.
     wallpaper: Option<usize>,
     /// The scheme in use.
@@ -417,6 +420,7 @@ impl Card {
             shown,
             step: 0,
             scheme,
+            drawn_in: Scheme::Dark,
             focus: Focus::Next,
             walk: Walk::default(),
             hovered: None,
@@ -669,6 +673,14 @@ impl Card {
         }
     }
 
+    /// Draws it in `scheme`, its mark with it, as the scheme in use
+    /// changes while it is shown; whether that changed it.
+    pub(crate) fn draw_in(&mut self, scheme: Scheme) -> bool {
+        let changed = self.drawn_in != scheme;
+        self.drawn_in = scheme;
+        changed
+    }
+
     /// Shows the keys as `rows` has them, as they are bound now, in place
     /// of those it was made with (#148). The steps stay as they were: the
     /// keys' step, where there was one, then says none are bound.
@@ -747,9 +759,13 @@ impl Card {
     fn paint_welcome(&self, canvas: &mut Canvas, text: &mut Text, theme: &Theme, layout: &Layout) {
         let (left, top, room, _) = layout.body;
         let middle = left.saturating_add_unsigned(room.saturating_sub(MARK) / 2);
-        let mark = (middle, top.saturating_add_unsigned(GAP), MARK, MARK);
-        if let Some(image) = &self.shown.mark {
-            canvas.draw_image(mark, image);
+        let mark = match self.drawn_in {
+            Scheme::Dark => &self.shown.marks.0,
+            Scheme::Light => &self.shown.marks.1,
+        };
+        let mark_at = (middle, top.saturating_add_unsigned(GAP), MARK, MARK);
+        if let Some(image) = mark {
+            canvas.draw_image(mark_at, image);
         }
         let said = theme.style(Part::AboutDetail, States::NONE);
         let font = theme.font(Part::AboutDetail, States::NONE);
@@ -1055,7 +1071,7 @@ mod tests {
 
     fn shown(wallpapers: usize, openers: usize) -> Shown {
         Shown {
-            mark: Some(picture(255)),
+            marks: (Some(picture(255)), Some(picture(0))),
             rows: vec![("Super+Return".to_owned(), "Open a terminal".to_owned())],
             schemes: vec![picture(10), picture(20), picture(30)],
             wallpapers: (0..wallpapers).map(|_| picture(40)).collect(),
@@ -1157,6 +1173,24 @@ mod tests {
         let pitch = Layout::new(&large).pitch;
         assert!(pitch >= line);
         assert_eq!(apart, Some(pitch), "a whole row each");
+    }
+
+    #[test]
+    fn the_mark_is_drawn_in_the_scheme_in_use_as_it_changes() {
+        // Its mark dark red, its mark light black (finding 8 of the review
+        // of the three cards).
+        let theme = theme();
+        let layout = Layout::new(&theme);
+        let (left, top, room, _) = layout.body;
+        let across = left.saturating_add_unsigned(room.saturating_sub(MARK) / 2);
+        let mark = (across, top.saturating_add_unsigned(GAP), MARK, MARK);
+        let (x, y) = middle(mark);
+        let at = |card: &Card| drawn(card, &theme).at(x.unsigned_abs(), y.unsigned_abs());
+        let mut card = card(0, 0);
+        let dark = at(&card);
+        assert!(card.draw_in(Scheme::Light), "changed");
+        assert!(!card.draw_in(Scheme::Light), "in it already");
+        assert_eq!((dark, at(&card)), (0xffff_0000, 0xff00_0000));
     }
 
     #[test]
@@ -1627,7 +1661,7 @@ mod tests {
         assert!(focused > plain, "{focused} {plain}");
         // Without a mark, the first step still says hello.
         let shown = Shown {
-            mark: None,
+            marks: (None, None),
             ..shown(0, 0)
         };
         let markless = Card::new(said(), shown, (None, SchemeChoice::Dark));
