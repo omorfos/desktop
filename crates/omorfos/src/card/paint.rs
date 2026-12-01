@@ -69,6 +69,9 @@ const ABOUT_GAP: u32 = 12;
 /// the line at its foot, outside the window that scrolls, so that what
 /// scrolls never runs up against either (ADR 123).
 const LIST_APART: u32 = 16;
+/// How much room is between one credit on "About" and the next, so that
+/// they do not run together as a wall of words.
+const CREDITS_APART: u32 = 8;
 
 /// What is at the top of "About"'s card, which does not scroll, in the
 /// middle across (ADR 123): "About"'s own, the mark, under it the name
@@ -334,7 +337,11 @@ fn credit_rows(words: &Words, theme: &Theme, credits: &[omorfos_core::Credits]) 
     for section in credits {
         let heading = credits_heading(words, &section.heading);
         lines.push(Row::section(theme, heading, false));
-        for credit in &section.credits {
+        for (index, credit) in section.credits.iter().enumerate() {
+            // A little room before each but the first under its heading.
+            if index > 0 {
+                lines.push(Row::alone(Part::AboutDetail, String::new(), CREDITS_APART));
+            }
             // Its licence at its right, and whose it is under it (ADR 123).
             let (what, licence) = (
                 (Part::About, credit.what.clone()),
@@ -1276,6 +1283,35 @@ mod tests {
             "a sign"
         );
         assert!(wide(Keycap::Text("Return".to_owned())) > letter, "a word");
+    }
+
+    #[test]
+    fn the_credits_are_set_a_little_apart_from_each_other() {
+        // Two credits are their four rows and the room between them, so
+        // that they do not run together as a wall of words.
+        let theme = Theme::default();
+        let credit = |what: &str| omorfos_core::Credit {
+            what: what.to_owned(),
+            by: "Someone".to_owned(),
+            licence: "MIT".to_owned(),
+        };
+        let tall = |credits: Vec<omorfos_core::Credit>| {
+            let credits = [omorfos_core::Credits {
+                heading: String::new(),
+                credits,
+            }];
+            let empty = omorfos_core::System { things: Vec::new() };
+            let (list, _, _) = about_list(
+                (&mut Text::new(), &english()),
+                &theme,
+                (&empty, &credits),
+                (600, (0, 0), Scale::ONE),
+            );
+            list.height()
+        };
+        let one = tall(vec![credit("Inter")]);
+        let two = tall(vec![credit("Inter"), credit("Lucide")]);
+        assert_eq!(two - one, 2 * about_row(&theme) + CREDITS_APART);
     }
 
     #[test]

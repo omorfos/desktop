@@ -36,7 +36,8 @@ a known gap.
   key that switches a program's windows shows `` ` ``, not "Grave". The
   welcome card: as much room over each step's heading as under it.
   "About"'s credits in even columns, each name in the left half and its
-  licence in the right, both wrapped from their left; scroll the box: its
+  licence in the right, both wrapped from their left, a little room
+  between one credit and the next; scroll the box: its
   thin bar clear of the words, inside the box. On a short screen the card
   of the keys' list runs down to the line at its foot, with no bare band
   over it. On the welcome card press Next: the wide dot slides on, the
