@@ -26,7 +26,6 @@ is not installed is in
 | `omorfos-notifications` | What programs have to tell the user |
 | `omorfos-wallpaper` | A picture or a colour behind the windows of each screen |
 | `omorfos-lock` | The lock screen |
-| `omorfos-welcome` | The card shown at a first login |
 | `omorfos-ask` | What asks for a secret, in the sealed prompt; `omorfos-pinentry` is built beside it |
 | `omorfos-screenshot` | Pictures of the screen, a window or a region |
 | `omorfos-recording` | Says what is recording from a microphone or a camera |

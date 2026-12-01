@@ -29,7 +29,7 @@ FISH_COMPLETION_DIR ?= $(PREFIX)/share/fish/vendor_completions.d
 # XDG_DATA_DIRS, /usr/local/share among them.
 SHARE_DIR ?= $(PREFIX)/share
 
-PROGRAMS = omorfos omorfos-hold omorfos-relay omorfosctl omorfos-panel omorfos-launcher omorfos-welcome omorfos-notifications \
+PROGRAMS = omorfos omorfos-hold omorfos-relay omorfosctl omorfos-panel omorfos-launcher omorfos-notifications \
 	omorfos-screenshot omorfos-clipboard omorfos-recording omorfos-session omorfos-ask \
 	omorfos-wallpaper omorfos-lock xdg-desktop-portal-omorfos
 # What is installed: each program, and those built beside another, as

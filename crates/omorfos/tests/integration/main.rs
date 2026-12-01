@@ -78,7 +78,6 @@ mod tiles;
 mod typing;
 mod versions;
 mod wallpaper;
-mod welcome;
 mod welcome_card;
 mod windows;
 mod x11;
