@@ -514,11 +514,15 @@ pub(crate) fn about_row(theme: &Theme) -> u32 {
     about_line(theme).max(ABOUT_ROW)
 }
 
-/// How tall "About"'s own head is: as its mark, or as its three lines
-/// beside it, whichever is taller.
+/// How tall "About"'s own head is: its mark, the room under it, and its
+/// two lines under that (ADR 123).
 fn about_head_tall(theme: &Theme) -> u32 {
-    ABOUT_MARK.max(3 * about_line(theme))
+    ABOUT_MARK + UNDER_MARK + 2 * about_row(theme)
 }
+
+/// The room between "About"'s mark and the lines under it, and between
+/// its name and its version beside it.
+const UNDER_MARK: u32 = 8;
 
 /// How tall a line of the largest of "About"'s fonts is.
 fn about_line(theme: &Theme) -> u32 {
@@ -533,10 +537,11 @@ pub(crate) const ABOUT_MARK: u32 = 56;
 /// The room after the mark, and after each list of what is someone else's.
 const ABOUT_GAP: u32 = 12;
 
-/// What is at the top of "About"'s card, which does not scroll: "About"'s
-/// own, the mark, beside it the name, `version` and the licence; or a
-/// heading alone, as the keys that matter have (ADR 120). `mark` is empty
-/// if it could not be drawn.
+/// What is at the top of "About"'s card, which does not scroll, in the
+/// middle across (ADR 123): "About"'s own, the mark, under it the name
+/// with `version` beside it, and under them the licence; or a heading
+/// alone, as the keys that matter have (ADR 120). `mark` is empty if it
+/// could not be drawn.
 pub(crate) enum Head<'a> {
     About { mark: &'a [Image], version: &'a str },
     Titled(&'a str),
@@ -544,7 +549,7 @@ pub(crate) enum Head<'a> {
 
 impl Head<'_> {
     /// How tall it is under `theme`, in units of layout: "About"'s as its
-    /// mark, or as its three lines beside it if they are taller.
+    /// mark and its two lines under it, the heading as its line.
     fn tall(&self, theme: &Theme) -> u32 {
         match self {
             Self::About { .. } => about_head_tall(theme),
@@ -884,15 +889,8 @@ pub(crate) fn about(
             (left, top, room),
         ),
         Head::Titled(heading) => {
-            let ink = theme.style(Part::AboutHeading, States::NONE).color;
-            let font = theme.font(Part::AboutHeading, States::NONE);
-            text.draw(
-                &mut canvas,
-                heading,
-                (left, top, room, about_row(theme)),
-                ink,
-                font,
-            );
+            let line = [(Part::AboutHeading, heading)];
+            centred(&mut canvas, (text, theme), &line, (left, top, room));
         }
     }
     let size = head.tall(theme).cast_signed();
@@ -916,36 +914,55 @@ pub(crate) fn about(
 }
 
 /// Draws "About"'s own head on `canvas`, inside its padding from `left`
-/// and `top`, `room` across: `mark`, and beside it the name, `version`
-/// and the licence.
+/// and `top`, `room` across, each in the middle: `mark`; under it the name
+/// with `version` beside it; and under them the licence.
 fn about_titles(
     (canvas, text, words): (&mut Canvas, &mut Text, &Words),
     theme: &Theme,
     (mark, version): (&[Image], &str),
     (left, top, room): (i32, i32, u32),
 ) {
-    let row = about_row(theme);
-    let size = about_head_tall(theme).cast_signed();
+    let row = about_row(theme).cast_signed();
+    let across = left + (room.saturating_sub(ABOUT_MARK) / 2).cast_signed();
     for mark in mark {
-        canvas.draw_image((left, top, ABOUT_MARK, ABOUT_MARK), mark);
+        canvas.draw_image((across, top, ABOUT_MARK, ABOUT_MARK), mark);
     }
-    // Beside the mark, which is as wide as ever, however tall the head.
-    let beside = left + (ABOUT_MARK + ABOUT_GAP).cast_signed();
-    let narrower = room.saturating_sub(ABOUT_MARK + ABOUT_GAP);
-    let titles = [
-        (Part::AboutHeading, "omorfos".to_owned()),
-        (
-            Part::AboutDetail,
-            words.say("version", &[("version", Value::Words(version))]),
-        ),
-        (Part::AboutDetail, words.say("licence", &[])),
+    let version = words.say("version", &[("version", Value::Words(version))]);
+    let named = [
+        (Part::AboutHeading, "omorfos"),
+        (Part::AboutDetail, &version),
     ];
-    let mut at = top + (size - (3 * row).cast_signed()) / 2;
-    for (part, line) in titles {
-        let ink = theme.style(part, States::NONE).color;
-        let font = theme.font(part, States::NONE);
-        text.draw(canvas, &line, (beside, at, narrower, row), ink, font);
-        at += row.cast_signed();
+    let under = top + (ABOUT_MARK + UNDER_MARK).cast_signed();
+    centred(canvas, (text, theme), &named, (left, under, room));
+    let licence = words.say("licence", &[]);
+    let licence = [(Part::AboutDetail, licence.as_str())];
+    centred(canvas, (text, theme), &licence, (left, under + row, room));
+}
+
+/// Draws `words`, each in its part, side by side and a little apart, on a
+/// line of "About" from `top`, in the middle of `room` across from `left`;
+/// cut short where they are wider than it.
+fn centred(
+    canvas: &mut Canvas,
+    (text, theme): (&mut Text, &Theme),
+    words: &[(Part, &str)],
+    (left, top, room): (i32, i32, u32),
+) {
+    let row = about_row(theme);
+    let wide = |text: &mut Text, (part, said): &(Part, &str)| {
+        text.measure(said, theme.font(*part, States::NONE))
+    };
+    let widths: Vec<u32> = words.iter().map(|word| wide(text, word)).collect();
+    let count = u32::try_from(widths.len()).unwrap_or(u32::MAX);
+    let whole = widths.iter().sum::<u32>() + UNDER_MARK * count.saturating_sub(1);
+    let mut at = left + (room.saturating_sub(whole) / 2).cast_signed();
+    let end = left.saturating_add_unsigned(room);
+    for ((part, said), wide) in words.iter().zip(widths) {
+        let ink = theme.style(*part, States::NONE).color;
+        let font = theme.font(*part, States::NONE);
+        let shown = wide.min(end.saturating_sub(at).max(0).unsigned_abs());
+        text.draw(canvas, said, (at, top, shown, row), ink, font);
+        at = at.saturating_add_unsigned(wide + UNDER_MARK);
     }
 }
 
@@ -1735,14 +1752,14 @@ mod tests {
         let foot = canvas.height() - style.inset().bottom - row;
         let help = words.say("put-away", &[]);
         assert!(inked_rows(&canvas, ground, band(foot)) + 2 >= rows_alone(&help, detail));
-        // "About"'s name, the first of its three lines beside the mark.
+        // "About"'s name, on the first of its two lines under the mark.
         let head = Head::About {
             mark: &[],
             version: "0.1.0",
         };
         let (canvas, ..) = about((&mut text, &words), &large, &head, (width, 0, Scale::ONE));
-        let beside = left + ABOUT_MARK + ABOUT_GAP;
-        let name = (top..top + row, beside..width - right);
+        let under = top + ABOUT_MARK + UNDER_MARK;
+        let name = (under..under + row, across);
         let named = inked_rows(&canvas, ground, name);
         assert!(named + 2 >= rows_alone("omorfos", heading), "{named}");
     }
@@ -1956,13 +1973,15 @@ mod tests {
             mark: &[],
             version: "0.1.0",
         };
+        // "About"'s head its mark of 56, the room of 8 under it, and its two
+        // lines of 20 (ADR 123).
         assert_eq!(
             (about.tall(&theme), Head::Titled("Keys").tall(&theme)),
-            (56, 20)
+            (56 + 8 + 40, 20)
         );
         // At twice the size: a line of 36; a key a line of its words in a
         // box of a hairline over and under, and the room to the next row's;
-        // "About"'s three lines beside its mark, taller than it.
+        // "About"'s two lines under its mark taller with them.
         let large = Theme::parse(
             "dialog.about, dialog.about > heading, dialog.about > detail,\n\
              dialog.about > kbd { font-size: 22pt }",
@@ -1972,7 +1991,7 @@ mod tests {
         assert_eq!(keys_row(&large), 36 + 2 + CAPS_APART);
         assert_eq!(
             (about.tall(&large), Head::Titled("Keys").tall(&large)),
-            (108, 36)
+            (56 + 8 + 72, 36)
         );
         // The keys alone larger: their rows grow, the rest stay.
         let keys = Theme::parse("dialog.about > kbd { font-size: 22pt }").unwrap();
@@ -1980,30 +1999,68 @@ mod tests {
     }
 
     #[test]
-    fn abouts_titles_stand_just_beside_its_mark_however_tall_its_head() {
-        let large = Theme::parse(
-            "dialog.about, dialog.about > heading, dialog.about > detail { font-size: 22pt }",
+    fn the_heads_of_about_and_of_the_keys_are_in_the_middle_across() {
+        // The heading and what is said under it each in a colour of its own.
+        let theme = Theme::parse(
+            "dialog.about > heading { color: #ff0000 }\n\
+             dialog.about > detail { color: #00ff00 }",
         )
         .unwrap();
+        let (red, green) = (0xffff_0000, 0xff00_ff00);
+        let style = theme.style(Part::About, States::NONE);
+        let (left, top) = (style.inset().left, style.inset().top);
+        let width = 480;
+        let middle = left + (width - style.inset().across()) / 2;
+        let row = about_row(&theme);
+        let mut text = Text::new();
+        let words = english();
+        // Where on the rows from `from` what `inked` takes is, as far as it
+        // goes, inside the card's border and padding.
+        let inside = left..width - style.inset().right;
+        let spread = |canvas: &Canvas, from: u32, inked: &dyn Fn(u32) -> bool| {
+            let column = |x| (from..from + row).any(|y| inked(canvas.at(x, y)));
+            let xs: Vec<u32> = inside.clone().filter(|&x| column(x)).collect();
+            (xs[0], xs[xs.len() - 1])
+        };
+        // A mark of solid blue.
+        let blue = [0, 0, 0xff, 0xff].repeat((ABOUT_MARK * ABOUT_MARK).try_into().unwrap());
+        let mark = Image::new(ABOUT_MARK, ABOUT_MARK, blue).unwrap();
         let head = Head::About {
-            mark: &[],
+            mark: std::slice::from_ref(&mark),
             version: "0.1.0",
         };
-        let mut text = Text::new();
-        let (canvas, ..) = about((&mut text, &english()), &large, &head, (480, 0, Scale::ONE));
-        let style = large.style(Part::About, States::NONE);
-        let (left, top) = (style.inset().left, style.inset().top);
-        // Nothing is drawn where the mark would be; the titles begin after
-        // it and the room beside it, not as far in as the head is tall.
+        let (canvas, ..) = about((&mut text, &words), &theme, &head, (width, 0, Scale::ONE));
         let ground = canvas.at(left, top);
-        let band = top..top + head.tall(&large);
-        let inked = |x: u32| band.clone().any(|y| canvas.at(x, y) != ground);
-        let first = (left..480).find(|x| inked(*x)).unwrap_or_default();
-        let beside = left + ABOUT_MARK + ABOUT_GAP;
-        assert!(
-            (beside..beside + 8).contains(&first),
-            "titles from {first}, beside {beside}"
-        );
+        let any = |pixel| pixel != ground;
+        // The mark at the top, in the middle, as wide as it is.
+        let drawn = spread(&canvas, top, &any);
+        assert_eq!(drawn.1 + 1 - drawn.0, ABOUT_MARK);
+        let drawn = drawn.0.midpoint(drawn.1);
+        assert!(drawn.abs_diff(middle) <= 1, "{drawn} round {middle}");
+        // Under the mark the name, and the version beside it after it; the
+        // two together in the middle.
+        let under = top + ABOUT_MARK + UNDER_MARK;
+        let name = spread(&canvas, under, &|pixel| pixel == red);
+        let version = spread(&canvas, under, &|pixel| pixel == green);
+        assert!(name.1 < version.0, "{name:?} before {version:?}");
+        let pair = spread(&canvas, under, &any);
+        let pair = pair.0.midpoint(pair.1);
+        assert!(pair.abs_diff(middle) <= 4, "{pair} round {middle}");
+        // Under them the licence, in the middle too.
+        let licence = spread(&canvas, under + row, &any);
+        let licence = licence.0.midpoint(licence.1);
+        assert!(licence.abs_diff(middle) <= 4, "{licence} round {middle}");
+        // The heading of the keys that matter, alone, in the middle.
+        let titled = Head::Titled("The keys that matter");
+        let (canvas, ..) = about((&mut text, &words), &theme, &titled, (width, 0, Scale::ONE));
+        let heading = spread(&canvas, top, &any);
+        let heading = heading.0.midpoint(heading.1);
+        assert!(heading.abs_diff(middle) <= 4, "{heading} round {middle}");
+    }
+
+    #[test]
+    fn copy_is_as_tall_as_its_words_in_whichever_state_they_are_largest() {
+        let mut text = Text::new();
         // And Copy is as tall as its own words, made large alone.
         let copy = Theme::parse("dialog.about > button { font-size: 22pt }").unwrap();
         let padding = copy.style(Part::AboutButton, States::NONE).inset().down();

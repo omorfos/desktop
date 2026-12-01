@@ -438,12 +438,15 @@ fn what_about_says_at_its_foot_is_in_the_middle() {
 #[test]
 fn an_arrow_scrolls_about_by_a_line_as_tall_as_its_words_make_it() {
     // A line is 20 units at the built-in size, and 36 at 22pt (ADR 123).
-    for (font, line) in [("", 20.0), ("font-size: 22pt;", 36.0)] {
+    // At 22pt the head under the mark is as tall as a screen 240 units tall
+    // leaves room for, so that one is at its own size, with room to list.
+    let sizes = [
+        ("", 20.0, "output: { scale: 2 }\n"),
+        ("font-size: 22pt;", 36.0, ""),
+    ];
+    for (font, line, config) in sizes {
         let theme = format!("dialog.about {{ backdrop-filter: none; box-shadow: none; {font} }}\n");
-        let files = [
-            ("theme.css", theme.as_str()),
-            ("config.yaml", "output: { scale: 2 }\n"),
-        ];
+        let files = [("theme.css", theme.as_str()), ("config.yaml", config)];
         let mut session = Session::with_config(&files);
         about(&mut session);
         let top = seen(&mut session);
@@ -577,10 +580,11 @@ fn about_does_not_outlast_the_session_being_locked() {
 
 /// The middle of the button that copies, on a screen 640 by 480. "About"
 /// is as tall as that screen lets it be, its top 12 units down; inside its
-/// border and padding of 21, under its head of 56 and the room of 12 under
-/// that, the button is at the right of the first heading, inside its
-/// padding of 4 (ADR 123); and it is 19 tall, and wider than this is in.
-pub(crate) const COPY: (i32, i32) = (WIDTH - 12 - 21 - 6, 12 + 21 + 56 + 12 + 4 + 9);
+/// border and padding of 21, under its head, its mark of 56, 8, and its
+/// two lines of 20, and the room of 12 under that, the button is at the
+/// right of the first heading, inside its padding of 4 (ADR 123); and it
+/// is 19 tall, and wider than this is in.
+pub(crate) const COPY: (i32, i32) = (WIDTH - 12 - 21 - 6, 12 + 21 + 104 + 12 + 4 + 9);
 
 /// What a program pasting gets, once it has asked.
 pub(crate) fn pasted(session: &mut Session, client: &mut crate::common::Client) -> String {
