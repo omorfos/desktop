@@ -560,8 +560,9 @@ impl Card {
             Step::Wallpaper => &self.said.wallpaper,
             Step::Applications => &self.said.applications,
         };
+        // In the middle, as the cards' heads are (ADR 123).
         let font = theme.font(Part::LauncherInput, States::NONE);
-        text.draw(&mut canvas, heading, layout.heading, item.color, font);
+        text.draw_centered(&mut canvas, heading, layout.heading, item.color, font);
         match self.step() {
             Step::Welcome => self.paint_welcome(&mut canvas, text, theme, &layout),
             Step::Keys => self.paint_keys(&mut canvas, text, theme, &layout),
@@ -1073,6 +1074,30 @@ mod tests {
             .flat_map(|y| (left..left + width).map(move |x| (x, y)))
             .filter(|(x, y)| canvas.at(*x, *y) != ground)
             .count()
+    }
+
+    #[test]
+    fn every_steps_heading_is_in_the_middle_across() {
+        let theme = theme();
+        let layout = Layout::new(&theme);
+        let mut card = card(2, 6);
+        let mut text = Text::new();
+        let (left, top, wide, tall) = layout.heading;
+        let middle = left.unsigned_abs() + wide / 2;
+        for step in 0..5 {
+            let canvas = card.paint(&mut text, &theme, Scale::ONE);
+            // The columns of the heading that have ink in them.
+            let column = |x| inked(&canvas, (x, top, 1, tall)) > 0;
+            let xs = left..left + wide.cast_signed();
+            let inked: Vec<u32> = xs.filter(|&x| column(x)).map(i32::unsigned_abs).collect();
+            let (first, last) = (inked[0], inked[inked.len() - 1]);
+            let drawn = first.midpoint(last);
+            assert!(
+                drawn.abs_diff(middle) <= 4,
+                "step {step}: {drawn} round {middle}"
+            );
+            card.key(Key::Enter);
+        }
     }
 
     #[test]
