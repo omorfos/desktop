@@ -421,6 +421,14 @@ const ESCAPE_KEY: Named = Named::Printed("Esc", "Escape");
 /// How far apart what the line at the foot says of each key is.
 const LEGEND_APART: u32 = 16;
 
+/// How far apart the keys of one thing the line at the foot says are: close
+/// together, as one (ADR 123).
+const LEGEND_KEYS_BETWEEN: u32 = 2;
+
+/// What sets apart one thing the line at the foot says from the next, in
+/// the middle of the room between them.
+const LEGEND_DOT: &str = "\u{b7}";
+
 /// A part of the line at the foot, placed: its words before its keys and
 /// after them, the keys drawn as keys, and where it begins.
 #[derive(Debug)]
@@ -450,7 +458,7 @@ fn legend_keys_wide(text: &mut Text, theme: &Theme, keys: &[Named]) -> u32 {
         Named::Printed(short, _) => text.measure(short, font),
     };
     keys.iter()
-        .map(|named| inside(named) + key.inset().across() + KEYS_BETWEEN)
+        .map(|named| inside(named) + key.inset().across() + LEGEND_KEYS_BETWEEN)
         .sum()
 }
 
@@ -488,7 +496,7 @@ fn paint_legend_keys(
                 text.draw(canvas, short, (x, y, across, room), key.color, font);
             }
         }
-        at = at.saturating_add_unsigned(boxed.2 + KEYS_BETWEEN);
+        at = at.saturating_add_unsigned(boxed.2 + LEGEND_KEYS_BETWEEN);
     }
     at
 }
@@ -1672,9 +1680,22 @@ impl Picker {
             font,
         );
         // Each key and what it does, from the left, as far as there is room
-        // before the count.
-        for placed in self.legend_places((text, words), theme, (x, counted_at)) {
+        // before the count, a faint dot between one and the next.
+        let dot = theme
+            .style(Part::LauncherLegendSeparator, States::NONE)
+            .color;
+        let dot_wide = text.measure(LEGEND_DOT, font);
+        for (index, placed) in self
+            .legend_places((text, words), theme, (x, counted_at))
+            .into_iter()
+            .enumerate()
+        {
             let mut at = placed.at;
+            if index > 0 {
+                let middle = LEGEND_APART.midpoint(dot_wide);
+                let dotted = (at.saturating_sub_unsigned(middle), y, dot_wide, high);
+                text.draw(canvas, LEGEND_DOT, dotted, dot, font);
+            }
             let before_wide = text.measure(&placed.before, font);
             let before = (at, y, before_wide, high);
             text.draw(canvas, &placed.before, before, legend.color, font);
@@ -3784,6 +3805,36 @@ mod tests {
     fn said(picker: &Picker) -> Vec<(usize, &'static str)> {
         let legend = picker.legend().into_iter();
         legend.map(|(keys, says)| (keys.len(), says)).collect()
+    }
+
+    #[test]
+    fn the_things_the_line_at_the_foot_says_are_set_apart_by_faint_dots() {
+        let theme = Theme::parse("launcher > legend > separator { color: #ff00ff }").unwrap();
+        let mut picker = several();
+        typed(&mut picker, "f");
+        let canvas = still(&picker, &theme, Scale::ONE, &mut Icons::default());
+        // The runs of columns with the dot's colour in them, in the line.
+        let layout = picker.layout(&theme);
+        let launcher = theme.style(Part::Launcher, States::NONE);
+        let above = layout.bare.saturating_sub(launcher.inset().bottom);
+        let rows = above + picker.tall(&layout)..canvas.height();
+        // Drawn small and smooth, the dot is magenta mixed with the glass:
+        // much red and blue in it, and little green.
+        let dotted = |pixel: u32| {
+            let [_, red, green, blue] = pixel.to_be_bytes();
+            red > 0x70 && blue > 0x70 && green < 0x50
+        };
+        let columns = (0..canvas.width()).map(|x| rows.clone().any(|y| dotted(canvas.at(x, y))));
+        let columns: Vec<bool> = columns.collect();
+        let runs = columns
+            .windows(2)
+            .filter(|pair| pair[1] && !pair[0])
+            .count();
+        // Open, Move and Clear: two dots between the three, none after the
+        // last, and none before the count (ADR 123).
+        let things = said(&picker).len();
+        assert_eq!(things, 3);
+        assert_eq!(runs, things - 1);
     }
 
     #[test]
