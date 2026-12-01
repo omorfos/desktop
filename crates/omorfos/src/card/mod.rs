@@ -6,9 +6,11 @@
 pub(crate) mod paint;
 
 pub(crate) mod dressed;
+pub(crate) mod greeting;
 pub(crate) mod input;
 pub(crate) mod list;
 pub(crate) mod walk;
+pub(crate) mod welcome;
 
 use std::time::{Duration, Instant};
 

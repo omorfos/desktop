@@ -1005,6 +1005,12 @@ impl Compositor {
         self.on_demand.applications.0 = config;
     }
 
+    /// Where the system's programs say which of them opens what by default:
+    /// its places of configuration, then of data.
+    pub(crate) fn applications_places(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        self.on_demand.applications.clone()
+    }
+
     /// Opens the application the system has as the default for `kind`, or
     /// says that none is set.
     fn open(&mut self, kind: Application) {
@@ -1755,7 +1761,7 @@ impl Compositor {
             Action::ShowPrograms => self.open_launcher(&["--programs".to_owned()]),
             Action::FocusNotifications => self.focus_notifications(),
             Action::FocusPanel => self.focus_panel(),
-            Action::ShowWelcome => self.open_welcome(false),
+            Action::ShowWelcome => self.show_welcome(),
             Action::About | Action::ShowKeys => self.toggle_card(*action == Action::ShowKeys),
             Action::Lock => self.start_locker(),
             Action::Sleep => self.ask_session(&["sleep"]),
@@ -3465,6 +3471,7 @@ impl Compositor {
         let share = notice.map(|_| self.animation.motion.presence(theme, Part::Notice, 0));
         self.animation.notice_seen = share.unwrap_or(Seen::WHOLE);
         self.repaint_about(&config);
+        self.repaint_welcome(&config);
 
         // Repaint the menu if it, how its rows look, or the theme changed
         // since it was drawn.
@@ -4424,6 +4431,9 @@ impl Compositor {
             Self::sized(view, seen, drawn, |drawn| {
                 about.elements(renderer, view, seen.opacity, drawn);
             });
+        }
+        if let Some(welcome) = &self.cards.welcome.shown {
+            welcome.elements(renderer, view, 1.0, (&mut elements, &mut panes));
         }
         if let Some(notice) = &self.cards.notice {
             let seen = self.animation.notice_seen;
@@ -5660,6 +5670,8 @@ pub(crate) struct Cards {
     pub(crate) dismissed: Vec<String>,
     /// "About".
     pub(crate) about: AboutCard,
+    /// The welcome card (ADR 126).
+    pub(crate) welcome: crate::card::greeting::WelcomeCard,
     /// Whether to start the machine again or turn it off, while that is
     /// asked.
     pub(crate) leave: crate::leaving::Leave,
@@ -5731,6 +5743,11 @@ impl Default for Called {
 }
 
 impl Called {
+    /// The locales names are read in, best first.
+    pub(crate) fn locales(&self) -> &[String] {
+        &self.locales
+    }
+
     /// The entries installed under each of `data`, named in `locales`.
     fn new(data: &[PathBuf], locales: Vec<String>) -> Self {
         let directories = data.iter().map(|data| data.join("applications"));

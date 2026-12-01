@@ -690,8 +690,10 @@ impl Compositor {
             // a page, space, Home and End scroll it. Nothing else of it
             // reaches a window; a binding still does what it is bound to,
             // so a key pressed with a modifier held is the binding's.
-            let about = compositor.cards.about.asked.is_some();
-            if about && compositor.about_takes(keysym, bridge::modifiers(held)) {
+            // So has the welcome card, its steps, choices and buttons
+            // taking the keys as "About"'s do (ADR 126).
+            let about = compositor.card_has_keyboard();
+            if about && compositor.cards_take(keysym, bridge::modifiers(held)) {
                 compositor.taken.suppressed.push(code);
                 return FilterResult::Intercept(None);
             }
@@ -920,13 +922,17 @@ impl Compositor {
 
         if self.over_notice()
             || self.cards.about.asked.is_some()
+            || self.cards.welcome.asked.is_some()
             || self.cards.leave.asked.is_some()
         {
             // The notice is ours, and "About" has the pointer while it is
-            // shown, like the menu, as the question whether to leave has;
-            // nothing underneath sees it. The thumb of its bar, held, goes
-            // with it.
+            // shown, like the menu, as the question whether to leave has,
+            // and the welcome card; nothing underneath sees it. The thumb
+            // of "About"'s bar, held, goes with it.
             self.drag_about(position);
+            if self.cards.welcome.asked.is_some() {
+                self.point_welcome(position);
+            }
             self.move_pointer(None, time);
             return;
         }
@@ -1084,6 +1090,7 @@ impl Compositor {
             || self.menu.is_some()
             || self.over_notice()
             || self.cards.about.asked.is_some()
+            || self.cards.welcome.asked.is_some()
             || self.cards.leave.asked.is_some()
             || self.over_line().is_some()
             || self.over_palette()
@@ -1168,6 +1175,10 @@ impl Compositor {
         if about && self.cards.about.dragging.is_some() {
             return Look::Icon(CursorIcon::Grabbing);
         }
+        // The welcome card's are too.
+        if self.cards.welcome.asked.is_some() && self.welcome_presses_at(position) {
+            return Look::Icon(CursorIcon::Pointer);
+        }
         // Its buttons are pointed at with a hand, over its bar as well.
         if shown.is_some_and(|about| about.copies_at(position) || about.closes_at(position)) {
             return Look::Icon(CursorIcon::Pointer);
@@ -1189,7 +1200,8 @@ impl Compositor {
         {
             return Look::Icon(CursorIcon::Pointer);
         }
-        if self.over_notice() || about || self.menu.is_some() || self.over_palette() {
+        let welcome = self.cards.welcome.asked.is_some();
+        if self.over_notice() || about || welcome || self.menu.is_some() || self.over_palette() {
             return Look::Icon(CursorIcon::Default);
         }
         if let Some((.., across)) = self.over_line() {
@@ -1536,6 +1548,14 @@ impl Compositor {
         if self.cards.about.asked.is_some() {
             // "About" has the pointer while it is shown.
             self.press_about(position, pressed);
+            return;
+        }
+        if self.cards.welcome.asked.is_some() {
+            // So has the welcome card (ADR 126).
+            self.press_welcome(position, pressed);
+            return;
+        }
+        if self.welcome_release_taken(pressed) {
             return;
         }
         if self.over_notice() {

@@ -69,10 +69,25 @@ impl Compositor {
         by.is_some()
     }
 
+    /// Whether a card has the keyboard while it is shown, as "About", the
+    /// card of the keys and the welcome card have, so that no window sees
+    /// a key meanwhile.
+    pub(crate) fn card_has_keyboard(&self) -> bool {
+        self.cards.about.asked.is_some() || self.cards.welcome.asked.is_some()
+    }
+
+    /// Whether a card shown takes `keysym`, pressed with `held`: "About",
+    /// or the card of the keys, or the welcome card (ADR 126).
+    pub(crate) fn cards_take(&mut self, keysym: Keysym, held: Modifiers) -> bool {
+        let about = self.cards.about.asked.is_some();
+        let welcome = self.cards.welcome.asked.is_some();
+        about && self.about_takes(keysym, held) || welcome && self.welcome_takes(keysym, held)
+    }
+
     /// Whether "About", shown, takes `keysym`, pressed with `held`: as
     /// [`Self::about_key`] does, with no modifier held, or Tab with Shift
     /// held, which goes back round it.
-    pub(crate) fn about_takes(&mut self, keysym: Keysym, held: Modifiers) -> bool {
+    fn about_takes(&mut self, keysym: Keysym, held: Modifiers) -> bool {
         let shifted = held == Modifiers::SHIFT;
         let tab = matches!(keysym, Keysym::Tab | Keysym::ISO_Left_Tab);
         (held == Modifiers::NONE || shifted && tab) && self.about_key(keysym, shifted)

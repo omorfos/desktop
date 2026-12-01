@@ -30,29 +30,28 @@ fn opened(session: &Session) -> String {
 }
 
 #[test]
-fn the_compositor_shows_the_card_at_a_login_and_when_asked_one_at_a_time() {
+fn the_compositor_starts_the_card_at_a_login_one_at_a_time() {
     let mut session = Session::new();
     session.listen();
 
     // Until a backend has said where the card is, there is none.
     session.compositor_mut().greet();
-    session.compositor_mut().perform(&Action::ShowWelcome);
     session.compositor_mut().set_welcome(stand_in());
     session.compositor_mut().greet();
     session.eventually(|session| opened(session) == "--first;");
 
-    // Asked again while it is open, the compositor leaves it be.
-    session.compositor_mut().perform(&Action::ShowWelcome);
+    // Greeted again while it is open, the compositor leaves it be.
+    session.compositor_mut().greet();
     session.advance(Duration::from_millis(100));
     assert_eq!(opened(&session), "--first;");
 
-    // Once it has gone, asked for, it is shown as it is.
+    // Once it has gone, greeted again, it is started again.
     std::fs::write(session.config.path().join("welcome-close"), "").unwrap();
     session.eventually(|session| {
-        session.compositor_mut().perform(&Action::ShowWelcome);
+        session.compositor_mut().greet();
         opened(session).len() > "--first;".len()
     });
-    assert_eq!(opened(&session), "--first;;");
+    assert_eq!(opened(&session), "--first;--first;");
     std::fs::write(session.config.path().join("welcome-close"), "").unwrap();
     assert_eq!(session.compositor().problems(), [] as [&str; 0]);
 }

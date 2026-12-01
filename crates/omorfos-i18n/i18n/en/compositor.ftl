@@ -288,3 +288,35 @@ key-up = Up
 key-down = Down
 key-left = Left
 key-right = Right
+
+## The welcome card, shown at the first login and from the menu (ADR 126).
+welcome-title = Welcome to omorfos
+welcome-greeting = A few steps to make it yours. Each can be changed later, and Skip keeps everything as it is.
+welcome-keys = The keys that matter
+welcome-scheme = Light or dark
+welcome-wallpaper = Wallpaper
+welcome-applications = What opens what
+welcome-dark = Dark
+welcome-light = Light
+welcome-auto = With the day
+# The wallpapers that come with omorfos, by their designs.
+welcome-prism = Prism
+welcome-spill = Spill
+welcome-horizon = Horizon
+welcome-facets = Facets
+welcome-ground = Ground
+# The kinds of thing an application opens.
+welcome-web = The web
+welcome-files = Files
+welcome-mail = Mail
+welcome-pictures = Pictures
+welcome-music = Music
+welcome-video = Video
+welcome-none-set = None set
+welcome-chosen-elsewhere = These are chosen by the system for now; Settings will let you change them.
+welcome-skip = Skip
+welcome-back = Back
+welcome-next = Next
+welcome-finish = Finish
+# Why a choice was not saved, in English, as $why.
+welcome-refused = config.yaml was left as it was: { $why }

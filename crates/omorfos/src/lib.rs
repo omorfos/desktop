@@ -67,6 +67,7 @@ mod tiles;
 mod tips;
 mod typing;
 mod versions;
+mod welcome;
 mod x11;
 
 pub use compositor::{ClientState, Compositor, DESKTOP_NAME, Drawn};

@@ -24,7 +24,7 @@ const CAPS_APART: u32 = 6;
 /// How tall a row of the card of the keys that matter is: a key's box and
 /// the room between it and the next; or a line of "About", if that is
 /// taller.
-fn keys_row(theme: &Theme) -> u32 {
+pub(crate) fn keys_row(theme: &Theme) -> u32 {
     let key = theme.style(Part::AboutKey, States::NONE);
     let font = theme.font(Part::AboutKey, States::NONE);
     (cap_tall(&key, font) + CAPS_APART).max(about_row(theme))
@@ -405,6 +405,30 @@ pub(crate) fn keys_list(
 /// it, or a line of its words in `font` if that is taller, in its box.
 fn cap_tall(key: &Style, font: &Font) -> u32 {
     (KEYCAP + CAP_ROOM).max(font.line()) + key.inset().down()
+}
+
+/// Draws `keys`, written as `keys.yaml` writes them, as keys at the right of
+/// a row of a card `room` across from `left`, `tall` from `top`, by their signs or
+/// their names as `naming` has them, in the theme's `dialog.about > kbd`;
+/// says how wide they are, for what is at the row's left to stop short of.
+pub(crate) fn keys_at_right(
+    canvas: &mut Canvas,
+    (text, icons): (&mut Text, &mut WindowIcons),
+    (keys, naming): (&str, &bridge::KeyWords),
+    ((left, top), (room, tall)): ((i32, i32), (u32, u32)),
+    (theme, scale): (&Theme, Scale),
+) -> u32 {
+    let key = theme.style(Part::AboutKey, States::NONE);
+    let font = theme.font(Part::AboutKey, States::NONE);
+    let caps = bridge::written_caps(keys, naming);
+    let wide = caps_width(text, &caps, (&key, font));
+    let place = (
+        left.saturating_add_unsigned(room.saturating_sub(wide)),
+        top,
+        tall,
+    );
+    draw_caps(canvas, (text, icons), &caps, place, (&key, font, scale));
+    wide
 }
 
 /// How wide `caps` are drawn as keys, each in a box of `key` but for the
