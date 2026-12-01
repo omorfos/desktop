@@ -7,6 +7,7 @@ pub(crate) mod paint;
 
 pub(crate) mod input;
 pub(crate) mod list;
+pub(crate) mod walk;
 
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ use crate::Scale;
 use crate::bridge;
 use crate::card::list::List;
 use crate::card::paint as cards;
+use crate::card::walk::Walk;
 use crate::compositor::{Compositor, Element, NOTICE_MARGIN, Painted, View, logical};
 use crate::glass::{self, Pane};
 use crate::icons::WindowIcons;
@@ -110,7 +112,7 @@ pub(crate) struct AboutCard {
     /// 120).
     pub(crate) keys: bool,
     /// What of it the keyboard is on, after Tab: nothing as it opens.
-    pub(crate) keyed: Option<OnCard>,
+    pub(crate) walk: Walk<OnCard>,
     pub(crate) shown: Option<About>,
 }
 
@@ -510,7 +512,7 @@ impl Compositor {
         let lately = self.cards.about.scrolled_at;
         let lately = lately.filter(|at| clock.saturating_sub(*at) < SCROLLBAR_FOR);
         self.cards.about.scrolled_at = lately;
-        let keyed = self.cards.about.keyed;
+        let keyed = self.cards.about.walk.on();
         let states = States::NONE
             .when(State::Hovered, copying)
             .when(State::Active, tick.is_some())

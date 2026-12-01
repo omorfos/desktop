@@ -1660,7 +1660,7 @@ impl Compositor {
         let open = !same && !locked;
         card.keys = keys;
         card.asked = open.then_some(self.pointer_location);
-        card.keyed = None;
+        card.walk.forget();
         if open && !keys {
             let said = system::said(Path::new("/"), self.monitors());
             self.cards.about.system = System::of(&said);

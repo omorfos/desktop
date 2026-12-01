@@ -32,7 +32,7 @@ impl Compositor {
     /// lists, which is not pressed but scrolled; and the keys
     /// `about_scroll` knows scroll it.
     fn about_key(&mut self, keysym: Keysym, back: bool) -> bool {
-        let keyed = self.cards.about.keyed;
+        let keyed = self.cards.about.walk.on();
         let enter = matches!(keysym, Keysym::Return | Keysym::KP_Enter);
         let pressed = enter || keysym == Keysym::space;
         if keysym == Keysym::Escape || pressed && keyed == Some(OnCard::Close) {
@@ -72,20 +72,10 @@ impl Compositor {
     fn about_tab(&mut self, back: bool) {
         let about = self.cards.about.shown.as_mut();
         let stops = about.as_deref().map_or_default(crate::card::About::stops);
-        let count = stops.len();
-        let here = self.cards.about.keyed;
-        let here = here.and_then(|keyed| stops.iter().position(|stop| *stop == keyed));
-        let next = match (here, back) {
-            (None, false) => Some(0),
-            (None, true) => count.checked_sub(1),
-            (Some(at), false) => (at + 1).checked_rem(count),
-            (Some(at), true) => (at + count - 1).checked_rem(count),
-        };
-        let keyed = next.and_then(|next| stops.get(next).copied());
+        let keyed = self.cards.about.walk.tab(&stops, back);
         if let Some(about) = about.filter(|_| keyed == Some(OnCard::Copy)) {
             about.list.scroll(f64::NEG_INFINITY);
         }
-        self.cards.about.keyed = keyed;
     }
 
     /// The pointer's button going down or up while "About" is shown: a
@@ -106,7 +96,7 @@ impl Compositor {
             // A press beside it puts it away at once, as one beside a
             // menu does; its buttons act as they are let go (ADR 113). The
             // pointer used, the keyboard's ring goes.
-            self.cards.about.keyed = None;
+            self.cards.about.walk.forget();
             self.cards.pressing.press(on);
             if on.is_none() && !self.over_about() {
                 self.cards.about.asked = None;
