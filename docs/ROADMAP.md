@@ -3178,8 +3178,12 @@ was a pull request of its own, built and tested before it was merged:
 - [x] Low: the locale looked up by five copies of one lookup ([finding 9](reviews/2026-11-22-the-whole-tree-again.md#9-the-users-locale-is-looked-up-by-five-copies-of-one-lookup-and-the-fix-of-21-november-went-into-one)): `omorfos_i18n::locale` (#75).
 - [x] Low: the limits on what a copy is offered as said in four places
       ([finding 10](reviews/2026-11-22-the-whole-tree-again.md#10-how-many-kinds-a-copy-may-come-in-and-how-long-each-may-be-is-said-in-four-places-and-nothing-holds-the-relays-and-the-compositors-alike)): `omorfos_ipc::copied` (#74).
-- [ ] Low: a screen's name copied each frame, and each turn the overview,
-      the switcher or the sealed prompt is up ([finding 11](reviews/2026-11-22-the-whole-tree-again.md#11-each-frame-drawn-copies-the-screens-name-and-so-does-each-turn-while-the-overview-the-switcher-or-the-sealed-prompt-is-up)).
+- [x] Low: a screen's name copied each frame, and each turn the overview,
+      the switcher or the sealed prompt is up ([finding 11](reviews/2026-11-22-the-whole-tree-again.md#11-each-frame-drawn-copies-the-screens-name-and-so-does-each-turn-while-the-overview-the-switcher-or-the-sealed-prompt-is-up)):
+      `Head::name` borrowed in the four (#287). A quiet turn with the
+      overview up is held at the 124 allocations it makes now, one fewer;
+      the rest is the overview laid out and drawn anew each turn, changed
+      or not, which is still to go.
 - [x] Low: every start of the X server reads `/proc` ([finding 12](reviews/2026-11-22-the-whole-tree-again.md#12-every-start-of-the-x-server-reads-proc-and-looks-at-tmpx11-unix-though-only-a-start-that-failed-needs-them)):
       only a start that failed (#73).
 - [x] Low: the compositor's count of kinds held by no test ([finding 13](reviews/2026-11-22-the-whole-tree-again.md#13-a-program-that-offers-too-many-short-kinds-is-never-shown-to-be-refused-by-the-compositor)): a copy in 2000 short kinds is refused (#77).

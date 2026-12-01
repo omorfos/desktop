@@ -1223,7 +1223,8 @@ impl Compositor {
             .head(output)
             .filter(|_| backdrop.blur > 0 && backdrop.see_through());
         let whole = head.map(|head| view.pixels(head.area()));
-        let key = glass::key(&("the switcher's backdrop", output.name()));
+        let name = self.head(output).map_or("", |head| head.name());
+        let key = glass::key(&("the switcher's backdrop", name));
         let under = elements.len();
         let blurred = whole.and_then(|whole| {
             Pane::behind(

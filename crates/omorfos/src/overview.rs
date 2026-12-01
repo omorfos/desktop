@@ -1481,7 +1481,9 @@ impl Compositor {
         let area = here
             .filter(|_| blurred)
             .map(|screen| view.pixels(crate::compositor::logical(screen)));
-        let key = glass::key(&("the overview's backdrop", output.name()));
+        // By the name kept, as Smithay's is a copy each time it is asked.
+        let name = self.head(output).map_or("", |head| head.name());
+        let key = glass::key(&("the overview's backdrop", name));
         let under = elements.len();
         let blur = area.and_then(|area| {
             Pane::behind(vec![area], (backdrop.blur, view), (key, under, under), open)

@@ -95,6 +95,37 @@ fn a_session_with_nothing_changing_allocates_no_more_for_a_peer_that_follows_it(
     }
 }
 
+/// The most a turn may allocate with the overview up and nothing
+/// changing, which is what it allocates today, with one window in a frame
+/// of ours whose titlebar is solid: much of the overview is laid out and
+/// drawn anew each turn, changed or not. It is to come down to what
+/// [`CEILING`] is, and is lowered as each goes; never raised.
+const OVERVIEW: u64 = 124;
+
+#[test]
+fn a_session_with_the_overview_up_and_nothing_changing_allocates_no_more_than_it_did() {
+    let mut session = Session::with_config(&[("theme.css", SOLID)]);
+    session.blurring();
+    let mut client = session.connect();
+    let _window = session.open_decorated(&mut client, "app", (200, 100), 0xff00_ff00);
+    session.compositor_mut().perform(&Action::Overview);
+    session.eventually(|session| !session.render());
+    for turn in 0..10 {
+        let made = allocation_counter::measure(|| {
+            session.advance(Duration::from_millis(16));
+            session.render();
+        });
+        assert_eq!(made.count_current, 0, "turn {turn} kept what it made");
+        // Not the name of the screen, among them, which Smithay copies each
+        // time it is asked (#287).
+        assert!(
+            made.count_total <= OVERVIEW,
+            "turn {turn} allocated {} times, more than {OVERVIEW}",
+            made.count_total
+        );
+    }
+}
+
 /// How many times a turn with nothing changing allocates, at most over ten
 /// turns, with `windows` windows open in frames of ours, cascaded, and
 /// `theme`.

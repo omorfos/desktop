@@ -3744,9 +3744,9 @@ impl Compositor {
         let made = self.blurs().saturating_sub(blurs);
         let counted = drawn.as_ref().ok().filter(|drawn| drawn.damage.is_some());
         if counted.is_some() {
-            self.animation
-                .frames
-                .drew(&output.name(), started.elapsed(), made);
+            let head = self.heads.iter().find(|head| head.output == *output);
+            let name = head.map_or("", |head| head.name());
+            self.animation.frames.drew(name, started.elapsed(), made);
         }
         drawn
     }

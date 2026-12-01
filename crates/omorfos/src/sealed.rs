@@ -309,7 +309,7 @@ impl Compositor {
         let sealed = self.config().theme.style(Part::Sealed, States::NONE);
         let head = self.heads.iter().find(|head| head.output == *output);
         let whole = head.map(|head| view.pixels(head.area()));
-        let key = glass::key(&("the sealed dim", output.name()));
+        let key = glass::key(&("the sealed dim", head.map_or("", |head| head.name())));
         let under = elements.len();
         let blurred = whole.filter(|_| sealed.blur > 0 && sealed.see_through());
         let blurred = blurred.and_then(|whole| {
