@@ -2028,7 +2028,7 @@ mod tests {
             | Part::Picker
             | Part::Sealed
             | Part::Switcher => Written::Nothing(None),
-            Part::AboutList => Written::Nothing(Some(Part::About)),
+            Part::AboutList | Part::AboutShade => Written::Nothing(Some(Part::About)),
             Part::LauncherModes => Written::Nothing(Some(Part::Launcher)),
             // A faint dot, which sets apart and says nothing.
             Part::LauncherLegendSeparator => Written::Nothing(Some(Part::LauncherLegend)),

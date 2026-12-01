@@ -446,6 +446,7 @@ theme.css dialog.about > legend
 theme.css dialog.about > legend > kbd
 theme.css dialog.about > list
 theme.css dialog.about > list :focus
+theme.css dialog.about > list > shade
 theme.css dialog.move
 theme.css dialog.move :state(closing)
 theme.css dialog.move > detail

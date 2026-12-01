@@ -56,6 +56,7 @@ it.
   --glass-sealed: rgba(20, 28, 56, 0.95); /* a notice, which is to be read */
   --glass-rim: rgba(255, 255, 255, 0.06); /* the light along the top */
   --glass-thick-dim: rgba(16, 23, 47, 0.84); /* a titlebar, where focus is elsewhere */
+  --shade: rgba(0, 0, 0, 0.16); /* over what scrolls, at an edge with more past it */
   /* What is the same for everything that floats, and for a window: the
    * hairline round it, and how far what is behind it is blurred where it
    * is glass. The hairline is light that can be seen through, so that it
@@ -869,6 +870,13 @@ dialog.about > button.close:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The shade at an edge of a card's list past which there is more: as deep
+ * as its height, and whole once the list is scrolled as far, from nothing
+ * at the top until it is scrolled at all (ADR 123). */
+dialog.about > list > shade {
+  height: 24px;
+  color: var(--shade);
+}
 /* What the keyboard is on, after Tab, has a ring of the accent a little
  * way out from it, as a question's button has: Copy, and what a card
  * lists, which the keys of scrolling then scroll (ADR 123). */
@@ -936,6 +944,7 @@ light:
   /* Dim text on the dimmer cream is read over an ordinary ground only
    * at this much of it. */
   --glass-thick-dim: rgba(246, 240, 218, 0.97);
+  --shade: rgba(12, 18, 38, 0.08);
   --button-rim: rgba(12, 18, 38, 0.14);
   --edge: 1px solid rgba(12, 18, 38, 0.1); /* navy, on cream */
 }
@@ -1099,6 +1108,7 @@ before what is in them.
 | `dialog.about > legend` | — |
 | `dialog.about > legend > kbd` | — |
 | `dialog.about > list` | `:focus` |
+| `dialog.about > list > shade` | — |
 | `dialog.about > kbd` | — |
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |
