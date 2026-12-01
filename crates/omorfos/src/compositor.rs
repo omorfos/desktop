@@ -5826,6 +5826,26 @@ pub(crate) enum OnCard {
     List,
 }
 
+/// The shades at the top and the foot of a card's list `width` across, at
+/// `scale`, as the theme's `dialog.about > list > shade` has them: its
+/// colour at the edge, fading to nothing over its height; and that height.
+fn list_shades(theme: &Theme, (width, scale): (u32, Scale)) -> (Painted, Painted, u32) {
+    let style = theme.style(Part::AboutShade, States::NONE);
+    let depth = style.height;
+    let color = style.color;
+    let mut top = omorfos_ui::Canvas::scaled(width, depth.max(1), scale);
+    let mut foot = omorfos_ui::Canvas::scaled(width, depth.max(1), scale);
+    for row in 0..depth {
+        // Its own share of the colour, less with each row from the edge.
+        let left = u32::from(color.alpha) * (depth - row) / depth;
+        let alpha = u8::try_from(left).unwrap_or(u8::MAX);
+        let ink = omorfos_config::Color::rgba(color.red, color.green, color.blue, alpha);
+        top.fill((0, row.cast_signed(), width, 1), ink);
+        foot.fill((0, (depth - 1 - row).cast_signed(), width, 1), ink);
+    }
+    (Painted::new(&top), Painted::new(&foot), depth)
+}
+
 /// What of a card a press can be on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Card {
@@ -5915,6 +5935,10 @@ pub(crate) struct About {
     button: Option<(Style, Option<f64>, u32, Painted)>,
     /// The ring round what it lists, while the keyboard is on that.
     ring: Option<(Style, Painted)>,
+    /// The shades at the top and the foot of what it lists, painted once,
+    /// shown as far as it is scrolled from each, and how deep they are
+    /// (ADR 123).
+    shades: (Painted, Painted, u32),
     /// What it lists, all of it, and where on the screen it is shown.
     list: Painted,
     shown: Rect,
@@ -6030,6 +6054,7 @@ impl About {
             shadow: shades.cast(&style, scale, placed, None),
             button: None,
             ring: None,
+            shades: list_shades(theme, (shown.2, scale)),
             list: Painted::new(&list),
             shown: on(shown),
             scrolled: 0.0,
@@ -6188,6 +6213,17 @@ impl About {
         elements.extend(bead);
         let shown = self.shown;
         let at = Point::<i32, Logical>::from((shown.origin.x, shown.origin.y));
+        // Over what it lists, the shade at an edge past which there is more,
+        // as far as it is scrolled from that edge.
+        let (top, foot, depth) = &self.shades;
+        let hidden = self.list.height().saturating_sub(shown.size.height);
+        let shared = paint::shade_share(self.scrolled, f64::from(hidden), f64::from(*depth));
+        let under = shown.origin.y + shown.size.height.saturating_sub(*depth).cast_signed();
+        let edges = [(top, shared.0, shown.origin.y), (foot, shared.1, under)];
+        for (shade, share, y) in edges.into_iter().filter(|(_, share, _)| *share > 0.0) {
+            let corner = Point::<i32, Logical>::from((shown.origin.x, y)).to_f64();
+            elements.extend(shade.element(renderer, corner, view, opacity * share));
+        }
         let rows = (self.scrolled, shown.size.height);
         elements.extend(self.list.rows(renderer, at.to_f64(), rows, view, opacity));
         // The button that copies, as much of it and its outline as is in

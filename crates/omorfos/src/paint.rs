@@ -512,6 +512,25 @@ pub(crate) fn about_row(theme: &Theme) -> u32 {
     about_line(theme).max(ABOUT_ROW)
 }
 
+/// How much of the shade at each edge of a list `hidden` units longer than
+/// its window, scrolled `scrolled` units down, is shown, from 0 to 1: at its
+/// top as far as it is scrolled, at its foot as far as there is yet to
+/// scroll, each whole from `depth` on, and none where the shade has no
+/// depth (ADR 123).
+pub(crate) fn shade_share(scrolled: f64, hidden: f64, depth: f64) -> (f32, f32) {
+    let share = |far: f64| {
+        let share = if depth > 0.0 {
+            (far / depth).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        #[expect(clippy::cast_possible_truncation, reason = "a share from 0 to 1")]
+        let share = share as f32;
+        share
+    };
+    (share(scrolled), share(hidden - scrolled))
+}
+
 /// How tall "About"'s own head is: its mark, the room under it, and its
 /// two lines under that (ADR 123).
 fn about_head_tall(theme: &Theme) -> u32 {
@@ -1892,6 +1911,23 @@ mod tests {
         // And the list ends with its last line: the room under it is the
         // card's, outside the window that scrolls (ADR 123).
         assert_eq!(list.height(), top + later.tall);
+    }
+
+    #[test]
+    fn a_lists_shade_grows_with_how_far_it_is_scrolled_from_each_edge() {
+        // A list 100 longer than its window, its shade 24 deep: none at the
+        // top until it is scrolled, half at 12, whole from 24 (ADR 123).
+        let (hidden, depth) = (100.0, 24.0);
+        assert_eq!(shade_share(0.0, hidden, depth), (0.0, 1.0));
+        assert_eq!(shade_share(12.0, hidden, depth), (0.5, 1.0));
+        assert_eq!(shade_share(24.0, hidden, depth), (1.0, 1.0));
+        assert_eq!(shade_share(50.0, hidden, depth), (1.0, 1.0));
+        // At its foot the same, over the last 24.
+        assert_eq!(shade_share(88.0, hidden, depth), (1.0, 0.5));
+        assert_eq!(shade_share(100.0, hidden, depth), (1.0, 0.0));
+        // Nothing hidden, none; a shade with no depth, none.
+        assert_eq!(shade_share(0.0, 0.0, depth), (0.0, 0.0));
+        assert_eq!(shade_share(12.0, hidden, 0.0), (0.0, 0.0));
     }
 
     #[test]

@@ -598,6 +598,42 @@ fn what_about_lists_is_set_apart_from_its_head_and_its_foot_as_it_scrolls() {
 }
 
 #[test]
+fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
+    let shade = "dialog.about > list > shade { color: #ff00ff; }\n";
+    let mut session = short(&[]);
+    session.write_config(
+        "theme.css",
+        &format!("dialog.about {{ backdrop-filter: none; box-shadow: none; }}\n{shade}"),
+    );
+    session.settle();
+    about(&mut session);
+    // In pixels, at twice the scale: the window of what it lists from 12 +
+    // 21 + 40 + 16 units down to 12 + 21 + 30 + 16 up from the screen's
+    // foot, its first row and its last, towards its right.
+    let x = WIDTH - 2 * (12 + 21) - 6;
+    let (top, foot) = (
+        2 * (12 + 21 + 40 + 16),
+        2 * (HEIGHT / 2 - 12 - 21 - 30 - 16) - 1,
+    );
+    let red = |session: &mut Session, y| (session.draw().at(x, y) >> 16) & 0xff;
+    let bare = (BARE >> 16) & 0xff;
+    // At its top, nothing above it: no shade there; more below: shade.
+    assert_eq!(red(&mut session, top), bare, "none at the top");
+    let whole = red(&mut session, foot);
+    assert!(whole > bare, "at the foot, more below");
+    // Scrolled 12, half of it at the top; 24, all of it (ADR 123).
+    scroll(&mut session, 12.0);
+    let half = red(&mut session, top);
+    scroll(&mut session, 12.0);
+    let all = red(&mut session, top);
+    assert!(bare < half && half < all, "{bare} {half} {all}");
+    assert_eq!(all, whole, "as the foot's");
+    // Scrolled to its end, none at its foot.
+    scroll(&mut session, 100_000.0);
+    assert_eq!(red(&mut session, foot), bare, "none at the end");
+}
+
+#[test]
 fn about_on_a_screen_too_short_for_it_keeps_inside_it_and_scrolls_what_it_lists() {
     let mut session = short(&[]);
     about(&mut session);
@@ -923,8 +959,10 @@ fn copy_scrolls_with_its_heading_and_copies_only_where_it_is_in_sight() {
 
     // Scrolled a little, it is cut where the list is: the room of 12
     // between the head and the list, which ends 4 over its top, is as it
-    // was.
-    let mut session = unblurred();
+    // was. With no shade over the list's top, which would be over it.
+    let theme = "dialog.about { backdrop-filter: none; }\n\
+                 dialog.about > list > shade { color: transparent; }\n";
+    let mut session = Session::with_config(&[("theme.css", theme)]);
     about(&mut session);
     let room = (COPY.0, COPY.1 - 9 - 4 - 2);
     let before = session.draw().at(room.0, room.1);
