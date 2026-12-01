@@ -907,6 +907,51 @@ what only games and touchpads need last.
       sign the root menu gives it (a moon, a door, an arrow turning back,
       a switch's), drawn through `omorfos-icons`, as the maintainer asked
       on 15 November 2026.
+- [ ] The lock screen anew, from its mock, as the maintainer asked on 1
+      December 2026 ([review of the mocks](reviews/2026-12-01-the-mocks-and-the-components-proposal.md), finding 10), decided in an ADR that amends ADR
+      52 and 53 before it is built:
+      - Asleep: the time and the date under it, and how to wake it said
+        in other words than "any key or click, and it wakes", with the
+        mock's pulse on a sign beside the words and not on the words, so
+        that they stay at 4.5 to 1: a few slow breaths as the screen is
+        shown or woken, done within five seconds, then still, so that
+        nothing loops (WCAG 2.2.2) and a screen locked for hours draws
+        nothing; none under `reduce_motion`. Proposed, for the maintainer
+        to confirm.
+      - Rather than a notification's words, a count of what came while it
+        was locked: one bell and a number, which says the least, as the
+        maintainer chose on 1 December 2026; never one per program.
+      - Every action of leaving the session has, each its own button, as
+        ADR 53 offers them now, Log Out among them.
+      - Switches for accessibility within reach before unlocking, the
+        fewest that help: larger text, the screen reader, the on-screen
+        keyboard, high contrast. Each is for that screen only and writes
+        nothing; nothing else of the settings is there. Where each starts
+        is the person's to set, in `config.yaml` and in Settings, so that
+        the lock screen opens as they need it every time. The greeter's,
+        before anyone is logged in, start as the system's configuration
+        says, which Settings changes only with an administrator's
+        password.
+      - The battery, read from the kernel (`/sys/class/power_supply`)
+        without the D-Bus ADR 53 keeps from the locker; not the network.
+      - What is behind it, a setting: the wallpaper, a colour, or the
+        screen blurred. Blurred, it is one picture made by the compositor
+        as it locks, never what is drawn after, blurred strongly enough
+        and dimmed so that words and faces cannot be read through it, made
+        once (about a millisecond's work) and never live; where it cannot
+        be made, a colour, never the screen unblurred. The lock program is
+        never given the screen. The maintainer agreed this on 1 December
+        2026; which is the default is the ADR's to say.
+      - Unlocking chooses no user; choosing one is the greeter's alone.
+      - A fingerprint and a security key, which the locker already asks
+        for through PAM, each said by a pill with its sign, Lucide's
+        Fingerprint and Key, side by side in the middle under the field,
+        well apart; each shown only while its way is waiting, as the
+        locker already knows from what PAM says, so a machine with no
+        reader shows none.
+      - Every failure said in words, to the screen reader as well, as
+        DESIGN.md's "Lists, fields and cards" has it, and the on-screen
+        keyboard the session's own.
 - [x] A quieter log, begun (as found in the log of a session on
       2026-10-23): a program disconnected for breaking the protocol is
       said, by name and process, and why; the components end quietly when
@@ -2389,6 +2434,15 @@ a setting.
 - [ ] Trash: what has been thrown away, by the freedesktop specification,
       opened in whatever manages files and emptied from a menu.
 - [ ] Hidden when a window needs the room, if asked.
+- [ ] As the maintainer asked on 1 December 2026, from its mock ([review of the mocks](reviews/2026-12-01-the-mocks-and-the-components-proposal.md),
+      finding 15), and to be bettered in the dock's ADR: icons that
+      magnify under the pointer, a setting that can be turned off, and
+      still under `reduce_motion`; a tile that opens the launcher, the
+      one launcher (`ShowLauncher`), and the trash, each a setting; and
+      where a program has more than one window, its pictures laid out to
+      pick one at once by a press. Each tile names its program and its
+      state to a screen reader, its marks are told by their shape, and
+      nothing bounces.
 
 ## 6. More of the shell
 
@@ -2595,6 +2649,15 @@ decision of stage 2.
       memory, swap, disk, network and GPU. A key the compositor always
       answers that brings it up, even when a program has taken the
       keyboard.
+      As the maintainer asked on 1 December 2026 ([review of the
+      mocks](reviews/2026-12-01-the-mocks-and-the-components-proposal.md)):
+      more of what to watch on the graphs, such as each processor and its heat, the
+      graphics card's memory, the battery's rate, and the pressure the
+      kernel reports; and graphs that a screen reader and anyone who does
+      not see colour can read, each with its figure in words, a table of
+      what it has shown, and lines told apart by more than colour. Ending
+      a task asks, as leaving does, and its list never moves a row under
+      the pointer (findings 2 and 12).
 - [ ] **Settings** (wish 7), with the default applications among its
       choices: the editor, the web browser, the players of video and of
       music, the viewer of pictures, the manager of files, the terminal,
@@ -2610,6 +2673,25 @@ decision of stage 2.
       configuration advises, the state's `advice`, an amber triangle
       beside what it is of, with a title and the words when pointed at or
       clicked; nothing of it as a notice (ADR 118).
+      As the maintainer asked on 1 December 2026 ([review of the
+      mocks](reviews/2026-12-01-the-mocks-and-the-components-proposal.md)):
+      the mock's way, a page of sections each a setting with its key
+      beside it, kept, with more of the sections and choices a person
+      commonly needs than the mock has, each named as `config.yaml` names
+      it, and the keys of `keys.yaml` as they are bound (findings 5 and
+      11); its choosers made once with the welcome card's (finding 17).
+      Beside those, a page of what else there is, made from the schemas,
+      every remaining key with its description, so that nothing needs a
+      file to reach. The files stay as small as they can be: only what
+      the person set apart from omorfos's defaults is in them. To export,
+      the person ticks which settings go into `config.yaml`, those already
+      in it ticked at the start, and they are written in alphabetical
+      order, so that dotfiles hold a small set of choices over defaults
+      that can change. For its ADR: where a change made in Settings stays
+      until it is exported, since ADR 81 has Settings write the file as a
+      choice is made; and that writing in alphabetical order would reorder
+      a file a person wrote, where ADR 81's `edit` keeps their order and
+      comments.
 - [ ] **Files** (wish 9), where Space shows what is chosen without
       opening it, as Quick Look does in macOS's Finder: a picture, a sound
       or a video playing, a document's pages, and text, a Markdown file
@@ -2625,6 +2707,9 @@ decision of stage 2.
       faded, with its name beside it, so that what is held is always
       said (asked on 17 November 2026): the picture of a drag is its
       program's to draw, and other file managers hand over a bare icon.
+      As the maintainer asked on 1 December 2026 ([review of the mocks](reviews/2026-12-01-the-mocks-and-the-components-proposal.md)): its sidebar shut or
+      open as it was left, kept across a restart of the program and of the
+      computer; and what it lists, walked by the keyboard (finding 3).
 - [ ] **Image viewer** (wish 9): one picture, zoomed and turned, with
       what is known about it in a panel that is out of the way until
       asked for.
@@ -2666,7 +2751,12 @@ decision of stage 2.
       the most trusted there are. It is to be there on the lock screen
       and on the login screen too (stage 8), where there is no other way
       to type a secret without a keyboard, so it is started by those as
-      well as in the session, and wears the theme in each.
+      well as in the session, and wears the theme in each. As the
+      maintainer asked on 1 December 2026 ([review of the mocks](reviews/2026-12-01-the-mocks-and-the-components-proposal.md), findings 4 and 16): one
+      program in all three, with the layout in use and every key of it,
+      Shift that can be held or locked, signs, space and Enter; for whoever has no
+      keyboard and uses a pointer, so worked by presses rather than keys,
+      and later by a switch, for whoever can press only one.
 
 More of them, asked for on 15 November 2026. Each is optional: a package
 of its own, recommended by omorfos's and never needed by it, so that
