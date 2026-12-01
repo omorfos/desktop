@@ -870,6 +870,14 @@ dialog.about > button.close:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The version beside the name on "About", in a small pill (ADR 123). */
+dialog.about > version {
+  padding: 0 8px;
+  background: var(--surface-dim);
+  color: var(--text-dim);
+  border: var(--edge);
+  border-radius: 10px;
+}
 /* A row of what a card lists, a hairline over it, as tall as a control at
  * least; and what a thing is, at the right of its row, in the monospaced
  * font (ADR 123). */
@@ -1122,6 +1130,7 @@ before what is in them.
 | `dialog.about > list > shade` | — |
 | `dialog.about > item` | — |
 | `dialog.about > value` | — |
+| `dialog.about > version` | — |
 | `dialog.about > kbd` | — |
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |

@@ -2085,6 +2085,7 @@ mod tests {
             | Part::AboutButton
             | Part::AboutKey
             | Part::AboutValue
+            | Part::AboutVersion
             | Part::AboutLegend => Written::In(Some(Part::About)),
             Part::AboutLegendKey => Written::In(Some(Part::AboutLegend)),
             // Its cross, seen on its bead.
