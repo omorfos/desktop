@@ -75,7 +75,30 @@ pub struct Said {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct System {
     /// Each kind of thing, as "Processor", with a line for each there is.
-    pub things: Vec<(&'static str, Vec<String>)>,
+    pub things: Vec<Thing>,
+}
+
+/// A kind of thing the computer has, and what there is of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thing {
+    /// What kind of thing it is, as "Processor".
+    pub kind: &'static str,
+    /// A line for each there is, all of it.
+    pub lines: Vec<String>,
+    /// All there is, in short, on one line: what tells one computer from
+    /// another, as the size of each disk, and not what is the same on
+    /// most, as the name of the release of a system (ADR 123's addendum).
+    pub brief: String,
+}
+
+impl Thing {
+    /// A kind of thing, `kind`, with its `lines`, which in short are joined
+    /// on one line.
+    #[must_use]
+    pub fn of(kind: &'static str, lines: Vec<String>) -> Self {
+        let brief = lines.join(" \u{b7} ");
+        Self { kind, lines, brief }
+    }
 }
 
 impl System {
@@ -92,29 +115,33 @@ impl System {
         cards.sort_by(|one, other| one.name.cmp(&other.name));
         let mut disks: Vec<&Disk> = said.disks.iter().collect();
         disks.sort_by(|one, other| one.name.cmp(&other.name));
-        let all: [(&str, Vec<String>); 6] = [
-            (
-                "Processor",
-                processor(&said.cpuinfo, &said.architecture)
-                    .into_iter()
-                    .collect(),
-            ),
-            ("Memory", memory(&said.meminfo).into_iter().collect()),
-            (
-                "Graphics",
-                cards
-                    .into_iter()
-                    .filter_map(|card| graphics(card, &said.pci_ids))
-                    .collect(),
-            ),
-            ("Storage", disks.into_iter().filter_map(disk).collect()),
-            (
+        let processor = processor(&said.cpuinfo, &said.architecture);
+        let graphics = cards
+            .into_iter()
+            .filter_map(|card| graphics(card, &said.pci_ids));
+        // In short, each disk by its size, and the system by its name and
+        // the kernel's number.
+        let sizes: Vec<String> = disks.iter().filter_map(|disk| disk_size(disk)).collect();
+        let storage = Thing {
+            brief: sizes.join(" \u{b7} "),
+            ..Thing::of("Storage", disks.into_iter().filter_map(disk).collect())
+        };
+        let system = Thing {
+            brief: system_brief(&said.kernel, &said.os_release).unwrap_or_default(),
+            ..Thing::of(
                 "System",
                 system(&said.kernel, &said.os_release).into_iter().collect(),
-            ),
-            ("Screens", said.screens.iter().map(screen).collect()),
+            )
+        };
+        let all = [
+            Thing::of("Processor", processor.into_iter().collect()),
+            Thing::of("Memory", memory(&said.meminfo).into_iter().collect()),
+            Thing::of("Graphics", graphics.collect()),
+            storage,
+            system,
+            Thing::of("Screens", said.screens.iter().map(screen).collect()),
         ];
-        let things = all.into_iter().filter(|(_, lines)| !lines.is_empty());
+        let things = all.into_iter().filter(|thing| !thing.lines.is_empty());
         Self {
             things: things.collect(),
         }
@@ -124,10 +151,13 @@ impl System {
     /// each thing, its kind before it.
     #[must_use]
     pub fn text(&self, omorfos: &str) -> String {
-        let lines = self
-            .things
-            .iter()
-            .flat_map(|(kind, lines)| lines.iter().map(move |line| format!("{kind}: {line}\n")));
+        let lines = self.things.iter().flat_map(|thing| {
+            let kind = thing.kind;
+            thing
+                .lines
+                .iter()
+                .map(move |line| format!("{kind}: {line}\n"))
+        });
         let head = format!("omorfos {omorfos}\n");
         std::iter::once(head).chain(lines).collect()
     }
@@ -203,6 +233,19 @@ fn short(name: &str) -> &str {
 /// for one that can be taken out, or that is not a disk at all but the
 /// kernel's own: a loop device, memory, a CD, or one made of others.
 fn disk(disk: &Disk) -> Option<String> {
+    let size = disk_size(disk)?;
+    let model = words(&disk.model);
+    let what = if model.is_empty() {
+        disk.name.trim()
+    } else {
+        &model
+    };
+    Some(format!("{what} \u{b7} {size}"))
+}
+
+/// How large a disk is, in powers of 1000; none for what [`disk`] leaves
+/// out.
+fn disk_size(disk: &Disk) -> Option<String> {
     const NOT_DISKS: [&str; 9] = ["loop", "ram", "zram", "dm-", "md", "sr", "fd", "nbd", "zd"];
     let name = disk.name.trim();
     let kernels = NOT_DISKS.iter().any(|start| name.starts_with(start));
@@ -214,9 +257,7 @@ fn disk(disk: &Disk) -> Option<String> {
         .ok()
         .filter(|_| !kernels && !removable);
     let bytes = sectors.filter(|sectors| *sectors > 0)?.saturating_mul(512);
-    let model = words(&disk.model);
-    let what = if model.is_empty() { name } else { &model };
-    Some(format!("{what} \u{b7} {}", size(bytes, DECIMAL)))
+    Some(size(bytes, DECIMAL))
 }
 
 /// What the system is, as it calls itself, and the kernel's version.
@@ -227,6 +268,28 @@ fn system(kernel: &str, os_release: &str) -> Option<String> {
     });
     let kernel = kernel.trim();
     let kernel = (!kernel.is_empty()).then(|| format!("Linux {kernel}"));
+    let both: Vec<String> = named.into_iter().chain(kernel).collect();
+    Some(both.join(" \u{b7} ")).filter(|both| !both.is_empty())
+}
+
+/// What the system is, in short: its name without what its release is
+/// called, in brackets, and the kernel's version to its third number, as
+/// `Debian GNU/Linux 14 · Linux 6.18.58`; a kernel's version that does not
+/// begin with a number left as it is.
+fn system_brief(kernel: &str, os_release: &str) -> Option<String> {
+    let named = os_release.lines().find_map(|line| {
+        let value = line.strip_prefix("PRETTY_NAME=")?;
+        let value = value.trim().trim_matches('"');
+        let short = value.split_once(" (").map_or(value, |(short, _)| short);
+        Some(short.to_owned())
+    });
+    let kernel = kernel.trim();
+    // What it begins with of numbers and dots, to the third number.
+    let digits = kernel.split(|letter: char| !letter.is_ascii_digit() && letter != '.');
+    let number = digits.take(1).find(|number| !number.is_empty());
+    let number = number.map(|number| number.split('.').take(3).collect::<Vec<_>>().join("."));
+    let shown = number.as_deref().unwrap_or(kernel);
+    let kernel = (!kernel.is_empty()).then(|| format!("Linux {shown}"));
     let both: Vec<String> = named.into_iter().chain(kernel).collect();
     Some(both.join(" \u{b7} ")).filter(|both| !both.is_empty())
 }
@@ -452,6 +515,40 @@ C 00  Unclassified device
     }
 
     #[test]
+    fn the_system_in_short_is_its_name_without_what_it_is_called_and_the_kernels_number() {
+        let os = "NAME=\"Debian GNU/Linux\"\nPRETTY_NAME=\"Debian GNU/Linux 14 (forky)\"\n";
+        assert_eq!(
+            system_brief("6.18.58.1-microsoft-standard-WSL2\n", os).as_deref(),
+            Some("Debian GNU/Linux 14 \u{b7} Linux 6.18.58")
+        );
+        assert_eq!(
+            system_brief("6.12.115+deb13.1-amd64", "").as_deref(),
+            Some("Linux 6.12.115")
+        );
+        assert_eq!(
+            system_brief("6.12", "").as_deref(),
+            Some("Linux 6.12"),
+            "fewer numbers"
+        );
+        assert_eq!(
+            system_brief("custom", "PRETTY_NAME=Arch Linux\n").as_deref(),
+            Some("Arch Linux \u{b7} Linux custom"),
+            "a kernel with no number is left as it is"
+        );
+        assert_eq!(system_brief("", ""), None);
+        // What is copied keeps it all.
+        let said = Said {
+            kernel: "6.18.58.1-microsoft-standard-WSL2".to_owned(),
+            os_release: os.to_owned(),
+            ..Said::default()
+        };
+        let text = System::of(&said).text("0.1.0");
+        let whole =
+            "System: Debian GNU/Linux 14 (forky) \u{b7} Linux 6.18.58.1-microsoft-standard-WSL2";
+        assert!(text.contains(whole), "{text}");
+    }
+
+    #[test]
     fn a_screen_is_its_connector_its_pixels_how_often_it_shows_them_and_its_scale() {
         let laptop = Monitor {
             name: "eDP-1".to_owned(),
@@ -521,21 +618,24 @@ C 00  Unclassified device
             screens: Vec::new(),
         };
         let system = System::of(&said);
-        let kinds: Vec<&str> = system.things.iter().map(|(kind, _)| *kind).collect();
+        let kinds: Vec<&str> = system.things.iter().map(|thing| thing.kind).collect();
         assert_eq!(
             kinds,
             ["Processor", "Memory", "Graphics", "Storage"],
             "nothing of the system or the screens"
         );
         assert_eq!(
-            system.things[2].1,
+            system.things[2].lines,
             ["i915", "amdgpu"],
             "in their order, and only cards"
         );
         assert_eq!(
-            system.things[3].1,
+            system.things[3].lines,
             ["First \u{b7} 1.0 MB", "Second \u{b7} 1.0 MB"]
         );
+        // In short, each disk by its size alone, and the rest as it is.
+        assert_eq!(system.things[3].brief, "1.0 MB \u{b7} 1.0 MB");
+        assert_eq!(system.things[2].brief, "i915 \u{b7} amdgpu");
         let text = system.text("0.1.0");
         assert!(
             text.starts_with("omorfos 0.1.0\nProcessor: Intel"),

@@ -277,7 +277,7 @@ fn computer_rows(
     let named: Vec<String> = system
         .things
         .iter()
-        .map(|(name, _)| words.say("thing", &[("kind", Value::Words(name))]))
+        .map(|thing| words.say("thing", &[("kind", Value::Words(thing.kind))]))
         .collect();
     let row = about_row(theme);
     let heading = words.say("this-computer", &[]);
@@ -286,10 +286,10 @@ fn computer_rows(
     // A row for each kind of thing, what there is of it on one line at
     // its right, in a font of fixed width (ADR 123).
     let value = theme.font(Part::AboutValue, States::NONE).line();
-    for ((_, things), name) in system.things.iter().zip(&named) {
+    for (thing, name) in system.things.iter().zip(&named) {
         let (kind, things) = (
             (Part::AboutDetail, name.clone()),
-            (Part::AboutValue, things.join(" \u{b7} ")),
+            (Part::AboutValue, thing.lines.join(" \u{b7} ")),
         );
         lines.push(Row::item(theme, (kind, things), row.max(value)));
     }
@@ -908,7 +908,7 @@ mod tests {
         // margin and padding.
         let words = english();
         let system = omorfos_core::System {
-            things: vec![("Processor", vec![TALL.to_owned()])],
+            things: vec![omorfos_core::Thing::of("Processor", vec![TALL.to_owned()])],
         };
         let credits = [omorfos_core::Credits {
             heading: "Built in".to_owned(),
@@ -956,8 +956,8 @@ mod tests {
         .unwrap();
         let system = omorfos_core::System {
             things: vec![
-                ("Processor", vec!["Hjgy".to_owned()]),
-                ("Graphics", vec!["Hjgy".to_owned(), "Hjgy".to_owned()]),
+                omorfos_core::Thing::of("Processor", vec!["Hjgy".to_owned()]),
+                omorfos_core::Thing::of("Graphics", vec!["Hjgy".to_owned(), "Hjgy".to_owned()]),
             ],
         };
         let room = 600;
@@ -1007,7 +1007,7 @@ mod tests {
         .unwrap();
         let long = "Hjgy ".repeat(80);
         let system = omorfos_core::System {
-            things: vec![("Storage", vec![long.clone()])],
+            things: vec![omorfos_core::Thing::of("Storage", vec![long.clone()])],
         };
         let room = 600;
         let mut text = Text::new();
@@ -1121,7 +1121,7 @@ mod tests {
         let copy = about_copy_size(&mut text, &theme, ("Copy", "Copied"));
         assert_eq!(copy.1, 15 + 4);
         let system = omorfos_core::System {
-            things: vec![("Processor", vec!["x".to_owned()])],
+            things: vec![omorfos_core::Thing::of("Processor", vec!["x".to_owned()])],
         };
         let room = 400;
         let looks = (room, copy, Scale::ONE);
@@ -1188,7 +1188,7 @@ mod tests {
         let detail = large.font(Part::AboutDetail, States::NONE);
         // What the computer is, and a credit with whose it is under it.
         let system = omorfos_core::System {
-            things: vec![("Processor", vec![TALL.to_owned()])],
+            things: vec![omorfos_core::Thing::of("Processor", vec![TALL.to_owned()])],
         };
         let credits = [omorfos_core::Credits {
             heading: "Built in".to_owned(),
