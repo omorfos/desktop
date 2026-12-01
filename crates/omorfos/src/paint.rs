@@ -534,6 +534,10 @@ fn about_line(theme: &Theme) -> u32 {
 pub(crate) const ABOUT_MARK: u32 = 56;
 /// The room after the mark, and after each list of what is someone else's.
 const ABOUT_GAP: u32 = 12;
+/// The room between a card's head and what it lists, and between that and
+/// the line at its foot, outside the window that scrolls, so that what
+/// scrolls never runs up against either (ADR 123).
+const LIST_APART: u32 = 16;
 
 /// What is at the top of "About"'s card, which does not scroll, in the
 /// middle across (ADR 123): "About"'s own, the mark, under it the name
@@ -573,7 +577,7 @@ impl Head<'_> {
 /// says how it is put away.
 pub(crate) fn about_head(theme: &Theme, head: &Head<'_>) -> u32 {
     let style = theme.style(Part::About, States::NONE);
-    style.inset().down() + head.tall(theme) + ABOUT_GAP + about_foot_tall(theme)
+    style.inset().down() + head.tall(theme) + 2 * LIST_APART + about_foot_tall(theme)
 }
 
 /// A line of what "About" lists: what is first on it, in its part; then
@@ -728,7 +732,6 @@ pub(crate) fn about_list(
             lines.push(Row::alone(Part::AboutDetail, by, row));
         }
     }
-    lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
     (listed(text, theme, lines, (room, scale)), copy)
 }
 
@@ -773,7 +776,6 @@ pub(crate) fn keys_list(
             at += keys_tall.cast_signed();
         }
     }
-    lines.push(Row::alone(Part::About, String::new(), ABOUT_GAP));
     let mut canvas = listed(text, theme, lines, (room, scale));
     for (top, caps) in keyed {
         let row = (top, keys_tall);
@@ -874,9 +876,9 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
 }
 
 /// Paints "About"'s card, `width` across, with `head` at its top and room
-/// `list` tall below it for what it lists, which is drawn on it apart; and
-/// at its foot, faint and in the middle, how it is put away. Says where
-/// on it what it lists goes. The button that closes it is drawn over it
+/// `list` tall below it for what it lists, which is drawn on it apart, set
+/// apart from the two; and at its foot, faint, at its left under a
+/// hairline, how it is put away. Says where on it what it lists goes. The button that closes it is drawn over it
 /// apart, in its top corner, its head kept clear of it; Escape puts it
 /// away too, and a press beside it, as its foot says.
 pub(crate) fn about(
@@ -919,8 +921,8 @@ pub(crate) fn about(
         }
     }
     let size = head.tall(theme).cast_signed();
-    let below = (left, top + size + ABOUT_GAP.cast_signed(), room, list);
-    let under = below.1 + list.cast_signed();
+    let below = (left, top + size + LIST_APART.cast_signed(), room, list);
+    let under = below.1 + (list + LIST_APART).cast_signed();
     about_foot((&mut canvas, text, words), theme, named, (under, width));
     (canvas, below)
 }
@@ -1887,8 +1889,9 @@ mod tests {
             highest.midpoint(lowest).abs_diff(middle) <= 3,
             "{highest}..{lowest} round {middle}"
         );
-        // And the list ends with a little room under its last line.
-        assert_eq!(list.height(), top + later.tall + ABOUT_GAP);
+        // And the list ends with its last line: the room under it is the
+        // card's, outside the window that scrolls (ADR 123).
+        assert_eq!(list.height(), top + later.tall);
     }
 
     #[test]

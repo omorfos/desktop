@@ -578,6 +578,26 @@ const LEFT_SIDE: i32 = 60;
 const HEAD: std::ops::Range<usize> = 24..146;
 
 #[test]
+fn what_about_lists_is_set_apart_from_its_head_and_its_foot_as_it_scrolls() {
+    let mut session = short(&[]);
+    about(&mut session);
+    scroll(&mut session, 15.0);
+    let screen = session.draw();
+    // In pixels, at twice the scale: under the head, which is its two lines
+    // on a screen this short, 12 + 21 + 40 units down, and over the
+    // hairline over its foot, 12 + 21 + 30 units up from the screen's foot,
+    // 16 units each with nothing in them but the ground (ADR 123).
+    let under = 2 * (12 + 21 + 40)..2 * (12 + 21 + 40 + 16);
+    let over = 2 * (HEIGHT / 2 - 12 - 21 - 30 - 16)..2 * (HEIGHT / 2 - 12 - 21 - 30);
+    let across = 2 * (12 + 21)..WIDTH - 2 * (12 + 21);
+    for (rows, what) in [(under, "under its head"), (over, "over its foot")] {
+        let rows = rows.flat_map(|y| across.clone().map(move |x| (x, y)));
+        let drawn: Vec<(i32, i32)> = rows.filter(|&(x, y)| screen.at(x, y) != BARE).collect();
+        assert_eq!(drawn.first(), None, "{what}");
+    }
+}
+
+#[test]
 fn about_on_a_screen_too_short_for_it_keeps_inside_it_and_scrolls_what_it_lists() {
     let mut session = short(&[]);
     about(&mut session);
@@ -820,10 +840,10 @@ fn about_does_not_outlast_the_session_being_locked() {
 /// The middle of the button that copies, on a screen 640 by 480. "About"
 /// is as tall as that screen lets it be, its top 12 units down; inside its
 /// border and padding of 21, under its head, its mark of 56, 8, and its
-/// two lines of 20, and the room of 12 under that, the button is at the
+/// two lines of 20, and the room of 16 under that, the button is at the
 /// right of the first heading, inside its padding of 4 (ADR 123); and it
 /// is 19 tall, and wider than this is in.
-pub(crate) const COPY: (i32, i32) = (WIDTH - 12 - 21 - 6, 12 + 21 + 104 + 12 + 4 + 9);
+pub(crate) const COPY: (i32, i32) = (WIDTH - 12 - 21 - 6, 12 + 21 + 104 + 16 + 4 + 9);
 
 /// What a program pasting gets, once it has asked.
 pub(crate) fn pasted(session: &mut Session, client: &mut crate::common::Client) -> String {
