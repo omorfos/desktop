@@ -451,8 +451,9 @@ pub struct Launcher {
     /// How many seconds what was typed, and the mode it was typed in, are
     /// kept once the launcher is closed, to be there again, all of it
     /// chosen, if it is opened meanwhile (ADR 122). Escape forgets them at
-    /// once, and so does locking the session. 0 keeps them until then, and
-    /// the most is a day.
+    /// once, and so do Enter, or a click on a row, once they have taken
+    /// what was found, and locking the session. 0 keeps them until then,
+    /// and the most is a day.
     pub forget: Bounded<0, 86_400>,
 }
 

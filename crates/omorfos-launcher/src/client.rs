@@ -169,20 +169,23 @@ impl Launcher {
 
     /// Keeps what is typed in it, and the mode, as of `now`, once it is
     /// done with, where it was told to keep them; or, with nothing typed,
-    /// as when Escape closed it, forgets what was kept there.
+    /// as when Escape closed it, or once Enter or a click on a row took
+    /// what was found, forgets what was kept there (ADR 122).
     ///
     /// # Errors
     ///
     /// Returns why what was typed could not be kept, or forgotten.
     pub fn leave(&self, now: SystemTime) -> Result<(), Failure> {
         let picker = &self.shell.picker;
-        let left = self
-            .typed
-            .as_deref()
-            .map_or(Ok(()), |path| match picker.kept() {
-                Some(kept) => kept::keep(path, kept, now),
-                None => kept::forget(path),
-            });
+        // What Enter took was what was typed for, and is forgotten.
+        let taken = self.shell.done == Some(Done::Taken);
+        let left =
+            self.typed
+                .as_deref()
+                .map_or(Ok(()), |path| match picker.kept().filter(|_| !taken) {
+                    Some(kept) => kept::keep(path, kept, now),
+                    None => kept::forget(path),
+                });
         left.map_err(Failure::from)
     }
 
@@ -223,7 +226,7 @@ impl Launcher {
                 let sent = std::mem::replace(&mut self.shell.sent, Ok(()));
                 sent.map_err(Failure::from)
             })
-            .map(|()| self.shell.done)
+            .map(|()| self.shell.done.is_some())
     }
 
     /// Runs the launcher, asleep until there is something to do, until it
@@ -485,8 +488,19 @@ struct Shell {
     turn: Option<(View, Duration)>,
     /// Whether the launcher may look different from what is on the screen.
     stale: bool,
-    /// Whether the launcher is done with.
-    done: bool,
+    /// Whether the launcher is done with, and if so how.
+    done: Option<Done>,
+}
+
+/// How the launcher came to be done with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Done {
+    /// It was closed, or lost what it needs: what was typed is kept, as
+    /// ADR 122 has it.
+    Closed,
+    /// Enter, or a click on a row, took what it found, which is what was
+    /// typed for: it is forgotten (ADR 122's addendum).
+    Taken,
 }
 
 /// Which of the launcher's surfaces something is about.
@@ -640,7 +654,7 @@ impl Shell {
             turn: None,
             // Worth trying to show from the very first turn.
             stale: true,
-            done: false,
+            done: None,
         }
     }
 
@@ -683,10 +697,10 @@ impl Shell {
         self.blink.restart(self.now);
         match outcome {
             Outcome::Stay => self.stale = true,
-            Outcome::Close => self.done = true,
+            Outcome::Close => self.done = Some(Done::Closed),
             Outcome::Start(request) => {
                 self.sent = self.commands.send(&request);
-                self.done = true;
+                self.done = Some(Done::Taken);
             }
             Outcome::Ask(request) => {
                 self.sent = self.commands.send(&request);
@@ -839,7 +853,8 @@ impl Shell {
         self.typing.learn_layout(layout, size);
         // A launcher that cannot be typed in, nor dismissed with a key, is
         // worse than none.
-        self.done |= !self.typing.known();
+        let lost = (!self.typing.known()).then_some(Done::Closed);
+        self.done = self.done.or(lost);
     }
 
     /// Takes in a key going down: it is taken once now, and again and
@@ -866,7 +881,10 @@ impl Shell {
             .repeating
             .map_or(Duration::MAX, |(_, interval)| interval);
         for _ in 0..MOST_REPEATS {
-            let Some((code, due)) = self.held.filter(|(_, due)| *due <= now && !self.done) else {
+            let Some((code, due)) = self
+                .held
+                .filter(|(_, due)| *due <= now && self.done.is_none())
+            else {
                 return;
             };
             self.press(code, true);
@@ -1225,7 +1243,8 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, Which> for Shell {
             shell.stale = true;
             return;
         }
-        shell.done = true;
+        // Closed as Enter was read, what Enter took still counts.
+        shell.done.get_or_insert(Done::Closed);
     }
 }
 
@@ -1318,7 +1337,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
                 shell.repeating = rate.map(|rate| (delay, Duration::from_secs(1) / rate));
             }
             // The keyboard went elsewhere: something else wants the user.
-            wl_keyboard::Event::Leave { .. } => shell.done = true,
+            wl_keyboard::Event::Leave { .. } => {
+                shell.done.get_or_insert(Done::Closed);
+            }
             _ => {}
         }
     }

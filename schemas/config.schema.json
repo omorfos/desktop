@@ -441,7 +441,7 @@
         },
         "forget": {
           "default": 60,
-          "description": "How many seconds what was typed, and the mode it was typed in, are\nkept once the launcher is closed, to be there again, all of it\nchosen, if it is opened meanwhile (ADR 122). Escape forgets them at\nonce, and so does locking the session. 0 keeps them until then, and\nthe most is a day.",
+          "description": "How many seconds what was typed, and the mode it was typed in, are\nkept once the launcher is closed, to be there again, all of it\nchosen, if it is opened meanwhile (ADR 122). Escape forgets them at\nonce, and so do Enter, or a click on a row, once they have taken\nwhat was found, and locking the session. 0 keeps them until then,\nand the most is a day.",
           "maximum": 86400,
           "minimum": 0,
           "type": "integer"

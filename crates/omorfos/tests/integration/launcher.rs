@@ -1523,6 +1523,52 @@ fn the_key_that_opens_the_launcher_leaves_another_part_with_the_keyboard_be() {
 }
 
 #[test]
+fn what_was_typed_is_forgotten_once_enter_has_taken_what_it_found() {
+    let mut session = Session::new();
+    let socket = session.listen();
+    let typed = session.config.path().join("launcher-typed");
+    // Enter starting a program, and Enter copying a sum's answer: each has
+    // done what was typed for, which is forgotten, what was kept before
+    // with it (ADR 122's addendum).
+    for codes in [&[F, I][..], &[FIVE, MINUS, TWO][..]] {
+        std::fs::write(&typed, "0\neverything\nold").unwrap();
+        let mut launcher = keeping(&mut session, &socket, &typed);
+        settle(&mut session, &mut launcher);
+        press(&mut session, key::ESCAPE);
+        for code in codes {
+            press(&mut session, *code);
+        }
+        press(&mut session, key::RETURN);
+        assert!(settle(&mut session, &mut launcher), "done with");
+        launcher.leave(SystemTime::now()).unwrap();
+        assert!(!typed.exists(), "{codes:?} forgotten");
+    }
+}
+
+#[test]
+fn what_enter_took_is_forgotten_though_the_launcher_is_closed_as_it_reads_the_key() {
+    let mut session = Session::new();
+    let socket = session.listen();
+    session.compositor_mut().set_launcher(stand_in_launcher());
+    session.compositor_mut().perform(&Action::ShowLauncher);
+    session.eventually(|session| mark(session, "launcher-opened") == "x");
+    let typed = session.config.path().join("launcher-typed");
+    let mut launcher = keeping(&mut session, &socket, &typed);
+    settle(&mut session, &mut launcher);
+    press(&mut session, F);
+    press(&mut session, I);
+    settle(&mut session, &mut launcher);
+    // Enter, and the key that opens the launcher closing it, both sent
+    // before the launcher reads either: what Enter took still goes.
+    press(&mut session, key::RETURN);
+    session.compositor_mut().perform(&Action::ShowLauncher);
+    session.step();
+    assert!(settle(&mut session, &mut launcher), "done with");
+    launcher.leave(SystemTime::now()).unwrap();
+    assert!(!typed.exists(), "forgotten");
+}
+
+#[test]
 fn escape_takes_away_what_was_typed_then_closes_the_launcher_keeping_nothing() {
     let mut session = Session::new();
     let socket = session.listen();

@@ -125,14 +125,15 @@ ten, as `1e20`.
 
 ## What was typed
 
-Closed, by `Super+Space`, a click beside it or a program started, the
-launcher keeps what was typed and the mode it was typed in for a minute.
-Opened again meanwhile, it is in that mode with what was typed, all of it
-chosen: typing takes its place, and Enter does what it did. Escape forgets
-it at once, and so does locking the session, so that nothing typed is
-there for whoever unlocks it. With nothing typed, nothing is kept, the
+Closed, by `Super+Space` or a click beside it, the launcher keeps what was
+typed and the mode it was typed in for a minute. Opened again meanwhile,
+it is in that mode with what was typed, all of it chosen: typing takes its
+place, and Enter does what it did. Escape forgets it at once; so do Enter,
+or a click on a row, once they have started a program or copied an
+answer, as what was typed has done its work; and so does locking the
+session, so that nothing typed is there for whoever unlocks it. With nothing typed, nothing is kept, the
 mode with it. How long is `launcher.forget` in `config.yaml`, in seconds,
-a day at most; `0` keeps it until Escape or a lock:
+a day at most; `0` keeps it until it is forgotten as above:
 
 ```yaml
 launcher:
