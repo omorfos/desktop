@@ -599,7 +599,11 @@ fn what_about_lists_is_set_apart_from_its_head_and_its_foot_as_it_scrolls() {
 
 #[test]
 fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
-    let shade = "dialog.about > list > shade { color: #ff00ff; }\n";
+    // The shade magenta, and nothing of what it lists to be seen but it.
+    let shade = "dialog.about > list > shade { color: #ff00ff; }\n\
+                 dialog.about, dialog.about > heading, dialog.about > detail,\n\
+                 dialog.about > value { color: transparent; }\n\
+                 dialog.about > item { border-top: none; }\n";
     let mut session = short(&[]);
     session.write_config(
         "theme.css",
@@ -609,8 +613,9 @@ fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
     about(&mut session);
     // In pixels, at twice the scale: the window of what it lists from 12 +
     // 21 + 40 + 16 units down to 12 + 21 + 30 + 16 up from the screen's
-    // foot, its first row and its last, towards its right.
-    let x = WIDTH - 2 * (12 + 21) - 6;
+    // foot, its first row and its last, in the middle across, where the
+    // shade is whole, a glow round the middle of its edge.
+    let x = WIDTH / 2;
     let (top, foot) = (
         2 * (12 + 21 + 40 + 16),
         2 * (HEIGHT / 2 - 12 - 21 - 30 - 16) - 1,
@@ -621,6 +626,11 @@ fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
     assert_eq!(red(&mut session, top), bare, "none at the top");
     let whole = red(&mut session, foot);
     assert!(whole > bare, "at the foot, more below");
+    // Though there is more below, nothing at the end of its edge, where the
+    // glow has faded (ADR 123's addendum).
+    let end = WIDTH - 2 * (12 + 21) - 1;
+    let red_at = |session: &mut Session, (x, y)| (session.draw().at(x, y) >> 16) & 0xff;
+    assert_eq!(red_at(&mut session, (end, foot)), bare, "none at its end");
     // Scrolled 12, half of it at the top; 24, all of it (ADR 123).
     scroll(&mut session, 12.0);
     let half = red(&mut session, top);

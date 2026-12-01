@@ -1,7 +1,12 @@
 //! Where in a list that scrolls one is: the thin bar that says so, and how
 //! much of the shade at each edge with more past it is shown (ADR 123).
 //! "About", the card of the keys and the welcome card each work theirs out
-//! with it, so that it is the same on the three.
+//! with it, so that it is the same on the three, and paint its shades
+//! with it.
+
+use omorfos_config::Color;
+
+use crate::{Canvas, Scale};
 
 /// How short the bar that says where in a list one is may be, in units of
 /// layout, however long the list.
@@ -60,9 +65,73 @@ pub fn shade_share(scrolled: f64, hidden: f64, depth: f64) -> (f32, f32) {
     (share(scrolled), share(hidden - scrolled))
 }
 
+/// The shades at the top and the foot of a list's window `width` across,
+/// as deep as `depth`, at `scale`: each a glow of `color` round the middle
+/// of its edge, whole there and fading to nothing at the ends of the edge
+/// and at its depth, as the sky glows over the horizon at sunrise, so that
+/// it reads as more past that edge and not as a band across it (ADR 123's
+/// addendum). The foot's is the top's upside down.
+#[must_use]
+pub fn shade(width: u32, depth: u32, color: Color, scale: Scale) -> (Canvas, Canvas) {
+    let mut top = Canvas::scaled(width, depth.max(1), scale);
+    let mut foot = Canvas::scaled(width, depth.max(1), scale);
+    let (wide, deep) = (top.width(), top.height());
+    let (half, deep_f) = (f64::from(wide) / 2.0, f64::from(deep));
+    for y in 0..deep {
+        let down = (f64::from(y) + 0.5) / deep_f;
+        for x in 0..wide {
+            let across = (f64::from(x) + 0.5 - half) / half;
+            let share = (1.0 - across.hypot(down)).max(0.0);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a share from 0 to 1 of 255"
+            )]
+            let coverage = (share * 255.0).round() as u8;
+            let (x, y_top) = (x.cast_signed(), y.cast_signed());
+            top.blend(x, y_top, color, coverage);
+            foot.blend(x, (deep - 1 - y).cast_signed(), color, coverage);
+        }
+    }
+    (top, foot)
+}
+
 #[cfg(test)]
 mod tests {
+    use omorfos_config::Color;
+
     use super::*;
+    use crate::Scale;
+
+    #[test]
+    fn a_shade_is_a_glow_whole_at_the_middle_of_its_edge_and_gone_at_its_ends() {
+        // 200 across and 24 deep, of half black (ADR 123's addendum).
+        let color = Color::rgba(0, 0, 0, 128);
+        for scale in [Scale::ONE, Scale::new(2.0)] {
+            let (top, foot) = shade(200, 24, color, scale);
+            let (wide, deep) = (top.width(), top.height());
+            let alpha = |canvas: &Canvas, x: u32, y: u32| canvas.at(x, y) >> 24;
+            // At the middle of its edge nearly all of the colour's own.
+            let middle = alpha(&top, wide / 2, 0);
+            assert!(middle >= 120, "{middle}");
+            // At either end of its edge, nothing to speak of.
+            let ends = (alpha(&top, 0, 0), alpha(&top, wide - 1, 0));
+            assert!(ends.0 <= 16 && ends.1 <= 16, "{ends:?}");
+            // Less with each row from the edge, down its middle, and with
+            // each column from the middle, along its edge.
+            let down: Vec<u32> = (0..deep).map(|y| alpha(&top, wide / 2, y)).collect();
+            assert!(down.windows(2).all(|two| two[0] >= two[1]), "{down:?}");
+            assert!(down[0] > down[down.len() - 1], "{down:?}");
+            let along: Vec<u32> = (wide / 2..wide).map(|x| alpha(&top, x, 0)).collect();
+            assert!(along.windows(2).all(|two| two[0] >= two[1]), "{along:?}");
+            // The same at its left as at its right, and at the foot the top
+            // upside down.
+            for (x, y) in [(3, 0), (wide / 4, 2), (wide / 3, deep / 2)] {
+                assert_eq!(top.at(x, y), top.at(wide - 1 - x, y), "{x},{y}");
+                assert_eq!(foot.at(x, deep - 1 - y), top.at(x, y), "{x},{y}");
+            }
+        }
+    }
 
     #[test]
     fn a_lists_bar_is_as_tall_as_what_is_shown_of_it_and_goes_down_as_it_scrolls() {

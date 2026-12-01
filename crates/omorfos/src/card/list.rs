@@ -248,21 +248,12 @@ pub(crate) fn seen(
 }
 
 /// The shades at the top and the foot of a card's list `width` across, at
-/// `scale`, as the theme's `dialog.about > list > shade` has them: its
-/// colour at the edge, fading to nothing over its height; and that height.
+/// `scale`, as the theme's `dialog.about > list > shade` has them: a glow
+/// of its colour round the middle of each edge, as deep as its height; and
+/// that height.
 fn shades(theme: &Theme, (width, scale): (u32, Scale)) -> (Painted, Painted, u32) {
     let style = theme.style(Part::AboutShade, States::NONE);
     let depth = style.height;
-    let color = style.color;
-    let mut top = Canvas::scaled(width, depth.max(1), scale);
-    let mut foot = Canvas::scaled(width, depth.max(1), scale);
-    for row in 0..depth {
-        // Its own share of the colour, less with each row from the edge.
-        let left = u32::from(color.alpha) * (depth - row) / depth;
-        let alpha = u8::try_from(left).unwrap_or(u8::MAX);
-        let ink = omorfos_config::Color::rgba(color.red, color.green, color.blue, alpha);
-        top.fill((0, row.cast_signed(), width, 1), ink);
-        foot.fill((0, (depth - 1 - row).cast_signed(), width, 1), ink);
-    }
+    let (top, foot) = omorfos_ui::scrolling::shade(width, depth, style.color, scale);
     (Painted::new(&top), Painted::new(&foot), depth)
 }
