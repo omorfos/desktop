@@ -973,12 +973,14 @@ impl Keeping {
             // does not know, or at a later version, which a program would
             // be let go for binding: it is kept from the program, which
             // has it from the next relay, as it is started at login.
-            let known = std::str::from_utf8(&interface).ok().and_then(known::global);
-            let Some(known) = known else {
+            let offered = std::str::from_utf8(&interface)
+                .ok()
+                .and_then(known::offered);
+            let Some((_, offered)) = offered else {
                 self.unknown.insert(name);
                 return None;
             };
-            let version = version.min(known.version);
+            let version = version.min(offered);
             wire::put(bytes, HEADER + at, version);
             let global = Global {
                 name,
@@ -2165,10 +2167,18 @@ mod tests {
     #[test]
     fn a_global_at_a_version_past_the_relays_is_offered_at_the_relays() {
         let mut kept = Kept::registered(&[]);
-        let known = known::global("wl_compositor").unwrap().version;
+        let (_, known) = known::offered("wl_compositor").unwrap();
         let told = kept.told(&global(1, "wl_compositor", known + 1));
         assert_eq!(told, Some(global(1, "wl_compositor", known)));
         kept.bind(1, "wl_compositor", known, 3);
+    }
+
+    #[test]
+    fn a_global_at_a_version_past_the_one_offered_is_offered_at_the_one_offered() {
+        // A compositor newer than the list the relay was built with.
+        let mut kept = Kept::registered(&[]);
+        let told = kept.told(&global(1, "xdg_wm_base", 7));
+        assert_eq!(told, Some(global(1, "xdg_wm_base", 6)));
     }
 
     #[test]

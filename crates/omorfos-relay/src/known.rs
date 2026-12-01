@@ -1,6 +1,7 @@
 //! What the relay knows of each protocol in the list: the description of
 //! every message, by which it reads them.
 
+use omorfos_ipc::protocols::OFFERED;
 use wayland_backend::protocol::Interface;
 use wayland_server::Resource;
 use wayland_server::protocol::{
@@ -60,6 +61,16 @@ pub(crate) fn global(name: &str) -> Option<&'static Interface> {
         .find(|interface| interface.name == name)
 }
 
+/// The global named `name`, if the compositor offers it, and the version
+/// it is offered at, as `omorfos-ipc`'s list says: wayland-protocols may
+/// describe a later one, which a program is not to bind.
+pub(crate) fn offered(name: &str) -> Option<(&'static Interface, u32)> {
+    let listed = OFFERED.iter().find(|protocol| protocol.interface == name);
+    global(name)
+        .zip(listed)
+        .map(|(interface, protocol)| (interface, protocol.version))
+}
+
 /// Every global the compositor offers.
 #[cfg(test)]
 pub(crate) fn globals() -> impl Iterator<Item = &'static Interface> {
@@ -113,8 +124,6 @@ const GLOBALS: [fn() -> &'static Interface; 41] = [
 
 #[cfg(test)]
 mod tests {
-    use omorfos_ipc::protocols::OFFERED;
-
     use super::*;
 
     #[test]

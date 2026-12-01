@@ -2888,8 +2888,10 @@ Security:
       ([finding 19](reviews/2026-11-16-the-whole-tree.md#19-a-window-written-for-x11-can-say-it-is-another-program-and-be-activated-in-its-place)).
 - [ ] Low: the lock screen's clock after sleep
       ([finding 20](reviews/2026-11-16-the-whole-tree.md#20-the-lock-screen-shows-the-time-the-machine-went-to-sleep-for-up-to-a-minute-after-it-wakes)).
-- [ ] Low: the relay takes a version not offered
-      ([finding 21](reviews/2026-11-16-the-whole-tree.md#21-the-relay-takes-a-bind-at-a-version-the-compositor-does-not-offer)).
+- [x] Low: the relay takes a version not offered
+      ([finding 21](reviews/2026-11-16-the-whole-tree.md#21-the-relay-takes-a-bind-at-a-version-the-compositor-does-not-offer)):
+      a bind and a global told are bounded by the version
+      `omorfos_ipc::protocols::OFFERED` lists, `known::offered` (#279).
 - [ ] Low: a drag below a window's least
       ([finding 22](reviews/2026-11-16-the-whole-tree.md#22-dragging-a-windows-edge-takes-it-below-what-its-program-says-is-its-least)).
 - [ ] Low: the relay's records and the roles' byte

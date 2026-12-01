@@ -222,9 +222,9 @@ impl Objects {
         }
         let (name, version) = carried.named.ok_or(wire::NO_INTERFACE)?;
         let name = std::str::from_utf8(name).ok();
-        let interface = name.and_then(known::global);
-        let interface = interface.ok_or(wire::NOT_OFFERED)?;
-        if (1..=interface.version).contains(&version) {
+        let offered = name.and_then(known::offered);
+        let (interface, offered) = offered.ok_or(wire::NOT_OFFERED)?;
+        if (1..=offered).contains(&version) {
             Ok((interface, version))
         } else {
             Err(wire::VERSION_NOT_OFFERED)
@@ -447,6 +447,18 @@ mod tests {
             "past them"
         );
         assert_eq!(requested(&mut objects, &bind("wl_shm", 1, most)), Ok(0));
+    }
+
+    #[test]
+    fn a_bind_at_a_version_past_the_one_offered_is_refused() {
+        // wayland-protocols describes xdg_wm_base at 7; 6 is offered.
+        let mut objects = registered();
+        let past = bind("xdg_wm_base", 7, 3);
+        assert_eq!(
+            requested(&mut objects, &past),
+            Err(wire::VERSION_NOT_OFFERED)
+        );
+        assert_eq!(requested(&mut objects, &bind("xdg_wm_base", 6, 3)), Ok(0));
     }
 
     #[test]
