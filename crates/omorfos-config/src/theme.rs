@@ -1944,6 +1944,23 @@ mod tests {
     }
 
     #[test]
+    fn the_button_that_goes_on_answers_the_pointer_in_every_accent() {
+        // Filled with the accent, it is filled otherwise under the pointer
+        // (finding 1 of the review of 1 December 2026), in both schemes and
+        // every accent; what is written on it read all the same, as the
+        // test of contrast holds every state to.
+        let going_on = States::NONE.with(State::Active);
+        let pointed = going_on.with(State::Hovered);
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            for (name, accent) in ACCENTS {
+                let theme = Theme::parse_in("", scheme, accent).unwrap();
+                let button = |states| theme.style(Part::QuestionButton, states).background;
+                assert_ne!(button(pointed), button(going_on), "{scheme:?} {name}");
+            }
+        }
+    }
+
+    #[test]
     fn a_row_of_a_card_the_keyboard_is_on_is_ringed_in_the_accent() {
         let theme = Theme::default();
         let row = |states| theme.style(Part::AboutItem, states);

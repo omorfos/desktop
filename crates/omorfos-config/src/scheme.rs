@@ -194,7 +194,10 @@ pub(crate) const fn grounds(scheme: Scheme) -> [Color; 3] {
 /// of the scheme, and the accent, what is written on it, and an eighth of
 /// it, a little less, to stand behind what is written in it: faint enough
 /// that a ring of the accent round it stands at 3 to 1 against it with
-/// every accent that comes with omorfos, in both schemes (ADR 123).
+/// every accent that comes with omorfos, in both schemes (ADR 123); and the
+/// accent raised, as a button filled with it is under the pointer: a fifth
+/// of the way to white, or to black where what is written on it is light,
+/// so that what is written on it reads the better for it.
 pub(crate) fn sheet(scheme: Scheme, accent: Accent) -> String {
     let hex = |color: Color| format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue);
     let colors = match scheme {
@@ -203,10 +206,28 @@ pub(crate) fn sheet(scheme: Scheme, accent: Accent) -> String {
     };
     let color = accent.color(scheme);
     let tint = format!("rgba({}, {}, {}, 0.12)", color.red, color.green, color.blue);
+    let on = accent.on(scheme);
+    let (white, black) = (Color::rgb(255, 255, 255), Color::rgb(0, 0, 0));
+    let away = if on.contrast(white) > on.contrast(black) {
+        white
+    } else {
+        black
+    };
+    let mix = |one: u8, other: u8| {
+        let mixed = (u16::from(one) * 4 + u16::from(other)) / 5;
+        u8::try_from(mixed).unwrap_or(u8::MAX)
+    };
+    let raised = Color::rgb(
+        mix(color.red, away.red),
+        mix(color.green, away.green),
+        mix(color.blue, away.blue),
+    );
     format!(
-        "{colors}\n:root {{ --accent: {}; --on-accent: {}; --accent-tint: {tint}; }}\n",
+        "{colors}\n:root {{ --accent: {}; --on-accent: {}; --accent-tint: {tint}; \
+         --accent-raised: {}; }}\n",
         hex(color),
-        hex(accent.on(scheme)),
+        hex(on),
+        hex(raised),
     )
 }
 

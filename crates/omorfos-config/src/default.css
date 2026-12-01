@@ -18,6 +18,7 @@
   --accent: #22d3ee;         /* what has focus, and what is picked out */
   --on-accent: #0c1226;      /* text on the accent */
   --accent-tint: rgba(34, 211, 238, 0.12); /* behind what is on, faintly */
+  --accent-raised: #4edbf1; /* the accent under the pointer */
   --danger: #f8616d;         /* what is urgent or wrong */
   --warning: #fde047;        /* what to be wary of */
   --success: #a3e635;        /* what is done, or well */
@@ -647,10 +648,14 @@ dialog.question > button:default {
   background: var(--accent);
   color: var(--on-accent);
 }
+/* The one that goes on, under the pointer, raised from the accent, as the
+ * others are from their ground (finding 1 of the review of 1 December). */
+dialog.question > button:default:hover { background: var(--accent-raised); }
 /* A button the pointer's button is held on, which acts as it is let go
  * there (ADR 113), the one that goes on as well, in the ordinary colour
  * on the tint: a notification's and the lock screen's draw it so. */
-dialog.question > button:active {
+dialog.question > button:active,
+dialog.question > button:default:active {
   background: var(--accent-tint);
   color: var(--text);
 }
@@ -664,7 +669,8 @@ dialog.question > button:focus {
 /* While what was typed is checked, the box takes no key and no press,
  * and its buttons say so: dim, with nothing picked out, the one that goes
  * on as well (finding 22 of the review of 26 November 2026). */
-dialog.question > button:disabled {
+dialog.question > button:disabled,
+dialog.question > button:default:disabled {
   background: var(--surface-dim);
   color: var(--text-dim);
 }
