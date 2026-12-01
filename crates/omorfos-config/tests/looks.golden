@@ -74,6 +74,8 @@ Dark-Cyan AboutLegend 6b8e047ac3b51620
 Dark-Cyan AboutLegendKey 9c489cc66dd96b60
 Dark-Cyan AboutList b3635122e2c99360
 Dark-Cyan AboutShade 6c647ae514c6a060
+Dark-Cyan AboutItem e659e29d0d0ba860
+Dark-Cyan AboutValue 8a861a5619db3f60
 Dark-Cyan AboutKey 9c489cc66dd96b60
 Dark-Cyan Moving d5cd13a71c8e2a6c
 Dark-Cyan MovingDetail cb04f40a28c2a960
@@ -155,6 +157,8 @@ Dark-Blue AboutLegend 6b8e047ac3b51620
 Dark-Blue AboutLegendKey 9c489cc66dd96b60
 Dark-Blue AboutList f07d3c9ff2e36f00
 Dark-Blue AboutShade 6c647ae514c6a060
+Dark-Blue AboutItem e659e29d0d0ba860
+Dark-Blue AboutValue 8a861a5619db3f60
 Dark-Blue AboutKey 9c489cc66dd96b60
 Dark-Blue Moving d5cd13a71c8e2a6c
 Dark-Blue MovingDetail cb04f40a28c2a960
@@ -236,6 +240,8 @@ Dark-Teal AboutLegend 6b8e047ac3b51620
 Dark-Teal AboutLegendKey 9c489cc66dd96b60
 Dark-Teal AboutList b723482ba7af6980
 Dark-Teal AboutShade 6c647ae514c6a060
+Dark-Teal AboutItem e659e29d0d0ba860
+Dark-Teal AboutValue 8a861a5619db3f60
 Dark-Teal AboutKey 9c489cc66dd96b60
 Dark-Teal Moving d5cd13a71c8e2a6c
 Dark-Teal MovingDetail cb04f40a28c2a960
@@ -317,6 +323,8 @@ Dark-Purple AboutLegend 6b8e047ac3b51620
 Dark-Purple AboutLegendKey 9c489cc66dd96b60
 Dark-Purple AboutList 51aefe4ba934f2e0
 Dark-Purple AboutShade 6c647ae514c6a060
+Dark-Purple AboutItem e659e29d0d0ba860
+Dark-Purple AboutValue 8a861a5619db3f60
 Dark-Purple AboutKey 9c489cc66dd96b60
 Dark-Purple Moving d5cd13a71c8e2a6c
 Dark-Purple MovingDetail cb04f40a28c2a960
@@ -398,6 +406,8 @@ Dark-Pink AboutLegend 6b8e047ac3b51620
 Dark-Pink AboutLegendKey 9c489cc66dd96b60
 Dark-Pink AboutList 953e3c05979f7d60
 Dark-Pink AboutShade 6c647ae514c6a060
+Dark-Pink AboutItem e659e29d0d0ba860
+Dark-Pink AboutValue 8a861a5619db3f60
 Dark-Pink AboutKey 9c489cc66dd96b60
 Dark-Pink Moving d5cd13a71c8e2a6c
 Dark-Pink MovingDetail cb04f40a28c2a960
@@ -479,6 +489,8 @@ Dark-Orange AboutLegend 6b8e047ac3b51620
 Dark-Orange AboutLegendKey 9c489cc66dd96b60
 Dark-Orange AboutList 2a902f217ea23460
 Dark-Orange AboutShade 6c647ae514c6a060
+Dark-Orange AboutItem e659e29d0d0ba860
+Dark-Orange AboutValue 8a861a5619db3f60
 Dark-Orange AboutKey 9c489cc66dd96b60
 Dark-Orange Moving d5cd13a71c8e2a6c
 Dark-Orange MovingDetail cb04f40a28c2a960
@@ -560,6 +572,8 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegend 6b8e047
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegendKey 9c489cc66dd96b60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutList 1b63236b6d8e26a0
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutShade 6c647ae514c6a060
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutItem e659e29d0d0ba860
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutValue 8a861a5619db3f60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutKey 9c489cc66dd96b60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving d5cd13a71c8e2a6c
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail cb04f40a28c2a960
@@ -641,6 +655,8 @@ Light-Cyan AboutLegend bc1f9b9c4394a9e0
 Light-Cyan AboutLegendKey c7117b79543820e0
 Light-Cyan AboutList 51070a9171fbe060
 Light-Cyan AboutShade a625c118f16b82e0
+Light-Cyan AboutItem ae488e1309e433a0
+Light-Cyan AboutValue c43de5a0b6d0d0a0
 Light-Cyan AboutKey c7117b79543820e0
 Light-Cyan Moving fbe76cd028ba4b8c
 Light-Cyan MovingDetail 974ae2ff2718f4e0
@@ -722,6 +738,8 @@ Light-Blue AboutLegend bc1f9b9c4394a9e0
 Light-Blue AboutLegendKey c7117b79543820e0
 Light-Blue AboutList 69d7e3dac1361f60
 Light-Blue AboutShade a625c118f16b82e0
+Light-Blue AboutItem ae488e1309e433a0
+Light-Blue AboutValue c43de5a0b6d0d0a0
 Light-Blue AboutKey c7117b79543820e0
 Light-Blue Moving fbe76cd028ba4b8c
 Light-Blue MovingDetail 974ae2ff2718f4e0
@@ -803,6 +821,8 @@ Light-Teal AboutLegend bc1f9b9c4394a9e0
 Light-Teal AboutLegendKey c7117b79543820e0
 Light-Teal AboutList 94647aea70bad8a0
 Light-Teal AboutShade a625c118f16b82e0
+Light-Teal AboutItem ae488e1309e433a0
+Light-Teal AboutValue c43de5a0b6d0d0a0
 Light-Teal AboutKey c7117b79543820e0
 Light-Teal Moving fbe76cd028ba4b8c
 Light-Teal MovingDetail 974ae2ff2718f4e0
@@ -884,6 +904,8 @@ Light-Purple AboutLegend bc1f9b9c4394a9e0
 Light-Purple AboutLegendKey c7117b79543820e0
 Light-Purple AboutList c9e6828a12024120
 Light-Purple AboutShade a625c118f16b82e0
+Light-Purple AboutItem ae488e1309e433a0
+Light-Purple AboutValue c43de5a0b6d0d0a0
 Light-Purple AboutKey c7117b79543820e0
 Light-Purple Moving fbe76cd028ba4b8c
 Light-Purple MovingDetail 974ae2ff2718f4e0
@@ -965,6 +987,8 @@ Light-Pink AboutLegend bc1f9b9c4394a9e0
 Light-Pink AboutLegendKey c7117b79543820e0
 Light-Pink AboutList baaae0f7f9d1b520
 Light-Pink AboutShade a625c118f16b82e0
+Light-Pink AboutItem ae488e1309e433a0
+Light-Pink AboutValue c43de5a0b6d0d0a0
 Light-Pink AboutKey c7117b79543820e0
 Light-Pink Moving fbe76cd028ba4b8c
 Light-Pink MovingDetail 974ae2ff2718f4e0
@@ -1046,6 +1070,8 @@ Light-Orange AboutLegend bc1f9b9c4394a9e0
 Light-Orange AboutLegendKey c7117b79543820e0
 Light-Orange AboutList 4c14d31e419c86e0
 Light-Orange AboutShade a625c118f16b82e0
+Light-Orange AboutItem ae488e1309e433a0
+Light-Orange AboutValue c43de5a0b6d0d0a0
 Light-Orange AboutKey c7117b79543820e0
 Light-Orange Moving fbe76cd028ba4b8c
 Light-Orange MovingDetail 974ae2ff2718f4e0
@@ -1127,6 +1153,8 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegend bc1f9b
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegendKey c7117b79543820e0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutList 1b63236b6d8e26a0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutShade a625c118f16b82e0
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutItem ae488e1309e433a0
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutValue c43de5a0b6d0d0a0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutKey c7117b79543820e0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving fbe76cd028ba4b8c
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 974ae2ff2718f4e0

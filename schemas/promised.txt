@@ -441,12 +441,14 @@ theme.css dialog.about > button.close :hover
 theme.css dialog.about > detail
 theme.css dialog.about > heading
 theme.css dialog.about > heading.section
+theme.css dialog.about > item
 theme.css dialog.about > kbd
 theme.css dialog.about > legend
 theme.css dialog.about > legend > kbd
 theme.css dialog.about > list
 theme.css dialog.about > list :focus
 theme.css dialog.about > list > shade
+theme.css dialog.about > value
 theme.css dialog.move
 theme.css dialog.move :state(closing)
 theme.css dialog.move > detail

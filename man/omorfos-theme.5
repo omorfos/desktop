@@ -166,6 +166,10 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBdialog.about > list > shade\fR
 .PP
+\fBdialog.about > item\fR
+.PP
+\fBdialog.about > value\fR
+.PP
 \fBdialog.about > kbd\fR
 .PP
 \fBdialog.move\fR: \fB:state(closing)\fR
@@ -1032,6 +1036,17 @@ dialog.about > button.close:hover {
 dialog.about > button.close:focus {
   outline: 2px solid var(\-\-accent);
   outline\-offset: 2px;
+}
+/* A row of what a card lists, a hairline over it, as tall as a control at
+ * least; and what a thing is, at the right of its row, in the monospaced
+ * font (ADR 123). */
+dialog.about > item {
+  height: 28px;
+  border\-top: var(\-\-edge);
+}
+dialog.about > value {
+  color: var(\-\-text);
+  font\-family: var(\-\-font\-monospace);
 }
 /* The shade at an edge of a card's list past which there is more: as deep
  * as its height, and whole once the list is scrolled as far, from nothing

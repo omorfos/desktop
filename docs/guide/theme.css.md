@@ -870,6 +870,17 @@ dialog.about > button.close:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* A row of what a card lists, a hairline over it, as tall as a control at
+ * least; and what a thing is, at the right of its row, in the monospaced
+ * font (ADR 123). */
+dialog.about > item {
+  height: 28px;
+  border-top: var(--edge);
+}
+dialog.about > value {
+  color: var(--text);
+  font-family: var(--font-monospace);
+}
 /* The shade at an edge of a card's list past which there is more: as deep
  * as its height, and whole once the list is scrolled as far, from nothing
  * at the top until it is scrolled at all (ADR 123). */
@@ -1109,6 +1120,8 @@ before what is in them.
 | `dialog.about > legend > kbd` | — |
 | `dialog.about > list` | `:focus` |
 | `dialog.about > list > shade` | — |
+| `dialog.about > item` | — |
+| `dialog.about > value` | — |
 | `dialog.about > kbd` | — |
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |

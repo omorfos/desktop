@@ -2028,7 +2028,9 @@ mod tests {
             | Part::Picker
             | Part::Sealed
             | Part::Switcher => Written::Nothing(None),
-            Part::AboutList | Part::AboutShade => Written::Nothing(Some(Part::About)),
+            Part::AboutList | Part::AboutShade | Part::AboutItem => {
+                Written::Nothing(Some(Part::About))
+            }
             Part::LauncherModes => Written::Nothing(Some(Part::Launcher)),
             // A faint dot, which sets apart and says nothing.
             Part::LauncherLegendSeparator => Written::Nothing(Some(Part::LauncherLegend)),
@@ -2082,6 +2084,7 @@ mod tests {
             | Part::AboutDetail
             | Part::AboutButton
             | Part::AboutKey
+            | Part::AboutValue
             | Part::AboutLegend => Written::In(Some(Part::About)),
             Part::AboutLegendKey => Written::In(Some(Part::AboutLegend)),
             // Its cross, seen on its bead.
@@ -2694,6 +2697,7 @@ mod tests {
                 Part::LauncherModeKey,
                 Part::LauncherLegendKey,
                 Part::LauncherLegendCount,
+                Part::AboutValue,
                 Part::AboutKey,
                 Part::AboutLegendKey,
                 Part::MovingKey,

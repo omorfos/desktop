@@ -286,6 +286,12 @@ pub enum Part {
     /// its `height`, how deep it is and how far the list is scrolled before
     /// it is whole.
     AboutShade,
+    /// A row of what a card lists, which has a line over it (ADR 123): its
+    /// border, and its `height`, the least it is drawn.
+    AboutItem,
+    /// What a thing is on "About", at the right of its row (ADR 123), in its
+    /// colour and font.
+    AboutValue,
     /// A key on the card of the keys that matter, drawn as a key (#249):
     /// its box, and its name or sign in its colour and font.
     AboutKey,
@@ -306,7 +312,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 81] = [
+    pub const ALL: [Self; 83] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -383,6 +389,8 @@ impl Part {
         Self::AboutLegendKey,
         Self::AboutList,
         Self::AboutShade,
+        Self::AboutItem,
+        Self::AboutValue,
         Self::AboutKey,
         Self::Moving,
         Self::MovingDetail,
@@ -471,6 +479,8 @@ impl Part {
             Self::AboutLegendKey => "about-legend-key",
             Self::AboutList => "about-list",
             Self::AboutShade => "about-shade",
+            Self::AboutItem => "about-item",
+            Self::AboutValue => "about-value",
             Self::AboutKey => "about-key",
             Self::Moving => "moving",
             Self::MovingDetail => "moving-detail",
@@ -715,6 +725,8 @@ impl Part {
             Self::AboutLegendKey => &const { [ABOUT, node("legend"), node("kbd")] },
             Self::AboutList => &const { [ABOUT, node("list")] },
             Self::AboutShade => &const { [ABOUT, node("list"), node("shade")] },
+            Self::AboutItem => &const { [ABOUT, node("item")] },
+            Self::AboutValue => &const { [ABOUT, node("value")] },
             Self::AboutKey => &const { [ABOUT, node("kbd")] },
             Self::Moving => &const { [MOVING] },
             Self::MovingDetail => &const { [MOVING, node("detail")] },
@@ -907,6 +919,8 @@ impl Part {
             | Self::MovingDetail
             | Self::MovingKey
             | Self::AboutShade
+            | Self::AboutItem
+            | Self::AboutValue
             | Self::WelcomeHeading => &const { [] },
         }
     }
@@ -1573,6 +1587,8 @@ mod tests {
                 "about-legend-key",
                 "about-list",
                 "about-shade",
+                "about-item",
+                "about-value",
                 "about-key",
                 "moving",
                 "moving-detail",
@@ -1606,7 +1622,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 81] = [
+    const PATHS: [(Part, &str); 83] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1698,6 +1714,8 @@ mod tests {
         (Part::AboutLegendKey, "dialog.about > legend > kbd"),
         (Part::AboutList, "dialog.about > list"),
         (Part::AboutShade, "dialog.about > list > shade"),
+        (Part::AboutItem, "dialog.about > item"),
+        (Part::AboutValue, "dialog.about > value"),
         (Part::AboutKey, "dialog.about > kbd"),
         (Part::Moving, "dialog.move"),
         (Part::MovingDetail, "dialog.move > detail"),
