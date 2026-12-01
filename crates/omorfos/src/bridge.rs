@@ -313,14 +313,22 @@ fn written(key: &str, naming: &KeyWords) -> String {
         "Print" => "Print Screen".to_owned(),
         "Prior" => "Page Up".to_owned(),
         "Next" => "Page Down".to_owned(),
-        // Each word begun with a capital, as on the key: `Page_Down` is
-        // Page Down, and `c` is C.
+        // A sign of writing as that sign, as on the key: `grave` is `.
+        // Each word of any other begun with a capital: `Page_Down` is Page
+        // Down, and `c` is C.
         other => {
-            let words = other.split('_').map(|word| {
-                let first = word.chars().take(1).flat_map(char::to_uppercase);
-                first.chain(word.chars().skip(1)).collect::<String>()
-            });
-            words.collect::<Vec<_>>().join(" ")
+            let keysym = xkb::keysym_from_name(other, xkb::KEYSYM_NO_FLAGS);
+            let printed = keysym.key_char().filter(char::is_ascii_punctuation);
+            printed.map_or_else(
+                || {
+                    let words = other.split('_').map(|word| {
+                        let first = word.chars().take(1).flat_map(char::to_uppercase);
+                        first.chain(word.chars().skip(1)).collect::<String>()
+                    });
+                    words.collect::<Vec<_>>().join(" ")
+                },
+                String::from,
+            )
         }
     }
 }
@@ -911,6 +919,13 @@ bindings:
             ("Next", "Page Down"),
             ("Escape", "Esc"),
             ("Home", "Home"),
+            // A key of a sign of writing as that sign, which is printed on
+            // it: nobody should see `Grave`.
+            ("grave", "`"),
+            ("slash", "/"),
+            ("minus", "-"),
+            ("bracketleft", "["),
+            ("1", "1"),
         ];
         for (written, printed) in named {
             assert_eq!(caps(written), [text(printed)], "{written}");
