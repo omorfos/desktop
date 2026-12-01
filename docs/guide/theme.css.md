@@ -579,13 +579,14 @@ launcher > modes > button:checked > kbd {
   background: var(--on-accent);
   color: var(--accent);
 }
-/* The line at the foot, under a hairline, that says what the keys do to
+/* The line at the foot, under a hairline from edge to edge, its padding
+ * measured from the launcher's border, that says what the keys do to
  * what is lit or typed, and how many are found, at the caption's size and
  * dim; and a key in it, drawn as a key is on the card of the keys (ADR
  * 123). */
 launcher > legend {
   margin-top: 8px;
-  padding: 9px 12px 0 12px;
+  padding: 9px 24px 0 24px;
   color: var(--text-dim);
   font-size: 9pt;
   border-top: var(--edge);

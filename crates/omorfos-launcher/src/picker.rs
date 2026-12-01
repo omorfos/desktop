@@ -1640,10 +1640,17 @@ impl Picker {
         let launcher = theme.style(Part::Launcher, States::NONE);
         let legend = theme.style(Part::LauncherLegend, States::NONE);
         let font = theme.font(Part::LauncherLegend, States::NONE);
+        // From the launcher's border to its border, its padding the line's
+        // own, so that its hairline runs from edge to edge (ADR 123).
         let (left, _, width) = layout.list;
+        let edge = launcher.border.left.width;
+        let across = width.saturating_add(launcher.padding.left + launcher.padding.right);
+        let left = left
+            .saturating_sub_unsigned(launcher.padding.left)
+            .max(edge.cast_signed());
         let above = layout.bare.saturating_sub(launcher.inset().bottom);
         let top = above.saturating_add(self.tall(&layout)).cast_signed();
-        let row = inset((left, top, width, layout.legend), legend.margin);
+        let row = inset((left, top, across, layout.legend), legend.margin);
         canvas.draw_box(row, &legend);
         let (x, y, room, high) = inset(row, legend.inset());
         let end = x.saturating_add_unsigned(room);
@@ -3780,6 +3787,30 @@ mod tests {
     }
 
     #[test]
+    fn the_hairline_over_the_line_at_the_foot_runs_from_edge_to_edge() {
+        let theme = Theme::default();
+        let mut picker = several();
+        typed(&mut picker, "f");
+        let canvas = painted(&picker);
+        let launcher = theme.style(Part::Launcher, States::NONE);
+        let legend = theme.style(Part::LauncherLegend, States::NONE);
+        let layout = picker.layout(&theme);
+        let above = layout.bare.saturating_sub(launcher.inset().bottom);
+        let line = above + picker.tall(&layout) + legend.margin.top;
+        // On its row, just inside the launcher's border, the hairline, as in
+        // the middle; and under it, the glass (ADR 123).
+        let (edge, middle) = (launcher.border.left.width, canvas.width() / 2);
+        let hairline = canvas.at(middle, line);
+        assert_eq!(canvas.at(edge, line), hairline, "from the left edge");
+        assert_eq!(
+            canvas.at(canvas.width() - 1 - edge, line),
+            hairline,
+            "to the right"
+        );
+        assert_ne!(canvas.at(edge, line + 3), hairline, "a hairline");
+    }
+
+    #[test]
     fn the_line_at_the_foot_says_what_the_keys_do_to_what_is_lit_or_typed() {
         // Nothing typed, nothing listed: no line.
         let mut picker = several();
@@ -3848,9 +3879,17 @@ mod tests {
         // The strip of the line, inside its padding and the launcher's.
         let top = height - padding.bottom - layout.legend + legend.inset().top;
         let rows = top..height - padding.bottom;
+        // Its padding from the launcher's border, whose hairline runs from
+        // edge to edge, the words where they were (ADR 123).
         let (left, _, room) = layout.list;
-        let across = left.unsigned_abs() + legend.inset().left
-            ..left.unsigned_abs() + room - legend.inset().right;
+        let edge = theme.style(Part::Launcher, States::NONE).border.left.width;
+        let whole = 2 * left.unsigned_abs() + room;
+        let across = edge + legend.inset().left..whole - edge - legend.inset().right;
+        assert_eq!(
+            across.start,
+            left.unsigned_abs() + 12,
+            "where the words were"
+        );
         let key = argb(
             theme
                 .style(Part::LauncherLegendKey, States::NONE)
