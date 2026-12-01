@@ -1633,6 +1633,39 @@ fn the_button_that_copies_turns_green_draws_a_tick_and_is_as_it_was_a_moment_lat
 }
 
 #[test]
+fn a_button_of_about_is_drawn_pressed_while_held_on_it() {
+    let mut session = unblurred();
+    about(&mut session);
+    point_at(&mut session, (GROUND.0, GROUND.1));
+    let rest = copy_button(&mut session);
+    // Held on it: pressed (ADR 113).
+    point_at(&mut session, COPY);
+    let raised = copy_button(&mut session);
+    button(&mut session, true);
+    let held = copy_button(&mut session);
+    assert_ne!(differ(&held, &raised), 0, "pressed");
+    // Slid off, as it was; back on, pressed again.
+    point_at(&mut session, (GROUND.0, GROUND.1));
+    assert_eq!(differ(&copy_button(&mut session), &rest), 0, "slid off");
+    point_at(&mut session, COPY);
+    assert_eq!(differ(&copy_button(&mut session), &held), 0, "back on");
+    point_at(&mut session, (GROUND.0, GROUND.1));
+    button(&mut session, false);
+    // The one that closes, held, is drawn otherwise too.
+    let bead = |session: &mut Session| {
+        let screen = session.draw();
+        (12..12 + 32)
+            .flat_map(|y| (12..12 + 32).map(move |x| (x, y)))
+            .map(|(x, y)| screen.at(x, y))
+            .collect::<Vec<u32>>()
+    };
+    point_at(&mut session, (12 + 6, 12 + 6));
+    let pointed = bead(&mut session);
+    button(&mut session, true);
+    assert_ne!(differ(&bead(&mut session), &pointed), 0, "the bead pressed");
+}
+
+#[test]
 fn the_buttons_of_about_are_pointed_at_with_a_hand() {
     const YELLOW: u32 = 0xffff_ff00;
     let mut session = unblurred();

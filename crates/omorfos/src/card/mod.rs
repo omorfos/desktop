@@ -29,7 +29,7 @@ use crate::card::list::List;
 use crate::card::paint as cards;
 use crate::card::paint::{Cut, Drawn};
 use crate::card::walk::Walk;
-use crate::compositor::{Compositor, Element, NOTICE_MARGIN, Painted, View, logical};
+use crate::compositor::{Card, Compositor, Element, NOTICE_MARGIN, Painted, View, logical};
 use crate::glass::{self, Pane};
 use crate::icons::WindowIcons;
 use crate::outputs::Head;
@@ -661,8 +661,12 @@ impl Compositor {
         (tick, lately): (Option<f64>, bool),
     ) {
         let keyed = self.cards.about.walk.on();
+        // A button is drawn pressed while a press on it is held and the
+        // pointer is on it (ADR 113).
+        let down = self.cards.pressing.down();
         let states = States::NONE
             .when(State::Hovered, copying)
+            .when(State::Pressed, copying && down == Some(Card::AboutCopy))
             .when(State::Active, tick.is_some())
             .when(State::Focused, keyed == Some(OnCard::Copy));
         if let Some(about) = self.cards.about.shown.as_mut() {
@@ -674,8 +678,10 @@ impl Compositor {
             about.dress(&mut self.text, (style, font), tick);
             // Its button that closes, always shown; under the pointer as
             // the theme says.
+            let closing = about.closes_at(pointer);
             let states = States::NONE
-                .when(State::Hovered, about.closes_at(pointer))
+                .when(State::Hovered, closing)
+                .when(State::Pressed, closing && down == Some(Card::AboutClose))
                 .when(State::Focused, keyed == Some(OnCard::Close));
             let style = self
                 .animation
