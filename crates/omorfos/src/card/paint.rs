@@ -70,8 +70,8 @@ const ABOUT_GAP: u32 = 12;
 /// scrolls never runs up against either (ADR 123).
 const LIST_APART: u32 = 16;
 /// How much room is between one credit on "About" and the next, so that
-/// they do not run together as a wall of words.
-const CREDITS_APART: u32 = 8;
+/// each reads as one, and they do not run together as a wall of words.
+const CREDITS_APART: u32 = 16;
 
 /// What is at the top of "About"'s card, which does not scroll, in the
 /// middle across (ADR 123): "About"'s own, the mark, under it the name
