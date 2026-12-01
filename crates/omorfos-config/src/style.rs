@@ -166,6 +166,9 @@ pub enum Part {
     /// The faint dot between one thing the line at the launcher's foot
     /// says and the next (ADR 123): only its colour is used.
     LauncherLegendSeparator,
+    /// How many are found, at the right of the line at the launcher's foot
+    /// (ADR 123), in its colour and font.
+    LauncherLegendCount,
     /// The whole of the screen behind the launcher while it is open. Only
     /// its background is used.
     LauncherBackdrop,
@@ -290,7 +293,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 77] = [
+    pub const ALL: [Self; 78] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -333,6 +336,7 @@ impl Part {
         Self::LauncherLegend,
         Self::LauncherLegendKey,
         Self::LauncherLegendSeparator,
+        Self::LauncherLegendCount,
         Self::LauncherBackdrop,
         Self::Notification,
         Self::NotificationTitle,
@@ -417,6 +421,7 @@ impl Part {
             Self::LauncherLegend => "launcher-legend",
             Self::LauncherLegendKey => "launcher-legend-key",
             Self::LauncherLegendSeparator => "launcher-legend-separator",
+            Self::LauncherLegendCount => "launcher-legend-count",
             Self::LauncherBackdrop => "launcher-backdrop",
             Self::Notification => "notification",
             Self::NotificationTitle => "notification-title",
@@ -654,6 +659,7 @@ impl Part {
             Self::LauncherLegendSeparator => {
                 &const { [LAUNCHER, node("legend"), node("separator")] }
             }
+            Self::LauncherLegendCount => &const { [LAUNCHER, node("legend"), node("status")] },
             Self::LauncherBackdrop => &const { [backdrop("launcher")] },
             Self::Notification => &const { [NOTIFICATION] },
             Self::NotificationTitle => &const { [NOTIFICATION, node("title")] },
@@ -856,6 +862,7 @@ impl Part {
             | Self::LauncherLegend
             | Self::LauncherLegendKey
             | Self::LauncherLegendSeparator
+            | Self::LauncherLegendCount
             | Self::NotificationTitle
             | Self::NotificationBody
             | Self::NotificationLevel
@@ -1506,6 +1513,7 @@ mod tests {
                 "launcher-legend",
                 "launcher-legend-key",
                 "launcher-legend-separator",
+                "launcher-legend-count",
                 "launcher-backdrop",
                 "notification",
                 "notification-title",
@@ -1543,6 +1551,10 @@ mod tests {
                 "moving-key"
             ]
         );
+    }
+
+    #[test]
+    fn states_have_their_names_and_parts_their_places_in_the_table() {
         let states: Vec<&str> = State::ALL.iter().map(|state| state.name()).collect();
         assert_eq!(
             states,
@@ -1565,7 +1577,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 77] = [
+    const PATHS: [(Part, &str); 78] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1623,6 +1635,7 @@ mod tests {
             Part::LauncherLegendSeparator,
             "launcher > legend > separator",
         ),
+        (Part::LauncherLegendCount, "launcher > legend > status"),
         (Part::LauncherBackdrop, "launcher::backdrop"),
         (Part::Notification, "notification"),
         (Part::NotificationTitle, "notification > title"),

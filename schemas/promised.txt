@@ -473,6 +473,7 @@ theme.css launcher > input ::selection
 theme.css launcher > legend
 theme.css launcher > legend > kbd
 theme.css launcher > legend > separator
+theme.css launcher > legend > status
 theme.css launcher > list > heading
 theme.css launcher > list > item
 theme.css launcher > list > item :checked

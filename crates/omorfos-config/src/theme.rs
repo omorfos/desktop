@@ -2064,7 +2064,9 @@ mod tests {
             }
             Part::LauncherMode => Written::In(Some(Part::LauncherModes)),
             Part::LauncherModeKey => Written::In(Some(Part::LauncherMode)),
-            Part::LauncherLegendKey => Written::In(Some(Part::LauncherLegend)),
+            Part::LauncherLegendKey | Part::LauncherLegendCount => {
+                Written::In(Some(Part::LauncherLegend))
+            }
             Part::NotificationTitle | Part::NotificationBody => {
                 Written::In(Some(Part::Notification))
             }
@@ -2680,10 +2682,13 @@ mod tests {
             let font = theme.font(part, States::NONE);
             // Inter where it is installed, and otherwise what the system has;
             // a key drawn as a key in the monospaced font (ADR 123).
+            // So is how many the launcher's foot says are found, so that
+            // its figures stand in columns.
             let keys = [
                 Part::LauncherItemKey,
                 Part::LauncherModeKey,
                 Part::LauncherLegendKey,
+                Part::LauncherLegendCount,
                 Part::AboutKey,
                 Part::AboutLegendKey,
                 Part::MovingKey,
@@ -2704,6 +2709,7 @@ mod tests {
                 | Part::LauncherItemKey
                 | Part::LauncherLegend
                 | Part::LauncherLegendKey
+                | Part::LauncherLegendCount
                 | Part::LauncherHeading
                 | Part::AboutSection
                 | Part::AboutButton

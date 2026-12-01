@@ -594,6 +594,13 @@ launcher > legend {
 /* The faint dot between one thing the line at the foot says and the
  * next (ADR 123). */
 launcher > legend > separator { color: var(--text-faint); }
+/* How many are found, at the right of the line at the foot, in the
+ * monospaced font, so that its figures stand in columns (ADR 123). */
+launcher > legend > status {
+  color: var(--text-dim);
+  font-family: var(--font-monospace);
+  font-size: 9pt;
+}
 /* The rest of the screen while the launcher is open. A click on it closes
  * the launcher. Give it a see-through colour to dim what is behind. */
 launcher::backdrop { background: transparent; }
@@ -1043,6 +1050,7 @@ before what is in them.
 | `launcher > legend` | — |
 | `launcher > legend > kbd` | — |
 | `launcher > legend > separator` | — |
+| `launcher > legend > status` | — |
 | `launcher::backdrop` | `launcher:state(closing)` |
 | `notification` | `:state(urgent)`, `:hover`, `:focus`, `:state(closing)` |
 | `notification > title` | — |
