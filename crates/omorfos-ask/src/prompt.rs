@@ -979,8 +979,11 @@ impl Desk {
         let _ = self.queue.dispatch_pending(&mut self.shell);
         self.shell.repeated(now);
         self.shell.stale |= self.shell.blink.changed(now);
-        let _ = self.shell.show(&self.queue.handle());
-        let flushed = self.connection.flush().map_err(Failure::from);
+        // A drawing fails on making the picture's memory, which the
+        // connection never sees: the box would not be drawn again until
+        // something else changed.
+        let shown = self.shell.show(&self.queue.handle()).map_err(Failure::from);
+        let flushed = shown.and_then(|()| self.connection.flush().map_err(Failure::from));
         flushed.map(|()| self.shell.answer.take())
     }
 

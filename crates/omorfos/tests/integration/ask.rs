@@ -1851,3 +1851,32 @@ fn a_press_on_authenticate_let_go_off_it_does_nothing() {
     assert_eq!(answer.join().unwrap(), Ok(()));
     assert!(helped(&cookie).ends_with("typed atx\n"));
 }
+
+#[test]
+fn a_box_that_cannot_be_drawn_ends_the_agent_and_says_why() {
+    let name = "ask::a_box_that_cannot_be_drawn_ends_the_agent_and_says_why";
+    if !crate::common::starved(name) {
+        return;
+    }
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let cookie = asker.directory.path().join("asked");
+    let me = rustix::process::getuid().as_raw();
+    let _answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    wait_up(&mut session);
+    // Every descriptor taken, as a program can make the process that asks
+    // run out of them, and a key typed: the box drawn with it cannot have
+    // its picture's memory made, and that is said, as otherwise it would
+    // not be drawn until something else changed.
+    let taken = crate::common::take_descriptors(0);
+    tap(&mut session, key::A);
+    session.eventually(|_| asker.running.is_finished());
+    drop(taken);
+    let failure = asker.running.join().unwrap();
+    assert!(failure.contains("os error 24"), "{failure}");
+}

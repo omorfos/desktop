@@ -2911,8 +2911,10 @@ Security:
       `docs/IPC.md` (#280).
 - [ ] Low: four components reach the domain
       ([finding 24](reviews/2026-11-16-the-whole-tree.md#24-the-architecture-says-no-component-reaches-the-domain-and-four-do)).
-- [ ] Low: the password box drops a failed drawing
-      ([finding 25](reviews/2026-11-16-the-whole-tree.md#25-the-password-box-drops-a-drawing-that-failed)).
+- [x] Low: the password box drops a failed drawing
+      ([finding 25](reviews/2026-11-16-the-whole-tree.md#25-the-password-box-drops-a-drawing-that-failed)):
+      `Desk::turn` passes it up, as the portal's does, and the agent ends
+      saying why, to be started again (#284).
 - [ ] Low: tests that pass with less than they say
       ([finding 27](reviews/2026-11-16-the-whole-tree.md#27-tests-that-would-pass-with-less-than-they-say)).
 - [ ] Low: smaller things the user meets
