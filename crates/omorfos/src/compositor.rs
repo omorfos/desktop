@@ -5846,6 +5846,46 @@ fn list_shades(theme: &Theme, (width, scale): (u32, Scale)) -> (Painted, Painted
     (Painted::new(&top), Painted::new(&foot), depth)
 }
 
+/// omorfos's mark in `scheme`, as large as "About" draws it, in pixels at
+/// `scale`; none where it cannot be drawn.
+fn about_mark(scheme: Scheme, scale: Scale) -> Option<omorfos_ui::Image> {
+    let side = scale.pixels(paint::ABOUT_MARK.cast_signed()).unsigned_abs();
+    let brand = match scheme {
+        Scheme::Dark => omorfos_brand::Scheme::Dark,
+        Scheme::Light => omorfos_brand::Scheme::Light,
+    };
+    let drawn = omorfos_brand::draw(&omorfos_brand::mark(brand), (side, side));
+    drawn.and_then(|png| omorfos_icons::decode_png(&png))
+}
+
+/// What "About" lists of `system` and what is someone else's, `room`
+/// across, with room for the button that copies, `copy` large: what the
+/// computer is still and what is someone else's in a box that scrolls,
+/// where that leaves the box room for a few lines of it, or all of them, of
+/// `fits` under its head; or else all of it as one, to scroll as one
+/// (ADR 123). Says what scrolls, what is still where there is that, and
+/// where the button that copies goes.
+fn about_listing(
+    (text, words): (&mut Text, &Words),
+    theme: &Theme,
+    system: &System,
+    ((room, copy, scale), fits): ((u32, (u32, u32), Scale), u32),
+) -> (omorfos_ui::Canvas, Option<omorfos_ui::Canvas>, Area) {
+    let credits = omorfos_core::credits(CREDITS);
+    let listed = (system, credits.as_slice());
+    let set = theme.style(Part::AboutBox, States::NONE);
+    let inside = room.saturating_sub(set.inset().across());
+    let looks = ((room, inside), copy, scale);
+    let (computer, boxed, at) = paint::about_apart((text, words), theme, listed, looks);
+    if paint::about_boxes(theme, fits, (computer.units().1, boxed.units().1)) {
+        (boxed, Some(computer), at)
+    } else {
+        let looks = (room, copy, scale);
+        let (list, copy) = paint::about_list((text, words), theme, listed, looks);
+        (list, None, copy)
+    }
+}
+
 /// What of a card a press can be on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Card {
@@ -5939,9 +5979,14 @@ pub(crate) struct About {
     /// shown as far as it is scrolled from each, and how deep they are
     /// (ADR 123).
     shades: (Painted, Painted, u32),
-    /// What it lists, all of it, and where on the screen it is shown.
+    /// What it lists that scrolls, all of it, and where on the screen it is
+    /// shown: all it lists, or what is someone else's, in a box of its own,
+    /// where it has the room for that box (ADR 123).
     list: Painted,
     shown: Rect,
+    /// What the computer is, shown still over that box, and where, where it
+    /// has one.
+    still: Option<(Painted, Rect)>,
     /// How far down what it lists has been scrolled, in units of layout.
     scrolled: f64,
 }
@@ -5960,31 +6005,29 @@ impl About {
     ) -> Self {
         let (wide, high) = (within.size.w.unsigned_abs(), within.size.h.unsigned_abs());
         let width = ABOUT_WIDTH.min(wide.saturating_sub(NOTICE_MARGIN * 2));
-        // The mark as large as it is drawn, in pixels, in the scheme.
-        let side = scale.pixels(paint::ABOUT_MARK.cast_signed()).unsigned_abs();
-        let brand = match scheme {
-            Scheme::Dark => omorfos_brand::Scheme::Dark,
-            Scheme::Light => omorfos_brand::Scheme::Light,
-        };
-        let drawn = omorfos_brand::draw(&omorfos_brand::mark(brand), (side, side));
-        let mark = drawn.and_then(|png| omorfos_icons::decode_png(&png));
+        let mark = about_mark(scheme, scale);
         let style = theme.style(Part::About, States::NONE);
         let room = width.saturating_sub(style.inset().across());
         let says = (words.say("copy", &[]), words.say("copied", &[]));
         let version = env!("CARGO_PKG_VERSION");
         let heading = words.say("keys-heading", &[]);
+        // As much of it as there is room for on the screen, within the
+        // margins, which is all of it on most screens.
+        let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
+        let fits = |head: &paint::Head<'_>| tallest.saturating_sub(paint::about_head(theme, head));
+        let mut still = None;
         let (list, head, copy, keys) = match content {
             Shows::About(system) => {
-                let credits = omorfos_core::credits(CREDITS);
-                let listed = (system, credits.as_slice());
                 let copy = paint::about_copy_size(text, theme, (&says.0, &says.1));
-                let looks = (room, copy, scale);
-                let (list, copy) = paint::about_list((text, words), theme, listed, looks);
                 let head = paint::Head::About {
                     mark: mark.as_slice(),
                     version,
                 };
-                (list, head, Some(copy), None)
+                let looks = (room, copy, scale);
+                let (list, computer, at) =
+                    about_listing((text, words), theme, system, (looks, fits(&head)));
+                still = computer;
+                (list, head, Some(at), None)
             }
             Shows::Keys(config) => {
                 let groups = omorfos_config::matter::bound(config);
@@ -6003,22 +6046,24 @@ impl About {
                 )
             }
         };
-        // As much of it as there is room for on the screen, within the
-        // margins, which is all of it on most screens. Where that would be
-        // less than a few lines of what it lists, "About" goes without its
-        // mark, so that what it lists is not crowded out (ADR 123).
-        let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
-        let fits = |head: &paint::Head<'_>| tallest.saturating_sub(paint::about_head(theme, head));
+        // Where what scrolls would have less than a few lines, "About" goes
+        // without its mark, so that what it lists is not crowded out
+        // (ADR 123).
         let few = (3 * paint::about_row(theme)).min(list.units().1);
-        let head = if fits(&head) < few {
+        let head = if still.is_none() && fits(&head) < few {
             head.without_mark()
         } else {
             head
         };
-        let room = fits(&head);
+        // What is shown still, and the box under it, where it has them.
+        let standing = still.as_ref().map_or(0, |still| still.units().1);
+        let extra = still
+            .as_ref()
+            .map_or(0, |_| standing + paint::about_box_extra(theme));
+        let room = fits(&head).saturating_sub(extra);
         let length = list.units().1.min(room);
-        let looks = (width, length, scale);
-        let (canvas, shown) = paint::about((text, words), (theme, named), &head, looks);
+        let looks = (width, (standing, length), scale);
+        let (canvas, still_at, shown) = paint::about((text, words), (theme, named), &head, looks);
         let (across, down) = canvas.units();
         let left = wide.saturating_sub(across) / 2;
         let top = high.saturating_sub(down) / 2;
@@ -6057,6 +6102,7 @@ impl About {
             shades: list_shades(theme, (shown.2, scale)),
             list: Painted::new(&list),
             shown: on(shown),
+            still: still.map(|still| (Painted::new(&still), on(still_at))),
             scrolled: 0.0,
             says,
         }
@@ -6137,11 +6183,15 @@ impl About {
     /// is.
     fn copy_seen(&self, tall: f64, out: u32) -> Option<(Rectangle<f64, Logical>, f64)> {
         let (x, y, wide, high) = self.copy?;
-        let shown = logical(self.shown).to_f64();
+        // On what is shown still, where it has that, which does not scroll.
+        let (shown, scrolled) = match &self.still {
+            Some((_, at)) => (logical(*at).to_f64(), 0.0),
+            None => (logical(self.shown).to_f64(), self.scrolled),
+        };
         let out = f64::from(out);
         let high = f64::from(high) + 2.0 * out;
         let grown = (tall - high).max(0.0);
-        let top = shown.loc.y + f64::from(y) - out - self.scrolled - grown / 2.0;
+        let top = shown.loc.y + f64::from(y) - out - scrolled - grown / 2.0;
         let corner = Point::from((shown.loc.x + f64::from(x) - out, top));
         let size = (f64::from(wide) + 2.0 * out, high + grown);
         let button = Rectangle::new(corner, size.into());
@@ -6226,6 +6276,11 @@ impl About {
         }
         let rows = (self.scrolled, shown.size.height);
         elements.extend(self.list.rows(renderer, at.to_f64(), rows, view, opacity));
+        let still = self.still.as_ref().and_then(|(still, at)| {
+            let corner = Point::<i32, Logical>::from((at.origin.x, at.origin.y));
+            still.element(renderer, corner.to_f64(), view, opacity)
+        });
+        elements.extend(still);
         // The button that copies, as much of it and its outline as is in
         // sight, scrolled with what it lists.
         let button = self.button.as_ref().and_then(|(.., out, button)| {

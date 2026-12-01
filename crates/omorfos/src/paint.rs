@@ -734,6 +734,36 @@ pub(crate) fn about_list(
     (system, credits): (&omorfos_core::System, &[omorfos_core::Credits]),
     (room, copy, scale): (u32, (u32, u32), Scale),
 ) -> (Canvas, Area) {
+    let (mut lines, copy) = computer_rows(words, theme, system, (room, copy));
+    lines.extend(credit_rows(words, theme, credits));
+    (listed(text, theme, lines, (room, scale)), copy)
+}
+
+/// What "About" lists, apart: what the computer is, `system`, `room`
+/// across, to be shown still; and `credits`, `inside` across, to be shown
+/// in a box of their own that scrolls (ADR 123). Says where on the first
+/// the button that copies goes.
+pub(crate) fn about_apart(
+    (text, words): (&mut Text, &Words),
+    theme: &Theme,
+    (system, credits): (&omorfos_core::System, &[omorfos_core::Credits]),
+    ((room, inside), copy, scale): ((u32, u32), (u32, u32), Scale),
+) -> (Canvas, Canvas, Area) {
+    let (lines, copy) = computer_rows(words, theme, system, (room, copy));
+    let still = listed(text, theme, lines, (room, scale));
+    let lines = credit_rows(words, theme, credits);
+    (still, listed(text, theme, lines, (inside, scale)), copy)
+}
+
+/// The rows of what the computer is, `system`, under its heading, with
+/// room at the heading's right for the button that copies it, `copy` large;
+/// and where that button goes.
+fn computer_rows(
+    words: &Words,
+    theme: &Theme,
+    system: &omorfos_core::System,
+    (room, copy): (u32, (u32, u32)),
+) -> (Vec<Row>, Area) {
     let mut lines: Vec<Row> = Vec::new();
     let named: Vec<String> = system
         .things
@@ -754,8 +784,15 @@ pub(crate) fn about_list(
         );
         lines.push(Row::item(theme, (kind, things), row.max(value)));
     }
-    // Each section is set apart from the one before by its heading's
-    // margin, and the last from the foot by a little room.
+    (lines, copy)
+}
+
+/// The rows of each list of `credits` under its heading, set apart from the
+/// one before by its heading's margin: each thing's name and its licence,
+/// and under them whose it is.
+fn credit_rows(words: &Words, theme: &Theme, credits: &[omorfos_core::Credits]) -> Vec<Row> {
+    let row = about_row(theme);
+    let mut lines: Vec<Row> = Vec::new();
     for section in credits {
         let heading = credits_heading(words, &section.heading);
         lines.push(Row::section(theme, heading, false));
@@ -773,7 +810,7 @@ pub(crate) fn about_list(
             lines.push(Row::alone(Part::AboutDetail, by, row));
         }
     }
-    (listed(text, theme, lines, (room, scale)), copy)
+    lines
 }
 
 /// A group of the keys that matter, as [`omorfos_config::matter::bound`]
@@ -944,20 +981,47 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
     canvas
 }
 
+/// How much taller "About" is with a box that scrolls than the room `still`
+/// and the box's window `list` take: the room between the two, and the
+/// box's own padding and border (ADR 123).
+pub(crate) fn about_box_extra(theme: &Theme) -> u32 {
+    LIST_APART + theme.style(Part::AboutBox, States::NONE).inset().down()
+}
+
+/// Whether "About" has the room for what is someone else's in a box of its
+/// own, `credits` long, under what the computer is, `still` tall, with
+/// `fits` under its head: where the box has the room for four lines of it,
+/// or all of them where they are fewer (ADR 123).
+pub(crate) fn about_boxes(theme: &Theme, fits: u32, (still, credits): (u32, u32)) -> bool {
+    let window = fits.saturating_sub(still + about_box_extra(theme));
+    window >= (4 * about_row(theme)).min(credits)
+}
+
 /// Paints "About"'s card, `width` across, with `head` at its top and room
 /// `list` tall below it for what it lists, which is drawn on it apart, set
 /// apart from the two; and at its foot, faint, at its left under a
-/// hairline, how it is put away. Says where on it what it lists goes. The button that closes it is drawn over it
-/// apart, in its top corner, its head kept clear of it; Escape puts it
-/// away too, and a press beside it, as its foot says.
+/// hairline, how it is put away. Says where on it what it lists goes. The
+/// button that closes it is drawn over it apart, in its top corner, its
+/// head kept clear of it; Escape puts it away too, and a press beside it,
+/// as its foot says.
+/// Where `still` is more than nothing, it has room that tall under its head
+/// for what is shown still, and under that a box of the theme's
+/// `dialog.about > box` set into it, room `list` tall inside it for what
+/// scrolls (ADR 123). Says where on it what is shown still goes too.
 pub(crate) fn about(
     (text, words): (&mut Text, &Words),
     (theme, named): (&Theme, KeyNames),
     head: &Head<'_>,
-    (width, list, scale): (u32, u32, Scale),
-) -> (Canvas, Area) {
+    (width, (still, list), scale): (u32, (u32, u32), Scale),
+) -> (Canvas, Area, Area) {
     let style = theme.style(Part::About, States::NONE);
-    let height = about_head(theme, head) + list;
+    let boxed = still > 0;
+    let extra = if boxed {
+        still + about_box_extra(theme)
+    } else {
+        0
+    };
+    let height = about_head(theme, head) + extra + list;
     let whole = (0, 0, width, height);
     let mut canvas = Canvas::scaled(width, height, scale);
     canvas.draw_box(whole, &style);
@@ -990,10 +1054,27 @@ pub(crate) fn about(
         }
     }
     let size = head.tall(theme).cast_signed();
-    let below = (left, top + size + LIST_APART.cast_signed(), room, list);
-    let under = below.1 + (list + LIST_APART).cast_signed();
-    about_foot((&mut canvas, text, words), theme, named, (under, width));
-    (canvas, below)
+    let from = top + size + LIST_APART.cast_signed();
+    let still_at = (left, from, room, still);
+    let below = if boxed {
+        let set = theme.style(Part::AboutBox, States::NONE);
+        let inset = set.inset();
+        let down = from + (still + LIST_APART).cast_signed();
+        canvas.draw_box((left, down, room, list + inset.down()), &set);
+        let across = left.saturating_add_unsigned(inset.left);
+        let window = room.saturating_sub(inset.across());
+        (
+            across,
+            down.saturating_add_unsigned(inset.top),
+            window,
+            list,
+        )
+    } else {
+        (left, from, room, list)
+    };
+    let foot = top + size + (extra + list + 2 * LIST_APART).cast_signed();
+    about_foot((&mut canvas, text, words), theme, named, (foot, width));
+    (canvas, still_at, below)
 }
 
 /// How tall the line at a card's foot is: a line of "About", or of the
@@ -1900,7 +1981,7 @@ mod tests {
             (&mut text, &words),
             (&large, KeyNames::Words),
             &titled,
-            (width, 0, Scale::ONE),
+            (width, (0, 0), Scale::ONE),
         );
         let ground = canvas.at(width - right - 1, top);
         let band = |from: u32| (from..from + row, across.clone());
@@ -1923,7 +2004,7 @@ mod tests {
             (&mut text, &words),
             (&large, KeyNames::Signs),
             &head,
-            (width, 0, Scale::ONE),
+            (width, (0, 0), Scale::ONE),
         );
         let under = top + ABOUT_MARK + UNDER_MARK;
         let name = (under..under + row, across);
@@ -2125,6 +2206,28 @@ mod tests {
         assert!(what.last() < Some(&(room / 2)), "{what:?}");
         assert!(licence.first() > Some(&(room / 2)), "{licence:?}");
         assert!(licence.last() >= Some(&(room - 12)), "{licence:?}");
+    }
+
+    #[test]
+    fn about_has_its_credits_in_a_box_where_the_box_has_room_for_four_lines() {
+        // Lines of 20, the room between what is still and the box 16, and
+        // the box with no padding above or below: this computer 200 tall
+        // leaves the box four lines in 296, and three and a bit in 295.
+        let theme = Theme::default();
+        assert_eq!(about_row(&theme), 20);
+        assert_eq!(about_box_extra(&theme), 16);
+        assert!(about_boxes(&theme, 296, (200, 1000)));
+        assert!(!about_boxes(&theme, 295, (200, 1000)));
+        // Credits shorter than four lines need only their own room.
+        assert!(about_boxes(&theme, 266, (200, 50)));
+        assert!(!about_boxes(&theme, 265, (200, 50)));
+        // With text twice the size, four lines need twice the room.
+        let twice = Theme::parse("dialog.about { font-size: 22pt }").unwrap();
+        let row = about_row(&twice);
+        assert!(row >= 36, "{row}");
+        assert!(!about_boxes(&twice, 296, (200, 1000)));
+        assert!(about_boxes(&twice, 216 + 4 * row, (200, 1000)));
+        assert!(!about_boxes(&twice, 215 + 4 * row, (200, 1000)));
     }
 
     #[test]
@@ -2369,7 +2472,7 @@ mod tests {
             (&mut Text::new(), &english()),
             (&theme, KeyNames::Signs),
             &named,
-            (480, 0, Scale::ONE),
+            (480, (0, 0), Scale::ONE),
         );
         let style = theme.style(Part::About, States::NONE);
         let (left, top) = (style.inset().left, style.inset().top);
@@ -2399,7 +2502,7 @@ mod tests {
             (&mut Text::new(), &english()),
             (&theme, KeyNames::Signs),
             &head,
-            (480, 0, Scale::ONE),
+            (480, (0, 0), Scale::ONE),
         );
         let spread = |color: u32| {
             let column = |x| (top..top + row).any(|y| canvas.at(x, y) == color);
@@ -2435,7 +2538,7 @@ mod tests {
             (&mut Text::new(), &english()),
             (&theme, KeyNames::Signs),
             &Head::Named("0.1.0"),
-            (640, 0, Scale::ONE),
+            (640, (0, 0), Scale::ONE),
         );
         let blue = |y: u32| (0..640).any(|x| canvas.at(x, y) == 0xff00_00ff);
         let tall = (top..canvas.height()).filter(|&y| blue(y)).count();
@@ -2477,7 +2580,7 @@ mod tests {
             (&mut text, &words),
             (&theme, KeyNames::Signs),
             &head,
-            (width, 0, Scale::ONE),
+            (width, (0, 0), Scale::ONE),
         );
         let ground = canvas.at(left, top);
         let any = |pixel| pixel != ground;
@@ -2505,7 +2608,7 @@ mod tests {
             (&mut text, &words),
             (&theme, KeyNames::Signs),
             &titled,
-            (width, 0, Scale::ONE),
+            (width, (0, 0), Scale::ONE),
         );
         let heading = spread(&canvas, top, &any);
         let heading = heading.0.midpoint(heading.1);

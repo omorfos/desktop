@@ -931,6 +931,87 @@ fn about_says_what_the_computer_is_and_its_button_copies_it_for_a_window_to_past
     drop(window);
 }
 
+/// A screen tall enough for "About" to keep what the computer is still and
+/// list what is someone else's in a box of its own that scrolls, and short
+/// enough that the box does not show all of it (ADR 123).
+const TALL: (i32, i32) = (WIDTH, 600);
+/// "About" with that box in magenta, and no shade over what it lists, which
+/// would change as it scrolls though what it lists did not.
+const BOXED: &str = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                     dialog.about > box { background: #ff00ff; }\n\
+                     dialog.about > list > shade { color: transparent; }\n";
+const MAGENTA: u32 = 0xffff_00ff;
+
+#[test]
+fn on_a_tall_screen_about_keeps_what_the_computer_is_still_and_its_credits_scroll_in_a_box() {
+    let mut session = Session::with_config(&[("theme.css", BOXED)]);
+    session.resize_screen(TALL);
+    let mut client = session.connect();
+    let window = session.open(&mut client, "app", (100, 50), GREEN);
+    about(&mut session);
+    // Down the card a little inside its left edge, 12 units in, and its
+    // border and padding of 21: in the box's own padding of 12, past its
+    // rounded corner of 10.
+    let x = 12 + 21 + 11;
+    let column = |session: &mut Session| {
+        let screen = session.draw();
+        (0..TALL.1).map(|y| screen.at(x, y)).collect::<Vec<u32>>()
+    };
+    let down = column(&mut session);
+    // Its top, in the middle across, clear of the window in the corner.
+    let screen = session.draw();
+    let top = (0..TALL.1).position(|y| screen.at(WIDTH / 2, y) != BACKGROUND);
+    let top = top.unwrap();
+    let boxed: Vec<usize> = (0..down.len()).filter(|&y| down[y] == MAGENTA).collect();
+    let (first, last) = (boxed[0], boxed[boxed.len() - 1]);
+    assert_eq!(last + 1 - first, boxed.len(), "one box");
+    // Under what the computer is, and its button that copies, where it is
+    // on a short screen, from the card's top.
+    let copy = (COPY.0, i32::try_from(top).unwrap() + COPY.1 - 12);
+    assert!(
+        first > usize::try_from(copy.1).unwrap() + 40,
+        "{first} under {copy:?}"
+    );
+    // Scrolled, what is over the box is as it was, and what is in it not.
+    let rows = |session: &mut Session, from: usize, to: usize| {
+        let screen = session.draw();
+        let row = |y: usize| {
+            let y = i32::try_from(y).unwrap();
+            (0..WIDTH).map(|x| screen.at(x, y)).collect::<Vec<u32>>()
+        };
+        (from..to).map(row).collect::<Vec<_>>()
+    };
+    let (over, inside) = (
+        rows(&mut session, top, first),
+        rows(&mut session, first, last),
+    );
+    scroll(&mut session, 60.0);
+    assert!(
+        over == rows(&mut session, top, first),
+        "what the computer is, still"
+    );
+    assert!(
+        inside != rows(&mut session, first, last),
+        "the credits scrolled"
+    );
+    // Its button that copies, still where it was, copies.
+    click(&mut session, copy);
+    session.roundtrip(&mut client);
+    let text = pasted(&mut session, &mut client);
+    assert!(text.starts_with("omorfos "), "{text}");
+    drop(window);
+}
+
+#[test]
+fn on_a_screen_too_short_for_the_box_about_lists_all_it_lists_as_one() {
+    let mut session = Session::with_config(&[("theme.css", BOXED)]);
+    about(&mut session);
+    let screen = session.draw();
+    let all = (0..HEIGHT).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+    let boxed = all.filter(|&(x, y)| screen.at(x, y) == MAGENTA).count();
+    assert_eq!(boxed, 0);
+}
+
 #[test]
 fn copy_scrolls_with_its_heading_and_copies_only_where_it_is_in_sight() {
     // Pressed at `at`, after the list is scrolled `by`: what a window
