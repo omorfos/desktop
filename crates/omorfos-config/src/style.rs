@@ -261,6 +261,12 @@ pub enum Part {
     /// its margin round it making the box a press takes;
     /// [`State::Focused`] while the keyboard is on it.
     AboutClose,
+    /// The line at the foot of a card that says how it is put away (ADR
+    /// 123), in its colour and font.
+    AboutLegend,
+    /// A key in the line at a card's foot, drawn as a key where keys are
+    /// drawn by their signs: its box, and its name in its colour and font.
+    AboutLegendKey,
     /// A key on the card of the keys that matter, drawn as a key (#249):
     /// its box, and its name or sign in its colour and font.
     AboutKey,
@@ -277,7 +283,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 73] = [
+    pub const ALL: [Self; 75] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -347,6 +353,8 @@ impl Part {
         Self::AboutDetail,
         Self::AboutButton,
         Self::AboutClose,
+        Self::AboutLegend,
+        Self::AboutLegendKey,
         Self::AboutKey,
         Self::Moving,
         Self::MovingDetail,
@@ -427,6 +435,8 @@ impl Part {
             Self::AboutDetail => "about-detail",
             Self::AboutButton => "about-button",
             Self::AboutClose => "about-close",
+            Self::AboutLegend => "about-legend",
+            Self::AboutLegendKey => "about-legend-key",
             Self::AboutKey => "about-key",
             Self::Moving => "moving",
             Self::MovingDetail => "moving-detail",
@@ -660,6 +670,8 @@ impl Part {
             Self::AboutDetail => &const { [ABOUT, node("detail")] },
             Self::AboutButton => &const { [ABOUT, BUTTON] },
             Self::AboutClose => &const { [ABOUT, classed("button", &["close"])] },
+            Self::AboutLegend => &const { [ABOUT, node("legend")] },
+            Self::AboutLegendKey => &const { [ABOUT, node("legend"), node("kbd")] },
             Self::AboutKey => &const { [ABOUT, node("kbd")] },
             Self::Moving => &const { [MOVING] },
             Self::MovingDetail => &const { [MOVING, node("detail")] },
@@ -841,6 +853,8 @@ impl Part {
             | Self::AboutSection
             | Self::AboutDetail
             | Self::AboutKey
+            | Self::AboutLegend
+            | Self::AboutLegendKey
             | Self::MovingDetail
             | Self::MovingKey => &const { [] },
         }
@@ -1501,6 +1515,8 @@ mod tests {
                 "about-detail",
                 "about-button",
                 "about-close",
+                "about-legend",
+                "about-legend-key",
                 "about-key",
                 "moving",
                 "moving-detail",
@@ -1529,7 +1545,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 73] = [
+    const PATHS: [(Part, &str); 75] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1611,6 +1627,8 @@ mod tests {
         (Part::AboutDetail, "dialog.about > detail"),
         (Part::AboutButton, "dialog.about > button"),
         (Part::AboutClose, "dialog.about > button.close"),
+        (Part::AboutLegend, "dialog.about > legend"),
+        (Part::AboutLegendKey, "dialog.about > legend > kbd"),
         (Part::AboutKey, "dialog.about > kbd"),
         (Part::Moving, "dialog.move"),
         (Part::MovingDetail, "dialog.move > detail"),

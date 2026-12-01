@@ -2073,7 +2073,9 @@ mod tests {
             | Part::AboutSection
             | Part::AboutDetail
             | Part::AboutButton
-            | Part::AboutKey => Written::In(Some(Part::About)),
+            | Part::AboutKey
+            | Part::AboutLegend => Written::In(Some(Part::About)),
+            Part::AboutLegendKey => Written::In(Some(Part::AboutLegend)),
             // Its cross, seen on its bead.
             Part::AboutClose => Written::Mark(Some(Part::About)),
             Part::MovingDetail | Part::MovingKey => Written::In(Some(Part::Moving)),
