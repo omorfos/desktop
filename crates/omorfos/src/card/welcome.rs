@@ -865,12 +865,19 @@ impl Card {
         let told_font = theme.font(Part::AboutDetail, States::NONE);
         let count = u32::try_from(self.shown.openers.len()).unwrap_or(u32::MAX);
         let (left, top, room, height) = layout.body;
-        // A row for each, and the note under them, as many lines as it
-        // needs of what is left.
+        // A row for each, as tall as the card's rows (finding 3 of the
+        // review of the three cards); the note under them in the two lines
+        // kept for why a choice was refused, which this step, choosing
+        // nothing, never says.
         let line = told_font.line().max(1);
-        let note = text.wrap(&self.said.chosen_elsewhere, room, told_font, 3);
-        let noted = u32::try_from(note.len()).unwrap_or(1) * line;
-        let pitch = (height.saturating_sub(noted + GAP) / count.max(1)).min(layout.pitch);
+        let (_, under, _, kept) = layout.problem;
+        let note = text.wrap(
+            &self.said.chosen_elsewhere,
+            room,
+            told_font,
+            usize::try_from(kept / line).unwrap_or(2),
+        );
+        let pitch = (height / count.max(1)).min(layout.pitch);
         let row = |place: u32| {
             (
                 left,
@@ -909,7 +916,6 @@ impl Card {
                 told_font,
             );
         }
-        let under = top.saturating_add_unsigned(count * pitch + GAP);
         for (place, words) in (0_u32..).zip(&note) {
             let down = under.saturating_add_unsigned(place * line);
             text.draw(
@@ -1122,6 +1128,35 @@ mod tests {
         let (x, y) = middle(Layout::new(theme).next);
         card.click(x, y, theme);
         card
+    }
+
+    #[test]
+    fn at_twice_the_size_the_rows_of_applications_are_as_tall_as_their_text() {
+        // Each row's hairline in magenta, at 22pt: the rows are each a whole
+        // row of the card apart, not squeezed for the note under them
+        // (finding 3 of the review of the three cards).
+        let large = Theme::parse(
+            "dialog.about, dialog.about > detail, dialog.about > kbd { font-size: 22pt }\n\
+             dialog.about > item { border-top: 1px solid #ff00ff }",
+        )
+        .unwrap();
+        let line = large.font(Part::AboutDetail, States::NONE).line();
+        let mut card = card(0, 6);
+        while card.step() != Step::Applications {
+            card.key(Key::Enter);
+        }
+        let canvas = drawn(&card, &large);
+        let (left, top, _, _) = Layout::new(&large).body;
+        let x = left.unsigned_abs() + 4;
+        let (_, down) = canvas.units();
+        let lines: Vec<u32> = (top.unsigned_abs()..down)
+            .filter(|&y| canvas.at(x, y) == 0xffff_00ff)
+            .collect();
+        assert_eq!(lines.len(), 6, "{lines:?}");
+        let apart = lines.windows(2).map(|pair| pair[1] - pair[0]).min();
+        let pitch = Layout::new(&large).pitch;
+        assert!(pitch >= line);
+        assert_eq!(apart, Some(pitch), "a whole row each");
     }
 
     #[test]
