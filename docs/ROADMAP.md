@@ -1637,6 +1637,35 @@ the first than on the last.
             Esc pressable at the field's end.
       - [ ] The modes as buttons of their own coming out of the
             launcher, tried apart and decided once seen.
+      - [ ] The welcome card a card of the compositor's again, drawn and
+            driven as "About" and the card of the keys are, what the three
+            draw alike drawn once; and what the review of it found
+            ([review of 1 December](reviews/2026-12-01-the-welcome-card.md)):
+            - [ ] Medium: hovering lights only Back ([finding
+                  1](reviews/2026-12-01-the-welcome-card.md#1-hovering-lights-only-back)).
+            - [ ] Medium: a button stays lit after the pointer leaves the card
+                  ([finding
+                  2](reviews/2026-12-01-the-welcome-card.md#2-a-button-stays-lit-after-the-pointer-leaves-the-card)).
+            - [ ] Medium: the card has the launcher's corners, not a card's
+                  ([finding
+                  3](reviews/2026-12-01-the-welcome-card.md#3-the-card-has-the-launchers-corners-not-a-cards)).
+            - [ ] Medium: a picture's square corners cover its round ring ([finding
+                  4](reviews/2026-12-01-the-welcome-card.md#4-a-pictures-square-corners-cover-its-round-ring)).
+            - [ ] Medium: at twice the size, the note under the applications and why
+                  a choice was refused are cut ([finding
+                  5](reviews/2026-12-01-the-welcome-card.md#5-at-twice-the-size-the-note-under-the-applications-and-why-a-choice-was-refused-are-cut)).
+            - [ ] Low: Tab reaches the bead last, and Up and Down do not go between
+                  rows of wallpapers ([finding
+                  6](reviews/2026-12-01-the-welcome-card.md#6-tab-reaches-the-bead-last-and-up-and-down-do-not-go-between-rows-of-wallpapers)).
+            - [ ] Low: the ring follows the pointer ([finding
+                  7](reviews/2026-12-01-the-welcome-card.md#7-the-ring-follows-the-pointer)).
+            - [ ] Low: the pointer never becomes a hand over its buttons ([finding
+                  8](reviews/2026-12-01-the-welcome-card.md#8-the-pointer-never-becomes-a-hand-over-its-buttons)).
+            - [ ] Low: the same keys are said otherwise than on the card of the
+                  keys, and nothing says which key shows them all ([finding
+                  9](reviews/2026-12-01-the-welcome-card.md#9-the-same-keys-are-said-otherwise-than-on-the-card-of-the-keys-and-nothing-says-which-key-shows-them-all)).
+            - [ ] Low: the wallpapers have no names ([finding
+                  10](reviews/2026-12-01-the-welcome-card.md#10-the-wallpapers-have-no-names)).
 - [ ] A question's button as tall as its words everywhere, as the
       welcome card's is (ADR 123): the boxes that ask, the lock screen
       and the notifications each size theirs from the theme's `height`
