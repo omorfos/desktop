@@ -52,6 +52,9 @@ pub(crate) enum OnCard {
     Close,
     /// Its button that copies.
     Copy,
+    /// A row of what it lists cut short, which shows all of itself, by
+    /// its place among them, those shown still first (ADR 123's addendum).
+    Row(usize),
     /// What it lists, which the keys of scrolling scroll.
     List,
 }
@@ -118,6 +121,9 @@ pub(crate) struct AboutCard {
     pub(crate) keys: bool,
     /// What of it the keyboard is on, after Tab: nothing as it opens.
     pub(crate) walk: Walk<OnCard>,
+    /// Where the computer it says it is is read from: `/`, but where a test
+    /// makes one up.
+    pub(crate) root: Option<std::path::PathBuf>,
     /// Where the pointer was, down the screen, and how far what it lists was
     /// scrolled, as the thumb of its bar was taken, while it is held.
     pub(crate) dragging: Option<(i32, f64)>,
@@ -143,6 +149,19 @@ const COPIED_FOR: Duration = Duration::from_millis(1500);
 /// How long the bar that says where in what a card lists one is shows once
 /// it is scrolled (ADR 123).
 const SCROLLBAR_FOR: Duration = Duration::from_secs(1);
+/// What is shown of the rows of a card cut short (ADR 123's addendum).
+#[derive(Debug, Default)]
+struct Rows {
+    /// All of the row the pointer, or the keyboard, is on, while it is;
+    /// and whether that was put away, at Escape or a press, until the
+    /// pointer leaves the row.
+    tip: Option<Tip>,
+    away: bool,
+    /// The ring round the row the keyboard is on, as it looks and where the
+    /// row is, while it is.
+    ring: Dressed<(Style, Rectangle<i32, Logical>)>,
+}
+
 /// "About omorfos", as it is shown.
 #[derive(Debug)]
 pub(crate) struct About {
@@ -183,16 +202,13 @@ pub(crate) struct About {
     /// What it lists that scrolls: all it lists, or what is someone
     /// else's, in a box of its own, where it has the room for that box.
     pub(crate) list: List,
-    /// What the computer is, shown still over that box, and where, where it
-    /// has one.
-    still: Option<(Painted, Rect)>,
-    /// Its rows cut short: on what scrolls, and on what is shown still.
-    cuts: (Vec<Cut>, Vec<Cut>),
-    /// All of the row cut short the pointer is on, while it is; and
-    /// whether that was put away, at Escape or a press, until the pointer
-    /// leaves the row (ADR 123's addendum).
-    tip: Option<Tip>,
-    tip_away: bool,
+    /// What the computer is, shown still over that box, where it is, and
+    /// its rows cut short, where it has one.
+    still: Option<(Painted, Rect, Vec<Cut>)>,
+    /// Its rows cut short on what scrolls.
+    cuts: Vec<Cut>,
+    /// What is shown of its rows cut short.
+    rows: Rows,
 }
 
 impl About {
@@ -220,7 +236,7 @@ impl About {
         let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
         let fits = |head: &cards::Head<'_>| tallest.saturating_sub(cards::about_head(theme, head));
         let mut still = None;
-        let mut cuts = (Vec::new(), Vec::new());
+        let mut cuts = Vec::new();
         let (list, head, copy, keys) = match content {
             Shows::About(system) => {
                 let copy = cards::about_copy_size(text, theme, (&says.0, &says.1));
@@ -231,10 +247,7 @@ impl About {
                 let looks = (room, copy, scale);
                 let ((list, on_list), computer, at) =
                     about_listing((text, words), theme, system, (looks, fits(&head)));
-                let (computer, on_still) =
-                    computer.map_or((None, Vec::new()), |(canvas, cuts)| (Some(canvas), cuts));
-                still = computer;
-                cuts = (on_list, on_still);
+                (still, cuts) = (computer, on_list);
                 (list, head, Some(at), None)
             }
             Shows::Keys(config) => {
@@ -264,7 +277,7 @@ impl About {
             head
         };
         // What is shown still, and the box under it, where it has them.
-        let standing = still.as_ref().map_or(0, |still| still.units().1);
+        let standing = still.as_ref().map_or(0, |(still, _)| still.units().1);
         let extra = still
             .as_ref()
             .map_or(0, |_| standing + cards::about_box_extra(theme));
@@ -307,10 +320,9 @@ impl About {
             shadow: shades.cast(&style, scale, placed, None),
             button: Dressed::default(),
             list: List::new(theme, &list, (on(shown), cards::about_row(theme)), scale),
-            still: still.map(|still| (Painted::new(&still), on(still_at))),
+            still: still.map(|(still, cut)| (Painted::new(&still), on(still_at), cut)),
             cuts,
-            tip: None,
-            tip_away: false,
+            rows: Rows::default(),
             says,
         }
     }
@@ -335,11 +347,12 @@ impl About {
     /// is longer than the room for it, and so scrolls.
     pub(crate) fn stops(&self) -> Vec<OnCard> {
         let copy = self.copy.map(|_| OnCard::Copy);
+        let rows = (0..self.cuts_seen().count()).map(OnCard::Row);
         let list = self.list.scrolls().then_some(OnCard::List);
-        [Some(OnCard::Close), copy, list]
-            .into_iter()
-            .flatten()
-            .collect()
+        let mut stops: Vec<OnCard> = [Some(OnCard::Close), copy].into_iter().flatten().collect();
+        stops.extend(rows);
+        stops.extend(list);
+        stops
     }
 
     /// Whether `point` is on its button, which copies, or near enough that
@@ -365,42 +378,89 @@ impl About {
         let place = self.copy?;
         // On what is shown still, where it has that, which does not scroll.
         match &self.still {
-            Some((_, at)) => list::seen(*at, 0.0, place, (tall, out)),
+            Some((_, at, _)) => list::seen(*at, 0.0, place, (tall, out)),
             None => self.list.seen(place, (tall, out)),
         }
     }
 
     /// All of the row cut short it shows, a line each; empty where none.
     pub(crate) fn tooltip(&self) -> &[String] {
-        self.tip.as_ref().map_or(&[], |tip| tip.says.as_slice())
+        self.rows
+            .tip
+            .as_ref()
+            .map_or(&[], |tip| tip.says.as_slice())
+    }
+
+    /// Paints the ring round its row cut short the keyboard is on again if
+    /// it is to look otherwise, or be elsewhere, as `ring` says: its
+    /// outline alone; or takes it away.
+    fn dress_row(&mut self, ring: Option<(Style, Rectangle<i32, Logical>)>) {
+        let Some((style, row)) = ring else {
+            self.rows.ring.undress();
+            return;
+        };
+        let out = dressed::reach(&style);
+        let scale = self.scale;
+        let paint = || {
+            let (wide, high) = (row.size.w.unsigned_abs(), row.size.h.unsigned_abs());
+            let room = |length: u32| length.saturating_add(2 * out);
+            let mut canvas = omorfos_ui::Canvas::scaled(room(wide), room(high), scale);
+            let outline = Style {
+                background: omorfos_config::Color::rgba(0, 0, 0, 0),
+                border: Style::NONE.border,
+                ..style
+            };
+            canvas.draw_box((out.cast_signed(), out.cast_signed(), wide, high), &outline);
+            canvas
+        };
+        self.rows.ring.dress((style, row), out, paint);
     }
 
     /// Puts away all of the row cut short it shows, until the pointer
     /// leaves the row.
     pub(crate) fn put_tip_away(&mut self) {
-        self.tip_away |= self.tip.take().is_some();
+        self.rows.away |= self.rows.tip.take().is_some();
     }
 
     /// The row cut short `point` is on, where it is on the screen as much as
     /// is in sight, and all it says.
     fn cut_at(&self, point: DomainPoint) -> Option<(Rectangle<i32, Logical>, Vec<String>)> {
         let point = Point::<f64, Logical>::from((f64::from(point.x), f64::from(point.y)));
-        let on_list = self
-            .cuts
-            .0
-            .iter()
-            .map(|cut| (self.list.seen(cut.place, (0.0, 0)), cut));
-        let still = self.still.as_ref().map(|(_, at)| *at);
-        let on_still = still.into_iter().flat_map(|at| {
-            let cut = self.cuts.1.iter();
-            cut.map(move |cut| (list::seen(at, 0.0, cut.place, (0.0, 0)), cut))
+        let mut seen = self.cuts_seen().flatten();
+        seen.find(|(seen, _)| seen.to_f64().contains(point))
+    }
+
+    /// Where on the screen each of its rows cut short is, those shown still
+    /// first, as much of it as is in sight, if any is; and all it says.
+    fn cuts_seen(&self) -> impl Iterator<Item = Option<(Rectangle<i32, Logical>, Vec<String>)>> {
+        let still = self.still.iter().flat_map(|(_, at, cuts)| {
+            let seen = |cut: &Cut| list::seen(*at, 0.0, cut.place, (0.0, 0));
+            cuts.iter().map(move |cut| (seen(cut), cut))
         });
-        let mut all = on_list.chain(on_still);
-        let (seen, cut) = all.find_map(|(seen, cut)| {
-            seen.filter(|(seen, _)| seen.contains(point))
-                .map(|(seen, _)| (seen, cut))
-        })?;
-        Some((seen.to_i32_round(), cut.says.clone()))
+        let on_list = self.cuts.iter();
+        let on_list = on_list.map(|cut| (self.list.seen(cut.place, (0.0, 0)), cut));
+        still
+            .chain(on_list)
+            .map(|(seen, cut)| seen.map(|(seen, _)| (seen.to_i32_round(), cut.says.clone())))
+    }
+
+    /// Where on the screen its row cut short at `index` is, those shown
+    /// still first, as much of it as is in sight; and all it says.
+    fn cut_seen(&self, index: usize) -> Option<(Rectangle<i32, Logical>, Vec<String>)> {
+        self.cuts_seen().nth(index).flatten()
+    }
+
+    /// Brings its row cut short at `index` whole into sight, where it is on
+    /// what scrolls.
+    pub(crate) fn reveal(&mut self, index: usize) {
+        let still = self.still.as_ref().map_or(0, |(.., cuts)| cuts.len());
+        let on_list = index
+            .checked_sub(still)
+            .and_then(|index| self.cuts.get(index));
+        // What is shown still is in sight as it is.
+        if let Some(place) = on_list.map(|cut| cut.place) {
+            self.list.reveal(place);
+        }
     }
 
     /// Whether `point` is on its button that closes it: in the box a
@@ -438,12 +498,25 @@ impl About {
     {
         // All of the row cut short the pointer is on, over it all, with its
         // glass and its shadow.
-        let tip = self.tip.as_ref();
+        let tip = self.rows.tip.as_ref();
         let glass = tip.and_then(|tip| tip.element(renderer, view, "about's tooltip", elements));
         if let Some(shadow) = tip.and_then(Tip::shadow) {
             shadow.elements(renderer, opacity, view, elements);
         }
         panes.extend(glass.map(|pane| pane.under(elements.len())));
+        // The ring round the row cut short the keyboard is on.
+        let row = self.rows.ring.look().map(|(_, row)| row.loc);
+        let ring = self
+            .rows
+            .ring
+            .worn()
+            .zip(row)
+            .and_then(|((out, ring), at)| {
+                let out = out.cast_signed();
+                let corner = Point::<i32, Logical>::from((at.x - out, at.y - out)).to_f64();
+                ring.element(renderer, corner, view, opacity)
+            });
+        elements.extend(ring);
         // The button that closes it, over it, its outline round it.
         let (x, y, ..) = self.close.1;
         let bead = self.bead.worn().and_then(|(reach, bead)| {
@@ -454,7 +527,7 @@ impl About {
         });
         elements.extend(bead);
         self.list.elements(renderer, view, opacity, elements);
-        let still = self.still.as_ref().and_then(|(still, at)| {
+        let still = self.still.as_ref().and_then(|(still, at, _)| {
             let corner = Point::<i32, Logical>::from((at.origin.x, at.origin.y));
             still.element(renderer, corner.to_f64(), view, opacity)
         });
@@ -612,6 +685,13 @@ impl Compositor {
             // What it lists, ringed while the keyboard is on it.
             let states = States::NONE.when(State::Focused, keyed == Some(OnCard::List));
             about.list.dress_ring(theme.style(Part::AboutList, states));
+            // The row cut short the keyboard is on, ringed.
+            let row = match keyed {
+                Some(OnCard::Row(index)) => about.cut_seen(index),
+                _ => None,
+            };
+            let ringed = theme.style(Part::AboutItem, States::NONE.with(State::Focused));
+            about.dress_row(row.map(|(row, _)| (ringed, row)));
             // Its bar: shown for a moment once it is scrolled, while the
             // pointer is over what it lists or its bar, and while its thumb
             // is held, pointed at and held as the theme says.
@@ -634,16 +714,41 @@ impl Compositor {
         let pointer = self.pointer_location;
         let position = self.pointer_position();
         let theme = &self.store.current().theme;
+        let keyed = self.cards.about.walk.on();
         let Some(about) = self.cards.about.shown.as_mut() else {
             return;
         };
-        if about.tip.as_ref().is_some_and(|tip| tip.keeps(pointer)) {
+        // The row the keyboard is on shows all of itself, whatever the
+        // pointer is on.
+        if let Some(OnCard::Row(index)) = keyed {
+            let found = about.cut_seen(index);
+            let tip = about.rows.tip.as_ref();
+            let same = |(row, says): &(Rectangle<i32, Logical>, Vec<String>)| {
+                tip.is_some_and(|tip| tip.says == *says && tip.keeps(row.loc.to_f64()))
+            };
+            if found.as_ref().is_some_and(same) {
+                return;
+            }
+            let (within, scale) = (about.within, about.scale);
+            about.rows.tip = found.map(|(row, says)| {
+                let place = |size| crate::tips::beside(row, within, size);
+                let tools = (&mut self.text, &mut self.animation.shades);
+                Tip::new(tools, (theme, scale), says, (row, place))
+            });
+            return;
+        }
+        if about
+            .rows
+            .tip
+            .as_ref()
+            .is_some_and(|tip| tip.keeps(pointer))
+        {
             return;
         }
         let found = about.cut_at(position);
-        about.tip_away &= found.is_some();
+        about.rows.away &= found.is_some();
         let (within, scale) = (about.within, about.scale);
-        about.tip = found.filter(|_| !about.tip_away).map(|(row, says)| {
+        about.rows.tip = found.filter(|_| !about.rows.away).map(|(row, says)| {
             let place = |size| crate::tips::beside(row, within, size);
             let tools = (&mut self.text, &mut self.animation.shades);
             Tip::new(tools, (theme, scale), says, (row, place))

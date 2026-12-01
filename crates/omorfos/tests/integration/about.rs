@@ -344,17 +344,31 @@ fn in_polish_the_key_in_the_line_at_abouts_foot_stands_where_polish_puts_it() {
 const RINGED: &str = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
                       dialog.about > button:focus { outline: 2px solid #ffff00; }\n\
                       dialog.about > button.close:focus { outline: 2px solid #ff0000; }\n\
-                      dialog.about > list:focus { outline: 2px solid #0000ff; }\n";
+                      dialog.about > list:focus { outline: 2px solid #0000ff; }\n\
+                      dialog.about > item:focus { outline: 2px solid #ff00ff; }\n";
 
-/// Which of the three rings `RINGED` draws are on the screen: the button
-/// that closes', Copy's and the list's.
-fn rings(session: &mut Session) -> [bool; 3] {
+/// Which of the four rings `RINGED` draws are on the screen: the button
+/// that closes', Copy's, a row's cut short and the list's.
+fn rings(session: &mut Session) -> [bool; 4] {
     let screen = session.draw();
     let ring = |ink: u32| {
         let rows = (0..HEIGHT).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
         rows.filter(|&(x, y)| screen.at(x, y) == ink).count() > 20
     };
-    [ring(0xffff_0000), ring(0xffff_ff00), ring(0xff00_00ff)]
+    [
+        ring(0xffff_0000),
+        ring(0xffff_ff00),
+        ring(0xffff_00ff),
+        ring(0xff00_00ff),
+    ]
+}
+
+/// "About" on a computer of nothing but its screens, so that its rows are
+/// the same, and as long, on whichever computer the tests run: of what it
+/// lists, only credits are cut short, as those of the time zones and of
+/// the icons, whose name and whose licence are long.
+fn made_up(session: &mut Session, root: &tempfile::TempDir) {
+    session.compositor_mut().set_root(root.path().to_owned());
 }
 
 fn shift_tab(session: &mut Session) {
@@ -378,36 +392,67 @@ fn shift_tab(session: &mut Session) {
 }
 
 #[test]
-fn tab_walks_the_bead_copy_and_the_list_of_about_round_and_shift_tab_back() {
+fn tab_walks_the_bead_copy_a_row_cut_short_and_the_list_round_and_shift_tab_back() {
     let mut session = Session::with_config(&[("theme.css", RINGED)]);
+    let root = tempfile::TempDir::new().unwrap();
+    made_up(&mut session, &root);
     let mut client = session.connect();
     let window = session.open(&mut client, "app", (100, 50), GREEN);
     about(&mut session);
     session.roundtrip(&mut client);
     client.take_events();
     // The keyboard on nothing as it opens: no ring.
-    assert_eq!(rings(&mut session), [false; 3]);
-    // Tab: the bead, Copy, the list, which scrolls, and round.
-    for ringed in [
-        [true, false, false],
-        [false, true, false],
-        [false, false, true],
-    ] {
+    assert_eq!(rings(&mut session), [false; 4]);
+    // Tab: the bead, Copy, each credit cut short, ringed and showing all
+    // of itself (ADR 123's addendum), then the list, which scrolls.
+    for ringed in [[true, false, false, false], [false, true, false, false]] {
         tap(&mut session, key::TAB);
         assert_eq!(rings(&mut session), ringed);
     }
+    assert_eq!(session.compositor().about_tooltip(), NONE, "on Copy, none");
+    let mut said = Vec::new();
     tap(&mut session, key::TAB);
-    assert_eq!(rings(&mut session), [true, false, false], "round");
+    while rings(&mut session) == [false, false, true, false] {
+        let shown = session.compositor().about_tooltip();
+        said.push(shown.first().cloned().unwrap_or_default());
+        tap(&mut session, key::TAB);
+    }
+    assert_eq!(rings(&mut session), [false, false, false, true], "the list");
+    assert_eq!(
+        session.compositor().about_tooltip(),
+        NONE,
+        "on the list, none"
+    );
+    let starts = |start: &str| said.iter().any(|said| said.starts_with(start));
+    assert!(
+        starts("The time zone database") && starts("Lucide icons"),
+        "{said:?}"
+    );
+    tap(&mut session, key::TAB);
+    assert_eq!(rings(&mut session), [true, false, false, false], "round");
     // Shift+Tab, back round.
     shift_tab(&mut session);
-    assert_eq!(rings(&mut session), [false, false, true], "back");
-    // Scrolled down, Tab back onto Copy brings it back into sight.
-    tap(&mut session, key::PAGE_DOWN);
+    assert_eq!(rings(&mut session), [false, false, false, true], "back");
+    // Scrolled to its top, Tab back onto the last row, far down it, brings
+    // that into sight, and on back onto Copy brings that back into sight.
+    tap(&mut session, key::HOME);
     shift_tab(&mut session);
-    assert_eq!(rings(&mut session), [false, true, false], "Copy in sight");
+    assert_eq!(
+        rings(&mut session),
+        [false, false, true, false],
+        "the row in sight"
+    );
+    for _ in 0..said.len() {
+        shift_tab(&mut session);
+    }
+    assert_eq!(
+        rings(&mut session),
+        [false, true, false, false],
+        "Copy in sight"
+    );
     // A press of the pointer takes the ring away.
     click(&mut session, GROUND);
-    assert_eq!(rings(&mut session), [false; 3]);
+    assert_eq!(rings(&mut session), [false; 4]);
     // No window saw Tab.
     session.roundtrip(&mut client);
     let keyed = client.take_events();
@@ -445,11 +490,15 @@ fn space_and_enter_press_what_tab_is_on_and_the_keys_card_has_no_copy() {
     session.compositor_mut().perform(&Action::ShowKeys);
     session.settle();
     shift_tab(&mut session);
-    assert_eq!(rings(&mut session), [false, false, true], "the list, last");
+    assert_eq!(
+        rings(&mut session),
+        [false, false, false, true],
+        "the list, last"
+    );
     tap(&mut session, key::TAB);
-    assert_eq!(rings(&mut session), [true, false, false], "round");
+    assert_eq!(rings(&mut session), [true, false, false, false], "round");
     tap(&mut session, key::TAB);
-    assert_eq!(rings(&mut session), [false, false, true], "the list");
+    assert_eq!(rings(&mut session), [false, false, false, true], "the list");
 }
 
 #[test]
@@ -1336,6 +1385,55 @@ fn a_row_cut_short_shows_all_of_itself_while_the_pointer_is_on_it() {
         BACKGROUND,
         "the card goes"
     );
+}
+
+#[test]
+fn tab_onto_a_row_cut_short_out_of_sight_brings_it_into_sight() {
+    // A short screen, where what it lists is seen a little at a time.
+    let mut session = Session::with_config(&[
+        ("theme.css", RINGED),
+        ("config.yaml", "output: { scale: 2 }\n"),
+    ]);
+    let root = tempfile::TempDir::new().unwrap();
+    made_up(&mut session, &root);
+    about(&mut session);
+    // On Copy, and what it lists scrolled to its end, past the first row
+    // cut short, near its top.
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::END);
+    assert_eq!(rings(&mut session), [false; 4], "nothing ringed in sight");
+    tap(&mut session, key::TAB);
+    assert_eq!(rings(&mut session), [false, false, true, false], "in sight");
+    // The first of them, which shows all of itself.
+    assert_ne!(session.compositor().about_tooltip(), NONE);
+}
+
+#[test]
+fn tab_onto_a_row_cut_short_shown_still_over_the_box_shows_all_of_it() {
+    // A tall screen, where what the computer is is shown still over the
+    // credits' box, on a computer whose processor's name is long.
+    let mut session = Session::with_config(&[("theme.css", RINGED)]);
+    session.resize_screen((WIDTH, 1400));
+    let root = tempfile::TempDir::new().unwrap();
+    let named = "processor : 0\nmodel name : A Processor With A Name As Long As Names Get, \
+                 And Then Some More Words, For Good Measure\n";
+    std::fs::create_dir_all(root.path().join("proc")).unwrap();
+    std::fs::write(root.path().join("proc/cpuinfo"), named).unwrap();
+    made_up(&mut session, &root);
+    about(&mut session);
+    point_at(&mut session, (2, 2));
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::TAB);
+    let screen = session.draw();
+    let ringed = (0..1400).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+    let ringed = ringed
+        .filter(|&(x, y)| screen.at(x, y) == 0xffff_00ff)
+        .count();
+    assert!(ringed > 20, "{ringed}");
+    let said = session.compositor().about_tooltip().to_vec();
+    assert!(said[0].starts_with("A Processor With A Name"), "{said:?}");
 }
 
 #[test]

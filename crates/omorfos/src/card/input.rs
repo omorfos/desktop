@@ -6,7 +6,7 @@ use smithay::input::keyboard::Keysym;
 
 use omorfos_ui::scrolling::OnBar;
 
-use crate::card::OnCard;
+use crate::card::{About, OnCard};
 use crate::compositor::{Card, Compositor};
 
 /// How far a key scrolls "About", in units of layout, a line being `line`
@@ -43,7 +43,7 @@ impl Compositor {
             .about
             .shown
             .as_mut()
-            .filter(|about| about.tip.is_some());
+            .filter(|about| !about.tooltip().is_empty());
         if let Some(about) = tip.filter(|_| keysym == Keysym::Escape) {
             about.put_tip_away();
             return true;
@@ -84,10 +84,14 @@ impl Compositor {
     /// copies, what it lists goes back to its top, where that is.
     fn about_tab(&mut self, back: bool) {
         let about = self.cards.about.shown.as_mut();
-        let stops = about.as_deref().map_or_default(crate::card::About::stops);
+        let stops = about.as_deref().map_or_default(About::stops);
         let keyed = self.cards.about.walk.tab(&stops, back);
-        if let Some(about) = about.filter(|_| keyed == Some(OnCard::Copy)) {
-            about.list.scroll(f64::NEG_INFINITY);
+        // Onto Copy, what it lists goes back to its top; onto a row cut
+        // short, as far as it must for the row to be in sight.
+        match (about, keyed) {
+            (Some(about), Some(OnCard::Copy)) => about.list.scroll(f64::NEG_INFINITY),
+            (Some(about), Some(OnCard::Row(index))) => about.reveal(index),
+            _ => {}
         }
     }
 
@@ -127,9 +131,11 @@ impl Compositor {
             // menu does; its buttons act as they are let go (ADR 113). The
             // pointer used, the keyboard's ring goes.
             self.cards.about.walk.forget();
-            if let Some(about) = self.cards.about.shown.as_mut() {
-                about.put_tip_away();
-            }
+            self.cards
+                .about
+                .shown
+                .iter_mut()
+                .for_each(About::put_tip_away);
             self.cards.pressing.press(on);
             if on.is_none() && !self.over_about() {
                 self.cards.about.asked = None;
@@ -140,10 +146,10 @@ impl Compositor {
             Some(Card::AboutClose) => self.cards.about.asked = None,
             Some(Card::AboutCopy) => self.copy_about(),
             Some(Card::AboutPage(on)) => {
-                if let Some(about) = self.cards.about.shown.as_mut() {
+                self.cards.about.shown.iter_mut().for_each(|about| {
                     let page = about.list.page();
                     about.list.scroll(if on { page } else { -page });
-                }
+                });
             }
             Some(Card::Notice) | None => {}
         }
@@ -155,9 +161,9 @@ impl Compositor {
         let Some((from, scrolled)) = self.cards.about.dragging else {
             return;
         };
-        if let Some(about) = self.cards.about.shown.as_mut() {
-            about.list.drag(scrolled, f64::from(position.y - from));
-        }
+        let by = f64::from(position.y - from);
+        let shown = self.cards.about.shown.iter_mut();
+        shown.for_each(|about| about.list.drag(scrolled, by));
     }
 
     /// Whether the pointer is on "About".

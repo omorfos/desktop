@@ -1663,10 +1663,19 @@ impl Compositor {
         card.asked = open.then_some(self.pointer_location);
         card.walk.forget();
         if open && !keys {
-            let said = system::said(Path::new("/"), self.monitors());
+            let root = self.cards.about.root.clone();
+            let root = root.unwrap_or_else(|| PathBuf::from("/"));
+            let said = system::said(&root, self.monitors());
             self.cards.about.system = System::of(&said);
             self.cards.about.copied = None;
         }
+    }
+
+    /// Has "About" read what the computer is from under `root`, as from `/`,
+    /// so that what it says is the same on whichever computer it runs, in
+    /// tests.
+    pub fn set_root(&mut self, root: PathBuf) {
+        self.cards.about.root = Some(root);
     }
 
     /// Carries out an action from a key binding or menu entry.

@@ -34,6 +34,16 @@ impl<Look: PartialEq> Dressed<Look> {
         self.worn = Some((look, out, Painted::new(&paint())));
     }
 
+    /// Takes it away, as what it is drawn over goes.
+    pub(crate) fn undress(&mut self) {
+        self.worn = None;
+    }
+
+    /// How it looks, once it is painted.
+    pub(crate) fn look(&self) -> Option<&Look> {
+        self.worn.as_ref().map(|(look, ..)| look)
+    }
+
     /// How far round it its outline reaches, and it, once it is painted.
     pub(crate) fn worn(&self) -> Option<(u32, &Painted)> {
         self.worn.as_ref().map(|(_, out, painted)| (*out, painted))

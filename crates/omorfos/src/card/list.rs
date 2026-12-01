@@ -99,6 +99,19 @@ impl List {
         self.noted = self.scrolled;
     }
 
+    /// Scrolls it no further than it must for `place` on it to be whole in
+    /// its window.
+    pub(crate) fn reveal(&mut self, (_, y, _, high): Area) {
+        let (top, window) = (f64::from(y), f64::from(self.shown.size.height));
+        let foot = top + f64::from(high);
+        let by = if top < self.scrolled {
+            top - self.scrolled
+        } else {
+            (foot - window - self.scrolled).max(0.0)
+        };
+        self.scroll(by);
+    }
+
     /// How far a line of it is, as an arrow scrolls it.
     pub(crate) fn line(&self) -> f64 {
         f64::from(self.line)
