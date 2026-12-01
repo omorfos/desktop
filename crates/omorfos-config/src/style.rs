@@ -295,6 +295,10 @@ pub enum Part {
     /// The version on "About", beside its name, in a small pill (ADR 123):
     /// its box, colour and font.
     AboutVersion,
+    /// The box set into "About" that lists what is someone else's and
+    /// scrolls, where the screen has the room for it (ADR 123): its ground,
+    /// border, corners and padding.
+    AboutBox,
     /// A key on the card of the keys that matter, drawn as a key (#249):
     /// its box, and its name or sign in its colour and font.
     AboutKey,
@@ -315,7 +319,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 84] = [
+    pub const ALL: [Self; 85] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -395,6 +399,7 @@ impl Part {
         Self::AboutItem,
         Self::AboutValue,
         Self::AboutVersion,
+        Self::AboutBox,
         Self::AboutKey,
         Self::Moving,
         Self::MovingDetail,
@@ -486,6 +491,7 @@ impl Part {
             Self::AboutItem => "about-item",
             Self::AboutValue => "about-value",
             Self::AboutVersion => "about-version",
+            Self::AboutBox => "about-box",
             Self::AboutKey => "about-key",
             Self::Moving => "moving",
             Self::MovingDetail => "moving-detail",
@@ -733,6 +739,7 @@ impl Part {
             Self::AboutItem => &const { [ABOUT, node("item")] },
             Self::AboutValue => &const { [ABOUT, node("value")] },
             Self::AboutVersion => &const { [ABOUT, node("version")] },
+            Self::AboutBox => &const { [ABOUT, node("box")] },
             Self::AboutKey => &const { [ABOUT, node("kbd")] },
             Self::Moving => &const { [MOVING] },
             Self::MovingDetail => &const { [MOVING, node("detail")] },
@@ -928,6 +935,7 @@ impl Part {
             | Self::AboutItem
             | Self::AboutValue
             | Self::AboutVersion
+            | Self::AboutBox
             | Self::WelcomeHeading => &const { [] },
         }
     }
@@ -1597,6 +1605,7 @@ mod tests {
                 "about-item",
                 "about-value",
                 "about-version",
+                "about-box",
                 "about-key",
                 "moving",
                 "moving-detail",
@@ -1630,7 +1639,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 84] = [
+    const PATHS: [(Part, &str); 85] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1725,6 +1734,7 @@ mod tests {
         (Part::AboutItem, "dialog.about > item"),
         (Part::AboutValue, "dialog.about > value"),
         (Part::AboutVersion, "dialog.about > version"),
+        (Part::AboutBox, "dialog.about > box"),
         (Part::AboutKey, "dialog.about > kbd"),
         (Part::Moving, "dialog.move"),
         (Part::MovingDetail, "dialog.move > detail"),

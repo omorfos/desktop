@@ -28,6 +28,9 @@
    * at this much of it. */
   --glass-thick-dim: rgba(246, 240, 218, 0.97);
   --shade: rgba(12, 18, 38, 0.08);
+  /* A box set into a card is lighter than its cream: dim words are read on
+   * the cream at no darker a ground. */
+  --sunken: rgba(255, 255, 255, 0.5);
   --button-rim: rgba(12, 18, 38, 0.14);
   --edge: 1px solid rgba(12, 18, 38, 0.1); /* navy, on cream */
 }

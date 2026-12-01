@@ -431,6 +431,7 @@ theme.css desktop > button.offer :hover
 theme.css desktop > separator
 theme.css dialog.about
 theme.css dialog.about :state(closing)
+theme.css dialog.about > box
 theme.css dialog.about > button
 theme.css dialog.about > button :focus
 theme.css dialog.about > button :hover

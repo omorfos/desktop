@@ -324,7 +324,8 @@ and settled then:
     each thing's name at the left, what it is at the right, in a font of
     fixed width, a hairline between rows.
   - **The box is set into the card**, rounded and a little darker than
-    its glass; each credit has its licence at the right of its name, and
+    its glass, or in the light scheme a little lighter, as dim words on
+    its cream are read at 4.5 to 1 on no darker a ground; each credit has its licence at the right of its name, and
     whose it is under them, dim, as `CREDITS.md` says it, which the
     mockup left out and is kept so that the card credits as much as the
     file does.

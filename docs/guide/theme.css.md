@@ -57,6 +57,7 @@ it.
   --glass-rim: rgba(255, 255, 255, 0.06); /* the light along the top */
   --glass-thick-dim: rgba(16, 23, 47, 0.84); /* a titlebar, where focus is elsewhere */
   --shade: rgba(0, 0, 0, 0.16); /* over what scrolls, at an edge with more past it */
+  --sunken: rgba(0, 0, 0, 0.14); /* what is set into a card, as a box that scrolls */
   /* What is the same for everything that floats, and for a window: the
    * hairline round it, and how far what is behind it is blurred where it
    * is glass. The hairline is light that can be seen through, so that it
@@ -870,6 +871,13 @@ dialog.about > button.close:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The box set into "About" that lists what is someone else's and scrolls,
+ * a little darker than its glass (ADR 123). */
+dialog.about > box {
+  padding: 0 12px;
+  background: var(--sunken);
+  border-radius: 10px;
+}
 /* The version beside the name on "About", in a small pill (ADR 123). */
 dialog.about > version {
   padding: 0 8px;
@@ -964,6 +972,9 @@ light:
    * at this much of it. */
   --glass-thick-dim: rgba(246, 240, 218, 0.97);
   --shade: rgba(12, 18, 38, 0.08);
+  /* A box set into a card is lighter than its cream: dim words are read on
+   * the cream at no darker a ground. */
+  --sunken: rgba(255, 255, 255, 0.5);
   --button-rim: rgba(12, 18, 38, 0.14);
   --edge: 1px solid rgba(12, 18, 38, 0.1); /* navy, on cream */
 }
@@ -1131,6 +1142,7 @@ before what is in them.
 | `dialog.about > item` | — |
 | `dialog.about > value` | — |
 | `dialog.about > version` | — |
+| `dialog.about > box` | — |
 | `dialog.about > kbd` | — |
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |

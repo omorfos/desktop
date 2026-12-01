@@ -2028,7 +2028,7 @@ mod tests {
             | Part::Picker
             | Part::Sealed
             | Part::Switcher => Written::Nothing(None),
-            Part::AboutList | Part::AboutShade | Part::AboutItem => {
+            Part::AboutList | Part::AboutShade | Part::AboutItem | Part::AboutBox => {
                 Written::Nothing(Some(Part::About))
             }
             Part::LauncherModes => Written::Nothing(Some(Part::Launcher)),
@@ -2149,6 +2149,18 @@ mod tests {
                     at_worst >= seen,
                     "{which}: {name} in {states:?} at worst: {at_worst:.2} to 1"
                 );
+            }
+        }
+        // What "About" lists in its box, on the box's ground over the card
+        // (ADR 123).
+        let boxed = theme.style(Part::AboutBox, States::NONE).background;
+        for part in [Part::About, Part::AboutDetail, Part::AboutSection] {
+            let text = theme.style(part, States::NONE).color;
+            for behind in [ORDINARY, worst] {
+                let card = ground_of(theme, Part::About, States::NONE, behind);
+                let ratio = text.contrast(over(boxed, card));
+                let name = part.selector();
+                assert!(ratio >= 4.5, "{which}: {name} in the box: {ratio:.2} to 1");
             }
         }
     }
