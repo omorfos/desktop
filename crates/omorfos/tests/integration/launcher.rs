@@ -245,8 +245,9 @@ fn what_is_typed_reaches_the_launcher_and_enter_starts_the_program() {
     let (x, y) = line_in_sight(2, 3);
     assert_eq!(picture.at(x, y), lit());
     // Lens does not match, and the launcher ends under Firefox, with the
-    // line at its foot, 27, and its border and padding, 13 (ADR 123).
-    let foot = y + 56 / 2 + 27 + 13;
+    // line at its foot, 35 with the room of 8 above it, and its border and
+    // padding, 13 (ADR 123).
+    let foot = y + 56 / 2 + 35 + 13;
     assert_eq!(picture.at(x, foot - 2), surface(), "the launcher's foot");
     let below = picture.at(x, foot + 2);
     assert!(![surface(), lit()].contains(&below), "{below:#x}");

@@ -2761,8 +2761,9 @@ mod tests {
         // it, if anything is, the field's margin.
         let (bare, under, wide) = (2 * 13 + 56, 8, 480);
         // And at the foot, when anything is listed, the line that says what
-        // the keys do: a hairline and 9 above a key 17 tall (ADR 123).
-        let foot = 1 + 9 + 17;
+        // the keys do: 8 of room above a hairline and 9 above a key 17 tall
+        // (ADR 123).
+        let foot = 8 + 1 + 9 + 17;
         // Nothing typed, the field alone.
         let mut picker = several();
         picker.fit(&theme, 1080);

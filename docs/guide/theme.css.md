@@ -581,6 +581,7 @@ launcher > modes > button:checked > kbd { color: var(--on-accent); }
  * dim; and a key in it, drawn as a key is on the card of the keys (ADR
  * 123). */
 launcher > legend {
+  margin-top: 8px;
   padding: 9px 12px 0 12px;
   color: var(--text-dim);
   font-size: 9pt;
