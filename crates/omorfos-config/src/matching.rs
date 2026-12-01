@@ -559,7 +559,7 @@ mod tests {
         assert_eq!(
             why_not("notice > separator"),
             "this reaches no element of the desktop; there are `desktop > separator`, \
-             `menu > separator`"
+             `menu > separator`, `launcher > legend > separator`"
         );
         assert_eq!(
             why_not("window > modes"),

@@ -2030,6 +2030,8 @@ mod tests {
             | Part::Switcher => Written::Nothing(None),
             Part::AboutList => Written::Nothing(Some(Part::About)),
             Part::LauncherModes => Written::Nothing(Some(Part::Launcher)),
+            // A faint dot, which sets apart and says nothing.
+            Part::LauncherLegendSeparator => Written::Nothing(Some(Part::LauncherLegend)),
             Part::Titlebar
             | Part::Menu
             | Part::Notice
