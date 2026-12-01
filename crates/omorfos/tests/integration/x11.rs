@@ -1286,6 +1286,130 @@ fn what_a_program_written_for_x11_copies_or_selects_can_be_pasted_by_any_other()
     }
 }
 
+/// Has a program written for X11 take the clipboard and hand `text` to
+/// the first who asks for it as text, answering what forms it comes in
+/// meanwhile, and then no more; or none, if told to `stop` first.
+fn hand_once(
+    program: &RustConnection,
+    window: u32,
+    names: [u32; 3],
+    (text, stop): (&str, &AtomicBool),
+) {
+    let [which, targets, plain] = names;
+    program
+        .set_selection_owner(window, which, x11rb::CURRENT_TIME)
+        .unwrap();
+    program.flush().unwrap();
+    while !stop.load(Ordering::Relaxed) {
+        let Some(event) = program.poll_for_event().unwrap() else {
+            std::thread::sleep(Duration::from_millis(1));
+            continue;
+        };
+        let Told::SelectionRequest(asked) = event else {
+            continue;
+        };
+        let (to, property) = (asked.requestor, asked.property);
+        let handed = asked.target != targets;
+        if handed {
+            program
+                .change_property8(PropMode::REPLACE, to, property, plain, text.as_bytes())
+                .unwrap();
+        } else {
+            let forms = [targets, plain];
+            program
+                .change_property32(PropMode::REPLACE, to, property, AtomEnum::ATOM, &forms)
+                .unwrap();
+        }
+        let answer = SelectionNotifyEvent {
+            response_type: SELECTION_NOTIFY_EVENT,
+            sequence: 0,
+            time: asked.time,
+            requestor: to,
+            selection: asked.selection,
+            target: asked.target,
+            property,
+        };
+        program
+            .send_event(false, to, EventMask::NO_EVENT, answer)
+            .unwrap();
+        program.flush().unwrap();
+        if handed {
+            return;
+        }
+    }
+}
+
+#[test]
+fn a_paste_from_x11_under_way_as_the_window_managers_connection_is_cut_is_finished() {
+    let (mut session, program, _alone) = session_alone();
+    let window = open(&mut session, &program, "xapp", (200, 100), 0x00ff_0000);
+    let names = [selection(false), "TARGETS", "UTF8_STRING"];
+    let names = names.map(|name| atom(&mut session, &program, name));
+    let manager = atom(&mut session, &program, "WM_S0");
+    // More than a pipe holds, so that most of it is still to be written to
+    // the program pasting it once the connection is cut.
+    let text = "x".repeat(1 << 20);
+    let stop = AtomicBool::new(false);
+
+    std::thread::scope(|scope| {
+        let handing = scope.spawn(|| hand_once(&program, window, names, (&text, &stop)));
+        let _stopping = Stopping(&stop);
+        let mut client = session.connect();
+        session.open(&mut client, "app", (50, 50), GREEN);
+        until(&mut session, &mut client, |_, client| {
+            offered(client, false)
+        });
+        let mut pipe = client.paste().unwrap();
+        until(&mut session, &mut client, |_, _| handing.is_finished());
+        // Under way: some of it written, without the pipe being read, and
+        // the rest waiting to be.
+        let readable = |pipe: &std::io::PipeReader| {
+            let mut ready = [rustix::event::PollFd::new(
+                pipe,
+                rustix::event::PollFlags::IN,
+            )];
+            let none = rustix::event::Timespec::default();
+            rustix::event::poll(&mut ready, Some(&none)).unwrap() > 0
+        };
+        wait(&mut session, |_| readable(&pipe));
+
+        // The manager's connection cut, as any program may cut it, and its
+        // X server ended and another started, as when nothing is pasted.
+        let before = server(&session);
+        meanwhile(&mut session, || {
+            let owner = program.get_selection_owner(manager).unwrap();
+            let owner = owner.reply().unwrap().owner;
+            program.kill_client(owner).unwrap();
+            program.flush().unwrap();
+        });
+        wait(&mut session, |session| {
+            let now = server(session);
+            now.is_some() && now != before
+        });
+
+        // What had come from the X server is written all the same, to the
+        // end. Read here, as the session goes on, without waiting: a read
+        // that waited would wait for good where the writing had stopped.
+        rustix::fs::fcntl_setfl(&pipe, rustix::fs::OFlags::NONBLOCK).unwrap();
+        let (mut pasted, mut ended) = (0, false);
+        let mut read = vec![0; 1 << 16];
+        for _ in 0..5000 {
+            match pipe.read(&mut read) {
+                Ok(0) => {
+                    ended = true;
+                    break;
+                }
+                Ok(count) => pasted += count,
+                Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock),
+            }
+            session.step();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(ended, "the end was never written");
+        assert_eq!(pasted, text.len());
+    });
+}
+
 /// Has a program that [`hold`]s what it copied let go of it once dropped,
 /// as when a test fails, so that the test ends.
 struct Stopping<'a>(&'a AtomicBool);

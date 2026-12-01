@@ -3187,8 +3187,9 @@ was a pull request of its own, built and tested before it was merged:
       ([finding 14](reviews/2026-11-22-the-whole-tree-again.md#14-three-fixes-since-19-november-are-run-by-the-tests-and-held-by-none)):
       the decoration rule for a program that names itself late, the
       keypad's Enter in "About" and the relay's socket that is not one
-      are held now (#78). Left: whether the manager of an X server is
-      kept once its connection is cut (`lost`) needs its test, and
+      are held now (#78); and the manager of an X server kept once its
+      connection is cut (`lost`), by a paste from X11 under way as it is
+      cut, which without it ends the compositor (#286). Left:
       `super_as_ctrl` on the welcome card is in a part no test runs.
 - [x] Low: four documents no longer so ([finding 15](reviews/2026-11-22-the-whole-tree-again.md#15-four-documents-said-what-is-no-longer-so)): the roadmap's items asked
       of Smithay and the PipeWire bindings, ADR 11, `OutputScale::Auto`'s
