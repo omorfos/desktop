@@ -62,6 +62,25 @@ a known gap.
   translated. Press Up from the field: the line says Go to mode, Move
   and Back.
 
+- **The cards drawn anew (#277, ADR 123, step 6).** Open "About" from
+  the root menu: the mark in the middle at the top, under it omorfos with
+  its version beside it, and the licence; a red bead with a cross in the
+  top left corner, shown whether or not the pointer is on the card,
+  which closes it as it is let go; a small Copy at the right of This
+  computer, which scrolls away with it and copies only where it is seen;
+  and at the foot "[Esc], or a click outside, puts it away", Esc in a
+  box. With `appearance: { buttons: right }` the bead is at the top
+  right; with `key_names: words` the foot says "Escape, or ...", no box;
+  in the light scheme the bead is a darker red. Press Tab: a ring of the
+  accent round the bead, then Copy, then the list, and round; Shift+Tab
+  goes back; Enter or space presses what is ringed; a click takes the
+  ring away. The card of the keys (`Super+Shift+/`) has the same bead,
+  heading in the middle, foot and Tab, without Copy. Open the welcome
+  card (`show_welcome`): the heading of each step in the middle, the
+  same bead closing it as Skip does, and at the foot the dots, those
+  done filled, the one shown a wider pill of the accent, those to come
+  hollow.
+
 - **The modes over the launcher (#277, ADR 123, step 5).** Open the
   launcher and leave the pointer where it is: no modes. Move it over the
   launcher: a pill of glass 8 over its top, in the middle, All lit,
@@ -1580,7 +1599,7 @@ the first than on the last.
             the cards' line at their foot comes with their step.
       - [x] The modes on glass of their own over the launcher, and Up
             from the field.
-      - [ ] The cards: their heads centred, the button that closes,
+      - [x] The cards: their heads centred, the button that closes,
             Copy on its heading, their foot, the welcome card's steps,
             and Tab.
 - [ ] A question's button as tall as its words everywhere, as the
