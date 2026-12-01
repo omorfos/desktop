@@ -7,7 +7,7 @@
 //! code runs on a GPU and in tests, and it only happens when what is drawn
 //! changes, not every frame.
 
-use omorfos_config::{Color, Edges, Font, Line, Part, State, States, Style, Theme};
+use omorfos_config::{Color, Edges, Font, KeyNames, Line, Part, State, States, Style, Theme};
 use omorfos_core::{Button, Decoration, Item, Keycap, Mark, Menu, Panel, Side, SwitcherLayout};
 use omorfos_i18n::{Value, Words};
 use omorfos_ui::{Area, Image, inset};
@@ -561,7 +561,7 @@ impl Head<'_> {
 /// says how it is put away.
 pub(crate) fn about_head(theme: &Theme, head: &Head<'_>) -> u32 {
     let style = theme.style(Part::About, States::NONE);
-    style.inset().down() + head.tall(theme) + ABOUT_GAP + about_row(theme)
+    style.inset().down() + head.tall(theme) + ABOUT_GAP + about_foot_tall(theme)
 }
 
 /// A line of what "About" lists: what is first on it, in its part; then
@@ -869,7 +869,7 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
 /// away too, and a press beside it, as its foot says.
 pub(crate) fn about(
     (text, words): (&mut Text, &Words),
-    theme: &Theme,
+    (theme, named): (&Theme, KeyNames),
     head: &Head<'_>,
     (width, list, scale): (u32, u32, Scale),
 ) -> (Canvas, Area) {
@@ -900,22 +900,81 @@ pub(crate) fn about(
     }
     let size = head.tall(theme).cast_signed();
     let below = (left, top + size + ABOUT_GAP.cast_signed(), room, list);
-    let help = words.say("put-away", &[]);
-    let (ink, font) = (
-        theme.style(Part::AboutDetail, States::NONE).color,
-        theme.font(Part::AboutDetail, States::NONE),
-    );
-    let wide = text.measure(&help, font).min(room);
-    let across = left + (room - wide).cast_signed() / 2;
     let under = below.1 + list.cast_signed();
-    text.draw(
-        &mut canvas,
-        &help,
-        (across, under, wide, about_row(theme)),
-        ink,
-        font,
+    about_foot(
+        (&mut canvas, text, words),
+        theme,
+        named,
+        (left, under, room),
     );
     (canvas, below)
+}
+
+/// What is pressed to put a card away, as it is printed on the key, drawn
+/// as a key; and its name, where keys are named.
+const ESCAPE: (&str, &str) = ("Esc", "Escape");
+
+/// How tall the line at a card's foot is: a line of "About", or of the
+/// line's own words, or the key drawn in it, whichever is tallest.
+fn about_foot_tall(theme: &Theme) -> u32 {
+    let legend = theme.font(Part::AboutLegend, States::NONE).line();
+    let key = theme.style(Part::AboutLegendKey, States::NONE);
+    let keyed = theme.font(Part::AboutLegendKey, States::NONE).line() + key.inset().down();
+    about_row(theme).max(legend).max(keyed)
+}
+
+/// Draws the line at a card's foot on `canvas`, from `top`, in the middle
+/// of `room` across from `left`, faint: how it is put away, Escape drawn
+/// as a key in it where keys are drawn by their signs, `named` as
+/// `appearance.key_names` has it, or written as its name where they are
+/// named (ADR 123); cut short where it is wider than the room.
+fn about_foot(
+    (canvas, text, words): (&mut Canvas, &mut Text, &Words),
+    theme: &Theme,
+    named: KeyNames,
+    (left, top, room): (i32, i32, u32),
+) {
+    let (legend, font) = (
+        theme.style(Part::AboutLegend, States::NONE),
+        theme.font(Part::AboutLegend, States::NONE),
+    );
+    let (key, key_font) = (
+        theme.style(Part::AboutLegendKey, States::NONE),
+        theme.font(Part::AboutLegendKey, States::NONE),
+    );
+    let (before, keyed, after) = match named {
+        KeyNames::Words => {
+            let said = words.say("put-away", &[("key", Value::Words(ESCAPE.1))]);
+            (said, None, String::new())
+        }
+        KeyNames::Signs => {
+            let (before, after) = words.say_around_key("put-away");
+            (before, Some(ESCAPE.0), after)
+        }
+    };
+    let boxed = keyed.map_or(0, |cap| text.measure(cap, key_font) + key.inset().across());
+    let (first, last) = (text.measure(&before, font), text.measure(&after, font));
+    let whole = first + boxed + last;
+    let end = left.saturating_add_unsigned(room);
+    let mut at = left + (room.saturating_sub(whole) / 2).cast_signed();
+    let tall = about_foot_tall(theme);
+    // Each part of it as far as there is room, and no further.
+    let put = |at: i32, wide: u32| (at, wide.min(end.saturating_sub(at).max(0).unsigned_abs()));
+    let (x, wide) = put(at, first);
+    text.draw(canvas, &before, (x, top, wide, tall), legend.color, font);
+    at = at.saturating_add_unsigned(first);
+    // Escape, drawn as a key, where keys are drawn by their signs.
+    if let Some(cap) = keyed {
+        let (x, wide) = put(at, boxed);
+        let high = key_font.line() + key.inset().down();
+        let down = top + (tall.saturating_sub(high) / 2).cast_signed();
+        let area = (x, down, wide, high);
+        canvas.draw_box(area, &key);
+        text.draw(canvas, cap, inset(area, key.inset()), key.color, key_font);
+    }
+    at = at.saturating_add_unsigned(boxed);
+    let (x, wide) = put(at, last);
+    text.draw(canvas, &after, (x, top, wide, tall), legend.color, font);
 }
 
 /// Draws "About"'s own head on `canvas`, inside its padding from `left`
@@ -1732,7 +1791,8 @@ mod tests {
     fn large_cards() -> Theme {
         Theme::parse(
             "dialog.about, dialog.about > heading, dialog.about > detail,\n\
-             dialog.about > kbd { font-size: 40pt }",
+             dialog.about > kbd, dialog.about > legend,\n\
+             dialog.about > legend > kbd { font-size: 40pt }",
         )
         .unwrap()
     }
@@ -1747,22 +1807,33 @@ mod tests {
         let (width, row) = (900, about_row(&large));
         let across = left..width - right;
         let heading = large.font(Part::AboutHeading, States::NONE);
-        let detail = large.font(Part::AboutDetail, States::NONE);
-        // The keys card's heading, and the line at the foot under it.
+        // The keys card's heading, and the line at the foot under it, its
+        // key named.
         let titled = Head::Titled(TALL);
-        let (canvas, ..) = about((&mut text, &words), &large, &titled, (width, 0, Scale::ONE));
+        let (canvas, ..) = about(
+            (&mut text, &words),
+            (&large, KeyNames::Words),
+            &titled,
+            (width, 0, Scale::ONE),
+        );
         let ground = canvas.at(width - right - 1, top);
         let band = |from: u32| (from..from + row, across.clone());
         assert!(inked_rows(&canvas, ground, band(top)) + 2 >= rows_alone(TALL, heading));
-        let foot = canvas.height() - style.inset().bottom - row;
-        let help = words.say("put-away", &[]);
-        assert!(inked_rows(&canvas, ground, band(foot)) + 2 >= rows_alone(&help, detail));
+        let foot = canvas.height() - style.inset().bottom - about_foot_tall(&large);
+        let help = words.say("put-away", &[("key", Value::Words(ESCAPE.1))]);
+        let legend = large.font(Part::AboutLegend, States::NONE);
+        assert!(inked_rows(&canvas, ground, band(foot)) + 2 >= rows_alone(&help, legend));
         // "About"'s name, on the first of its two lines under the mark.
         let head = Head::About {
             mark: &[],
             version: "0.1.0",
         };
-        let (canvas, ..) = about((&mut text, &words), &large, &head, (width, 0, Scale::ONE));
+        let (canvas, ..) = about(
+            (&mut text, &words),
+            (&large, KeyNames::Signs),
+            &head,
+            (width, 0, Scale::ONE),
+        );
         let under = top + ABOUT_MARK + UNDER_MARK;
         let name = (under..under + row, across);
         let named = inked_rows(&canvas, ground, name);
@@ -1918,7 +1989,7 @@ mod tests {
 
         // A key drawn as a key: its words whole in its box, and its sign
         // in the middle of its box, however tall the box is.
-        let naming = bridge::KeyWords::new(omorfos_config::KeyNames::Signs, &words);
+        let naming = bridge::KeyWords::new(KeyNames::Signs, &words);
         let groups = [(
             omorfos_config::matter::Group::Programs,
             vec![("Super+J".to_owned(), "keys-terminal")],
@@ -2034,7 +2105,12 @@ mod tests {
             mark: std::slice::from_ref(&mark),
             version: "0.1.0",
         };
-        let (canvas, ..) = about((&mut text, &words), &theme, &head, (width, 0, Scale::ONE));
+        let (canvas, ..) = about(
+            (&mut text, &words),
+            (&theme, KeyNames::Signs),
+            &head,
+            (width, 0, Scale::ONE),
+        );
         let ground = canvas.at(left, top);
         let any = |pixel| pixel != ground;
         // The mark at the top, in the middle, as wide as it is.
@@ -2057,7 +2133,12 @@ mod tests {
         assert!(licence.abs_diff(middle) <= 4, "{licence} round {middle}");
         // The heading of the keys that matter, alone, in the middle.
         let titled = Head::Titled("The keys that matter");
-        let (canvas, ..) = about((&mut text, &words), &theme, &titled, (width, 0, Scale::ONE));
+        let (canvas, ..) = about(
+            (&mut text, &words),
+            (&theme, KeyNames::Signs),
+            &titled,
+            (width, 0, Scale::ONE),
+        );
         let heading = spread(&canvas, top, &any);
         let heading = heading.0.midpoint(heading.1);
         assert!(heading.abs_diff(middle) <= 4, "{heading} round {middle}");

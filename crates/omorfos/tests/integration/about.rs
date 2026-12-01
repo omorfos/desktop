@@ -275,6 +275,69 @@ fn the_bead_that_closes_about_follows_a_titlebars_buttons_and_the_scheme() {
     assert_eq!(inked_with(&mut session, 0xffc4_303a), [], "put away");
 }
 
+/// The colour the key in the line at "About"'s foot is given here, and a
+/// theme that gives it that, on glass with nothing behind it.
+const KEY: u32 = 0xffff_00ff;
+const KEYED: &str = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                     dialog.about > legend > kbd { background: #ff00ff; }\n";
+
+/// Where in the line at "About"'s foot its key is drawn, across, if it is:
+/// "About" is as tall as the screen lets it be, 12 units from its foot,
+/// and the line is 20 tall inside its border and padding of 21.
+fn keyed(session: &mut Session) -> Vec<i32> {
+    let screen = session.draw();
+    let foot = HEIGHT - 12 - 21 - 20..HEIGHT - 12 - 21;
+    let keyed = (0..WIDTH).filter(|&x| foot.clone().any(|y| screen.at(x, y) == KEY));
+    keyed.collect()
+}
+
+#[test]
+fn the_line_at_abouts_foot_draws_escape_as_a_key_or_names_it_as_keys_are_named() {
+    let mut session = Session::with_config(&[("theme.css", KEYED)]);
+    about(&mut session);
+    // By its sign, as keys are by default: Escape in a box, at the start
+    // of the line, which is in the middle.
+    let key = keyed(&mut session);
+    assert!(key.len() > 10, "a box: {key:?}");
+    let screen = session.draw();
+    let foot = HEIGHT - 12 - 21 - 10;
+    let ground = screen.at(12 + 21 + 2, foot);
+    let line: Vec<i32> = (12 + 21..WIDTH - 12 - 21)
+        .filter(|&x| screen.at(x, foot) != ground)
+        .collect();
+    let middle = line[0].midpoint(line[line.len() - 1]);
+    assert!(middle.abs_diff(WIDTH / 2) <= 4, "{middle}");
+    assert!(
+        key[0].abs_diff(line[0]) <= 1,
+        "the key first: {key:?} {line:?}"
+    );
+    // Keys named, it is written in the words, with no box: as soon as the
+    // setting changes, while it is shown.
+    session.write_config("config.yaml", "appearance: { key_names: words }\n");
+    session.eventually(|session| {
+        session.settle();
+        keyed(session).is_empty()
+    });
+}
+
+#[test]
+fn in_polish_the_key_in_the_line_at_abouts_foot_stands_where_polish_puts_it() {
+    let mut session = Session::with_config(&[("theme.css", KEYED)]);
+    session.compositor_mut().set_languages(&["pl".to_owned()]);
+    about(&mut session);
+    // "Naciśnij", before it.
+    let key = keyed(&mut session);
+    assert!(key.len() > 10, "a box: {key:?}");
+    let screen = session.draw();
+    let foot = HEIGHT - 12 - 21 - 10;
+    let ground = screen.at(12 + 21 + 2, foot);
+    let first = (12 + 21..WIDTH - 12 - 21).find(|&x| screen.at(x, foot) != ground);
+    assert!(
+        first.is_some_and(|first| first + 20 < key[0]),
+        "{first:?} {key:?}"
+    );
+}
+
 #[test]
 fn a_press_on_the_bead_puts_about_away_as_it_is_let_go_there_and_not_off_it() {
     let mut session = unblurred();

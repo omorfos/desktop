@@ -3404,6 +3404,7 @@ impl Compositor {
                 && about.within == within
                 && about.scale == scale
                 && about.side == config.general.appearance.buttons
+                && about.named == config.general.appearance.key_names
                 && shows(about)
         });
         self.cards.about.shown = match (current, wanted) {
@@ -3421,7 +3422,8 @@ impl Compositor {
                 } else {
                     Shows::About(&self.cards.about.system)
                 };
-                let what = (theme, scheme, shows, side);
+                let named = config.general.appearance.key_names;
+                let what = (theme, scheme, shows, (side, named));
                 let mut about = About::paint(tools, what, within, scale);
                 about.scroll(scrolled);
                 Some(about)
@@ -5855,6 +5857,9 @@ pub(crate) struct About {
     bead: Option<(Style, u32, Painted)>,
     /// The side a titlebar's buttons stand.
     side: ButtonSide,
+    /// How keys were named as it was painted: Escape, in the line at its
+    /// foot, by the sign printed on it or by its name (ADR 123).
+    named: KeyNames,
     shadow: Option<Shadowing>,
     /// The button that copies, drawn apart, as it changes: how it looked,
     /// and how much of its tick there was, when it was last painted.
@@ -5869,7 +5874,12 @@ pub(crate) struct About {
 impl About {
     fn paint(
         (text, shades, words, icons): (&mut Text, &mut Shades, &Words, &mut WindowIcons),
-        (theme, scheme, content, buttons): (&Theme, Scheme, Shows<'_>, ButtonSide),
+        (theme, scheme, content, (buttons, named)): (
+            &Theme,
+            Scheme,
+            Shows<'_>,
+            (ButtonSide, KeyNames),
+        ),
         within: Rectangle<i32, Logical>,
         scale: Scale,
     ) -> Self {
@@ -5924,7 +5934,7 @@ impl About {
         let room = tallest.saturating_sub(paint::about_head(theme, &head));
         let length = list.units().1.min(room);
         let looks = (width, length, scale);
-        let (canvas, shown) = paint::about((text, words), theme, &head, looks);
+        let (canvas, shown) = paint::about((text, words), (theme, named), &head, looks);
         let (across, down) = canvas.units();
         let left = wide.saturating_sub(across) / 2;
         let top = high.saturating_sub(down) / 2;
@@ -5956,6 +5966,7 @@ impl About {
             close: (on(pressed), bead),
             bead: None,
             side: buttons,
+            named,
             shadow: shades.cast(&style, scale, placed, None),
             button: None,
             list: Painted::new(&list),
