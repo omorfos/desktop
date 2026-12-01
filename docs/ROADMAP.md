@@ -25,6 +25,17 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **"About", keys and the welcome card's heading (#277).** Build with
+  `make nightly` and open "About": the pill beside omorfos says
+  `nightly-` and the commit, where it said "Version 0.1.0"; a package
+  built from a release's tag says the version alone. Its credits: each
+  name whole, its licence wrapped in the column at its right, and whose
+  it is wrapped under them, nothing cut. The card of the keys, the
+  welcome card's keys and the launcher's foot: every key of one letter,
+  digit or sign as wide as any other, what is on it in its middle; the
+  key that switches a program's windows shows `` ` ``, not "Grave". The
+  welcome card: room under each step's heading before what it shows.
+
 - **`omorfosctl` on Tab (#248, ADR 124).** After `sudo make install`, in a
   new bash, zsh and fish each: `omorfosctl ` and Tab offers its commands
   and options, zsh and fish each with what it does;
@@ -45,153 +56,6 @@ a known gap.
   would be: the pointer shows it can be dragged, and nothing is drawn;
   drag it, and the window above grows or shrinks with it. Fill all four
   parts: every line is drawn whole, as before.
-
-- **The line at the launcher's foot (#277, ADR 123, step 4).** Open
-  the launcher: with nothing typed, there is no line at its foot. Type
-  `f`: under a hairline, Enter's key and Open, the key down and Move,
-  Esc and Clear, and at the right how many are found; press Down, and the
-  keys up and down and Move. Type a sum,
-  `6*7`: Enter's key says Copy the answer. Type `zzz`: Esc and Clear
-  alone, and 0 found. Open the programs' grid (`Super+1`): the four
-  arrows and Move, Esc and Back to all, and how many programs there are;
-  type a letter, and the key down alone, as Left and Right move in what
-  is typed.
-  With `appearance: { key_names: words }` the keys are written in the
-  words, Enter, Down, Escape, with no boxes; in Polish the arrows are
-  said in Polish, and the rest of the line in English until it is
-  translated. Press Up from the field: the line says Go to mode, Move
-  and Back.
-
-- **The cards and the launcher after the addendum (#277, ADR 123's
-  addendum).** Open "About" on a screen of 1080 or so: This computer
-  stays still, a row for each kind of thing, what it is at the right in
-  a font of fixed width, a hairline over each row; under it the credits
-  in a rounded box a little darker than the card, each licence at the
-  right of its name; the version in a small pill beside omorfos. Scroll
-  the box: a shade grows at its top as it leaves its start, and the one
-  at its foot goes as it reaches its end; a thin bar at its right while
-  the pointer is over it and for a second after it is scrolled, by the
-  wheel or the keys. On a screen of 540 or with text twice the size, the
-  box goes and the whole list scrolls as one, the mark kept as long as a
-  few lines are left. The card of the keys: what each key does at the
-  left, its keys at the right. The welcome card: its dots under each
-  step, its foot the put-away line at the left with Back and Next at the
-  right, its headings bold.
-  Every card's foot line at its left under a hairline. In the launcher:
-  the top hit larger, icon 48 and its name bold; keys in one quiet look
-  everywhere; faint dots between the foot's things, the count in a font
-  of fixed width; Esc as a key at the field's end, which a click
-  presses. In the light scheme the box is a little lighter than the card,
-  not darker, as dim words on cream are read on no darker a ground: judge
-  whether it still reads as set into the card.
-
-- **The three cards after their review (#277).** With text twice the
-  size (`* { font-size: 22pt }` in `theme.css`), open the card of the
-  keys: a row cut short shows all of itself under the pointer, and Tab
-  rings it. The line at each card's foot wraps rather than being cut, in
-  Polish too, where Back reads "Wstecz" whole. On the welcome card: the
-  keys step's rows and a picture's name cut short show whole the same
-  way; the rows of applications are each a whole row; the picture in use
-  has a tick in its corner, the ring only where the keyboard is; the mark
-  is light in the light scheme. From the welcome card, "See every key"
-  opens the card of the keys over it, and the arrows move nothing under
-  it. On the welcome card press the terminal's key: the terminal opens
-  and takes what is typed, the card behind it; click the card, or
-  `show_welcome`, to bring it back at its step. On a screen 1366×768 at
-  scale 2, or text twice the size, the card is as wide as the screen
-  allows, Tab to Next moves it up to show Next, and the wheel scrolls it.
-  A choice refused in Polish (`appearance: { accent: teal }` written on
-  one line, then choose Light) says why in Polish.
-
-- **The welcome card the compositor's (#277, ADR 126).** Log in with
-  the state directory's `omorfos/welcomed` taken away: the card in the
-  middle, on the same glass and in the same corners as "About", 740
-  wide. Move over Back and Next: each lit under the pointer, the
-  pointer a hand, and none left lit once the pointer is off the card.
-  Tab: the bead ringed first, its ring inside the card's corner, then
-  the choices and the buttons; a click takes the ring away, and no ring
-  shows until a key moves it. The keys step: each key drawn as a key at
-  the right of what it does, as on the card of the keys, with the key
-  that shows them all. The wallpapers: each with its name under it,
-  rounded within its ring; Up and Down go a row at a time. Choose Light:
-  the desktop behind changes at once. With text twice the size, the note
-  under the applications wraps rather than being cut. A click beside the
-  card puts it away, reaching no window; log in again: it is not shown,
-  and `show_welcome` shows it all the same. `omorfos-welcome` is gone.
-
-- **The cards drawn anew (#277, ADR 123, step 6).** Open "About" from
-  the root menu: the mark in the middle at the top, under it omorfos with
-  its version beside it, and the licence; a red bead with a cross in the
-  top left corner, shown whether or not the pointer is on the card,
-  which closes it as it is let go; a small Copy at the right of This
-  computer, which scrolls away with it and copies only where it is seen;
-  and at the foot "[Esc], or a click outside, puts it away", Esc in a
-  box. With `appearance: { buttons: right }` the bead is at the top
-  right; with `key_names: words` the foot says "Escape, or ...", no box;
-  in the light scheme the bead is a darker red. Press Tab: a ring of the
-  accent round the bead, then Copy, then the list, and round; Shift+Tab
-  goes back; Enter or space presses what is ringed; a click takes the
-  ring away. The card of the keys (`Super+Shift+/`) has the same bead,
-  heading in the middle, foot and Tab, without Copy. Open the welcome
-  card (`show_welcome`): the heading of each step in the middle, the
-  same bead closing it, and at the foot the dots, those
-  done filled, the one shown a wider pill of the accent, those to come
-  hollow.
-
-- **The modes over the launcher (#277, ADR 123, step 5).** Open the
-  launcher and leave the pointer where it is: no modes. Move it over the
-  launcher: a pill of glass 8 over its top, in the middle, All lit,
-  Programs with its key; the launcher no taller, and they stay as you
-  type. Move up across the gap onto them: they stay, and the mode under
-  the pointer is tinted; a click goes to it, keeping what is typed. Move
-  off both: they go after about a third of a second, fading. A click in
-  the gap closes the launcher. Press Up from the field: the modes with a
-  ring round the one shown, Left and Right move it, Enter goes, Escape
-  and Down go back; Up held through the list stops at the field. With
-  two screens, open it on one, move the pointer to the other and press
-  Up: the modes are over the launcher, not under the pointer. At scale 2
-  on a small screen, no modes, and Up does nothing.
-
-- **The row lit, and the key of Enter (#277, ADR 123, step 3).** Open
-  the launcher and type `f`: the top hit is outlined in the accent, with
-  the key of Enter, a box with the sign of Enter, at its right end, and
-  no other row has it. Press Down twice: the second row is lit by a faint
-  tint of the accent and a ring of it inside its edge, its name and what
-  it says in the ordinary text colour, a program's icon in its own
-  colours; the key of Enter has gone to it, and the top hit has lost its
-  outline. Press Up and Down quickly: the tint and the ring slide from
-  row to row together, with no second ring left on a row. Open the
-  programs' grid (`Super+1`) and point at a tile: it is lit the same.
-  With `appearance: { key_names: words }` the key says Enter. Try the
-  blue and the purple accents over a white window: the ring is still
-  plain against its tint. A row of a menu while it is pressed is a little
-  fainter than it was, as the tint is.
-
-- **One heading for a section (#277, ADR 123, step 2).** Open the
-  launcher and type `f`: Top hit and Programs are small, dim and a little
-  heavy, not in capitals; Programs has clearly more room above it than
-  below, so that it reads as the head of the rows under it; Top hit sits
-  close under the field. Type enough that the list scrolls, and scroll
-  it a line at a time with the wheel: with Programs at the top of the
-  list, it sits as close under the field as Top hit does, and the
-  launcher is as tall as with Top hit there; with a row at the top and
-  Programs under it, the launcher is 12 taller, gliding to it, as it
-  grows with what is in sight. Say whether that is too much. Open
-  "About": This computer, Built in and the rest are headed the same,
-  each set apart from what is above it by the room over its heading.
-  The card of the keys (`Super+?`) the same for its groups.
-
-- **Text too large for a row makes it taller (#277, ADR 123, step 1).**
-  Put `* { font-size: 22pt; }` in `theme.css`. Open the launcher and
-  type `f`: the field, the headings Top hit and Programs, and each row's
-  name and what is said under it are whole, none cut at its top or foot,
-  and the launcher is taller for it; point at it with nothing typed: the
-  modes' names and their digits are whole. Open "About" from the root
-  menu: its name, version and licence beside the mark, what the computer
-  is, and the line at its foot are whole, and Down scrolls it by a line
-  of the larger text. The card of the keys (`Super+?`) the same, each
-  key's box tall enough for its words. Take the line out: everything is
-  as it was, but a mode's digit, whose chip is 3 taller.
 
 - **Workspaces put in another order (#242, ADR 121).** With
   `workspaces: [web, code, chat]` and a window on each, open the
