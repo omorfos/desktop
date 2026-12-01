@@ -396,7 +396,7 @@ impl About {
     /// what it lists scrolls; or takes it away.
     fn dress_bar(&mut self, style: Option<Style>) {
         let (list, window) = (self.list.height(), self.shown.size.height);
-        let tall = cards::scrollbar(0.0, list, window).map(|(_, tall)| tall);
+        let tall = omorfos_ui::scrolling::scrollbar(0.0, list, window).map(|(_, tall)| tall);
         let Some((style, tall)) = style.zip(tall) else {
             self.bar = None;
             return;
@@ -530,7 +530,7 @@ impl About {
             let window = shown.size.height;
             let hidden = self.list.height().saturating_sub(window);
             let room = window.saturating_sub(*tall);
-            let down = cards::scrollbar_down(self.scrolled, hidden, room);
+            let down = omorfos_ui::scrolling::scrollbar_down(self.scrolled, hidden, room);
             let left = shown.origin.x + (shown.size.width + SCROLLBAR_OUT).cast_signed();
             let corner = Point::<i32, Logical>::from((left, shown.origin.y + down.cast_signed()));
             bar.element(renderer, corner.to_f64(), view, opacity)
@@ -540,7 +540,8 @@ impl About {
         // as far as it is scrolled from that edge.
         let (top, foot, depth) = &self.shades;
         let hidden = self.list.height().saturating_sub(shown.size.height);
-        let shared = cards::shade_share(self.scrolled, f64::from(hidden), f64::from(*depth));
+        let shared =
+            omorfos_ui::scrolling::shade_share(self.scrolled, f64::from(hidden), f64::from(*depth));
         let under = shown.origin.y + shown.size.height.saturating_sub(*depth).cast_signed();
         let edges = [(top, shared.0, shown.origin.y), (foot, shared.1, under)];
         for (shade, share, y) in edges.into_iter().filter(|(_, share, _)| *share > 0.0) {

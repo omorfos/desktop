@@ -19,6 +19,7 @@ mod motion;
 pub mod pressing;
 pub mod question;
 mod scale;
+pub mod scrolling;
 mod shadow;
 mod tooltip;
 
