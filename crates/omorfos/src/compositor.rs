@@ -150,6 +150,7 @@ use crate::surfaces;
 use crate::switcher::Switch;
 use crate::system;
 use crate::tiles::Lines;
+use crate::tips::Tip;
 use crate::typing::Typing;
 use crate::versions::{InUse, Own, Versions};
 use crate::x11::{Focus, Placed, Role, X11};
@@ -3964,9 +3965,8 @@ impl Compositor {
         // On the mark, or on its tooltip or between them, it stays.
         let kept = |head: &&Head| {
             let held = had.as_ref().filter(|note| note.output == head.output);
-            let reach = held.map(|note| note.reach.to_f64());
             self.mark_area(&head.output).to_f64().contains(point)
-                || reach.is_some_and(|reach| reach.contains(point))
+                || held.is_some_and(|note| note.tip.keeps(point))
         };
         let mut under = marked.filter(kept);
         let found = under.next();
@@ -3986,30 +3986,16 @@ impl Compositor {
         });
         let theme = &self.store.current().theme;
         self.hover.mark = wanted.map(|(output, says, scale, mark)| {
-            let same =
-                |note: &MarkNote| note.says == says && note.scale == scale && note.theme == *theme;
+            let same = |note: &MarkNote| note.tip.same(&says, scale, theme);
             had.filter(same).unwrap_or_else(|| {
-                let canvas = omorfos_ui::tooltip(&mut self.text, theme, &says, scale);
-                let (width, height) = canvas.units();
                 // Under the mark, at its right.
-                let left = mark.loc.x + mark.size.w - width.cast_signed();
-                let top = mark.loc.y + mark.size.h + 4;
-                let style = theme.style(Part::Tooltip, States::NONE);
-                let area = (left, top, width, height);
-                let shadow = self.animation.shades.cast(&style, scale, area, None);
-                MarkNote {
-                    shadow,
-                    output,
-                    says,
-                    scale,
-                    theme: theme.clone(),
-                    area: Rect::new(DomainPoint::new(left, top), DomainSize::new(width, height)),
-                    reach: mark.merge(Rectangle::new(
-                        (left, top).into(),
-                        (width.cast_signed(), height.cast_signed()).into(),
-                    )),
-                    pixels: Painted::new(&canvas),
-                }
+                let under = |(width, _): (u32, u32)| {
+                    let left = mark.loc.x + mark.size.w - width.cast_signed();
+                    (left, mark.loc.y + mark.size.h + 4)
+                };
+                let tools = (&mut self.text, &mut self.animation.shades);
+                let tip = Tip::new(tools, (theme, scale), says, (mark, under));
+                MarkNote { output, tip }
             })
         });
     }
@@ -4030,7 +4016,7 @@ impl Compositor {
         self.hover
             .mark
             .as_ref()
-            .map_or(&[], |note| note.says.as_slice())
+            .map_or(&[], |note| note.tip.says.as_slice())
     }
 
     /// Draws `elements` over `behind` straight into each buffer of the
@@ -4335,25 +4321,16 @@ impl Compositor {
             .mark
             .as_ref()
             .filter(|note| note.output == *output);
-        let mut glass = None;
-        if let Some(note) = tooltip {
-            let at = Point::<i32, Logical>::from((note.area.origin.x, note.area.origin.y));
-            elements.extend(note.pixels.element(renderer, at.to_f64(), view, 1.0));
-            // Its glass, if the theme makes it glass, is under it.
-            let style = self.config().theme.style(Part::Tooltip, States::NONE);
-            let size = Size::from((
-                note.area.size.width.cast_signed(),
-                note.area.size.height.cast_signed(),
-            ));
-            let place = (Rectangle::new(at, size), view);
-            let key = glass::key(&"the mark's tooltip");
-            glass = Pane::of(&style, place, (key, elements.len(), 0), 1.0);
-        }
+        // Its glass, if the theme makes it glass, is under it.
+        let glass = tooltip.and_then(|note| {
+            note.tip
+                .element(renderer, view, "the mark's tooltip", elements)
+        });
         let at = self.mark_area(output).loc;
         let mark = self.capture.mark(view.scale, signs);
         elements.extend(mark.and_then(|mark| mark.element(renderer, at.to_f64(), view, 1.0)));
         // Its shadow is under the mark too, which nothing darkens.
-        let shadow = tooltip.and_then(|note| note.shadow.as_ref());
+        let shadow = tooltip.and_then(|note| note.tip.shadow());
         if let Some(shadow) = shadow {
             shadow.elements(renderer, 1.0, view, elements);
         }
@@ -6092,20 +6069,12 @@ pub(crate) struct DragIcon {
     pub(crate) offset: Point<i32, Logical>,
 }
 
-/// What the mark that says a screen is captured says, painted.
+/// What the mark that says a screen is captured says, painted, and the
+/// screen it is shown on.
 #[derive(Debug)]
 struct MarkNote {
     output: Output,
-    says: Vec<String>,
-    scale: Scale,
-    theme: Theme,
-    /// Where it is shown, under the mark.
-    area: Rect,
-    /// The mark and it, and what is between them, where the pointer keeps
-    /// it (ADR 117).
-    reach: Rectangle<i32, Logical>,
-    pixels: Painted,
-    shadow: Option<Shadowing>,
+    tip: Tip,
 }
 
 /// What is changing colour, coming in or going.

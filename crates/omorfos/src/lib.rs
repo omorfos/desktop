@@ -64,6 +64,7 @@ mod surfaces;
 mod switcher;
 mod system;
 mod tiles;
+mod tips;
 mod typing;
 mod versions;
 mod x11;
