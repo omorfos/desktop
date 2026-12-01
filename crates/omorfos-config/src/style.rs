@@ -322,11 +322,16 @@ pub enum Part {
     /// colour and font: the rest of the card is drawn in the launcher's
     /// parts, and its button that closes in "About"'s.
     WelcomeHeading,
+    /// A picture the welcome card offers to choose by, a scheme or a
+    /// wallpaper (ADR 126): its box, which is rounded no more than its
+    /// padding, so that the picture keeps inside it, under the pointer,
+    /// with the keyboard on it, in use, and held.
+    WelcomeThumbnail,
 }
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 86] = [
+    pub const ALL: [Self; 87] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -413,6 +418,7 @@ impl Part {
         Self::MovingDetail,
         Self::MovingKey,
         Self::WelcomeHeading,
+        Self::WelcomeThumbnail,
     ];
 
     /// The name a stylesheet called the part by before ADR 110, kept only
@@ -506,6 +512,7 @@ impl Part {
             Self::MovingDetail => "moving-detail",
             Self::MovingKey => "moving-key",
             Self::WelcomeHeading => "welcome-heading",
+            Self::WelcomeThumbnail => "welcome-thumbnail",
         }
     }
 
@@ -755,6 +762,7 @@ impl Part {
             Self::MovingDetail => &const { [MOVING, node("detail")] },
             Self::MovingKey => &const { [MOVING, node("kbd")] },
             Self::WelcomeHeading => &const { [WELCOME, node("heading")] },
+            Self::WelcomeThumbnail => &const { [WELCOME, node("thumbnail")] },
         }
     }
 
@@ -793,7 +801,7 @@ impl Part {
                     ]
                 }
             }
-            Self::MenuSign => {
+            Self::MenuSign | Self::WelcomeThumbnail => {
                 &const {
                     [
                         own(State::Hovered, 1, ":hover"),
@@ -1621,7 +1629,8 @@ mod tests {
                 "moving",
                 "moving-detail",
                 "moving-key",
-                "welcome-heading"
+                "welcome-heading",
+                "welcome-thumbnail"
             ]
         );
     }
@@ -1650,7 +1659,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 86] = [
+    const PATHS: [(Part, &str); 87] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1752,6 +1761,7 @@ mod tests {
         (Part::MovingDetail, "dialog.move > detail"),
         (Part::MovingKey, "dialog.move > kbd"),
         (Part::WelcomeHeading, "dialog.welcome > heading"),
+        (Part::WelcomeThumbnail, "dialog.welcome > thumbnail"),
     ];
 
     #[test]

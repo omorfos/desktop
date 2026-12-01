@@ -475,6 +475,11 @@ theme.css dialog.question > input ::selection
 theme.css dialog.question > input :disabled
 theme.css dialog.question > input :focus
 theme.css dialog.welcome > heading
+theme.css dialog.welcome > thumbnail
+theme.css dialog.welcome > thumbnail :active
+theme.css dialog.welcome > thumbnail :checked
+theme.css dialog.welcome > thumbnail :focus
+theme.css dialog.welcome > thumbnail :hover
 theme.css frame.capture
 theme.css launcher
 theme.css launcher :state(closing)

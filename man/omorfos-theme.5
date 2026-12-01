@@ -185,6 +185,8 @@ Each element, at its place in the tree, and the states it can be in, each writte
 \fBdialog.move > kbd\fR
 .PP
 \fBdialog.welcome > heading\fR
+.PP
+\fBdialog.welcome > thumbnail\fR: \fB:hover\fR, \fB:focus\fR, \fB:checked\fR, \fB:active\fR
 .SH THE BUILT\-IN THEME
 .PP
 Every element there is:
@@ -1123,6 +1125,24 @@ dialog.welcome > heading {
   color: var(\-\-text);
   font\-size: 20pt;
   font\-weight: 600;
+}
+/* A picture the welcome card offers to choose by, three to a row: rounded
+ * no more than its padding, so that the picture keeps inside it and its
+ * ring; raised under the pointer and on the tint held, as a button is; the
+ * one in use bordered in the accent, the one the keyboard is on ringed in
+ * it (ADR 126). */
+dialog.welcome > thumbnail {
+  padding: 4px;
+  background: var(\-\-surface\-dim);
+  border: 2px solid transparent;
+  border\-radius: 6px;
+}
+dialog.welcome > thumbnail:hover { background: var(\-\-surface\-raised); }
+dialog.welcome > thumbnail:checked { border\-color: var(\-\-accent); }
+dialog.welcome > thumbnail:active { background: var(\-\-accent\-tint); }
+dialog.welcome > thumbnail:focus {
+  outline: 2px solid var(\-\-accent);
+  outline\-offset: 2px;
 }
 /* What says a window is moved or resized by the keyboard, in the middle of
  * it, on glass as everything that floats is: what is done, where it is or

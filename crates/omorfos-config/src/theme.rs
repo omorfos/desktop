@@ -1973,6 +1973,28 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_the_welcome_card_offers_answers_each_state_and_fits_its_picture() {
+        let theme = Theme::default();
+        let picture = |states| theme.style(Part::WelcomeThumbnail, states);
+        let rest = picture(States::NONE);
+        for state in [State::Hovered, State::Pressed] {
+            let other = picture(States::NONE.with(state)).background;
+            assert_ne!(other, rest.background, "{state:?}");
+        }
+        // The one in use with a border of the accent, the one the keyboard
+        // is on with a ring of it, as the cards' are.
+        let accent = theme.style(Part::AboutList, FOCUSED).outline.color;
+        let in_use = picture(States::NONE.with(State::Active));
+        assert_eq!(in_use.border.top.color, accent);
+        assert_eq!(picture(FOCUSED).outline.color, accent);
+        // Rounded no more than its padding, so that the square picture in it
+        // keeps inside its corners and its ring (finding 4 of the review of
+        // 1 December 2026).
+        let (radius, padding) = (rest.radius, rest.inset().top);
+        assert!(radius <= padding, "{radius} {padding}");
+    }
+
+    #[test]
     fn a_row_of_a_card_the_keyboard_is_on_is_ringed_in_the_accent() {
         let theme = Theme::default();
         let row = |states| theme.style(Part::AboutItem, states);
@@ -2111,6 +2133,7 @@ mod tests {
             | Part::Sealed
             | Part::Switcher => Written::Nothing(None),
             Part::AboutList
+            | Part::WelcomeThumbnail
             | Part::AboutShade
             | Part::AboutScrollbar
             | Part::AboutItem

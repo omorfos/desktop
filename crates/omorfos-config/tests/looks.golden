@@ -84,6 +84,7 @@ Dark-Cyan Moving d5cd13a71c8e2a6c
 Dark-Cyan MovingDetail cb04f40a28c2a960
 Dark-Cyan MovingKey 9c489cc66dd96b60
 Dark-Cyan WelcomeHeading 9a3beceedde57360
+Dark-Cyan WelcomeThumbnail d32d9bf36b7b00e0
 Dark-Blue Desktop 8e4d070ddfb11a60
 Dark-Blue Window 040920ee8b40aa4c
 Dark-Blue TileLine 9731c13e3a54e5e0
@@ -170,6 +171,7 @@ Dark-Blue Moving d5cd13a71c8e2a6c
 Dark-Blue MovingDetail cb04f40a28c2a960
 Dark-Blue MovingKey 9c489cc66dd96b60
 Dark-Blue WelcomeHeading 9a3beceedde57360
+Dark-Blue WelcomeThumbnail ff79488fb5eb59a0
 Dark-Teal Desktop 8e4d070ddfb11a60
 Dark-Teal Window 040920ee8b40aa4c
 Dark-Teal TileLine 9731c13e3a54e5e0
@@ -256,6 +258,7 @@ Dark-Teal Moving d5cd13a71c8e2a6c
 Dark-Teal MovingDetail cb04f40a28c2a960
 Dark-Teal MovingKey 9c489cc66dd96b60
 Dark-Teal WelcomeHeading 9a3beceedde57360
+Dark-Teal WelcomeThumbnail 749d090083c551c0
 Dark-Purple Desktop 8e4d070ddfb11a60
 Dark-Purple Window 040920ee8b40aa4c
 Dark-Purple TileLine 9731c13e3a54e5e0
@@ -342,6 +345,7 @@ Dark-Purple Moving d5cd13a71c8e2a6c
 Dark-Purple MovingDetail cb04f40a28c2a960
 Dark-Purple MovingKey 9c489cc66dd96b60
 Dark-Purple WelcomeHeading 9a3beceedde57360
+Dark-Purple WelcomeThumbnail 2bf0e8e21a6a3440
 Dark-Pink Desktop 8e4d070ddfb11a60
 Dark-Pink Window 040920ee8b40aa4c
 Dark-Pink TileLine 9731c13e3a54e5e0
@@ -428,6 +432,7 @@ Dark-Pink Moving d5cd13a71c8e2a6c
 Dark-Pink MovingDetail cb04f40a28c2a960
 Dark-Pink MovingKey 9c489cc66dd96b60
 Dark-Pink WelcomeHeading 9a3beceedde57360
+Dark-Pink WelcomeThumbnail e37a94577081d080
 Dark-Orange Desktop 8e4d070ddfb11a60
 Dark-Orange Window 040920ee8b40aa4c
 Dark-Orange TileLine 9731c13e3a54e5e0
@@ -514,6 +519,7 @@ Dark-Orange Moving d5cd13a71c8e2a6c
 Dark-Orange MovingDetail cb04f40a28c2a960
 Dark-Orange MovingKey 9c489cc66dd96b60
 Dark-Orange WelcomeHeading 9a3beceedde57360
+Dark-Orange WelcomeThumbnail 1b379e9fcb453500
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop 8e4d070ddfb11a60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window 040920ee8b40aa4c
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 9731c13e3a54e5e0
@@ -600,6 +606,7 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving d5cd13a71c8e
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail cb04f40a28c2a960
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey 9c489cc66dd96b60
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeHeading 9a3beceedde57360
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail ffb6b4fac91e39a0
 Light-Cyan Desktop 03f2577347400e60
 Light-Cyan Window 55017b0bd89ab3cc
 Light-Cyan TileLine dce88e06b6510060
@@ -686,6 +693,7 @@ Light-Cyan Moving fbe76cd028ba4b8c
 Light-Cyan MovingDetail 974ae2ff2718f4e0
 Light-Cyan MovingKey c7117b79543820e0
 Light-Cyan WelcomeHeading 2c442f63db325e60
+Light-Cyan WelcomeThumbnail 60f90909fea21d00
 Light-Blue Desktop 03f2577347400e60
 Light-Blue Window 55017b0bd89ab3cc
 Light-Blue TileLine dce88e06b6510060
@@ -772,6 +780,7 @@ Light-Blue Moving fbe76cd028ba4b8c
 Light-Blue MovingDetail 974ae2ff2718f4e0
 Light-Blue MovingKey c7117b79543820e0
 Light-Blue WelcomeHeading 2c442f63db325e60
+Light-Blue WelcomeThumbnail fea12eff7d6a9340
 Light-Teal Desktop 03f2577347400e60
 Light-Teal Window 55017b0bd89ab3cc
 Light-Teal TileLine dce88e06b6510060
@@ -858,6 +867,7 @@ Light-Teal Moving fbe76cd028ba4b8c
 Light-Teal MovingDetail 974ae2ff2718f4e0
 Light-Teal MovingKey c7117b79543820e0
 Light-Teal WelcomeHeading 2c442f63db325e60
+Light-Teal WelcomeThumbnail 45835094e0a268e0
 Light-Purple Desktop 03f2577347400e60
 Light-Purple Window 55017b0bd89ab3cc
 Light-Purple TileLine dce88e06b6510060
@@ -944,6 +954,7 @@ Light-Purple Moving fbe76cd028ba4b8c
 Light-Purple MovingDetail 974ae2ff2718f4e0
 Light-Purple MovingKey c7117b79543820e0
 Light-Purple WelcomeHeading 2c442f63db325e60
+Light-Purple WelcomeThumbnail af7c328caf6d83a0
 Light-Pink Desktop 03f2577347400e60
 Light-Pink Window 55017b0bd89ab3cc
 Light-Pink TileLine dce88e06b6510060
@@ -1030,6 +1041,7 @@ Light-Pink Moving fbe76cd028ba4b8c
 Light-Pink MovingDetail 974ae2ff2718f4e0
 Light-Pink MovingKey c7117b79543820e0
 Light-Pink WelcomeHeading 2c442f63db325e60
+Light-Pink WelcomeThumbnail 5c9fc48bcf2cf960
 Light-Orange Desktop 03f2577347400e60
 Light-Orange Window 55017b0bd89ab3cc
 Light-Orange TileLine dce88e06b6510060
@@ -1116,6 +1128,7 @@ Light-Orange Moving fbe76cd028ba4b8c
 Light-Orange MovingDetail 974ae2ff2718f4e0
 Light-Orange MovingKey c7117b79543820e0
 Light-Orange WelcomeHeading 2c442f63db325e60
+Light-Orange WelcomeThumbnail 2845e9b3a2a1df20
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop 03f2577347400e60
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window 55017b0bd89ab3cc
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine dce88e06b6510060
@@ -1202,3 +1215,4 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving fbe76cd028b
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 974ae2ff2718f4e0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey c7117b79543820e0
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeHeading 2c442f63db325e60
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail c5c111cd48b9a520
