@@ -351,13 +351,15 @@ pub(crate) type Listed = (omorfos_config::matter::Group, Vec<(String, &'static s
 /// [`omorfos_config::matter::bound`] lists them, `room` across: each group
 /// under its heading, and each key drawn as a key, in a box of the theme's
 /// `dialog.about > kbd`, by its sign or its name as `naming` has it
-/// (#249, #272), before what it does.
+/// (#249, #272), before what it does. A row cut short is given back with
+/// all it says, what it does and its keys as `keys.yaml` writes them, to be
+/// shown as "About"'s are (finding 1 of the review of the three cards).
 pub(crate) fn keys_list(
     (text, words, icons): (&mut Text, &Words, &mut WindowIcons),
     theme: &Theme,
     (groups, naming): (&[Listed], &bridge::KeyWords),
     (room, scale): (u32, Scale),
-) -> Canvas {
+) -> Drawn {
     let key = theme.style(Part::AboutKey, States::NONE);
     let font = theme.font(Part::AboutKey, States::NONE);
     let caps = |keys: &str| bridge::written_caps(keys, naming);
@@ -375,18 +377,24 @@ pub(crate) fn keys_list(
         for (keys, does) in rows {
             let caps = caps(keys);
             let wide = caps_width(text, &caps, (&key, font));
-            let does = (Part::About, words.say(does, &[]));
-            let row = Row::item(theme, (does, (Part::About, String::new())), keys_tall);
+            let does = words.say(does, &[]);
+            let whole = vec![does.clone(), keys.clone()];
+            let row = Row::item(
+                theme,
+                ((Part::About, does), (Part::About, String::new())),
+                keys_tall,
+            );
             let tall = row.tall;
             keyed.push((at, tall, caps));
             lines.push(Row {
                 kept: wide + ABOUT_GAP,
+                whole,
                 ..row
             });
             at += tall.cast_signed();
         }
     }
-    let (mut canvas, _) = listed(text, theme, lines, (room, scale));
+    let (mut canvas, cuts) = listed(text, theme, lines, (room, scale));
     for (top, tall, caps) in keyed {
         let wide = caps_width(text, &caps, (&key, font));
         let place = (room.saturating_sub(wide).cast_signed(), top, tall);
@@ -398,7 +406,7 @@ pub(crate) fn keys_list(
             (&key, font, scale),
         );
     }
-    canvas
+    (canvas, cuts)
 }
 
 /// How tall a key drawn as a key is: its sign with room over and under
@@ -1396,7 +1404,7 @@ mod tests {
             vec![("Super+J".to_owned(), "keys-terminal")],
         )];
         let mut icons = WindowIcons::default();
-        let keys = keys_list(
+        let (keys, _) = keys_list(
             (&mut text, &words, &mut icons),
             &large,
             (&groups, &naming),

@@ -240,7 +240,7 @@ impl About {
         let fits =
             |head: &cards::Head<'_>| tallest.saturating_sub(cards::about_head(theme, head, foot));
         let mut still = None;
-        let mut cuts = Vec::new();
+        let cuts;
         let (list, head, copy, keys) = match content {
             Shows::About(system) => {
                 let copy = cards::about_copy_size(text, theme, (&says.0, &says.1));
@@ -258,7 +258,9 @@ impl About {
                 let groups = omorfos_config::matter::bound(config);
                 let naming = bridge::KeyWords::new(config.general.appearance.key_names, words);
                 let listed = (groups.as_slice(), &naming);
-                let list = cards::keys_list((text, words, icons), theme, listed, (room, scale));
+                let (list, on_list) =
+                    cards::keys_list((text, words, icons), theme, listed, (room, scale));
+                cuts = on_list;
                 (
                     list,
                     cards::Head::Titled(&heading),

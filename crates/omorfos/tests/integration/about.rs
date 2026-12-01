@@ -484,8 +484,9 @@ fn space_and_enter_press_what_tab_is_on_and_the_keys_card_has_no_copy() {
         BACKGROUND,
         "put away"
     );
-    // On the card of the keys, the bead, then its list, and round: there
-    // is nothing to copy. From nothing, Shift+Tab goes back to the last.
+    // On the card of the keys, the bead, then a row cut short, as on a
+    // screen this narrow it has, then its list, and round: there is nothing
+    // to copy. From nothing, Shift+Tab goes back to the last.
     let mut session = Session::with_config(&[("theme.css", RINGED)]);
     session.compositor_mut().perform(&Action::ShowKeys);
     session.settle();
@@ -498,7 +499,7 @@ fn space_and_enter_press_what_tab_is_on_and_the_keys_card_has_no_copy() {
     tap(&mut session, key::TAB);
     assert_eq!(rings(&mut session), [true, false, false, false], "round");
     tap(&mut session, key::TAB);
-    assert_eq!(rings(&mut session), [false, false, false, true], "the list");
+    assert_eq!(rings(&mut session), [false, false, true, false], "a row");
 }
 
 #[test]
@@ -1721,4 +1722,31 @@ fn the_button_that_closes_about_puts_it_away_as_it_is_let_go_and_not_if_let_go_o
     // Pressed and let go on it, it is put away.
     click(&mut session, (12 + 6, 12 + 6));
     assert!(!shown(&mut session), "put away");
+}
+
+#[test]
+fn a_row_of_the_card_of_the_keys_cut_short_shows_all_of_itself_as_about_does() {
+    // Finding 1 of the review of the three cards: at twice the size, what
+    // a key does is cut short, and nothing showed the rest.
+    let large = "dialog.about { backdrop-filter: none; box-shadow: none; font-size: 22pt; }\n";
+    let mut session = Session::with_config(&[("theme.css", large)]);
+    session.resize_screen((WIDTH, 1400));
+    session.compositor_mut().perform(&Action::ShowKeys);
+    session.settle();
+    // Down the left of the card, a row that shows all of itself.
+    let found = (0..1400).step_by(4).find_map(|y| {
+        point_at(&mut session, (WIDTH / 2, 20));
+        point_at(&mut session, (12 + 21 + 20, y));
+        let said = session.compositor().about_tooltip().to_vec();
+        (!said.is_empty()).then_some(said)
+    });
+    let said = found.unwrap_or_default();
+    assert_eq!(said.len(), 2, "{said:?}");
+    // What it does, and its keys as keys.yaml writes them.
+    assert!(said[1].contains('+'), "{said:?}");
+    // Tab onto it too: the bead, then the row.
+    point_at(&mut session, (WIDTH / 2, 20));
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::TAB);
+    assert_eq!(session.compositor().about_tooltip(), said, "by Tab");
 }
