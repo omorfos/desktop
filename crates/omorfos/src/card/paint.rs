@@ -820,6 +820,19 @@ mod tests {
     }
 
     #[test]
+    fn every_key_that_matters_has_words_of_the_compositors_to_be_said_by() {
+        use omorfos_config::matter;
+        let said = matter::matter();
+        let every = said
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().map(|(_, said)| *said));
+        let words = english();
+        for message in every.chain([matter::COPYING, matter::EVERY]) {
+            assert_ne!(words.say(message, &[]), message, "{message}");
+        }
+    }
+
+    #[test]
     fn every_heading_of_the_credits_and_every_kind_of_thing_is_translated() {
         let polish = Words::in_languages(&omorfos_i18n::COMPOSITOR, &["pl".to_owned()]);
         let credits = omorfos_core::credits(include_str!("../../../../docs/CREDITS.md"));

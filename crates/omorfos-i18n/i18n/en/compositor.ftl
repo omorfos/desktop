@@ -204,6 +204,8 @@ keys-overview = See every window of the workspace
 keys-program-windows = See the windows of the program in front alone
 # Super+c, x, v and z, as Cmd does on a Mac.
 keys-copy-paste = Copy, cut, paste and undo
+# On the welcome card, the key that shows every one of them.
+keys-every = See every key
 keys-first-workspace = Go to the first workspace, and with 2 to 9 the others
 keys-send-to-first = Send the window to the first workspace, and with 2 to 9 the others
 keys-next-workspace = Go to the next workspace

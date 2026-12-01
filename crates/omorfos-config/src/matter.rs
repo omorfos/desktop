@@ -118,6 +118,35 @@ pub fn bound(config: &Config) -> Vec<(Group, Vec<(String, &'static str)>)> {
     groups.filter(|(_, rows)| !rows.is_empty()).collect()
 }
 
+/// What a row says, by the name of its message, of the key that shows the
+/// card of the keys, on the welcome card, which says where to see them all
+/// (finding 9 of the review of 1 December 2026).
+pub const EVERY: &str = "keys-every";
+
+/// The few keys the welcome card shows, as `config` binds them, each with
+/// the name of the message the card of the keys says it by: a terminal,
+/// the launcher, the menu, the programs before, and copying, as
+/// [`bound`] says them; and last the key that shows them all. One bound to
+/// nothing is left out.
+#[must_use]
+pub fn welcomed(config: &Config) -> Vec<(String, &'static str)> {
+    let shown = [
+        Action::Open(Application::Terminal),
+        Action::ShowLauncher,
+        Action::ShowMenu,
+        Action::SwitchPrograms,
+    ];
+    let [(_, programs), ..] = matter();
+    let rows = programs
+        .into_iter()
+        .filter(|(action, _)| shown.contains(action));
+    let keys = &config.keys;
+    let rows = rows.filter_map(|(action, said)| keys.written(&action).map(|keys| (keys, said)));
+    let copying = config.copying().map(|keys| (keys.to_owned(), COPYING));
+    let every = keys.written(&Action::ShowKeys).map(|keys| (keys, EVERY));
+    rows.chain(copying).chain(every).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,6 +220,34 @@ mod tests {
             let with_super = rows.iter().filter(|(keys, _)| keys.starts_with("Super+c"));
             assert_eq!(with_super.count(), 0, "{rows:?}");
         }
+    }
+
+    #[test]
+    fn the_welcome_card_says_a_few_of_them_as_the_card_of_the_keys_does() {
+        let rows = welcomed(&config("{}", false));
+        let messages: Vec<&str> = rows.iter().map(|(_, message)| *message).collect();
+        // Each said as the card of the keys says it (finding 9 of the review
+        // of 1 December 2026), but the key that shows that card.
+        let said = matter();
+        let every = said
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().map(|(_, said)| *said));
+        let every: Vec<&str> = every.chain([COPYING]).collect();
+        for message in &messages {
+            assert!(every.contains(message) || *message == EVERY, "{message}");
+        }
+        assert_eq!(
+            rows.last(),
+            Some(&("Shift+Super+slash".to_owned(), EVERY)),
+            "{rows:?}"
+        );
+        assert_eq!(rows[0], ("Super+Return".to_owned(), "keys-terminal"));
+        // One bound to nothing is left out.
+        let config = config(
+            "defaults: false\nbindings:\n  - { keys: Super+t, action: { open: terminal } }\n",
+            false,
+        );
+        assert_eq!(welcomed(&config), [("Super+t".to_owned(), "keys-terminal")]);
     }
 
     #[test]

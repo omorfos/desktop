@@ -150,6 +150,7 @@ keys-fullscreen = Włącz albo wyłącz pełny ekran okna
 keys-overview = Pokaż wszystkie okna obszaru
 keys-program-windows = Pokaż tylko okna programu na wierzchu
 keys-copy-paste = Kopiuj, wytnij, wklej i cofnij
+keys-every = Zobacz wszystkie skróty
 keys-first-workspace = Przejdź do pierwszego obszaru, a z 2 do 9 do pozostałych
 keys-send-to-first = Przenieś okno na pierwszy obszar, a z 2 do 9 na pozostałe
 keys-next-workspace = Przejdź do następnego obszaru
