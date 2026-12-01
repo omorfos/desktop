@@ -2879,9 +2879,11 @@ Security:
       ([finding 5 of what was not looked at](reviews/2026-11-16-what-the-first-review-did-not-look-at.md#5-one-program-can-take-every-place-the-relay-keeps-for-sandboxes)):
       a program has at most 4 listened on, and one in a sandbox is let
       go if it makes one, as it was.
-- [ ] Low to medium: words of a program's own in the notice for every
+- [x] Low to medium: words of a program's own in the notice for every
       key
-      ([finding 18](reviews/2026-11-16-the-whole-tree.md#18-a-program-can-put-words-of-its-own-in-the-compositors-notices-by-asking-for-every-key)).
+      ([finding 18](reviews/2026-11-16-the-whole-tree.md#18-a-program-can-put-words-of-its-own-in-the-compositors-notices-by-asking-for-every-key)):
+      told once for each connection, the program named by its process as
+      a refusal names it, not by its window's app id (#282).
 - [ ] Low to medium: the selector of tests not tested before a push
       ([finding 26](reviews/2026-11-16-the-whole-tree.md#26-the-selector-of-tests-is-not-tested-before-a-push)).
 - [x] Low: an X11 window that says it is another program

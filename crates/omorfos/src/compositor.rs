@@ -264,8 +264,9 @@ pub struct ClientState {
     /// where it is said that it was disconnected for breaking the protocol.
     named: OnceLock<String>,
     told: Sender<String>,
-    /// What it has been refused, each as `Asked::bit` says, so that the
-    /// user is told of each once whatever the program calls itself.
+    /// What it has been refused, each as `Asked::bit` says, and whether it
+    /// has been given every key, so that the user is told of each once
+    /// whatever the program calls itself.
     pub(crate) refused: AtomicU8,
 }
 

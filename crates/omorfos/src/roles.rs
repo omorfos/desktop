@@ -224,31 +224,53 @@ impl Compositor {
     /// be let: once for each connection, and once for each name among
     /// connections.
     pub(crate) fn refuse(&mut self, client: Option<&Client>, asked: Asked) {
-        let state = client.and_then(|client| client.get_data::<ClientState>());
-        let before = state.map_or(0, |state| {
-            state.refused.fetch_or(asked.bit(), Ordering::Relaxed)
-        });
-        if before & asked.bit() != 0 {
+        let Some(name) = self.first_time(client, asked.bit()) else {
             return;
-        }
+        };
         let (asked, role) = asked.said();
-        // What a program calls itself is only to tell the user which it
-        // was. Nothing is decided by it.
-        let process = client.and_then(|client| self.process(client));
-        let called =
-            process.and_then(|process| fs::read_to_string(format!("/proc/{process}/comm")).ok());
-        let unnamed = self.words.say("a-program", &[]);
-        let name = called_by(called.as_deref());
-        let name = name.as_deref().unwrap_or(&unnamed);
         let given = [
-            ("program", Value::Words(name)),
+            ("program", Value::Words(&name)),
             ("asked", Value::Words(asked)),
             ("role", Value::Words(role)),
         ];
         let said = self.words.say("refused", &given);
         self.refused.say(&said);
     }
+
+    /// Notes that a client was given every key, so that the user is told
+    /// once for each connection which program has them and how to have
+    /// them back, whatever its windows call themselves as each asks.
+    pub(crate) fn given_every_key(&mut self, client: Option<&Client>) {
+        let Some(name) = self.first_time(client, EVERY_KEY) else {
+            return;
+        };
+        let said = self
+            .words
+            .say("every-key", &[("program", Value::Words(&name))]);
+        self.refused.say(&said);
+    }
+
+    /// What to call the program of `client`, if what `told` stands for is
+    /// to be told of it for the first time on this connection.
+    fn first_time(&self, client: Option<&Client>, told: u8) -> Option<String> {
+        let state = client.and_then(|client| client.get_data::<ClientState>());
+        let before = state.map_or(0, |state| state.refused.fetch_or(told, Ordering::Relaxed));
+        if before & told != 0 {
+            return None;
+        }
+        // What a program calls itself is only to tell the user which it
+        // was. Nothing is decided by it.
+        let process = client.and_then(|client| self.process(client));
+        let called =
+            process.and_then(|process| fs::read_to_string(format!("/proc/{process}/comm")).ok());
+        let unnamed = self.words.say("a-program", &[]);
+        Some(called_by(called.as_deref()).unwrap_or(unnamed))
+    }
 }
+
+/// Its place among what a connection has been told of, past those of
+/// [`Asked`]: that it was given every key.
+const EVERY_KEY: u8 = 1 << 7;
 
 impl SecurityContextHandler for Compositor {
     fn context_created(&mut self, source: SecurityContextListenerSource, _: SecurityContext) {

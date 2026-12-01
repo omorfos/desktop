@@ -803,10 +803,44 @@ fn every_key(session: &mut Session, client: &mut crate::common::Client, app: &st
     let said: Vec<&str> = session.compositor().events().collect();
     assert!(
         said.iter()
-            .any(|said| said.contains(app) && said.contains("Super+Escape")),
+            .any(|said| said.contains(&program()) && said.contains("Super+Escape")),
         "and the user told how to have the keys back: {said:?}"
     );
     client.state.chords.clear();
+}
+
+/// What the tests' process is called: what it calls itself, which is the
+/// name of its file cut to fifteen characters.
+#[expect(
+    clippy::unwrap_used,
+    reason = "test support code fails the test on any error"
+)]
+fn program() -> String {
+    let path = std::env::current_exe().unwrap();
+    let name = path.file_name().unwrap().to_string_lossy();
+    name.chars().take(15).collect()
+}
+
+#[test]
+fn a_program_that_asks_for_every_key_under_many_names_is_told_of_once_by_its_process() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    for app in ["vm", "another", "said\nby the desktop"] {
+        let window = session.open(&mut client, app, (200, 100), RED);
+        let _asked = client.ask_every_key(&window.surface);
+        session.roundtrip(&mut client);
+    }
+    session.step();
+    let said: Vec<&str> = session.compositor().events().collect();
+    let told: Vec<&&str> = said
+        .iter()
+        .filter(|said| said.contains("Super+Escape"))
+        .collect();
+    assert_eq!(told.len(), 1, "{said:?}");
+    assert!(told[0].starts_with(&program()), "{told:?}");
+    for words in ["vm", "another", "said", "\n"] {
+        assert!(!told[0].contains(words), "{told:?}");
+    }
 }
 
 #[test]
