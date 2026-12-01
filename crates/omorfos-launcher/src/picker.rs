@@ -375,10 +375,9 @@ fn modes_row(theme: &Theme) -> (Area, u32) {
 /// a theme that writes one of them larger cuts none.
 fn mode_button(theme: &Theme) -> u32 {
     theme.tallest(Part::LauncherMode, |states| {
-        // Its key is lit with it while it is the mode shown.
-        let shown = States::NONE.when(State::Active, states.has(State::Active));
+        // Its key is in its states.
         let line = theme.font(Part::LauncherMode, states).line();
-        line.max(chip_tall(theme, shown))
+        line.max(chip_tall(theme, states))
     })
 }
 
@@ -1860,10 +1859,10 @@ impl Picker {
                 tall,
             );
             text.draw(&mut canvas, name, at, style.color, font);
-            // The key that goes to it in a chip, dim but on the mode shown:
-            // the sign of the key held, and the digit; unless the theme
-            // leaves it out.
-            let key_states = States::NONE.when(State::Active, shown);
+            // The key that goes to it in a chip, in its states, dim but on
+            // the mode shown: the sign of the key held, and the digit;
+            // unless the theme leaves it out.
+            let key_states = states;
             let key = theme.style(Part::LauncherModeKey, key_states);
             if !key.displayed {
                 continue;
@@ -4571,6 +4570,36 @@ mod tests {
         let digit = start + KEYCAP + KEYS_BETWEEN;
         let digit = (inner, digit..digit + text.measure("1", key_font));
         assert!(inked_rows(&canvas, ground, digit) + 2 >= rows_alone("1", key_font));
+    }
+
+    #[test]
+    fn a_mode_s_key_is_drawn_in_its_mode_s_states() {
+        let theme = Theme::parse(
+            "launcher > modes > button:hover > kbd { background: #ff0000; }\n\
+             launcher > modes > button:focus > kbd { font-size: 30pt; }",
+        )
+        .unwrap();
+        let text = &mut Text::new();
+        let mut picker = several();
+        picker.hover(true);
+        let programs = View::Mode(Mode::Programs);
+        let (x, y) = mode_middle(&picker, programs).unwrap_or_default();
+        picker.point_modes(Some((x, y)), &theme, text);
+        let canvas = modes_painted(&picker, &theme);
+        let red = |view| {
+            let area = picker.mode_area(view, &theme, &mut Text::new());
+            let (left, top, wide, tall) = area.unwrap_or_default();
+            let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+            let place = (left..left + wide).flat_map(|x| (top..top + tall).map(move |y| (x, y)));
+            let red = |pixel: u32| pixel >> 16 & 0xff > 150 && pixel >> 8 & 0xff < 80;
+            place.filter(|(x, y)| red(canvas.at(*x, *y))).count()
+        };
+        assert!(red(programs) > 20, "under the pointer");
+        assert_eq!(red(View::Generic), 0, "not");
+        // Every button as tall as its key with the keyboard on it.
+        let focused = States::NONE.with(State::Focused);
+        assert!(mode_button(&theme) >= chip_tall(&theme, focused));
+        assert!(chip_tall(&theme, focused) > chip_tall(&theme, States::NONE));
     }
 
     #[test]
