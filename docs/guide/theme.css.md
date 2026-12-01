@@ -963,7 +963,7 @@ dialog.welcome > thumbnail {
   border-radius: 6px;
 }
 dialog.welcome > thumbnail:hover { background: var(--surface-raised); }
-dialog.welcome > thumbnail:checked { border-color: var(--accent); }
+dialog.welcome > thumbnail:checked { background: var(--accent-tint); }
 dialog.welcome > thumbnail:active { background: var(--accent-tint); }
 dialog.welcome > thumbnail:focus {
   outline: 2px solid var(--accent);

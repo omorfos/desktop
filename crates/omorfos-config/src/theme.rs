@@ -1981,11 +1981,13 @@ mod tests {
             let other = picture(States::NONE.with(state)).background;
             assert_ne!(other, rest.background, "{state:?}");
         }
-        // The one in use with a border of the accent, the one the keyboard
-        // is on with a ring of it, as the cards' are.
+        // The one in use on the accent's tint, the one the keyboard is on
+        // with a ring of the accent alone, as the cards' are (finding 6 of
+        // the review of the three cards).
         let accent = theme.style(Part::AboutList, FOCUSED).outline.color;
         let in_use = picture(States::NONE.with(State::Active));
-        assert_eq!(in_use.border.top.color, accent);
+        assert_ne!(in_use.border.top.color, accent);
+        assert_ne!(in_use.background, rest.background);
         assert_eq!(picture(FOCUSED).outline.color, accent);
         // Rounded no more than its padding, so that the square picture in it
         // keeps inside its corners and its ring (finding 4 of the review of

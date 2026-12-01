@@ -50,6 +50,8 @@ const MARK: u32 = 96;
 /// How large a dot is that says which step it is, and the room between;
 /// and how wide the one of the step it is at is.
 const DOT: u32 = 8;
+/// How large the tick on the picture in use is, in its top right corner.
+const TICK: u32 = 18;
 const DOT_SHOWN: u32 = 20;
 
 /// How many pictures stand side by side, the rest in rows under them.
@@ -929,12 +931,36 @@ impl Card {
             let inside = inset(*area, style.inset());
             let radius = style.radius.saturating_sub(style.inset().top);
             canvas.draw_image_rounded(inside, picture, radius);
+            // The one in use ticked, the ring being the keyboard's alone
+            // (finding 6 of the review of the three cards).
+            if in_use == Some(focus) {
+                Self::paint_tick(canvas, theme, *area);
+            }
             let (left, top, width, height) = *area;
             let under = top.saturating_add_unsigned(height + GAP / 2);
             let named = (left, under, width, layout.told);
             text.draw_centered(canvas, name, named, told.color, told_font);
         }
         self.paint_problem(canvas, (text, theme), layout);
+    }
+
+    /// Draws a tick in the top right corner of `area`, in a disc of the
+    /// colours of the button that goes on.
+    fn paint_tick(canvas: &mut Canvas, theme: &Theme, (left, top, width, _): Area) {
+        let on = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+        let x = left.saturating_add_unsigned(width.saturating_sub(TICK + FRAME));
+        let y = top.saturating_add_unsigned(FRAME);
+        let disc = Style {
+            background: on.background,
+            radius: TICK / 2,
+            ..Style::NONE
+        };
+        canvas.draw_box((x, y, TICK, TICK), &disc);
+        let size = f64::from(TICK);
+        let at =
+            |(across, down): (f64, f64)| (f64::from(x) + across * size, f64::from(y) + down * size);
+        let points = [(0.28, 0.52), (0.44, 0.68), (0.74, 0.34)].map(at);
+        canvas.draw_stroke(&points, 2.0, on.color, 1.0);
     }
 
     /// Draws why the last choice was not saved, wrapped, all of it, as it
@@ -1309,6 +1335,48 @@ mod tests {
         // Its buttons inside the card, in order, apart.
         assert!(layout.skip.0 + layout.skip.2.cast_signed() < layout.back.0);
         assert!(layout.back.0 + layout.back.2.cast_signed() < layout.next.0);
+    }
+
+    #[test]
+    fn the_picture_in_use_has_a_tick_and_the_one_the_keyboard_is_on_a_ring_alone() {
+        // Finding 6 of the review of the three cards: two outlines of the
+        // accent, hard to tell apart.
+        let theme = theme();
+        let layout = Layout::new(&theme);
+        let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+        let accent = accent.background;
+        let accent = 0xff00_0000
+            | u32::from(accent.red) << 16
+            | u32::from(accent.green) << 8
+            | u32::from(accent.blue);
+        // Dark in use; the keyboard on Light.
+        let mut card = Card::new(said(), shown(0, 0), (None, SchemeChoice::Dark));
+        while card.step() != Step::Scheme {
+            card.key(Key::Enter);
+        }
+        card.key(Key::Up);
+        card.key(Key::Right);
+        assert_eq!(card.focus(), Focus::Scheme(1));
+        let canvas = drawn(&card, &theme);
+        let places = layout.pictures(3);
+        let corner = |(left, top, width, _): Area| {
+            let (right, top) = (left.unsigned_abs() + width, top.unsigned_abs());
+            let all =
+                (top..top + TICK + 8).flat_map(|y| (right - TICK - 8..right).map(move |x| (x, y)));
+            all.filter(|&(x, y)| canvas.at(x, y) == accent).count()
+        };
+        assert!(corner(places[0]) > 50, "a tick on the one in use");
+        assert_eq!(corner(places[1]), 0, "none on the one the keyboard is on");
+        // The one in use no longer bordered in the accent, which is the
+        // ring's.
+        let in_use = theme.style(Part::WelcomeThumbnail, States::NONE.with(State::Active));
+        assert_ne!(
+            in_use.border.top.color,
+            theme
+                .style(Part::WelcomeThumbnail, States::NONE.with(State::Focused))
+                .outline
+                .color
+        );
     }
 
     #[test]
