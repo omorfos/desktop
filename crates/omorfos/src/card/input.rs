@@ -4,6 +4,8 @@ use omorfos_config::Modifiers;
 use omorfos_core::geometry::Point as DomainPoint;
 use smithay::input::keyboard::Keysym;
 
+use omorfos_ui::scrolling::OnBar;
+
 use crate::card::OnCard;
 use crate::compositor::{Card, Compositor};
 
@@ -80,18 +82,35 @@ impl Compositor {
 
     /// The pointer's button going down or up while "About" is shown: a
     /// press beside it puts it away at once; its button that closes it
-    /// puts it away, and its button that copies copies what the computer
-    /// is, each as it is let go on the one it went down on (ADR 113);
-    /// anywhere else on it does nothing. None is any window's.
+    /// puts it away, its button that copies copies what the computer is,
+    /// and a press beside the thumb of the bar of what it lists goes back
+    /// or on a page, each as it is let go on the one it went down on (ADR
+    /// 113); the thumb is taken as it is pressed and let go wherever the
+    /// pointer is; anywhere else on it does nothing. None is any window's.
     pub(crate) fn press_about(&mut self, position: DomainPoint, pressed: bool) {
         let about = self.cards.about.shown.as_ref();
+        let bar = about.and_then(|about| about.list.bar_at(position));
         let on = if about.is_some_and(|about| about.closes_at(position)) {
             Some(Card::AboutClose)
         } else if about.is_some_and(|about| about.copies_at(position)) {
             Some(Card::AboutCopy)
         } else {
-            None
+            match bar {
+                Some(OnBar::Before) => Some(Card::AboutPage(false)),
+                Some(OnBar::After) => Some(Card::AboutPage(true)),
+                Some(OnBar::Thumb) | None => None,
+            }
         };
+        if !pressed && self.cards.about.dragging.take().is_some() {
+            return;
+        }
+        // A button over the bar keeps the press.
+        if pressed && on.is_none() && bar == Some(OnBar::Thumb) {
+            let scrolled = about.map_or(0.0, |about| about.list.scrolled());
+            self.cards.about.walk.forget();
+            self.cards.about.dragging = Some((position.y, scrolled));
+            return;
+        }
         if pressed {
             // A press beside it puts it away at once, as one beside a
             // menu does; its buttons act as they are let go (ADR 113). The
@@ -106,7 +125,24 @@ impl Compositor {
         match self.cards.pressing.release(on) {
             Some(Card::AboutClose) => self.cards.about.asked = None,
             Some(Card::AboutCopy) => self.copy_about(),
+            Some(Card::AboutPage(on)) => {
+                if let Some(about) = self.cards.about.shown.as_mut() {
+                    let page = about.list.page();
+                    about.list.scroll(if on { page } else { -page });
+                }
+            }
             Some(Card::Notice) | None => {}
+        }
+    }
+
+    /// Scrolls what "About" lists as the thumb of its bar, while it is
+    /// held, is dragged with the pointer to `position`.
+    pub(crate) fn drag_about(&mut self, position: DomainPoint) {
+        let Some((from, scrolled)) = self.cards.about.dragging else {
+            return;
+        };
+        if let Some(about) = self.cards.about.shown.as_mut() {
+            about.list.drag(scrolled, f64::from(position.y - from));
         }
     }
 

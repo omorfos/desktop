@@ -65,6 +65,51 @@ pub fn shade_share(scrolled: f64, hidden: f64, depth: f64) -> (f32, f32) {
     (share(scrolled), share(hidden - scrolled))
 }
 
+/// What part of the bar of a list a point beside it is on (ADR 123's
+/// addendum).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnBar {
+    /// Above the thumb, where a press goes back a page.
+    Before,
+    /// On the thumb, which is dragged.
+    Thumb,
+    /// Below the thumb, where a press goes on a page.
+    After,
+}
+
+/// What part of the bar of a list `list` long, shown through a window
+/// `window` tall and scrolled `scrolled` units down, the point `down` units
+/// from the window's top is beside; none where all of the list is shown,
+/// or the point is above or below the window.
+#[must_use]
+pub fn on_bar(down: f64, scrolled: f64, (list, window): (u32, u32)) -> Option<OnBar> {
+    let (top, tall) = scrollbar(scrolled, list, window)?;
+    let (top, foot) = (f64::from(top), f64::from(top + tall));
+    if !(0.0..f64::from(window)).contains(&down) {
+        return None;
+    }
+    Some(if down < top {
+        OnBar::Before
+    } else if down < foot {
+        OnBar::Thumb
+    } else {
+        OnBar::After
+    })
+}
+
+/// How far down a list `list` long, shown through a window `window` tall,
+/// is scrolled once its thumb, taken where the list was scrolled `from`
+/// units down, is dragged `by` units: as far as the thumb went, in the room
+/// it has to go, of all there is to scroll; no further than its end, nor
+/// back past its top.
+#[must_use]
+pub fn dragged(from: f64, by: f64, (list, window): (u32, u32)) -> f64 {
+    let hidden = f64::from(list.saturating_sub(window));
+    let tall = scrollbar(0.0, list, window).map_or(window, |(_, tall)| tall);
+    let room = f64::from(window.saturating_sub(tall)).max(1.0);
+    (from + by * hidden / room).clamp(0.0, hidden)
+}
+
 /// The shades at the top and the foot of a list's window `width` across,
 /// as deep as `depth`, at `scale`: each a glow of `color` round the middle
 /// of its edge, whole there and fading to nothing at the ends of the edge
@@ -102,6 +147,38 @@ mod tests {
 
     use super::*;
     use crate::Scale;
+
+    #[test]
+    fn a_point_beside_the_bar_is_before_its_thumb_on_it_or_after_it() {
+        // A list 400 long in a window of 100, scrolled 150: its thumb from
+        // 38 to 63.
+        let looks = (400, 100);
+        assert_eq!(on_bar(0.0, 150.0, looks), Some(OnBar::Before));
+        assert_eq!(on_bar(37.9, 150.0, looks), Some(OnBar::Before));
+        assert_eq!(on_bar(38.0, 150.0, looks), Some(OnBar::Thumb));
+        assert_eq!(on_bar(62.9, 150.0, looks), Some(OnBar::Thumb));
+        assert_eq!(on_bar(63.0, 150.0, looks), Some(OnBar::After));
+        assert_eq!(on_bar(99.9, 150.0, looks), Some(OnBar::After));
+        // Above or below the window, nothing; all of it shown, no bar.
+        assert_eq!(on_bar(-0.1, 150.0, looks), None);
+        assert_eq!(on_bar(100.0, 150.0, looks), None);
+        assert_eq!(on_bar(50.0, 0.0, (100, 100)), None);
+    }
+
+    #[test]
+    fn the_thumb_dragged_scrolls_the_list_as_far_and_no_further_than_its_ends() {
+        // A list 400 long in a window of 100: its thumb 25 tall has 75 to
+        // go, for 300 to scroll; a unit of the thumb is four of the list.
+        let looks = (400, 100);
+        assert!((dragged(0.0, 10.0, looks) - 40.0).abs() < 1e-9);
+        assert!((dragged(100.0, -10.0, looks) - 60.0).abs() < 1e-9);
+        assert!((dragged(0.0, 75.0, looks) - 300.0).abs() < 1e-9);
+        // No further than its end, nor back past its top.
+        assert!((dragged(0.0, 1000.0, looks) - 300.0).abs() < 1e-9);
+        assert!(dragged(10.0, -1000.0, looks).abs() < 1e-9);
+        // All of it shown: nowhere to go.
+        assert!(dragged(0.0, 50.0, (50, 100)).abs() < 1e-9);
+    }
 
     #[test]
     fn a_shade_is_a_glow_whole_at_the_middle_of_its_edge_and_gone_at_its_ends() {

@@ -5692,6 +5692,9 @@ pub(crate) enum Card {
     AboutClose,
     /// The button that copies what "About" says of the computer.
     AboutCopy,
+    /// Beside the thumb of the bar of what "About" lists: above it, which
+    /// goes back a page, or below, which goes on one (ADR 123's addendum).
+    AboutPage(bool),
     /// The notice of what is wrong, which a click puts away.
     Notice,
 }

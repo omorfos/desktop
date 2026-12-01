@@ -924,7 +924,9 @@ impl Compositor {
         {
             // The notice is ours, and "About" has the pointer while it is
             // shown, like the menu, as the question whether to leave has;
-            // nothing underneath sees it.
+            // nothing underneath sees it. The thumb of its bar, held, goes
+            // with it.
+            self.drag_about(position);
             self.move_pointer(None, time);
             return;
         }
@@ -1159,11 +1161,20 @@ impl Compositor {
             None => {}
         }
         let about = self.cards.about.asked.is_some();
-        // The buttons of "About" are pointed at with a hand.
+        // The thumb of the bar of what "About" lists is grabbed by a hand,
+        // which closes while it is held.
         let shown = self.cards.about.shown.as_ref().filter(|_| about);
         let position = self.pointer_position();
+        if about && self.cards.about.dragging.is_some() {
+            return Look::Icon(CursorIcon::Grabbing);
+        }
+        // Its buttons are pointed at with a hand, over its bar as well.
         if shown.is_some_and(|about| about.copies_at(position) || about.closes_at(position)) {
             return Look::Icon(CursorIcon::Pointer);
+        }
+        let on_bar = shown.and_then(|about| about.list.bar_at(position));
+        if on_bar == Some(omorfos_ui::scrolling::OnBar::Thumb) {
+            return Look::Icon(CursorIcon::Grab);
         }
         // So are those of the question whether to leave.
         let asking = self

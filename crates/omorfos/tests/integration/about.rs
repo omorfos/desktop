@@ -740,6 +740,167 @@ fn a_thin_bar_says_where_in_about_one_is_a_moment_once_scrolled_and_while_pointe
     );
 }
 
+/// "About" with the bar of its list magenta in every state, and no shade.
+const BARRED: &str = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                      dialog.about > list > scrollbar,\n\
+                      dialog.about > list > scrollbar:hover,\n\
+                      dialog.about > list > scrollbar:active { background: #ff00ff; }\n\
+                      dialog.about > list > shade { color: transparent; }\n";
+
+/// "About" shown with the pointer over what it lists, so that its bar is:
+/// the session, the column the bar is in, and the rows of its thumb.
+fn barred_about() -> (Session, i32, std::ops::Range<i32>) {
+    let mut session = Session::with_config(&[("theme.css", BARRED)]);
+    about(&mut session);
+    point_at(&mut session, (WIDTH / 2, HEIGHT / 2));
+    let screen = session.draw();
+    let magenta = |x, y| screen.at(x, y) == 0xffff_00ff;
+    let at: Vec<(i32, i32)> = (0..HEIGHT)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .filter(|&(x, y)| magenta(x, y))
+        .collect();
+    let mut xs: Vec<i32> = at.iter().map(|&(x, _)| x).collect();
+    let mut ys: Vec<i32> = at.iter().map(|&(_, y)| y).collect();
+    xs.sort_unstable();
+    ys.sort_unstable();
+    let column = i32::midpoint(xs[0], xs[xs.len() - 1]);
+    let thumb = ys[0]..ys[ys.len() - 1] + 1;
+    (session, column, thumb)
+}
+
+/// What "About" shows left of its bar, as it is now.
+fn left_of_the_bar(session: &mut Session, column: i32) -> Vec<u32> {
+    let screen = session.draw();
+    let all = (0..HEIGHT).flat_map(|y| (0..column - 14).map(move |x| (x, y)));
+    all.map(|(x, y)| screen.at(x, y)).collect()
+}
+
+fn button(session: &mut Session, pressed: bool) {
+    let input = Input::Button {
+        button: LEFT_BUTTON,
+        pressed,
+    };
+    session.compositor_mut().input(input, 0);
+    session.settle();
+}
+
+#[test]
+fn a_press_beside_the_thumb_pages_as_it_is_let_go_there_and_not_if_slid_off() {
+    let (mut session, column, thumb) = barred_about();
+    let before = left_of_the_bar(&mut session, column);
+    // As the key of a page does, in another "About".
+    let (mut keyed, ..) = barred_about();
+    tap(&mut keyed, key::PAGE_DOWN);
+    let paged = left_of_the_bar(&mut keyed, column);
+    assert_ne!(before, paged);
+    // Below the thumb, let go there: a page on (ADR 113).
+    let below = (column, thumb.end + 12);
+    click(&mut session, below);
+    assert!(left_of_the_bar(&mut session, column) == paged, "a page on");
+    // Above it, now that it has moved down: a page back.
+    let screen = session.draw();
+    let moved: Vec<i32> = (0..HEIGHT)
+        .filter(|&y| screen.at(column, y) == 0xffff_00ff)
+        .collect();
+    click(&mut session, (column, moved[0] - 2));
+    assert!(
+        left_of_the_bar(&mut session, column) == before,
+        "a page back"
+    );
+    // Pressed below it and slid off onto the list before it is let go:
+    // nothing.
+    point_at(&mut session, below);
+    button(&mut session, true);
+    point_at(&mut session, (WIDTH / 2, HEIGHT / 2));
+    button(&mut session, false);
+    assert!(left_of_the_bar(&mut session, column) == before, "slid off");
+    // Ten units left of where it is drawn, still on it, as it is pressed
+    // across 24 however thin it is drawn.
+    click(&mut session, (column - 10, thumb.end + 12));
+    assert!(left_of_the_bar(&mut session, column) == paged, "beside it");
+}
+
+#[test]
+fn the_thumb_dragged_scrolls_as_far_and_stops_at_either_end() {
+    let (mut session, column, thumb) = barred_about();
+    let top = left_of_the_bar(&mut session, column);
+    let (mut ended, ..) = barred_about();
+    tap(&mut ended, key::END);
+    let end = left_of_the_bar(&mut ended, column);
+    // Taken, and moved down a little: scrolled, not to the end.
+    point_at(&mut session, (column, thumb.start + 2));
+    button(&mut session, true);
+    point_at(&mut session, (column, thumb.start + 12));
+    let some = left_of_the_bar(&mut session, column);
+    assert!(some != top && some != end, "a little");
+    // Far down, even off the bar: at its end and no further.
+    point_at(&mut session, (WIDTH / 2, HEIGHT + 400));
+    assert!(left_of_the_bar(&mut session, column) == end, "at the end");
+    // Far up: at its top.
+    point_at(&mut session, (column, -400));
+    assert!(left_of_the_bar(&mut session, column) == top, "at the top");
+    button(&mut session, false);
+    // Let go, the pointer moving does not scroll it.
+    point_at(&mut session, (column, thumb.start + 40));
+    assert!(left_of_the_bar(&mut session, column) == top, "let go");
+}
+
+#[test]
+fn the_thumb_is_grabbed_by_a_hand_that_closes_as_it_is_held() {
+    const YELLOW: u32 = 0xffff_ff00;
+    const BLUE: u32 = 0xff00_00ff;
+    let (mut session, column, thumb) = barred_about();
+    let cursors = [
+        ("default", 8, GREEN),
+        ("grab", 8, YELLOW),
+        ("grabbing", 8, BLUE),
+    ];
+    let themes = session.install_cursors("default", &cursors);
+    session.compositor_mut().set_cursor_themes(themes);
+    session.compositor_mut().show_pointer();
+    // The cursor is drawn over what it points at, so it is read a little
+    // below and right of it, where the thumb is not. Beside the thumb, as
+    // it is before it is dragged down: what it always is.
+    assert_eq!(
+        crate::cursors::pointer_at(&mut session, column, thumb.end + 20),
+        GREEN,
+        "beside the thumb"
+    );
+    let middle = i32::midpoint(thumb.start, thumb.end);
+    assert_eq!(
+        crate::cursors::pointer_at(&mut session, column, middle),
+        YELLOW
+    );
+    button(&mut session, true);
+    assert_eq!(
+        crate::cursors::pointer_at(&mut session, WIDTH / 2, HEIGHT / 2),
+        BLUE,
+        "held, wherever it goes"
+    );
+    button(&mut session, false);
+    assert_eq!(
+        crate::cursors::pointer_at(&mut session, WIDTH / 2, HEIGHT / 2),
+        GREEN,
+        "let go"
+    );
+}
+
+#[test]
+fn escape_while_the_thumb_is_held_leaves_nothing_dragging() {
+    let (mut session, column, thumb) = barred_about();
+    point_at(&mut session, (column, thumb.start + 2));
+    button(&mut session, true);
+    tap(&mut session, key::ESCAPE);
+    point_at(&mut session, (column, thumb.start + 30));
+    button(&mut session, false);
+    // Shown again, the pointer moving over its bar does not scroll it.
+    about(&mut session);
+    point_at(&mut session, (WIDTH / 2, HEIGHT / 2));
+    let shown = left_of_the_bar(&mut session, column);
+    point_at(&mut session, (column, thumb.start + 40));
+    assert_eq!(left_of_the_bar(&mut session, column), shown);
+}
+
 #[test]
 fn about_on_a_screen_too_short_for_it_keeps_inside_it_and_scrolls_what_it_lists() {
     let mut session = short(&[]);

@@ -34,6 +34,7 @@ use crate::icons::WindowIcons;
 use crate::outputs::Head;
 use crate::paint::{Motion, Text};
 use crate::shadows::{Shades, Shadowing};
+use omorfos_ui::scrolling::OnBar;
 
 /// The widest "About" gets, in units of layout.
 const ABOUT_WIDTH: u32 = 640;
@@ -115,6 +116,9 @@ pub(crate) struct AboutCard {
     pub(crate) keys: bool,
     /// What of it the keyboard is on, after Tab: nothing as it opens.
     pub(crate) walk: Walk<OnCard>,
+    /// Where the pointer was, down the screen, and how far what it lists was
+    /// scrolled, as the thumb of its bar was taken, while it is held.
+    pub(crate) dragging: Option<(i32, f64)>,
     pub(crate) shown: Option<About>,
 }
 
@@ -432,6 +436,10 @@ impl Compositor {
         let within = screen.map_or_default(Head::area);
         let scale = screen.map_or(Scale::ONE, |screen| screen.scale);
         let wanted = screen.is_some();
+        // Put away, nothing of it is held any longer.
+        if !wanted {
+            self.cards.about.dragging = None;
+        }
         // One that is no longer wanted fades out as it was; one painted
         // again is scrolled as far as it was.
         let had = self.cards.about.shown.take();
@@ -505,6 +513,23 @@ impl Compositor {
         let lately = self.cards.about.scrolled_at;
         let lately = lately.filter(|at| clock.saturating_sub(*at) < SCROLLBAR_FOR);
         self.cards.about.scrolled_at = lately;
+        self.dress_about(theme, (pointer, copying), (tick, lately.is_some()));
+        let about = self.cards.about.shown.as_ref();
+        let share = about.map(|_| self.animation.motion.presence(theme, Part::About, 0));
+        self.animation.about_seen = share.unwrap_or(Seen::WHOLE);
+    }
+
+    /// Paints again what is drawn over "About" apart, as it is to look:
+    /// its button that copies, under the pointer where `copying`, with as
+    /// much of its tick as `tick` says; its button that closes; the ring
+    /// round what it lists; and the bar of that, shown where `lately`
+    /// scrolled, or the pointer, at `pointer`, is over what it lists.
+    fn dress_about(
+        &mut self,
+        theme: &Theme,
+        (pointer, copying): (DomainPoint, bool),
+        (tick, lately): (Option<f64>, bool),
+    ) {
         let keyed = self.cards.about.walk.on();
         let states = States::NONE
             .when(State::Hovered, copying)
@@ -530,13 +555,18 @@ impl Compositor {
             // What it lists, ringed while the keyboard is on it.
             let states = States::NONE.when(State::Focused, keyed == Some(OnCard::List));
             about.list.dress_ring(theme.style(Part::AboutList, states));
-            let barred = lately.is_some() || about.list.at(pointer);
-            let bar = barred.then(|| theme.style(Part::AboutScrollbar, States::NONE));
+            // Its bar: shown for a moment once it is scrolled, while the
+            // pointer is over what it lists or its bar, and while its thumb
+            // is held, pointed at and held as the theme says.
+            let on_bar = about.list.bar_at(pointer);
+            let held = self.cards.about.dragging.is_some();
+            let barred = lately || about.list.at(pointer) || on_bar.is_some() || held;
+            let states = States::NONE
+                .when(State::Hovered, on_bar == Some(OnBar::Thumb))
+                .when(State::Pressed, held);
+            let bar = barred.then(|| theme.style(Part::AboutScrollbar, states));
             about.list.dress_bar(bar);
         }
-        let about = self.cards.about.shown.as_ref();
-        let share = about.map(|_| self.animation.motion.presence(theme, Part::About, 0));
-        self.animation.about_seen = share.unwrap_or(Seen::WHOLE);
     }
 
     /// When "About" is to be drawn again of itself: a frame on, while the

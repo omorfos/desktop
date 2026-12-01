@@ -6,6 +6,7 @@
 
 use omorfos_config::{Part, States, Style, Theme};
 use omorfos_core::geometry::{Point as DomainPoint, Rect};
+use omorfos_ui::scrolling::OnBar;
 use omorfos_ui::{Area, Canvas};
 use smithay::backend::renderer::{ImportAll, ImportMem, Renderer, Texture};
 use smithay::utils::{Logical, Point, Rectangle};
@@ -18,6 +19,10 @@ use crate::compositor::{Element, Painted, View, logical};
 /// what is listed: less than the padding of the box "About" lists what is
 /// someone else's in, and of the card, less the bar's width.
 const SCROLLBAR_OUT: u32 = 4;
+
+/// How wide the bar takes a press, about its middle, however thin it is
+/// drawn: as wide as anything pressed is at least (DESIGN.md).
+const SCROLLBAR_PRESSED: f64 = 24.0;
 
 /// What a card lists that scrolls, and how it is shown.
 #[derive(Debug)]
@@ -111,6 +116,29 @@ impl List {
         let moved = self.noted.to_bits() != self.scrolled.to_bits();
         self.noted = self.scrolled;
         moved
+    }
+
+    /// What part of its bar `point` is on, or near enough that a press there
+    /// is taken as on it: across as wide as a press needs, about where the
+    /// bar is drawn, and down its window; none where it does not scroll.
+    pub(crate) fn bar_at(&self, point: DomainPoint) -> Option<OnBar> {
+        let wide = self.bar.as_ref().map_or(1, |(_, _, (wide, _))| *wide);
+        let middle = f64::from(self.shown.origin.x)
+            + f64::from(self.shown.size.width + SCROLLBAR_OUT)
+            + f64::from(wide) / 2.0;
+        let across = (f64::from(point.x) + 0.5 - middle).abs() < SCROLLBAR_PRESSED / 2.0;
+        let down = f64::from(point.y - self.shown.origin.y);
+        let looks = (self.painted.height(), self.shown.size.height);
+        across
+            .then(|| omorfos_ui::scrolling::on_bar(down, self.scrolled, looks))
+            .flatten()
+    }
+
+    /// Scrolls it as its thumb, taken where it was scrolled `from` units
+    /// down, has been dragged `by` units.
+    pub(crate) fn drag(&mut self, from: f64, by: f64) {
+        let looks = (self.painted.height(), self.shown.size.height);
+        self.scrolled = omorfos_ui::scrolling::dragged(from, by, looks);
     }
 
     /// Whether `point` is over its window.
