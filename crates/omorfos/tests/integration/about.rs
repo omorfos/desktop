@@ -644,24 +644,21 @@ const HEAD: std::ops::Range<usize> = 24..146;
 const FOOT: i32 = 50;
 
 #[test]
-fn what_about_lists_is_set_apart_from_its_head_and_its_foot_as_it_scrolls() {
+fn what_about_lists_is_set_apart_from_its_head_and_runs_to_its_foot_as_it_scrolls() {
     let mut session = short(&[]);
     about(&mut session);
     scroll(&mut session, 15.0);
     let screen = session.draw();
     // In pixels, at twice the scale: under the head, which is its two lines
-    // on a screen this short, 12 + 21 + 40 units down, and over the
-    // hairline over its foot, 12 + 21 + 50 units up from the screen's foot,
-    // its line in two lines on a card this narrow, 16 units each with
-    // nothing in them but the ground (ADR 123).
+    // on a screen this short, 12 + 21 + 40 units down, 16 units with nothing
+    // in them but the ground (ADR 123). What it lists runs down to the
+    // hairline over its foot, with nothing kept bare there, as the
+    // maintainer asked; the shade there is shown by the test of the shades.
     let under = 2 * (12 + 21 + 40)..2 * (12 + 21 + 40 + 16);
-    let over = 2 * (HEIGHT / 2 - 12 - 21 - FOOT - 16)..2 * (HEIGHT / 2 - 12 - 21 - FOOT);
     let across = 2 * (12 + 21)..WIDTH - 2 * (12 + 21);
-    for (rows, what) in [(under, "under its head"), (over, "over its foot")] {
-        let rows = rows.flat_map(|y| across.clone().map(move |x| (x, y)));
-        let drawn: Vec<(i32, i32)> = rows.filter(|&(x, y)| screen.at(x, y) != BARE).collect();
-        assert_eq!(drawn.first(), None, "{what}");
-    }
+    let rows = under.flat_map(|y| across.clone().map(move |x| (x, y)));
+    let drawn: Vec<(i32, i32)> = rows.filter(|&(x, y)| screen.at(x, y) != BARE).collect();
+    assert_eq!(drawn.first(), None, "under its head");
 }
 
 #[test]
@@ -679,13 +676,13 @@ fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
     session.settle();
     about(&mut session);
     // In pixels, at twice the scale: the window of what it lists from 12 +
-    // 21 + 40 + 16 units down to 12 + 21 + FOOT + 16 up from the screen's
-    // foot, its first row and its last, in the middle across, where the
+    // 21 + 40 + 16 units down to the hairline 12 + 21 + FOOT up from the
+    // screen's foot, which it runs down to (as the maintainer asked), its first row and its last, in the middle across, where the
     // shade is whole, a glow round the middle of its edge.
     let x = WIDTH / 2;
     let (top, foot) = (
         2 * (12 + 21 + 40 + 16),
-        2 * (HEIGHT / 2 - 12 - 21 - FOOT - 16) - 1,
+        2 * (HEIGHT / 2 - 12 - 21 - FOOT) - 1,
     );
     let red = |session: &mut Session, y| (session.draw().at(x, y) >> 16) & 0xff;
     let bare = (BARE >> 16) & 0xff;

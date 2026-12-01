@@ -108,7 +108,7 @@ impl Head<'_> {
 /// says how it is put away, `foot` tall as [`about_foot_tall`] says.
 pub(crate) fn about_head(theme: &Theme, head: &Head<'_>, foot: u32) -> u32 {
     let style = theme.style(Part::About, States::NONE);
-    style.inset().down() + head.tall(theme) + 2 * LIST_APART + foot
+    style.inset().down() + head.tall(theme) + LIST_APART + foot
 }
 
 /// A line of what "About" lists: what is first on it, in its part; then
@@ -645,10 +645,11 @@ const fn half(open: u32) -> u32 {
 }
 
 /// How much taller "About" is with a box that scrolls than the room `still`
-/// and the box's window `list` take: the room between the two, and the
-/// box's own padding and border (ADR 123).
+/// and the box's window `list` take: the room between the two, and under
+/// the box over the line at its foot, and the box's own padding and border
+/// (ADR 123). Without a box, what it lists runs down to that line.
 pub(crate) fn about_box_extra(theme: &Theme) -> u32 {
-    LIST_APART + theme.style(Part::AboutBox, States::NONE).inset().down()
+    2 * LIST_APART + theme.style(Part::AboutBox, States::NONE).inset().down()
 }
 
 /// Whether "About" has the room for what is someone else's in a box of its
@@ -736,7 +737,9 @@ pub(crate) fn about(
     } else {
         (left, from, room, list)
     };
-    let foot = top + size + (extra + list + 2 * LIST_APART).cast_signed();
+    // Under what scrolls, the line at its foot: right under it, as a list
+    // with nothing between it and the line, or under the box, set apart.
+    let foot = top + size + (extra + list + LIST_APART).cast_signed();
     about_foot(
         (&mut canvas, text, words),
         theme,
@@ -1456,23 +1459,24 @@ mod tests {
     #[test]
     fn about_has_its_credits_in_a_box_where_the_box_has_room_for_four_lines() {
         // Lines of 20, the room between what is still and the box 16, and
-        // the box with no padding above or below: this computer 200 tall
-        // leaves the box four lines in 296, and three and a bit in 295.
+        // as much under the box, and the box with no padding above or
+        // below: this computer 200 tall leaves the box four lines in 312,
+        // and three and a bit in 311.
         let theme = Theme::default();
         assert_eq!(about_row(&theme), 20);
-        assert_eq!(about_box_extra(&theme), 16);
-        assert!(about_boxes(&theme, 296, (200, 1000)));
-        assert!(!about_boxes(&theme, 295, (200, 1000)));
+        assert_eq!(about_box_extra(&theme), 32);
+        assert!(about_boxes(&theme, 312, (200, 1000)));
+        assert!(!about_boxes(&theme, 311, (200, 1000)));
         // Credits shorter than four lines need only their own room.
-        assert!(about_boxes(&theme, 266, (200, 50)));
-        assert!(!about_boxes(&theme, 265, (200, 50)));
+        assert!(about_boxes(&theme, 282, (200, 50)));
+        assert!(!about_boxes(&theme, 281, (200, 50)));
         // With text twice the size, four lines need twice the room.
         let twice = Theme::parse("dialog.about { font-size: 22pt }").unwrap();
         let row = about_row(&twice);
         assert!(row >= 36, "{row}");
-        assert!(!about_boxes(&twice, 296, (200, 1000)));
-        assert!(about_boxes(&twice, 216 + 4 * row, (200, 1000)));
-        assert!(!about_boxes(&twice, 215 + 4 * row, (200, 1000)));
+        assert!(!about_boxes(&twice, 312, (200, 1000)));
+        assert!(about_boxes(&twice, 232 + 4 * row, (200, 1000)));
+        assert!(!about_boxes(&twice, 231 + 4 * row, (200, 1000)));
     }
 
     #[test]
