@@ -861,6 +861,14 @@ dialog.about > button.close:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* What the keyboard is on, after Tab, has a ring of the accent a little
+ * way out from it, as a question's button has: Copy, and what a card
+ * lists, which the keys of scrolling then scroll (ADR 123). */
+dialog.about > button:focus,
+dialog.about > list:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 /* What says a window is moved or resized by the keyboard, in the middle of
  * it, on glass as everything that floats is: what is done, where it is or
  * how large, and each key drawn as a key. */
@@ -1083,10 +1091,11 @@ before what is in them.
 | `dialog.about > heading` | — |
 | `dialog.about > heading.section` | — |
 | `dialog.about > detail` | — |
-| `dialog.about > button` | `:hover`, `:state(copied)` |
+| `dialog.about > button` | `:hover`, `:state(copied)`, `:focus` |
 | `dialog.about > button.close` | `:hover`, `:focus` |
 | `dialog.about > legend` | — |
 | `dialog.about > legend > kbd` | — |
+| `dialog.about > list` | `:focus` |
 | `dialog.about > kbd` | — |
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |

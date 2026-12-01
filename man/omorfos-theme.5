@@ -148,13 +148,15 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBdialog.about > detail\fR
 .PP
-\fBdialog.about > button\fR: \fB:hover\fR, \fB:state(copied)\fR
+\fBdialog.about > button\fR: \fB:hover\fR, \fB:state(copied)\fR, \fB:focus\fR
 .PP
 \fBdialog.about > button.close\fR: \fB:hover\fR, \fB:focus\fR
 .PP
 \fBdialog.about > legend\fR
 .PP
 \fBdialog.about > legend > kbd\fR
+.PP
+\fBdialog.about > list\fR: \fB:focus\fR
 .PP
 \fBdialog.about > kbd\fR
 .PP
@@ -1009,6 +1011,14 @@ dialog.about > button.close:hover {
   color: var(\-\-background);
 }
 dialog.about > button.close:focus {
+  outline: 2px solid var(\-\-accent);
+  outline\-offset: 2px;
+}
+/* What the keyboard is on, after Tab, has a ring of the accent a little
+ * way out from it, as a question's button has: Copy, and what a card
+ * lists, which the keys of scrolling then scroll (ADR 123). */
+dialog.about > button:focus,
+dialog.about > list:focus {
   outline: 2px solid var(\-\-accent);
   outline\-offset: 2px;
 }

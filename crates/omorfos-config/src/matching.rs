@@ -538,9 +538,15 @@ mod tests {
         let message = why_not("tooltip:hover");
         assert!(message.contains("`tooltip` is never `:hover`"), "{message}");
         assert!(why_not("sealed:hover").contains("it is in no state"));
+        // A list is drawn as one of its own only on a card, for its ring;
+        // what holds a calendar's days is drawn as nothing of its own.
         assert_eq!(
             why_not("launcher > list"),
-            "nothing is drawn as a `list` itself: name what is in it"
+            "this reaches no element of the desktop; there are `dialog.about > list`"
+        );
+        assert_eq!(
+            why_not("popover > calendar"),
+            "nothing is drawn as a `calendar` itself: name what is in it"
         );
         let message = why_not("launcher > button");
         assert!(

@@ -267,6 +267,10 @@ pub enum Part {
     /// A key in the line at a card's foot, drawn as a key where keys are
     /// drawn by their signs: its box, and its name in its colour and font.
     AboutLegendKey,
+    /// What a card lists, under its head, which scrolls where it is longer
+    /// than the room for it: only its outline is used, which says that the
+    /// keyboard is on it, [`State::Focused`], and scrolls it (ADR 123).
+    AboutList,
     /// A key on the card of the keys that matter, drawn as a key (#249):
     /// its box, and its name or sign in its colour and font.
     AboutKey,
@@ -283,7 +287,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 75] = [
+    pub const ALL: [Self; 76] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -355,6 +359,7 @@ impl Part {
         Self::AboutClose,
         Self::AboutLegend,
         Self::AboutLegendKey,
+        Self::AboutList,
         Self::AboutKey,
         Self::Moving,
         Self::MovingDetail,
@@ -437,6 +442,7 @@ impl Part {
             Self::AboutClose => "about-close",
             Self::AboutLegend => "about-legend",
             Self::AboutLegendKey => "about-legend-key",
+            Self::AboutList => "about-list",
             Self::AboutKey => "about-key",
             Self::Moving => "moving",
             Self::MovingDetail => "moving-detail",
@@ -672,6 +678,7 @@ impl Part {
             Self::AboutClose => &const { [ABOUT, classed("button", &["close"])] },
             Self::AboutLegend => &const { [ABOUT, node("legend")] },
             Self::AboutLegendKey => &const { [ABOUT, node("legend"), node("kbd")] },
+            Self::AboutList => &const { [ABOUT, node("list")] },
             Self::AboutKey => &const { [ABOUT, node("kbd")] },
             Self::Moving => &const { [MOVING] },
             Self::MovingDetail => &const { [MOVING, node("detail")] },
@@ -818,9 +825,11 @@ impl Part {
                     [
                         own(State::Hovered, 1, ":hover"),
                         own(State::Active, 1, ":state(copied)"),
+                        own(State::Focused, 1, ":focus"),
                     ]
                 }
             }
+            Self::AboutList => &const { [own(State::Focused, 1, ":focus")] },
             Self::AboutClose => {
                 &const {
                     [
@@ -1517,6 +1526,7 @@ mod tests {
                 "about-close",
                 "about-legend",
                 "about-legend-key",
+                "about-list",
                 "about-key",
                 "moving",
                 "moving-detail",
@@ -1545,7 +1555,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 75] = [
+    const PATHS: [(Part, &str); 76] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1629,6 +1639,7 @@ mod tests {
         (Part::AboutClose, "dialog.about > button.close"),
         (Part::AboutLegend, "dialog.about > legend"),
         (Part::AboutLegendKey, "dialog.about > legend > kbd"),
+        (Part::AboutList, "dialog.about > list"),
         (Part::AboutKey, "dialog.about > kbd"),
         (Part::Moving, "dialog.move"),
         (Part::MovingDetail, "dialog.move > detail"),

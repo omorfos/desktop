@@ -2028,6 +2028,7 @@ mod tests {
             | Part::Picker
             | Part::Sealed
             | Part::Switcher => Written::Nothing(None),
+            Part::AboutList => Written::Nothing(Some(Part::About)),
             Part::LauncherModes => Written::Nothing(Some(Part::Launcher)),
             Part::Titlebar
             | Part::Menu
