@@ -735,3 +735,36 @@ fn its_keys_follow_keys_yaml_as_it_changes() {
     session.settle();
     assert_ne!(pixels(&mut session, place), before, "the terminal's keys");
 }
+
+#[test]
+fn its_dots_slide_to_the_next_step_over_a_moment_and_at_once_where_motion_is_reduced() {
+    for (config, moves) in [("", true), ("appearance: { reduce_motion: true }\n", false)] {
+        let mut session = Session::with_config(&[("theme.css", MARKED), ("config.yaml", config)]);
+        session.resize_screen(SCREEN);
+        point(&mut session, (2, 2));
+        session.compositor_mut().perform(&Action::ShowWelcome);
+        session.settle();
+        let place = card(&mut session);
+        // Enter, and a frame on: the dots on their way, a frame asked for
+        // after it; or, motion reduced, where they go, and none.
+        for pressed in [true, false] {
+            let input = Input::Key {
+                code: key::RETURN,
+                pressed,
+            };
+            session.compositor_mut().input(input, 0);
+        }
+        session.step();
+        let first = pixels(&mut session, place);
+        assert_eq!(session.compositor().deadline().is_some(), moves, "{config}");
+        // Half way through, the dots between where they were and where
+        // they go; then at rest.
+        session.advance(std::time::Duration::from_millis(120));
+        let between = pixels(&mut session, place);
+        session.settle();
+        assert_eq!(session.compositor().deadline(), None, "at rest: {config}");
+        let rest = pixels(&mut session, place);
+        assert_eq!(between != first, moves, "on their way: {config}");
+        assert_eq!(between != rest, moves, "not there yet: {config}");
+    }
+}

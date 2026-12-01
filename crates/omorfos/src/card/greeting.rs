@@ -4,6 +4,7 @@
 //! it while it is shown; and a choice on it is saved to `config.yaml`.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use omorfos_config::{Config, Part, States, Theme};
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
@@ -16,6 +17,7 @@ use crate::bridge;
 use crate::card::welcome::{Card, Choice, Key, Outcome};
 use crate::compositor::{Compositor, Element, NOTICE_MARGIN, Painted, View, logical};
 use crate::glass::{self, Pane};
+use crate::paint::Motion;
 use crate::shadows::Shadowing;
 use crate::tips::Tip;
 
@@ -102,7 +104,13 @@ pub(crate) struct Open {
     /// keyboard is on in sight, as a key has moved it.
     scrolled: f64,
     follow: bool,
+    /// When, by the animation's clock, its dots began on their way to the
+    /// step it went to, while they are.
+    dots_since: Option<Duration>,
 }
+
+/// How long the dots of the welcome card take from one step to the next.
+const DOTS_FOR: Duration = Duration::from_millis(240);
 
 /// The welcome card painted: where it is, and as what.
 #[derive(Debug)]
@@ -193,7 +201,17 @@ impl Compositor {
             aside: false,
             scrolled: 0.0,
             follow: false,
+            dots_since: None,
         });
+    }
+
+    /// When the welcome card is to be drawn again of itself: a frame on,
+    /// while its dots are on their way from one step to the next.
+    pub(crate) fn welcome_due(&self) -> Option<Instant> {
+        let open = self.cards.welcome.open.as_ref();
+        let moving = open.is_some_and(|open| open.card.moving());
+        let epoch = self.animation.epoch.filter(|_| moving);
+        epoch.map(|epoch| epoch + self.animation.clock + Motion::FRAME)
     }
 
     /// Whether the welcome card has the keyboard and the pointer: shown,
@@ -237,6 +255,7 @@ impl Compositor {
         let at = self.cards.welcome.open.as_ref().map(|open| open.at);
         let screen = at.and_then(|at| self.head_at(at).or(self.primary_head()));
         let screen = screen.map(|screen| (screen.area(), screen.scale));
+        let clock = self.animation.clock;
         let welcome = &mut self.cards.welcome;
         let Some(((within, scale), open)) = screen.zip(welcome.open.as_mut()) else {
             welcome.open = None;
@@ -253,6 +272,15 @@ impl Compositor {
         open.stale |= open.card.draw_in(config.scheme);
         let across = (within.size.w.unsigned_abs(), NOTICE_MARGIN);
         open.stale |= open.card.measure(&mut self.text, theme, across);
+        // Its dots on their way from one step to the next, at once where
+        // motion is reduced.
+        if open.card.moving() {
+            let since = *open.dots_since.get_or_insert(clock);
+            let gone = clock.saturating_sub(since).as_secs_f32() / DOTS_FOR.as_secs_f32();
+            let along = if appearance.reduce_motion { 1.0 } else { gone };
+            open.stale |= open.card.dots_along(along);
+            open.dots_since = open.card.moving().then_some(since);
+        }
         open.stale |= open.card.buttons(appearance.buttons);
         let same = welcome.shown.as_ref().is_some_and(|shown| {
             shown.theme == *theme && shown.scale == scale && shown.within == within

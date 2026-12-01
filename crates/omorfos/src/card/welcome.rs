@@ -223,6 +223,11 @@ pub(crate) struct Card {
     steps: Vec<Step>,
     /// Which of them it is at.
     step: usize,
+    /// The step it was at before, and how far its dots have gone, from 0
+    /// to 1, from showing that one to showing this one (as the maintainer
+    /// asked).
+    came_from: usize,
+    along: f32,
     /// The scheme it is drawn in, whose mark it shows.
     drawn_in: Scheme,
     /// Which wallpaper is in use, if one of those offered is.
@@ -493,6 +498,8 @@ impl Card {
             steps: steps.map(|(step, _)| step).collect(),
             shown,
             step: 0,
+            came_from: 0,
+            along: 1.0,
             scheme,
             drawn_in: Scheme::Dark,
             fit: Fit::default(),
@@ -666,6 +673,7 @@ impl Card {
 
     /// Goes to the step `step`, Next having the keyboard.
     fn go(&mut self, step: usize) -> Outcome {
+        (self.came_from, self.along) = (self.step, 0.0);
         self.step = step;
         self.put(Focus::Next);
         self.hovered = None;
@@ -896,6 +904,41 @@ impl Card {
         let bead = theme.style(Part::AboutClose, self.states(Focus::Close));
         omorfos_ui::closing::paint(&mut canvas, &bead, self.close(theme).1);
         (canvas, cuts)
+    }
+
+    /// Whether its dots are on their way from one step to the next.
+    pub(crate) fn moving(&self) -> bool {
+        self.along < 1.0
+    }
+
+    /// Takes its dots `along` of their way, from 0 to 1, from the step it
+    /// was at to the one it is at; whether that changes how it looks.
+    pub(crate) fn dots_along(&mut self, along: f32) -> bool {
+        let along = along.clamp(0.0, 1.0);
+        let changed = (along - self.along).abs() > f32::EPSILON;
+        self.along = along;
+        changed
+    }
+
+    /// Where each of its dots is in `area`, and in what colour, under
+    /// `theme`, as far as they have gone from the step it was at to the one
+    /// it is at: the one shown wide in the accent, those done filled dim,
+    /// those to come hollow, the wide one narrowing as the next widens,
+    /// their colours on their way between, eased out.
+    pub(crate) fn dots(&self, area: Area, theme: &Theme) -> Vec<(Area, Color)> {
+        let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+        let dim = theme.style(Part::AboutDetail, States::NONE).color;
+        let colour = |place: usize, at: usize| match place.cmp(&at) {
+            std::cmp::Ordering::Less => dim,
+            std::cmp::Ordering::Equal => accent.background,
+            std::cmp::Ordering::Greater => Color::rgba(0, 0, 0, 0),
+        };
+        let share = omorfos_config::Easing::EaseOut.at(self.along);
+        let count = self.steps.len();
+        let places = dot_places_between(count, (self.came_from, self.step), share, area);
+        let colours = (0..count)
+            .map(|place| colour(place, self.came_from).toward(colour(place, self.step), share));
+        places.into_iter().zip(colours).collect()
     }
 
     /// Notes what it cut short as it was painted, its rows among them
@@ -1190,15 +1233,8 @@ impl Card {
         // accent, those it has been at filled dim, and those to come
         // hollow, so that the step is said by the shape as well as the
         // colour (ADR 123).
-        let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
         let dim = theme.style(Part::AboutDetail, States::NONE).color;
-        let places = dot_places(self.steps.len(), self.step, layout.dots);
-        for (place, area) in places.into_iter().enumerate() {
-            let background = match place.cmp(&self.step) {
-                std::cmp::Ordering::Less => dim,
-                std::cmp::Ordering::Equal => accent.background,
-                std::cmp::Ordering::Greater => Color::rgba(0, 0, 0, 0),
-            };
+        for (area, background) in self.dots(layout.dots, theme) {
             let style = Style {
                 background,
                 border: Edges::all(Line {
@@ -1228,6 +1264,48 @@ fn dot_places(count: usize, at: usize, (left, top, room, tall): Area) -> Vec<Are
             dot
         })
         .collect()
+}
+
+/// Where `count` dots stand in `area` `share` of the way from showing the
+/// step `from` to showing `to`: each as wide as it is between the two,
+/// set as [`dot_places`] sets them.
+fn dot_places_between(
+    count: usize,
+    (from, to): (usize, usize),
+    share: f32,
+    area: Area,
+) -> Vec<Area> {
+    let (before, after) = (dot_places(count, from, area), dot_places(count, to, area));
+    let wide = |place: usize| {
+        let (one, two) = (
+            f32::from(u16::try_from(before[place].2).unwrap_or(0)),
+            f32::from(u16::try_from(after[place].2).unwrap_or(0)),
+        );
+        units((two - one).mul_add(share, one))
+    };
+    let widths: Vec<u32> = (0..count).map(wide).collect();
+    let (left, top, room, tall) = area;
+    let all = widths.iter().map(|dot| dot + DOT).sum::<u32>();
+    let mut across = left.saturating_add_unsigned(room.saturating_sub(all.saturating_sub(DOT)) / 2);
+    let down = top.saturating_add_unsigned(tall.saturating_sub(DOT) / 2);
+    widths
+        .into_iter()
+        .map(|wide| {
+            let dot = (across, down, wide, DOT);
+            across = across.saturating_add_unsigned(wide + DOT);
+            dot
+        })
+        .collect()
+}
+
+/// `length`, rounded to whole units.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a dot's width, between two widths of a few units"
+)]
+fn units(length: f32) -> u32 {
+    length.round().max(0.0) as u32
 }
 
 #[cfg(test)]
@@ -1512,6 +1590,38 @@ mod tests {
         let mut one = card(3, 0);
         one.measure(&mut Text::new(), &theme, (u32::MAX, 0));
         assert!(Layout::fitted(&theme, one.fit).whole.3 < layout.whole.3);
+    }
+
+    #[test]
+    fn the_wide_dot_slides_to_the_next_step_as_the_dots_change_their_colours() {
+        let theme = theme();
+        let area = Layout::new(&theme).dots;
+        let mut card = card(2, 6);
+        let at_rest = card.dots(area, &theme);
+        assert_eq!(at_rest[0].0.2, DOT_SHOWN, "the first wide, at rest");
+        card.key(Key::Enter);
+        // As it turns: the dots as they were, the first wide.
+        assert!(card.moving());
+        let turned = card.dots(area, &theme);
+        assert_eq!(turned, at_rest, "as they were");
+        // Half way: the first narrowing, the second widening, each between,
+        // and their colours on their way.
+        assert!(card.dots_along(0.5));
+        assert!(!card.dots_along(0.5), "there already");
+        let half = card.dots(area, &theme);
+        for (place, (dot, _)) in half.iter().take(2).enumerate() {
+            assert!(DOT < dot.2 && dot.2 < DOT_SHOWN, "{place}: {dot:?}");
+        }
+        assert_ne!(half[1].1, at_rest[1].1, "colour on its way");
+        // Done: the second wide, in the accent, the first dim.
+        card.dots_along(1.0);
+        assert!(!card.moving());
+        let done = card.dots(area, &theme);
+        assert_eq!((done[0].0.2, done[1].0.2), (DOT, DOT_SHOWN));
+        assert_eq!(done[1].1, at_rest[0].1, "the accent");
+        // Each dot set as dot_places sets them at rest.
+        let places: Vec<Area> = done.iter().map(|(place, _)| *place).collect();
+        assert_eq!(places, dot_places(card.steps.len(), 1, area));
     }
 
     #[test]
@@ -1817,6 +1927,8 @@ mod tests {
                     assert_eq!(inside, filled, "{scheme:?}: dot {place} at {step}");
                 }
                 card.key(Key::Enter);
+                // Its dots at rest where they go.
+                card.dots_along(1.0);
             }
         }
     }

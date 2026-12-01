@@ -1373,6 +1373,7 @@ impl Compositor {
             showing,
             self.night_due(Instant::now(), SystemTime::now()),
             self.about_due(),
+            self.welcome_due(),
             self.debouncer.deadline(),
             self.ipc.as_ref().and_then(|server| server.retry),
             self.x11.deadline(),
