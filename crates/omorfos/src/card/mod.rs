@@ -5,6 +5,7 @@
 
 pub(crate) mod paint;
 
+pub(crate) mod dressed;
 pub(crate) mod input;
 pub(crate) mod list;
 pub(crate) mod walk;
@@ -23,6 +24,7 @@ use smithay::utils::{Logical, Point, Rectangle};
 
 use crate::Scale;
 use crate::bridge;
+use crate::card::dressed::Dressed;
 use crate::card::list::List;
 use crate::card::paint as cards;
 use crate::card::walk::Walk;
@@ -162,17 +164,16 @@ pub(crate) struct About {
     /// last painted, in the states it was in, with room round it for its
     /// outline, as far as that reaches.
     close: (Rect, Area),
-    bead: Option<(Style, u32, Painted)>,
+    bead: Dressed<Style>,
     /// The side a titlebar's buttons stand.
     side: ButtonSide,
     /// How keys were named as it was painted: Escape, in the line at its
     /// foot, by the sign printed on it or by its name (ADR 123).
     named: KeyNames,
     shadow: Option<Shadowing>,
-    /// The button that copies, drawn apart, as it changes: how it looked,
-    /// how much of its tick there was, and how far round it its outline
-    /// reached, when it was last painted.
-    button: Option<(Style, Option<f64>, u32, Painted)>,
+    /// The button that copies, drawn apart, as it changes: as it looks,
+    /// and how much of its tick there is.
+    button: Dressed<(Style, Option<f64>)>,
     /// What it lists that scrolls: all it lists, or what is someone
     /// else's, in a box of its own, where it has the room for that box.
     pub(crate) list: List,
@@ -283,11 +284,11 @@ impl About {
             keys,
             pixels: Painted::new(&canvas),
             close: (on(pressed), bead),
-            bead: None,
+            bead: Dressed::default(),
             side: buttons,
             named,
             shadow: shades.cast(&style, scale, placed, None),
-            button: None,
+            button: Dressed::default(),
             list: List::new(theme, &list, (on(shown), cards::about_row(theme)), scale),
             still: still.map(|still| (Painted::new(&still), on(still_at))),
             says,
@@ -299,22 +300,14 @@ impl About {
     /// copied.
     fn dress(&mut self, text: &mut Text, look: (Style, &Font), tick: Option<f64>) {
         let (style, font) = look;
-        let same = self
-            .button
-            .as_ref()
-            .is_some_and(|(was, ticked, ..)| *was == style && *ticked == tick);
-        if same {
-            return;
-        }
         let Some((.., wide, high)) = self.copy else {
             return;
         };
-        let size = (wide, high);
         let says = (self.says.0.as_str(), self.says.1.as_str());
-        let out = style.outline_offset.saturating_add(style.outline.width);
-        let looks = (size, out, self.scale);
-        let canvas = cards::about_copy(text, (&style, font), looks, (tick, says));
-        self.button = Some((style, tick, out, Painted::new(&canvas)));
+        let out = dressed::reach(&style);
+        let looks = ((wide, high), out, self.scale);
+        let paint = || cards::about_copy(text, (&style, font), looks, (tick, says));
+        self.button.dress((style, tick), out, paint);
     }
 
     /// What of it Tab walks, in order: the button that closes it, its
@@ -366,16 +359,16 @@ impl About {
     /// Paints its button that closes it again if it is to look otherwise,
     /// as `style` says, with room round it for its outline.
     fn dress_close(&mut self, style: Style) {
-        if self.bead.as_ref().is_some_and(|(was, ..)| *was == style) {
-            return;
-        }
         let (.., wide, high) = self.close.1;
-        let reach = style.outline_offset.saturating_add(style.outline.width);
-        let room = |length: u32| length.saturating_add(2 * reach);
-        let mut canvas = omorfos_ui::Canvas::scaled(room(wide), room(high), self.scale);
-        let bead = (reach.cast_signed(), reach.cast_signed(), wide, high);
-        omorfos_ui::closing::paint(&mut canvas, &style, bead);
-        self.bead = Some((style, reach, Painted::new(&canvas)));
+        let (reach, scale) = (dressed::reach(&style), self.scale);
+        let paint = || {
+            let room = |length: u32| length.saturating_add(2 * reach);
+            let mut canvas = omorfos_ui::Canvas::scaled(room(wide), room(high), scale);
+            let bead = (reach.cast_signed(), reach.cast_signed(), wide, high);
+            omorfos_ui::closing::paint(&mut canvas, &style, bead);
+            canvas
+        };
+        self.bead.dress(style, reach, paint);
     }
 
     /// It, then the shadow under it, as see-through as `opacity` says;
@@ -392,7 +385,7 @@ impl About {
     {
         // The button that closes it, over it, its outline round it.
         let (x, y, ..) = self.close.1;
-        let bead = self.bead.as_ref().and_then(|(_, reach, bead)| {
+        let bead = self.bead.worn().and_then(|(reach, bead)| {
             let out = reach.cast_signed();
             let corner = (self.area.origin.x + x - out, self.area.origin.y + y - out);
             let corner = Point::<i32, Logical>::from(corner).to_f64();
@@ -407,8 +400,8 @@ impl About {
         elements.extend(still);
         // The button that copies, as much of it and its outline as is in
         // sight, scrolled with what it lists.
-        let button = self.button.as_ref().and_then(|(.., out, button)| {
-            let (seen, from) = self.copy_seen(0.0, *out)?;
+        let button = self.button.worn().and_then(|(out, button)| {
+            let (seen, from) = self.copy_seen(0.0, out)?;
             let tall = seen.to_i32_round::<i32>().size.h.unsigned_abs();
             button.rows(renderer, seen.loc, (from, tall), view, opacity)
         });
