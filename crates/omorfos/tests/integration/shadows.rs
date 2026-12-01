@@ -227,6 +227,52 @@ fn a_panel_that_goes_takes_its_shadow_with_it_as_it_fades() {
 }
 
 #[test]
+fn a_panel_that_goes_does_not_darken_the_panels_left_on_its_layer_as_it_fades() {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+        Anchor, KeyboardInteractivity,
+    };
+    // The launcher's modes, which fade, casting a shadow of solid black 16
+    // under them, with no blur, so that where it falls is plain.
+    let theme = "launcher > modes { transition: 100ms linear; box-shadow: 0 16px 0 #000000c0; }\n";
+    let mut session = Session::with_config(&[("theme.css", theme)]);
+    let shape = |anchor, size| crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor,
+        size,
+        exclusive_zone: -1,
+        keyboard: KeyboardInteractivity::None,
+    };
+    // A red one down the left of the screen, and the modes over its top,
+    // on the same layer, as the launcher and its modes are.
+    let mut under = session.connect();
+    let left = shape(Anchor::Top | Anchor::Bottom | Anchor::Left, (60, 0));
+    let _red = session.open_layer(&mut under, &left, (60, HEIGHT), RED);
+    let mut over = session.connect();
+    over.layer_name = "launcher-modes";
+    let corner = shape(Anchor::Top | Anchor::Left, (100, 30));
+    let (surface, role) = session.open_layer(&mut over, &corner, (100, 30), 0xff00_00ff);
+    session.advance(Duration::from_millis(100));
+    // Its shadow falls under the red, and beside it, on what is behind.
+    let picture = session.draw();
+    assert_eq!(picture.at(30, 38), RED, "under the red");
+    assert!(darkness(picture.at(80, 38)) > 0, "beside it");
+
+    // Half way out, the red is no darker: the shadow of what goes stays
+    // under what is left, as it was while it was there (#277).
+    role.destroy();
+    surface.destroy();
+    session.roundtrip(&mut over);
+    session.advance(Duration::from_millis(50));
+    let picture = session.draw();
+    assert_eq!(picture.at(30, 38), RED, "the red, as it was");
+    let fading = darkness(picture.at(80, 38));
+    assert!(fading > 0, "beside it, fading");
+    session.advance(Duration::from_millis(50));
+    assert_eq!(darkness(session.draw().at(80, 38)), 0, "gone");
+}
+
+#[test]
 fn windows_that_cast_the_same_shadow_each_cast_it() {
     let same = "window, window:focus-within { box-shadow: 0 8px 16px #000000c0; }\n";
     let mut session = Session::with_config(&[("theme.css", same)]);

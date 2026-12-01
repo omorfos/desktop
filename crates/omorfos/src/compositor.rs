@@ -4572,6 +4572,7 @@ impl Compositor {
             view,
             (Level::Over, shown.mark),
             (&mut elements, &mut panes),
+            None,
         );
         // From the top down: overlays, fullscreen windows, panels and
         // docks, ordinary windows, then whatever sits behind them. What
@@ -4586,14 +4587,7 @@ impl Compositor {
                 desktop = elements.len();
             }
             let drawn = (&mut elements, &mut panes);
-            self.gone_elements(renderer, view, (Level::Layer(layer), seen), drawn);
-            self.layer_elements(
-                renderer,
-                output,
-                view,
-                (layer, Placing::Usual),
-                (&mut elements, &mut panes),
-            );
+            self.layer_and_gone(renderer, (output, view), (layer, seen), drawn);
             if let Some(fullscreen) = fullscreen {
                 if fullscreen {
                     // Menus and tooltips of programs written for X11 are
@@ -4615,7 +4609,8 @@ impl Compositor {
                     elements.extend(self.offer_elements(renderer, view));
                 }
                 let frames = (Level::Frames(fullscreen), shown.mark);
-                self.gone_elements(renderer, view, frames, (&mut elements, &mut panes));
+                let drawn = (&mut elements, &mut panes);
+                self.gone_elements(renderer, view, frames, drawn, None);
                 let drawn = (&mut elements, &mut panes);
                 self.frame_elements(renderer, view, (fullscreen, shown.mark), drawn);
             }
@@ -4760,16 +4755,42 @@ impl Compositor {
         }
     }
 
+    /// Adds the surfaces of `layer`, what has gone from it and is still
+    /// fading over them, and under them all their shadows: what has gone
+    /// casts its shadow where it did while it was there, under every
+    /// surface on the layer, and not on those left (#277).
+    fn layer_and_gone<R>(
+        &self,
+        renderer: &mut R,
+        (output, view): (&Output, View),
+        (layer, seen): (Layer, bool),
+        (elements, panes): (&mut Vec<Element<R>>, &mut Vec<Pane>),
+    ) where
+        R: Renderer + ImportAll + ImportMem,
+        R::TextureId: Clone + Texture + Send + 'static,
+    {
+        let mut cast = Vec::new();
+        let level = (Level::Layer(layer), seen);
+        self.gone_elements(renderer, view, level, (elements, panes), Some(&mut cast));
+        let standing = (layer, Placing::Usual);
+        self.layer_elements(renderer, output, view, standing, (elements, panes));
+        elements.extend(cast);
+    }
+
     /// Adds what has gone from one level of what is drawn and is still
     /// fading, the last to go first, with its glass if it was glass. A
     /// window a rule called private is not in a picture as it fades, any
-    /// more than it was before: only where it is `seen`.
+    /// more than it was before: only where it is `seen`. The shadows of
+    /// surfaces go to `cast`, where it is given, to be drawn under what is
+    /// left of their level, as they were while they were there; else each
+    /// right under what cast it.
     fn gone_elements<R>(
         &self,
         renderer: &mut R,
         view: View,
         (level, seen): (Level, bool),
         (elements, panes): (&mut Vec<Element<R>>, &mut Vec<Pane>),
+        mut cast: Option<&mut Vec<Element<R>>>,
     ) where
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
@@ -4780,11 +4801,12 @@ impl Compositor {
         for gone in gone.filter(shown) {
             let opacity = gone.seen.opacity;
             let first = elements.len();
+            let shadowed = cast.as_deref().map_or(0, Vec::len);
             // Its glass fades with it, kept apart from that of anything like
             // it that has come since.
             let mut glass = Vec::new();
             match &gone.what {
-                What::Surface(chrome, pieces, cast, place) => {
+                What::Surface(chrome, pieces, caster, place) => {
                     if let Some(chrome) = chrome {
                         let drawn = (&mut *elements, &mut glass);
                         Self::chrome_elements(renderer, view, chrome, opacity, drawn);
@@ -4801,8 +4823,9 @@ impl Compositor {
                     });
                     glass.extend(laid);
                     let shadow = chrome.as_ref().and_then(|chrome| chrome.shadow.as_ref());
-                    if let Some(shadow) = shadow.or(cast.as_ref()) {
-                        shadow.elements(renderer, opacity, view, elements);
+                    if let Some(shadow) = shadow.or(caster.as_ref()) {
+                        let under = cast.as_deref_mut().unwrap_or(&mut *elements);
+                        shadow.elements(renderer, opacity, view, under);
                     }
                     let under = elements.len();
                     glass = glass.into_iter().map(|pane| pane.under(under)).collect();
@@ -4824,6 +4847,9 @@ impl Compositor {
             let around =
                 scaling::around(gone.seen.scale, || scaling::middle(elements, first, factor));
             scaling::scale(elements, first, around);
+            if let Some(cast) = cast.as_deref_mut() {
+                scaling::scale(cast, shadowed, around);
+            }
             scaling::scale_panes(&mut glass, 0, around);
             let apart = |pane: Pane| pane.apart(&(gone.since, gone.part));
             panes.extend(glass.into_iter().map(apart));

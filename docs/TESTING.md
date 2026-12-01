@@ -160,9 +160,11 @@ time unless the test says so.
 - `session.settle()` steps, then moves the clock on a second: enough for
   anything the built-in theme fades in or changes the colour of.
 - A theme written by a test (`with_config`, `write_config`) has
-  `* { transition: none; }` added, so things are there at once. A test of
-  a transition says how long it is and uses `advance`, and `half_way` and
-  `between` to say what a pixel on its way looks like.
+  `* { transition: none; }` added, so things are there at once, and what
+  goes is gone at once too, as nothing of it is kept to fade. A test of
+  a transition, or of what is drawn while something fades out, names the
+  part's transition in its theme, says how long it is and uses `advance`,
+  and `half_way` and `between` to say what a pixel on its way looks like.
 
 ### Waiting
 
