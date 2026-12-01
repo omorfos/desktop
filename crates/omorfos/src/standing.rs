@@ -257,6 +257,8 @@ impl Compositor {
     /// display key last kept them in, and the scales guessed for them. What
     /// cannot be read is guessed again (ADR 104).
     pub fn set_state_directory(&mut self, directory: &Path) {
+        // The welcome card is marked there as closed (ADR 126).
+        self.cards.welcome.marked = Some(directory.join("welcomed"));
         let at = directory.join("screens.yaml");
         let text = std::fs::read_to_string(&at).unwrap_or_default();
         let remembered = KeptScreens::parse(&text).unwrap_or_default();

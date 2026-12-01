@@ -252,3 +252,4 @@ welcome-back = Wstecz
 welcome-next = Dalej
 welcome-finish = Gotowe
 welcome-refused = config.yaml pozostał bez zmian: { $why }
+welcome-unmarked = Nie udało się zapamiętać, że karta powitalna została zamknięta, więc pojawi się przy następnym logowaniu: { $why }

@@ -10,7 +10,7 @@
 )]
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use omorfos_config::Action;
@@ -18,43 +18,6 @@ use smithay::reexports::wayland_server::ListeningSocket;
 
 use crate::common::{HEIGHT, Session, WIDTH, key};
 use crate::windows::{BACKGROUND, RED};
-
-/// A program that stands in for the card: it leaves a mark, saying what it
-/// was started with, and stays until it is told to go.
-fn stand_in() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/welcome")
-}
-
-fn opened(session: &Session) -> String {
-    std::fs::read_to_string(session.config.path().join("welcome-opened")).unwrap_or_default()
-}
-
-#[test]
-fn the_compositor_starts_the_card_at_a_login_one_at_a_time() {
-    let mut session = Session::new();
-    session.listen();
-
-    // Until a backend has said where the card is, there is none.
-    session.compositor_mut().greet();
-    session.compositor_mut().set_welcome(stand_in());
-    session.compositor_mut().greet();
-    session.eventually(|session| opened(session) == "--first;");
-
-    // Greeted again while it is open, the compositor leaves it be.
-    session.compositor_mut().greet();
-    session.advance(Duration::from_millis(100));
-    assert_eq!(opened(&session), "--first;");
-
-    // Once it has gone, greeted again, it is started again.
-    std::fs::write(session.config.path().join("welcome-close"), "").unwrap();
-    session.eventually(|session| {
-        session.compositor_mut().greet();
-        opened(session).len() > "--first;".len()
-    });
-    assert_eq!(opened(&session), "--first;--first;");
-    std::fs::write(session.config.path().join("welcome-close"), "").unwrap();
-    assert_eq!(session.compositor().problems(), [] as [&str; 0]);
-}
 
 /// Presses and lets go of `code`.
 fn press(session: &mut Session, code: smithay::input::keyboard::Keycode) {

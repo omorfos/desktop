@@ -320,3 +320,5 @@ welcome-next = Next
 welcome-finish = Finish
 # Why a choice was not saved, in English, as $why.
 welcome-refused = config.yaml was left as it was: { $why }
+# The welcome card could not be marked as closed, as $why says.
+welcome-unmarked = The welcome card could not be marked as closed, and will be shown at the next login: { $why }

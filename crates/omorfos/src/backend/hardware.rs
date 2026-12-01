@@ -57,7 +57,7 @@ use smithay::utils::{DeviceFd, Rectangle, Transform};
 
 use super::winit::{
     config_directories, cursor_themes, data_directories, keeper, launcher, listen, notifier,
-    on_input, panel, recorder, wallpaper, welcome,
+    on_input, panel, recorder, wallpaper,
 };
 use crate::cli::Start;
 use crate::{Compositor, Feedback, Frosting, Gles, Handed, HeldSeat, Scale, Session, Shader};
@@ -605,7 +605,6 @@ fn set_components(compositor: &mut Compositor) {
     compositor.set_launcher_typed(omorfos_config::typed_path(
         env::var_os("XDG_RUNTIME_DIR").as_deref(),
     ));
-    compositor.set_welcome(welcome());
     compositor.set_notifier(notifier());
     compositor.set_keeper(keeper());
     compositor.set_recorder(recorder());
@@ -622,8 +621,9 @@ fn set_components(compositor: &mut Compositor) {
     compositor.set_session(super::session_program(own.as_deref()));
     // So is polkit's agent: nested, the outer desktop's asks.
     compositor.set_asker(super::asker_program(own.as_deref()));
-    // And the welcome card shown by itself at the first login: nested, it
-    // is a session to try things in, shown it only when asked.
+    // And the welcome card shown at a login until it has been closed once,
+    // as the state directory marks it: nested, it is a session to try
+    // things in, shown it only when asked.
     compositor.greet();
     // What is to start with the session ends with it, in a scope of its
     // own, where systemd's user manager runs to make one.

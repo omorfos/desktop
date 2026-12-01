@@ -2301,28 +2301,10 @@ impl Compositor {
         }
     }
 
-    /// Says where the welcome card that comes with omorfos is: a name to
-    /// look up in `PATH`, or a path. Until this is called there is none to
-    /// show.
-    pub fn set_welcome(&mut self, program: impl Into<PathBuf>) {
-        self.on_demand.welcome.0 = Some(program.into());
-    }
-
     /// Shows the welcome card as at a login: unless it has been closed
-    /// before, which the card itself knows.
+    /// before, as the session's state directory says (ADR 126).
     pub fn greet(&mut self) {
-        self.open_welcome(true);
-    }
-
-    /// Shows the welcome card if it is not open already: at a login,
-    /// `first`, only if it has never been closed.
-    fn open_welcome(&mut self, first: bool) {
-        let first = if first {
-            vec!["--first".to_owned()]
-        } else {
-            Vec::new()
-        };
-        self.open_once(|on_demand| &mut on_demand.welcome, &first);
+        self.greet_with_welcome();
     }
 
     /// Starts the program `of` names with `arguments`, unless one it
@@ -5788,9 +5770,6 @@ struct OnDemand {
     /// Where the launcher keeps what was typed in it for a while once it
     /// closes, once a backend has said (ADR 122).
     typed: Option<PathBuf>,
-    /// The welcome card, once a backend has said where it is, and the one
-    /// that is open, by the number of its process.
-    welcome: (Option<PathBuf>, Option<u32>),
     /// The locker last started, while it runs, and when it was started
     /// again after ending with the session still locked.
     locker: (Option<u32>, Restarts),

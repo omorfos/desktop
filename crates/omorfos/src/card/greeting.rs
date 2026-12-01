@@ -33,6 +33,10 @@ pub(crate) struct WelcomeCard {
     /// Whether the press that put it away, beside it, is still held, so
     /// that letting it go reaches no window either.
     pub(crate) put_away_by: bool,
+    /// The file whose being there says it has been closed, in the session's
+    /// state directory, once a backend has said where that is: then it is
+    /// not shown at a login again (ADR 126).
+    pub(crate) marked: Option<PathBuf>,
 }
 
 /// The welcome card painted: where it is, and as what.
@@ -110,10 +114,12 @@ impl Compositor {
         let asked = self.cards.welcome.asked;
         let screen = asked.and_then(|at| self.head_at(at).or(self.primary_head()));
         let Some(screen) = screen else {
-            // Gone, all but whether the press that put it away is held.
-            let held = self.cards.welcome.put_away_by;
-            self.cards.welcome = WelcomeCard {
-                put_away_by: held,
+            // Gone, all but whether the press that put it away is held, and
+            // where it is marked closed.
+            let welcome = &mut self.cards.welcome;
+            *welcome = WelcomeCard {
+                put_away_by: welcome.put_away_by,
+                marked: welcome.marked.take(),
                 ..WelcomeCard::default()
             };
             return;
@@ -312,8 +318,34 @@ impl Compositor {
         }
     }
 
-    /// Puts the welcome card away.
+    /// Shows the welcome card as at a login: unless it has been closed
+    /// before, which the file it marks so says.
+    pub(crate) fn greet_with_welcome(&mut self) {
+        let marked = self.cards.welcome.marked.as_ref();
+        if !marked.is_some_and(|marked| marked.exists()) {
+            self.show_welcome();
+        }
+    }
+
+    /// Puts the welcome card away, and marks it closed, so that it is not
+    /// shown at a login again; one that cannot be marked is said, as it
+    /// would be shown at every login.
     pub(crate) fn close_welcome(&mut self) {
         self.cards.welcome.asked = None;
+        let Some(marked) = self.cards.welcome.marked.clone() else {
+            return;
+        };
+        let written = marked
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&marked, ""));
+        if let Err(why) = written {
+            let why = why.to_string();
+            let said = self.words.say(
+                "welcome-unmarked",
+                &[("why", omorfos_i18n::Value::Words(&why))],
+            );
+            self.refused.tell(&said);
+        }
     }
 }

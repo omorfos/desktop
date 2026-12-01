@@ -251,3 +251,64 @@ fn a_scheme_chosen_is_saved_to_config_yaml_keeping_what_else_it_says() {
     assert!(written.starts_with("# Mine.\n"), "{written}");
     assert!(written.contains("scheme: light"), "{written}");
 }
+
+/// Whether the card is shown, on its magenta ground, in the middle.
+fn on_screen(session: &mut Session) -> bool {
+    session.draw().at(SCREEN.0 / 2, SCREEN.1 / 2) == MAGENTA
+}
+
+#[test]
+fn a_login_is_greeted_once_and_not_again_once_it_is_closed() {
+    let mut session = Session::with_config(&[("theme.css", MARKED)]);
+    session.resize_screen(SCREEN);
+    point(&mut session, (2, 2));
+    let state = tempfile::TempDir::new().unwrap();
+    session.compositor_mut().set_state_directory(state.path());
+    session.compositor_mut().greet();
+    session.settle();
+    assert!(on_screen(&mut session), "greeted");
+    // Closed, it is marked so in the session's state directory.
+    tap(&mut session, key::ESCAPE);
+    assert!(state.path().join("welcomed").exists());
+    session.compositor_mut().greet();
+    session.settle();
+    assert!(!on_screen(&mut session), "not again");
+    // Asked for, it is shown all the same.
+    session.compositor_mut().perform(&Action::ShowWelcome);
+    session.settle();
+    assert!(on_screen(&mut session), "asked for");
+}
+
+#[test]
+fn with_no_state_directory_a_login_is_greeted_and_nothing_is_marked() {
+    let mut session = shown(MARKED);
+    let config = session.config.path().to_owned();
+    tap(&mut session, key::ESCAPE);
+    assert!(!on_screen(&mut session));
+    let marked = std::fs::read_dir(&config).unwrap();
+    let marked = marked
+        .filter_map(Result::ok)
+        .any(|entry| entry.file_name() == "welcomed");
+    assert!(!marked, "nothing marked");
+    session.compositor_mut().greet();
+    session.settle();
+    assert!(on_screen(&mut session), "greeted again");
+}
+
+#[test]
+fn a_card_that_cannot_be_marked_closed_says_so() {
+    let mut session = Session::with_config(&[("theme.css", MARKED)]);
+    session.resize_screen(SCREEN);
+    // A state directory that is a file, under which nothing can be written.
+    let state = tempfile::NamedTempFile::new().unwrap();
+    session.compositor_mut().set_state_directory(state.path());
+    session.compositor_mut().greet();
+    session.settle();
+    tap(&mut session, key::ESCAPE);
+    assert!(!on_screen(&mut session), "put away all the same");
+    let said: Vec<&str> = session.compositor().events().collect();
+    let told = said
+        .iter()
+        .any(|said| said.contains("could not be marked as closed"));
+    assert!(told, "{said:?}");
+}
