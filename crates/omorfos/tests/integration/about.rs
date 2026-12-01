@@ -371,6 +371,20 @@ fn made_up(session: &mut Session, root: &tempfile::TempDir) {
     session.compositor_mut().set_root(root.path().to_owned());
 }
 
+/// What the made-up computer of [`long_named`] is called: longer than any
+/// row of "About" holds, so that its row is cut short on any screen.
+const LONG_NAME: &str = "A system named at such length that no row of About holds it whole";
+
+/// A made-up computer in `root` for `session` to show, its name
+/// [`LONG_NAME`].
+fn long_named(session: &mut Session, root: &tempfile::TempDir) -> std::io::Result<()> {
+    std::fs::create_dir_all(root.path().join("etc"))?;
+    let release = format!("PRETTY_NAME=\"{LONG_NAME}\"\n");
+    std::fs::write(root.path().join("etc/os-release"), release)?;
+    made_up(session, root);
+    Ok(())
+}
+
 fn shift_tab(session: &mut Session) {
     let shift = Keycode::new(50);
     session.compositor_mut().input(
@@ -395,7 +409,7 @@ fn shift_tab(session: &mut Session) {
 fn tab_walks_the_bead_copy_a_row_cut_short_and_the_list_round_and_shift_tab_back() {
     let mut session = Session::with_config(&[("theme.css", RINGED)]);
     let root = tempfile::TempDir::new().unwrap();
-    made_up(&mut session, &root);
+    long_named(&mut session, &root).unwrap();
     let mut client = session.connect();
     let window = session.open(&mut client, "app", (100, 50), GREEN);
     about(&mut session);
@@ -403,8 +417,8 @@ fn tab_walks_the_bead_copy_a_row_cut_short_and_the_list_round_and_shift_tab_back
     client.take_events();
     // The keyboard on nothing as it opens: no ring.
     assert_eq!(rings(&mut session), [false; 4]);
-    // Tab: the bead, Copy, each credit cut short, ringed and showing all
-    // of itself (ADR 123's addendum), then the list, which scrolls.
+    // Tab: the bead, Copy, each row cut short, ringed and showing all of
+    // itself (ADR 123's addendum), then the list, which scrolls.
     for ringed in [[true, false, false, false], [false, true, false, false]] {
         tap(&mut session, key::TAB);
         assert_eq!(rings(&mut session), ringed);
@@ -424,10 +438,7 @@ fn tab_walks_the_bead_copy_a_row_cut_short_and_the_list_round_and_shift_tab_back
         "on the list, none"
     );
     let starts = |start: &str| said.iter().any(|said| said.starts_with(start));
-    assert!(
-        starts("The time zone database") && starts("Lucide icons"),
-        "{said:?}"
-    );
+    assert!(starts(LONG_NAME), "{said:?}");
     tap(&mut session, key::TAB);
     assert_eq!(rings(&mut session), [true, false, false, false], "round");
     // Shift+Tab, back round.
@@ -1338,12 +1349,12 @@ fn on_a_tall_screen_about_keeps_what_the_computer_is_still_and_its_credits_scrol
 }
 
 /// Where down the screen the pointer, moved down the right of "About" on a
-/// tall screen, shows all of the row of the icons' credit, cut short on any
-/// computer, as its licence is longer than three fifths of its row; and
-/// the session.
-fn a_cut_row() -> (Session, (i32, i32)) {
+/// tall screen, shows all of the row of a computer's name too long for it,
+/// made up in `root`; and the session.
+fn a_cut_row(root: &tempfile::TempDir) -> std::io::Result<(Session, (i32, i32))> {
     let mut session = Session::with_config(&[("theme.css", BOXED)]);
     session.resize_screen((WIDTH, 1400));
+    long_named(&mut session, root)?;
     about(&mut session);
     // At the right of the box, where a value or a licence stands.
     let x = WIDTH - 12 - 21 - 12 - 20;
@@ -1353,10 +1364,9 @@ fn a_cut_row() -> (Session, (i32, i32)) {
         point_at(&mut session, (WIDTH / 2, 40));
         point_at(&mut session, (x, y));
         let said = session.compositor().about_tooltip();
-        said.first()
-            .is_some_and(|said| said.starts_with("Lucide icons"))
+        said.first().is_some_and(|said| said.starts_with(LONG_NAME))
     });
-    (session, (x, found.unwrap_or_default()))
+    Ok((session, (x, found.unwrap_or_default())))
 }
 
 /// What "About" shows of a row cut short where it shows none.
@@ -1364,12 +1374,11 @@ const NONE: &[String] = &[];
 
 #[test]
 fn a_row_cut_short_shows_all_of_itself_while_the_pointer_is_on_it() {
-    let (mut session, (x, y)) = a_cut_row();
-    // The icons', whose licence is longer than three fifths of its row.
+    let root = tempfile::TempDir::new().unwrap();
+    let (mut session, (x, y)) = a_cut_row(&root).unwrap();
+    // The computer's name, longer than three fifths of its row, whole.
     let said = session.compositor().about_tooltip().to_vec();
-    assert_eq!(said.len(), 2, "{said:?}");
-    assert!(said[0].starts_with("Lucide icons"), "{said:?}");
-    assert!(said[1].ends_with("both in LICENSE-lucide"), "{said:?}");
+    assert_eq!(said, [LONG_NAME]);
     // Brought down onto it, under the row, it stays.
     point_at(&mut session, (x, y + 30));
     assert_eq!(session.compositor().about_tooltip(), said, "kept");
@@ -1446,7 +1455,8 @@ fn tab_onto_a_row_cut_short_shown_still_over_the_box_shows_all_of_it() {
 
 #[test]
 fn a_press_takes_all_of_a_row_cut_short_away() {
-    let (mut session, (x, y)) = a_cut_row();
+    let root = tempfile::TempDir::new().unwrap();
+    let (mut session, (x, y)) = a_cut_row(&root).unwrap();
     assert_ne!(session.compositor().about_tooltip(), NONE);
     click(&mut session, (x, y));
     assert_eq!(session.compositor().about_tooltip(), NONE);

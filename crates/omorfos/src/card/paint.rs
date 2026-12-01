@@ -130,7 +130,15 @@ struct Row {
     /// All it says, a line each, to be shown where it is cut short; none
     /// for a row that is not to be (ADR 123's addendum).
     whole: Vec<String>,
+    /// Whether its quiet words wrap, in as many lines as they need up to
+    /// [`WRAPPED`], rather than being cut: what follows what is first on
+    /// it, in the column what is first leaves, or what is alone on it,
+    /// across it; what is first is kept whole.
+    wrap: bool,
 }
+
+/// The most lines a row's words wrap to; past them, they are cut short.
+const WRAPPED: usize = 4;
 
 /// A row of what a card lists that was cut short: where it is on the list,
 /// and all it says, a line each, to be shown while the pointer is on it
@@ -167,6 +175,7 @@ impl Row {
             right: false,
             lined: false,
             whole: Vec::new(),
+            wrap: false,
         }
     }
 
@@ -331,13 +340,19 @@ fn credit_rows(words: &Words, theme: &Theme, credits: &[omorfos_core::Credits]) 
                 (Part::About, credit.what.clone()),
                 (Part::AboutDetail, credit.licence.clone()),
             );
+            // Its name whole, and its licence, and whose it is, wrapped
+            // where they are long.
             lines.push(Row {
                 right: true,
+                wrap: true,
                 whole: vec![credit.what.clone(), credit.licence.clone()],
                 ..Row::of(what, licence, (None, row))
             });
             let by = credit.by.clone();
-            lines.push(Row::alone(Part::AboutDetail, by, row));
+            lines.push(Row {
+                wrap: true,
+                ..Row::alone(Part::AboutDetail, by, row)
+            });
         }
     }
     lines
@@ -502,18 +517,28 @@ fn listed(
     lines: Vec<Row>,
     (room, scale): (u32, Scale),
 ) -> (Canvas, Vec<Cut>) {
-    let height: u32 = lines.iter().map(|line| line.tall).sum();
-    let mut canvas = Canvas::scaled(room, height, scale);
     let looks = |part| {
         (
             theme.style(part, States::NONE).color,
             theme.font(part, States::NONE),
         )
     };
+    // The rows that wrap, as tall as their lines.
+    let laid: Vec<(Row, Option<Vec<String>>)> = lines
+        .into_iter()
+        .map(|line| {
+            let wrapped = line.wrap.then(|| wrapped(text, &line, (room, theme)));
+            let count = wrapped.as_ref().map_or(1, |lines| lines.len().max(1));
+            let tall = line.tall * u32::try_from(count).unwrap_or(1);
+            (Row { tall, ..line }, wrapped)
+        })
+        .collect();
+    let height: u32 = laid.iter().map(|(line, _)| line.tall).sum();
+    let mut canvas = Canvas::scaled(room, height, scale);
     let hairline = theme.style(Part::AboutItem, States::NONE);
     let mut cuts = Vec::new();
     let mut at = 0;
-    for line in lines {
+    for (line, wrapped) in laid {
         let ((part, first), (then_part, then)) = (line.first, line.then);
         let (down, high) = line.inside;
         let top = at + down.cast_signed();
@@ -528,22 +553,52 @@ fn listed(
         let (then_ink, then_font) = looks(then_part);
         let open = room.saturating_sub(line.kept);
         let natural = text.measure(&first, font);
-        let (wide, after) = if line.right {
-            // Each whole where both fit; else what is at the right in three
-            // fifths of the room at most, cut short, and what is first in
-            // what that leaves (ADR 123's addendum).
-            let then_wide = text.measure(&then, then_font).min(open * 3 / 5);
-            let wide = natural.min(open.saturating_sub(then_wide + ABOUT_GAP));
-            (wide, room.saturating_sub(then_wide))
-        } else {
-            let wide = natural.min(open);
-            (wide, line.column.unwrap_or(wide).min(room))
+        let cut = match wrapped {
+            // Its quiet words in lines, what is first whole beside them.
+            Some(wrapped) if line.right => {
+                let wide = natural.min(open * 3 / 5);
+                text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
+                let widest = wrapped
+                    .iter()
+                    .map(|words| text.measure(words, then_font))
+                    .max();
+                let column = open.saturating_sub(wide + ABOUT_GAP);
+                let after = room.saturating_sub(widest.unwrap_or(0).min(column));
+                for (place, words) in (0_u32..).zip(&wrapped) {
+                    let down = top.saturating_add_unsigned(place * high);
+                    let area = (after.cast_signed(), down, room - after, high);
+                    text.draw(&mut canvas, words, area, then_ink, then_font);
+                }
+                natural > wide || widest > Some(column)
+            }
+            Some(wrapped) => {
+                for (place, words) in (0_u32..).zip(&wrapped) {
+                    let down = top.saturating_add_unsigned(place * high);
+                    text.draw(&mut canvas, words, (0, down, open, high), ink, font);
+                }
+                let widest = wrapped.iter().map(|words| text.measure(words, font)).max();
+                widest > Some(open)
+            }
+            None => {
+                let (wide, after) = if line.right {
+                    // Each whole where both fit; else what is at the right
+                    // in three fifths of the room at most, cut short, and
+                    // what is first in what that leaves (ADR 123's
+                    // addendum).
+                    let then_wide = text.measure(&then, then_font).min(open * 3 / 5);
+                    let wide = natural.min(open.saturating_sub(then_wide + ABOUT_GAP));
+                    (wide, room.saturating_sub(then_wide))
+                } else {
+                    let wide = natural.min(open);
+                    (wide, line.column.unwrap_or(wide).min(room))
+                };
+                text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
+                let rest = (after.cast_signed(), top, room - after, high);
+                text.draw(&mut canvas, &then, rest, then_ink, then_font);
+                natural > wide || text.measure(&then, then_font) > room - after
+            }
         };
-        text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
-        let rest = (after.cast_signed(), top, room - after, high);
-        text.draw(&mut canvas, &then, rest, then_ink, then_font);
         // Cut short, it is noted with all it says.
-        let cut = natural > wide || text.measure(&then, then_font) > room - after;
         if cut && !line.whole.is_empty() {
             let place = (0, at, room, line.tall);
             cuts.push(Cut {
@@ -554,6 +609,21 @@ fn listed(
         at += line.tall.cast_signed();
     }
     (canvas, cuts)
+}
+
+/// The lines `line`'s quiet words wrap to, `room` across, under `theme`:
+/// what follows what is first, in the column what is first leaves at three
+/// fifths of the room at most; or what is alone on it.
+fn wrapped(text: &mut Text, line: &Row, (room, theme): (u32, &Theme)) -> Vec<String> {
+    let open = room.saturating_sub(line.kept);
+    let font = |part: Part| theme.font(part, States::NONE);
+    let ((part, first), (then_part, then)) = (&line.first, &line.then);
+    if line.right {
+        let wide = text.measure(first, font(*part)).min(open * 3 / 5);
+        let column = open.saturating_sub(wide + ABOUT_GAP);
+        return text.wrap(then, column, font(*then_part), WRAPPED);
+    }
+    text.wrap(first, open, font(*part), WRAPPED)
 }
 
 /// How much taller "About" is with a box that scrolls than the room `still`
@@ -1170,6 +1240,57 @@ mod tests {
     }
 
     #[test]
+    fn a_credits_licence_and_whose_it_is_wrap_and_its_name_stays_whole() {
+        // Its name in blue, what is quiet in red: the licence in lines at
+        // the right of the whole name, and whose it is in lines under them.
+        let theme = Theme::parse(
+            "dialog.about { color: #0000ff }\n\
+             dialog.about > detail { color: #ff0000 }",
+        )
+        .unwrap();
+        let credits = [omorfos_core::Credits {
+            heading: String::new(),
+            credits: vec![omorfos_core::Credit {
+                what: "Lucide icons".to_owned(),
+                by: "Hjgy ".repeat(30),
+                licence: "Hjgy ".repeat(20),
+            }],
+        }];
+        let empty = omorfos_core::System { things: Vec::new() };
+        let mut text = Text::new();
+        let room = 400;
+        let (list, _, cuts) = about_list(
+            (&mut text, &english()),
+            &theme,
+            (&empty, &credits),
+            (room, (0, 0), Scale::ONE),
+        );
+        assert_eq!(cuts, [], "nothing cut");
+        let row = about_row(&theme);
+        let rows_with = |color: u32| -> Vec<u32> {
+            let all = 0..list.height();
+            all.filter(|&y| (0..room).any(|x| list.at(x, y) == color))
+                .collect()
+        };
+        // The name whole, on one line.
+        let blue = rows_with(0xff00_00ff);
+        let top = blue.first().copied().unwrap_or_default();
+        assert!(blue.last() < Some(&(top + row)), "{blue:?}");
+        let named = columns_of(&list, top..top + row, 0xff00_00ff);
+        // The licence beside it, at the right of the name, on its line and
+        // the next.
+        let red = |from: u32| columns_of(&list, from..from + row, 0xffff_0000);
+        let beside = red(top);
+        assert!(beside.first() > named.last(), "{beside:?}");
+        assert!(!red(top + row).is_empty(), "a second line of it");
+        // And whose it is, under it, from the left, in lines too.
+        let quiet = rows_with(0xffff_0000);
+        let foot = quiet.last().copied().unwrap_or_default();
+        assert!(red(foot + 1 - row).first() <= Some(&2), "from the left");
+        assert!(!red(foot + 1 - 2 * row).is_empty(), "in lines");
+    }
+
+    #[test]
     fn a_row_cut_short_is_noted_with_all_it_says_and_one_that_fits_is_not() {
         let theme = Theme::default();
         let long = "Hjgy ".repeat(40);
@@ -1179,13 +1300,22 @@ mod tests {
                 omorfos_core::Thing::of("Storage", vec![long.clone(), "Second".to_owned()]),
             ],
         };
+        // A credit's long licence wraps, and is not cut; its name, too long
+        // to be kept whole, is.
         let credits = [omorfos_core::Credits {
             heading: String::new(),
-            credits: vec![omorfos_core::Credit {
-                what: "Icons".to_owned(),
-                by: String::new(),
-                licence: long.clone(),
-            }],
+            credits: vec![
+                omorfos_core::Credit {
+                    what: "Icons".to_owned(),
+                    by: String::new(),
+                    licence: "Hjgy ".repeat(20),
+                },
+                omorfos_core::Credit {
+                    what: long.clone(),
+                    by: String::new(),
+                    licence: "MIT".to_owned(),
+                },
+            ],
         }];
         let (list, _, cuts) = about_list(
             (&mut Text::new(), &english()),
@@ -1198,9 +1328,9 @@ mod tests {
             says,
             [
                 &[long.clone(), "Second".to_owned()][..],
-                &["Icons".to_owned(), long][..]
+                &[long, "MIT".to_owned()][..]
             ],
-            "the storage and the credit, not the memory"
+            "the storage and the long name, not the memory or the licence"
         );
         // Each where its row is, across the list, inside it.
         let first = Row::section(&theme, String::new(), true).tall;
