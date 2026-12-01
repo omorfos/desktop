@@ -175,6 +175,44 @@ fn a_frame_cannot_be_made_smaller_than_a_small_window() {
 }
 
 #[test]
+fn a_frame_cannot_be_dragged_smaller_than_its_window_says_it_can_be() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "foot", (400, 300), RED);
+    window.role.set_min_size(300, 200);
+    window.surface.commit();
+    session.roundtrip(&mut client);
+    client.take_events();
+
+    // From the bottom right corner to where it would be 100 by 100.
+    drag(&mut session, LEFT, (401, 348), (101, 148));
+    session.roundtrip(&mut client);
+
+    assert_eq!(client.last_configure().0, (300, 200));
+    assert_eq!(frames(&session), [rect(0, 0, 302, 249)], "and its frame");
+}
+
+#[test]
+fn an_undecorated_window_can_be_made_as_small_as_it_says_and_no_smaller() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    let window = session.open(&mut client, "plain", (400, 300), RED);
+    window.role.set_min_size(300, 200);
+    window.surface.commit();
+    session.roundtrip(&mut client);
+    client.take_events();
+
+    // By the keyboard, as it has no edge to take hold of.
+    perform(&mut session, &omorfos_config::Action::Resize);
+    for _ in 0..20 {
+        tap(&mut session, key::LEFT, true);
+        tap(&mut session, key::UP, true);
+    }
+    tap(&mut session, key::RETURN, false);
+    assert_eq!(frames(&session), [rect(0, 0, 300, 200)]);
+}
+
+#[test]
 fn alt_and_the_left_button_move_a_window_from_anywhere_on_it() {
     let mut session = Session::new();
     let mut client = session.connect();

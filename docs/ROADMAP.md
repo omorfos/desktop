@@ -2902,8 +2902,14 @@ Security:
       ([finding 21](reviews/2026-11-16-the-whole-tree.md#21-the-relay-takes-a-bind-at-a-version-the-compositor-does-not-offer)):
       a bind and a global told are bounded by the version
       `omorfos_ipc::protocols::OFFERED` lists, `known::offered` (#279).
-- [ ] Low: a drag below a window's least
-      ([finding 22](reviews/2026-11-16-the-whole-tree.md#22-dragging-a-windows-edge-takes-it-below-what-its-program-says-is-its-least)).
+- [x] Low: a drag below a window's least
+      ([finding 22](reviews/2026-11-16-the-whole-tree.md#22-dragging-a-windows-edge-takes-it-below-what-its-program-says-is-its-least)):
+      a frame is dragged, or resized by the keyboard, no smaller than the
+      largest least its windows say with what decorates it round them, as
+      well as the small window it was bounded by (#285). The bound is
+      still the adapter's, and takes the largest least of a frame's tabs
+      as the domain's `Group::least` does for a tile: the domain could
+      resize a frame by its edges itself, bounded by one reckoning.
 - [x] Low: the relay's records and the roles' byte
       ([finding 23](reviews/2026-11-16-the-whole-tree.md#23-what-the-relay-hands-the-compositor-is-mostly-written-only-in-the-code-and-a-roles-bit-can-be-taken-for-the-users)):
       the byte is laid out in `omorfos_ipc::relay::roles`, `Roles::ALL`

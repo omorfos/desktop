@@ -916,7 +916,8 @@ impl Compositor {
                         position.x.saturating_sub(start.x),
                         position.y.saturating_sub(start.y),
                     );
-                    let resized = resize(initial, edges, dx, dy, self.minimum_frame_size());
+                    let least = self.minimum_frame_size(window);
+                    let resized = resize(initial, edges, dx, dy, least);
                     self.desktop.set_geometry(window, resized);
                 }
                 Drag::Tab { .. } | Drag::Tile { .. } => {}
@@ -1768,7 +1769,7 @@ impl Compositor {
                     Edges::RIGHT.with(Edges::BOTTOM),
                     by.0,
                     by.1,
-                    self.minimum_frame_size(),
+                    self.minimum_frame_size(keyed.window),
                 )
             } else {
                 Rect::new(from.origin.offset(by.0, by.1), from.size)
@@ -1856,11 +1857,35 @@ impl Compositor {
             .unwrap_or_default()
     }
 
-    /// The smallest a frame may be dragged: room for a small window.
-    fn minimum_frame_size(&self) -> DomainSize {
-        bridge::settings(self.config())
+    /// The smallest the frame of `window` may be dragged: room for a small
+    /// window, and for the least its windows say they can be, which a
+    /// program written for X11 would otherwise be configured below, and
+    /// one for Wayland would grow back from with its frame a moment late.
+    fn minimum_frame_size(&self, window: WindowId) -> DomainSize {
+        let small = bridge::settings(self.config())
             .decoration
-            .outer_size(MINIMUM_WINDOW)
+            .outer_size(MINIMUM_WINDOW);
+        let mut frames = self.desktop.frames();
+        let frame = frames.find(|frame| frame.tabs.iter().any(|tab| tab.id == window));
+        // The largest least of its windows, with what decorates the frame
+        // round it, which an undecorated frame has none of.
+        let least = frame.map_or_default(|frame| {
+            let outer = frame.geometry.size;
+            let client = frame
+                .decoration
+                .map_or(outer, |decoration| decoration.client().size);
+            let least = frame.tabs.iter().fold(DomainSize::default(), |least, tab| {
+                DomainSize::new(
+                    least.width.max(tab.least.width),
+                    least.height.max(tab.least.height),
+                )
+            });
+            DomainSize::new(
+                least.width + outer.width.saturating_sub(client.width),
+                least.height + outer.height.saturating_sub(client.height),
+            )
+        });
+        DomainSize::new(small.width.max(least.width), small.height.max(least.height))
     }
 
     /// The pointer position as the desktop model sees it.
