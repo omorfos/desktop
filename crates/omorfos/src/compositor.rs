@@ -3454,6 +3454,7 @@ impl Compositor {
         self.animation.notice_seen = share.unwrap_or(Seen::WHOLE);
         self.repaint_about(&config);
         self.repaint_welcome(&config);
+        self.note_welcome_tip();
 
         // Repaint the menu if it, how its rows look, or the theme changed
         // since it was drawn.
@@ -4015,6 +4016,13 @@ impl Compositor {
         about.map_or(&[], About::tooltip)
     }
 
+    /// All of what of the welcome card is cut short the pointer or the
+    /// keyboard is on, while it is shown: a line each. Empty while none is.
+    #[must_use]
+    pub fn welcome_tooltip(&self) -> &[String] {
+        self.cards.welcome.tooltip()
+    }
+
     /// What the mark that says the screen is captured says, while the
     /// pointer rests on it: a line for each program taking pictures. Empty
     /// while it is not shown.
@@ -4414,9 +4422,9 @@ impl Compositor {
                 about.elements(renderer, view, seen.opacity, drawn);
             });
         }
-        if let Some(welcome) = &self.cards.welcome.shown {
-            welcome.elements(renderer, view, 1.0, (&mut elements, &mut panes));
-        }
+        self.cards
+            .welcome
+            .elements(renderer, view, 1.0, (&mut elements, &mut panes));
         if let Some(notice) = &self.cards.notice {
             let seen = self.animation.notice_seen;
             let drawn = (&mut elements, &mut panes);

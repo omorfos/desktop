@@ -17,6 +17,7 @@ use crate::card::welcome::{Card, Choice, Key, Outcome};
 use crate::compositor::{Compositor, Element, NOTICE_MARGIN, Painted, View, logical};
 use crate::glass::{self, Pane};
 use crate::shadows::Shadowing;
+use crate::tips::Tip;
 
 /// The welcome card: open, while it is asked for, and painted; and what
 /// outlives it.
@@ -32,6 +33,42 @@ pub(crate) struct WelcomeCard {
     /// state directory, once a backend has said where that is: then it is
     /// not shown at a login again (ADR 126).
     pub(crate) marked: Option<PathBuf>,
+    /// All of what of it is cut short the pointer or the keyboard is on,
+    /// while it is; and whether that was put away, by Escape, until neither
+    /// is on it (finding 1 of the review of the three cards).
+    tip: Option<Tip>,
+    away: bool,
+}
+
+impl WelcomeCard {
+    /// It, its tooltip over it, as see-through as `opacity` says; and their
+    /// glass.
+    pub(crate) fn elements<R>(
+        &self,
+        renderer: &mut R,
+        view: View,
+        opacity: f32,
+        (elements, panes): (&mut Vec<Element<R>>, &mut Vec<Pane>),
+    ) where
+        R: Renderer + ImportAll + ImportMem,
+        R::TextureId: Clone + Texture + Send + 'static,
+    {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let tip = self.tip.as_ref();
+        let glass = tip.and_then(|tip| tip.element(renderer, view, "welcome's tooltip", elements));
+        if let Some(shadow) = tip.and_then(Tip::shadow) {
+            shadow.elements(renderer, opacity, view, elements);
+        }
+        panes.extend(glass.map(|pane| pane.under(elements.len())));
+        shown.elements(renderer, view, opacity, (elements, panes));
+    }
+
+    /// All of what of it cut short is shown, a line each; empty where none.
+    pub(crate) fn tooltip(&self) -> &[String] {
+        self.tip.as_ref().map_or(&[], |tip| tip.says.as_slice())
+    }
 }
 
 /// The welcome card while it is asked for: where, the card, which keeps
@@ -62,7 +99,7 @@ pub(crate) struct Welcomed {
 impl Welcomed {
     /// It, then the shadow under it, as see-through as `opacity` says;
     /// and its glass, as the cards' is.
-    pub(crate) fn elements<R>(
+    fn elements<R>(
         &self,
         renderer: &mut R,
         view: View,
@@ -143,6 +180,7 @@ impl Compositor {
         let Some(((within, scale), open)) = screen.zip(welcome.open.as_mut()) else {
             welcome.open = None;
             welcome.shown = None;
+            welcome.tip = None;
             return;
         };
         let theme = &config.theme;
@@ -164,7 +202,8 @@ impl Compositor {
         open.stale = false;
         let naming = bridge::KeyWords::new(appearance.key_names, &self.words);
         let tools = (&mut self.text, &mut self.switch.icons, &naming);
-        let canvas = open.card.paint(tools, theme, scale);
+        let (canvas, cuts) = open.card.paint(tools, theme, scale);
+        open.card.cut(cuts);
         let (across, down) = canvas.units();
         let (wide, high) = (within.size.w.unsigned_abs(), within.size.h.unsigned_abs());
         // In the middle, and as far down as keeps its top on the screen.
@@ -228,6 +267,13 @@ impl Compositor {
         let tab = matches!(keysym, Keysym::Tab | Keysym::ISO_Left_Tab);
         let key = key_of(keysym, shifted);
         let key = key.filter(|_| held == omorfos_config::Modifiers::NONE || shifted && tab);
+        // Escape puts away what is shown whole first, as on "About".
+        let welcome = &mut self.cards.welcome;
+        if key == Some(Key::Escape) && welcome.tip.is_some() {
+            welcome.tip = None;
+            welcome.away = true;
+            return true;
+        }
         key.is_some_and(|key| {
             self.drive_welcome(&mut |open, _| {
                 open.stale = true;
@@ -294,6 +340,41 @@ impl Compositor {
             .is_some_and(|(open, (x, y))| open.card.focus_at(x, y, theme).is_some())
     }
 
+    /// Brings what of the welcome card is shown whole up to date: all of
+    /// what cut short the keyboard is on, or else the pointer is on, or
+    /// between that and it, beside it on its screen; unless it was put
+    /// away, until neither is on it.
+    pub(crate) fn note_welcome_tip(&mut self) {
+        let pointer = self.pointer_location;
+        let under = self.cards.about.asked.is_some();
+        let local = self.on_welcome(self.pointer_position()).filter(|_| !under);
+        let welcome = &mut self.cards.welcome;
+        let shown = welcome.shown.as_ref();
+        let found = welcome.open.as_ref().zip(shown).and_then(|(open, shown)| {
+            let cut = open.card.tip(local)?;
+            let (x, y, width, height) = cut.place;
+            let (left, top) = (shown.area.origin.x + x, shown.area.origin.y + y);
+            let size = (width.cast_signed(), height.cast_signed());
+            let place = Rectangle::new((left, top).into(), size.into());
+            Some((place, cut.says.clone(), shown))
+        });
+        let kept = welcome.tip.as_ref().is_some_and(|tip| {
+            tip.keeps(pointer) && found.as_ref().is_none_or(|(_, says, _)| tip.says == *says)
+        });
+        if kept {
+            return;
+        }
+        welcome.away &= found.is_some();
+        let found = found.filter(|_| !welcome.away);
+        let made = found.map(|(row, says, shown)| {
+            let (within, scale, theme) = (shown.within, shown.scale, shown.theme.clone());
+            let place = |size| crate::tips::beside(row, within, size);
+            let tools = (&mut self.text, &mut self.animation.shades);
+            Tip::new(tools, (&theme, scale), says, (row, place))
+        });
+        self.cards.welcome.tip = made;
+    }
+
     /// Saves `choice` on `open` to `config.yaml`, and reads the
     /// configuration again at once, so that the desktop behind changes as it
     /// is made; or says on the card why the file was left as it was.
@@ -323,6 +404,7 @@ impl Compositor {
     /// would be shown at every login.
     pub(crate) fn close_welcome(&mut self) {
         self.cards.welcome.open = None;
+        self.cards.welcome.tip = None;
         let Some(marked) = self.cards.welcome.marked.clone() else {
             return;
         };

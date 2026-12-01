@@ -494,3 +494,61 @@ fn on_a_screen_narrower_than_it_the_card_is_as_wide_as_the_screen_allows() {
     assert_ne!(screen.at(x, y), MAGENTA, "Next drawn");
     assert_ne!(screen.at(x + 50, y), MAGENTA, "Next whole");
 }
+
+#[test]
+fn a_row_of_its_keys_cut_short_shows_all_of_itself_by_the_pointer_or_tab() {
+    // Finding 1 of the review of the three cards: at twice the size what a
+    // key does was cut short on the welcome card, and nothing showed it.
+    let large = "dialog.about { background: #ff00ff; backdrop-filter: none; \
+                 box-shadow: none; font-size: 22pt; }\n";
+    let mut session = shown(large);
+    tap(&mut session, key::RETURN);
+    let place = card(&mut session);
+    let (left, top, _, foot) = place;
+    // Down its left, a row that shows all of itself.
+    let found = (top..foot).step_by(4).find_map(|y| {
+        point(&mut session, (2, 2));
+        point(&mut session, (left + 30, y));
+        let said = session.compositor().welcome_tooltip().to_vec();
+        (!said.is_empty()).then_some(said)
+    });
+    let said = found.unwrap_or_default();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[1].contains('+'), "its keys: {said:?}");
+    // Off it, none; by Tab, the bead first, then the row.
+    point(&mut session, (2, 2));
+    assert_eq!(session.compositor().welcome_tooltip(), [] as [&str; 0]);
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::TAB);
+    assert_eq!(session.compositor().welcome_tooltip(), said, "by Tab");
+    // Escape takes it, and leaves the card; again, the card goes.
+    tap(&mut session, key::ESCAPE);
+    assert_eq!(session.compositor().welcome_tooltip(), [] as [&str; 0]);
+    assert_eq!(
+        session.draw().at(left + 4, top + 4),
+        MAGENTA,
+        "the card stays"
+    );
+    tap(&mut session, key::ESCAPE);
+    assert_ne!(
+        session.draw().at(left + 4, top + 4),
+        MAGENTA,
+        "the card goes"
+    );
+}
+
+#[test]
+fn a_name_of_a_picture_cut_short_is_shown_whole_while_the_picture_is_ringed() {
+    let large = "dialog.about { background: #ff00ff; backdrop-filter: none; \
+                 box-shadow: none; }\n\
+                 dialog.about > detail { font-size: 40pt; }\n";
+    let mut session = shown(large);
+    for code in [key::RETURN, key::RETURN, key::UP, key::RIGHT, key::RIGHT] {
+        tap(&mut session, code);
+    }
+    let said = session.compositor().welcome_tooltip().to_vec();
+    assert_eq!(said.len(), 1, "{said:?}");
+    // Moved off it, to Next, none.
+    tap(&mut session, key::DOWN);
+    assert_eq!(session.compositor().welcome_tooltip(), [] as [&str; 0]);
+}

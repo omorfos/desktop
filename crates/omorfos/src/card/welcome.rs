@@ -114,6 +114,20 @@ pub(crate) enum Focus {
     /// The button that closes it in its top corner, doing what Skip does
     /// (ADR 123).
     Close,
+    /// The row of the keys step this many down, cut short, which the
+    /// keyboard may be on to show all of it, as on "About" (finding 1 of
+    /// the review of the three cards).
+    Row(usize),
+}
+
+/// Something on the card cut short: what it belongs to, where it is on the
+/// card, and all it says, a line each, to be shown while the pointer or the
+/// keyboard is on it (finding 1 of the review of the three cards).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Cut {
+    pub(crate) on: Focus,
+    pub(crate) place: Area,
+    pub(crate) says: Vec<String>,
 }
 
 /// A choice made on the card, to be saved.
@@ -220,6 +234,8 @@ pub(crate) struct Card {
     focus: Focus,
     /// What it has measured of its words, for its layout to hold them.
     fit: Fit,
+    /// What it cut short as it was last painted.
+    cuts: Vec<Cut>,
     /// What is ringed: what has the keyboard, once a key has moved it
     /// since the pointer was last pressed, as the pointer has no need of
     /// the ring (finding 7 of the review of 1 December 2026); walked by Tab
@@ -471,6 +487,7 @@ impl Card {
             scheme,
             drawn_in: Scheme::Dark,
             fit: Fit::default(),
+            cuts: Vec::new(),
             focus: Focus::Next,
             walk: Walk::default(),
             hovered: None,
@@ -551,6 +568,9 @@ impl Card {
         let back = (self.step > 0).then_some(Focus::Back);
         let mut all = vec![Focus::Close];
         all.extend(self.choices());
+        // Its rows cut short, as "About"'s are stops.
+        let rows = self.cuts.iter().map(|cut| cut.on);
+        all.extend(rows.filter(|on| matches!(on, Focus::Row(_))));
         all.push(Focus::Skip);
         all.extend(back);
         all.push(Focus::Next);
@@ -614,6 +634,7 @@ impl Card {
     fn press(&mut self, focus: Focus) -> Outcome {
         match focus {
             Focus::Skip | Focus::Close => Outcome::Close,
+            Focus::Row(_) => Outcome::Stay,
             Focus::Next if self.last() => Outcome::Close,
             Focus::Next => self.go(self.step + 1),
             Focus::Back => self.go(self.step.saturating_sub(1)),
@@ -802,13 +823,15 @@ impl Card {
     /// Draws the card at `scale`, under `theme`, in the cards' own parts,
     /// as "About" and the card of the keys are (ADR 126): its keys drawn as
     /// keys as `naming` has them, their signs drawn by `icons`.
+    /// Says what it cut short.
     #[must_use]
     pub(crate) fn paint(
         &self,
         (text, icons, naming): (&mut Text, &mut WindowIcons, &bridge::KeyWords),
         theme: &Theme,
         scale: Scale,
-    ) -> Canvas {
+    ) -> (Canvas, Vec<Cut>) {
+        let mut cuts = Vec::new();
         let layout = Layout::fitted(theme, self.fit);
         let (_, _, width, height) = layout.whole;
         let mut canvas = Canvas::scaled(width, height, scale);
@@ -828,18 +851,19 @@ impl Card {
         match self.step() {
             Step::Welcome => self.paint_welcome(&mut canvas, text, theme, &layout),
             Step::Keys => {
-                self.paint_keys(&mut canvas, (text, icons, naming), (theme, scale), &layout);
+                let tools = (&mut *text, &mut *icons, naming);
+                self.paint_keys((&mut canvas, &mut cuts), tools, (theme, scale), &layout);
             }
             Step::Scheme => {
                 let names = self.said.schemes.iter().map(String::as_str);
                 let pictures = self.shown.schemes.iter().zip(names).collect();
-                self.paint_pictures(&mut canvas, (text, theme), &layout, pictures);
+                self.paint_pictures((&mut canvas, &mut cuts), (text, theme), &layout, pictures);
             }
             Step::Wallpaper => {
                 let names = self.shown.wallpaper_names.iter().map(String::as_str);
                 let names = names.chain(std::iter::repeat(""));
                 let pictures = self.shown.wallpapers.iter().zip(names).collect();
-                self.paint_pictures(&mut canvas, (text, theme), &layout, pictures);
+                self.paint_pictures((&mut canvas, &mut cuts), (text, theme), &layout, pictures);
             }
             Step::Applications => self.paint_openers(&mut canvas, text, theme, &layout),
         }
@@ -847,7 +871,29 @@ impl Card {
         // The button that closes it, in its top corner.
         let bead = theme.style(Part::AboutClose, self.states(Focus::Close));
         omorfos_ui::closing::paint(&mut canvas, &bead, self.close(theme).1);
-        canvas
+        (canvas, cuts)
+    }
+
+    /// Notes what it cut short as it was painted, its rows among them
+    /// stops of Tab.
+    pub(crate) fn cut(&mut self, cuts: Vec<Cut>) {
+        self.cuts = cuts;
+    }
+
+    /// What of it is to be shown whole, where on it, and all it says: what
+    /// cut short the keyboard is on, or else what the pointer is on, at
+    /// `pointer` on it, where it is.
+    pub(crate) fn tip(&self, pointer: Option<(i32, i32)>) -> Option<&Cut> {
+        let keyed = self.walk.on();
+        let ringed = self.cuts.iter().find(|cut| Some(cut.on) == keyed);
+        let under = |cut: &&Cut| {
+            let (left, top, width, height) = cut.place;
+            pointer.is_some_and(|(x, y)| {
+                (left..left.saturating_add_unsigned(width)).contains(&x)
+                    && (top..top.saturating_add_unsigned(height)).contains(&y)
+            })
+        };
+        ringed.or_else(|| self.cuts.iter().find(under))
     }
 
     /// Draws the mark in the middle at the top, and the greeting under it.
@@ -887,7 +933,7 @@ impl Card {
     /// of the review of 1 December 2026; ADR 123).
     fn paint_keys(
         &self,
-        canvas: &mut Canvas,
+        (canvas, cuts): (&mut Canvas, &mut Vec<Cut>),
         (text, icons, naming): (&mut Text, &mut WindowIcons, &bridge::KeyWords),
         (theme, scale): (&Theme, Scale),
         layout: &Layout,
@@ -897,11 +943,32 @@ impl Card {
         for (place, (keys, does)) in self.shown.rows.iter().enumerate() {
             let (left, top, room, tall) = layout.row(place);
             Self::hairline(canvas, theme, (left, top, room, tall));
-            let place = ((left, top), (room, tall));
+            let at = ((left, top), (room, tall));
             let keyed = (keys.as_str(), naming);
-            let wide = cards::keys_at_right(canvas, (text, icons), keyed, place, (theme, scale));
+            let wide = cards::keys_at_right(canvas, (text, icons), keyed, at, (theme, scale));
             let room = room.saturating_sub(wide + GAP);
             text.draw(canvas, does, (left, top, room, tall), said.color, font);
+            let row = (left, top, layout.body.2, tall);
+            // Cut short, noted with all it says, and ringed where the
+            // keyboard is on it, as "About"'s rows are.
+            if text.measure(does, font) > room {
+                cuts.push(Cut {
+                    on: Focus::Row(place),
+                    place: row,
+                    says: vec![does.clone(), keys.clone()],
+                });
+            }
+            let focused = self.states(Focus::Row(place));
+            let ring = theme.style(Part::AboutItem, focused);
+            canvas.draw_box(
+                row,
+                &Style {
+                    background: Color::rgba(0, 0, 0, 0),
+                    border: Style::NONE.border,
+                    outline: ring.outline,
+                    ..Style::NONE
+                },
+            );
         }
     }
 
@@ -910,7 +977,7 @@ impl Card {
     /// on ringed (ADR 126); and why the last choice was not saved, wrapped.
     fn paint_pictures(
         &self,
-        canvas: &mut Canvas,
+        (canvas, cuts): (&mut Canvas, &mut Vec<Cut>),
         (text, theme): (&mut Text, &Theme),
         layout: &Layout,
         pictures: Vec<(&Image, &str)>,
@@ -940,6 +1007,15 @@ impl Card {
             let under = top.saturating_add_unsigned(height + GAP / 2);
             let named = (left, under, width, layout.told);
             text.draw_centered(canvas, name, named, told.color, told_font);
+            // A name cut short is noted with all of it, shown while the
+            // picture is ringed or the pointer is on it.
+            if text.measure(name, told_font) > width {
+                cuts.push(Cut {
+                    on: focus,
+                    place: (left, top, width, height + GAP / 2 + layout.told),
+                    says: vec![name.to_owned()],
+                });
+            }
         }
         self.paint_problem(canvas, (text, theme), layout);
     }
@@ -1169,6 +1245,7 @@ mod tests {
         let naming = bridge::KeyWords::new(KeyNames::Signs, &words);
         let mut icons = WindowIcons::default();
         card.paint((&mut Text::new(), &mut icons, &naming), theme, Scale::ONE)
+            .0
     }
 
     fn picture(colour: u8) -> Image {
