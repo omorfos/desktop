@@ -2028,7 +2028,11 @@ mod tests {
             | Part::Picker
             | Part::Sealed
             | Part::Switcher => Written::Nothing(None),
-            Part::AboutList | Part::AboutShade | Part::AboutItem | Part::AboutBox => {
+            Part::AboutList
+            | Part::AboutShade
+            | Part::AboutScrollbar
+            | Part::AboutItem
+            | Part::AboutBox => {
                 Written::Nothing(Some(Part::About))
             }
             Part::LauncherModes => Written::Nothing(Some(Part::Launcher)),

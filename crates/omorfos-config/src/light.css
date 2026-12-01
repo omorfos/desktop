@@ -31,6 +31,7 @@
   /* A box set into a card is lighter than its cream: dim words are read on
    * the cream at no darker a ground. */
   --sunken: rgba(255, 255, 255, 0.5);
+  --scrollbar: rgba(12, 18, 38, 0.24);
   --button-rim: rgba(12, 18, 38, 0.14);
   --edge: 1px solid rgba(12, 18, 38, 0.1); /* navy, on cream */
 }

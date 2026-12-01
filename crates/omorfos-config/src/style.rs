@@ -286,6 +286,10 @@ pub enum Part {
     /// its `height`, how deep it is and how far the list is scrolled before
     /// it is whole.
     AboutShade,
+    /// The thin bar that says where in a card's list one is, while the
+    /// pointer is over it and for a moment after it is scrolled (ADR 123):
+    /// its ground and corners, and its `min-width`, how wide it is.
+    AboutScrollbar,
     /// A row of what a card lists, which has a line over it (ADR 123): its
     /// border, and its `height`, the least it is drawn.
     AboutItem,
@@ -319,7 +323,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 85] = [
+    pub const ALL: [Self; 86] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -396,6 +400,7 @@ impl Part {
         Self::AboutLegendKey,
         Self::AboutList,
         Self::AboutShade,
+        Self::AboutScrollbar,
         Self::AboutItem,
         Self::AboutValue,
         Self::AboutVersion,
@@ -488,6 +493,7 @@ impl Part {
             Self::AboutLegendKey => "about-legend-key",
             Self::AboutList => "about-list",
             Self::AboutShade => "about-shade",
+            Self::AboutScrollbar => "about-scrollbar",
             Self::AboutItem => "about-item",
             Self::AboutValue => "about-value",
             Self::AboutVersion => "about-version",
@@ -736,6 +742,7 @@ impl Part {
             Self::AboutLegendKey => &const { [ABOUT, node("legend"), node("kbd")] },
             Self::AboutList => &const { [ABOUT, node("list")] },
             Self::AboutShade => &const { [ABOUT, node("list"), node("shade")] },
+            Self::AboutScrollbar => &const { [ABOUT, node("list"), node("scrollbar")] },
             Self::AboutItem => &const { [ABOUT, node("item")] },
             Self::AboutValue => &const { [ABOUT, node("value")] },
             Self::AboutVersion => &const { [ABOUT, node("version")] },
@@ -932,6 +939,7 @@ impl Part {
             | Self::MovingDetail
             | Self::MovingKey
             | Self::AboutShade
+            | Self::AboutScrollbar
             | Self::AboutItem
             | Self::AboutValue
             | Self::AboutVersion
@@ -1602,6 +1610,7 @@ mod tests {
                 "about-legend-key",
                 "about-list",
                 "about-shade",
+                "about-scrollbar",
                 "about-item",
                 "about-value",
                 "about-version",
@@ -1639,7 +1648,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 85] = [
+    const PATHS: [(Part, &str); 86] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1731,6 +1740,7 @@ mod tests {
         (Part::AboutLegendKey, "dialog.about > legend > kbd"),
         (Part::AboutList, "dialog.about > list"),
         (Part::AboutShade, "dialog.about > list > shade"),
+        (Part::AboutScrollbar, "dialog.about > list > scrollbar"),
         (Part::AboutItem, "dialog.about > item"),
         (Part::AboutValue, "dialog.about > value"),
         (Part::AboutVersion, "dialog.about > version"),
