@@ -130,10 +130,10 @@ struct Row {
     /// All it says, a line each, to be shown where it is cut short; none
     /// for a row that is not to be (ADR 123's addendum).
     whole: Vec<String>,
-    /// Whether its quiet words wrap, in as many lines as they need up to
-    /// [`WRAPPED`], rather than being cut: what follows what is first on
-    /// it, in the column what is first leaves, or what is alone on it,
-    /// across it; what is first is kept whole.
+    /// Whether its words wrap, in as many lines as they need up to
+    /// [`WRAPPED`], rather than being cut: what is first on it and what
+    /// follows it each in a half of it, as even columns, or what is alone
+    /// on it, across it.
     wrap: bool,
 }
 
@@ -525,11 +525,13 @@ fn listed(
         )
     };
     // The rows that wrap, as tall as their lines.
-    let laid: Vec<(Row, Option<Vec<String>>)> = lines
+    let laid: Vec<(Row, Option<Lines>)> = lines
         .into_iter()
         .map(|line| {
             let wrapped = line.wrap.then(|| wrapped(text, &line, (room, theme)));
-            let count = wrapped.as_ref().map_or(1, |lines| lines.len().max(1));
+            let count = wrapped
+                .as_ref()
+                .map_or(1, |(first, then)| first.len().max(then.len()).max(1));
             let tall = line.tall * u32::try_from(count).unwrap_or(1);
             (Row { tall, ..line }, wrapped)
         })
@@ -555,24 +557,26 @@ fn listed(
         let open = room.saturating_sub(line.kept);
         let natural = text.measure(&first, font);
         let cut = match wrapped {
-            // Its quiet words in lines, what is first whole beside them.
-            Some(wrapped) if line.right => {
-                let wide = natural.min(open * 3 / 5);
-                text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
-                let widest = wrapped
-                    .iter()
-                    .map(|words| text.measure(words, then_font))
-                    .max();
-                let column = open.saturating_sub(wide + ABOUT_GAP);
-                let after = room.saturating_sub(widest.unwrap_or(0).min(column));
-                for (place, words) in (0_u32..).zip(&wrapped) {
-                    let down = top.saturating_add_unsigned(place * high);
-                    let area = (after.cast_signed(), down, room - after, high);
-                    text.draw(&mut canvas, words, area, then_ink, then_font);
+            // Each in lines in its half, as even columns.
+            Some((names, wrapped)) if line.right => {
+                let column = half(open);
+                let after = column + ABOUT_GAP;
+                let mut over = false;
+                let halves = [
+                    (names, 0, (ink, font)),
+                    (wrapped, after, (then_ink, then_font)),
+                ];
+                for (lines, from, (ink, font)) in halves {
+                    for (place, words) in (0_u32..).zip(&lines) {
+                        let down = top.saturating_add_unsigned(place * high);
+                        let area = (from.cast_signed(), down, column, high);
+                        text.draw(&mut canvas, words, area, ink, font);
+                        over |= text.measure(words, font) > column;
+                    }
                 }
-                natural > wide || widest > Some(column)
+                over
             }
-            Some(wrapped) => {
+            Some((wrapped, _)) => {
                 for (place, words) in (0_u32..).zip(&wrapped) {
                     let down = top.saturating_add_unsigned(place * high);
                     text.draw(&mut canvas, words, (0, down, open, high), ink, font);
@@ -612,19 +616,32 @@ fn listed(
     (canvas, cuts)
 }
 
-/// The lines `line`'s quiet words wrap to, `room` across, under `theme`:
-/// what follows what is first, in the column what is first leaves at three
-/// fifths of the room at most; or what is alone on it.
-fn wrapped(text: &mut Text, line: &Row, (room, theme): (u32, &Theme)) -> Vec<String> {
+/// The lines `line`'s words wrap to, `room` across, under `theme`: what is
+/// first on it and what follows it, each in a half of it; or what is alone
+/// on it, across it, and nothing to follow.
+fn wrapped(
+    text: &mut Text,
+    line: &Row,
+    (room, theme): (u32, &Theme),
+) -> (Vec<String>, Vec<String>) {
     let open = room.saturating_sub(line.kept);
     let font = |part: Part| theme.font(part, States::NONE);
     let ((part, first), (then_part, then)) = (&line.first, &line.then);
     if line.right {
-        let wide = text.measure(first, font(*part)).min(open * 3 / 5);
-        let column = open.saturating_sub(wide + ABOUT_GAP);
-        return text.wrap(then, column, font(*then_part), WRAPPED);
+        let column = half(open);
+        let first = text.wrap(first, column, font(*part), WRAPPED);
+        return (first, text.wrap(then, column, font(*then_part), WRAPPED));
     }
-    text.wrap(first, open, font(*part), WRAPPED)
+    (text.wrap(first, open, font(*part), WRAPPED), Vec::new())
+}
+
+/// A row's words in lines, where they wrap: what is first, and what follows
+/// it.
+type Lines = (Vec<String>, Vec<String>);
+
+/// How wide each of two even columns is across `open`, with room between.
+const fn half(open: u32) -> u32 {
+    open.saturating_sub(ABOUT_GAP) / 2
 }
 
 /// How much taller "About" is with a box that scrolls than the room `still`
@@ -1211,7 +1228,8 @@ mod tests {
         assert!(thing.first() > kind.last(), "{thing:?}");
         assert!(thing.first() >= Some(&(room * 2 / 5)), "{thing:?}");
         assert!(thing.last() >= Some(&(room - 12)), "{thing:?}");
-        // A credit's long name leaves its licence half the room at least.
+        // A credit's long name, wrapped in its half, leaves its licence the
+        // other half.
         let credits = [omorfos_core::Credits {
             heading: String::new(),
             credits: vec![omorfos_core::Credit {
@@ -1232,12 +1250,11 @@ mod tests {
             (&empty, &credits),
             (room, (0, 0), Scale::ONE),
         );
-        let row = about_row(&theme);
-        let top = list.height() - 2 * row;
-        let what = columns_of(&list, top..top + row, 0xff00_00ff);
-        let licence = columns_of(&list, top..top + row, 0xffff_0000);
-        assert!(what.last() < licence.first(), "{what:?} {licence:?}");
-        assert!(licence.last() >= Some(&(room - 12)), "{licence:?}");
+        let all = 0..list.height();
+        let what = columns_of(&list, all.clone(), 0xff00_00ff);
+        let licence = columns_of(&list, all, 0xffff_0000);
+        assert!(what.last() < Some(&(room / 2)), "{what:?}");
+        assert!(licence.first() >= Some(&(room / 2)), "{licence:?}");
     }
 
     #[test]
@@ -1296,12 +1313,25 @@ mod tests {
         let top = blue.first().copied().unwrap_or_default();
         assert!(blue.last() < Some(&(top + row)), "{blue:?}");
         let named = columns_of(&list, top..top + row, 0xff00_00ff);
-        // The licence beside it, at the right of the name, on its line and
-        // the next.
+        // The licence beside it, in the right half of the row, from its
+        // middle, on its line and the next, both lines from one edge: the
+        // credits in even columns (as the maintainer asked).
         let red = |from: u32| columns_of(&list, from..from + row, 0xffff_0000);
         let beside = red(top);
         assert!(beside.first() > named.last(), "{beside:?}");
-        assert!(!red(top + row).is_empty(), "a second line of it");
+        let half = room / 2;
+        assert!(
+            beside
+                .first()
+                .is_some_and(|x| (half..half + 16).contains(x)),
+            "{beside:?} from {half}"
+        );
+        let next = red(top + row);
+        assert!(!next.is_empty(), "a second line of it");
+        assert!(
+            next.first().is_some_and(|x| (half..half + 16).contains(x)),
+            "{next:?}"
+        );
         // And whose it is, under it, from the left, in lines too.
         let quiet = rows_with(0xffff_0000);
         let foot = quiet.last().copied().unwrap_or_default();
@@ -1413,8 +1443,14 @@ mod tests {
         let what = columns_of(&list, top..top + row, 0xff00_00ff);
         let licence = columns_of(&list, top..top + row, 0xffff_0000);
         assert!(what.last() < Some(&(room / 2)), "{what:?}");
-        assert!(licence.first() > Some(&(room / 2)), "{licence:?}");
-        assert!(licence.last() >= Some(&(room - 12)), "{licence:?}");
+        // From the middle, the right of even columns.
+        let half = room / 2;
+        assert!(
+            licence
+                .first()
+                .is_some_and(|x| (half..half + 16).contains(x)),
+            "{licence:?}"
+        );
     }
 
     #[test]
