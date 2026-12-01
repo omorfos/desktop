@@ -264,7 +264,7 @@ impl Layout {
         let at = |down: u32| top.saturating_add_unsigned(down);
         // The heading a row, or a line of the large font it is written in
         // where that is taller.
-        let head = pitch.max(theme.font(Part::LauncherInput, States::NONE).line());
+        let head = pitch.max(theme.font(Part::WelcomeHeading, States::NONE).line());
         // Clear of the button that closes it at either end, so that it
         // stays in the middle whichever side that is on (ADR 123).
         let bead = theme.style(Part::AboutClose, States::NONE);
@@ -638,7 +638,6 @@ impl Card {
         let (_, _, width, height) = layout.whole;
         let mut canvas = Canvas::scaled(width, height, scale);
         canvas.draw_box(layout.whole, &theme.style(Part::Launcher, States::NONE));
-        let item = theme.style(Part::LauncherItem, States::NONE);
         let heading = match self.step() {
             Step::Welcome => &self.said.title,
             Step::Keys => &self.said.keys,
@@ -646,9 +645,11 @@ impl Card {
             Step::Wallpaper => &self.said.wallpaper,
             Step::Applications => &self.said.applications,
         };
-        // In the middle, as the cards' heads are (ADR 123).
-        let font = theme.font(Part::LauncherInput, States::NONE);
-        text.draw_centered(&mut canvas, heading, layout.heading, item.color, font);
+        // In the middle, as the cards' heads are, in a part of its own
+        // (ADR 123).
+        let style = theme.style(Part::WelcomeHeading, States::NONE);
+        let font = theme.font(Part::WelcomeHeading, States::NONE);
+        text.draw_centered(&mut canvas, heading, layout.heading, style.color, font);
         match self.step() {
             Step::Welcome => self.paint_welcome(&mut canvas, text, theme, &layout),
             Step::Keys => self.paint_keys(&mut canvas, text, theme, &layout),
@@ -1112,9 +1113,9 @@ mod tests {
         // And half a row, a line under the mark or a picture, holds a line
         // of the larger of the two, as the description is here.
         assert!(skip.pitch / 2 >= 66, "{}", skip.pitch);
-        // The heading, written in the field's large font, made larger
-        // alone: as tall as a line of it, and the body under it.
-        let heading = Theme::parse("launcher > input { font-size: 40pt }").unwrap();
+        // The heading, in a part of its own (ADR 123), made larger alone:
+        // as tall as a line of it, and the body under it.
+        let heading = Theme::parse("dialog.welcome > heading { font-size: 40pt }").unwrap();
         let heading = Layout::new(&heading);
         assert_eq!(heading.heading.3, 66);
         assert_eq!(heading.body.1, heading.heading.1 + 66);
@@ -1341,6 +1342,20 @@ mod tests {
         let inked = gap.flat_map(|x| rows.clone().map(move |y| (x, y)));
         let inked = inked.filter(|&(x, y)| canvas.at(x, y) != ground).count();
         assert_eq!(inked, 0, "nothing in the room before Skip, from {left}");
+    }
+
+    #[test]
+    fn every_steps_heading_is_written_in_its_own_part() {
+        // In its own colour, here magenta, as heavy as its part makes it.
+        let theme = Theme::parse("dialog.welcome > heading { color: #ff00ff }").unwrap();
+        let layout = Layout::new(&theme);
+        let canvas = card(2, 6).paint(&mut Text::new(), &theme, Scale::ONE);
+        let (left, top, wide, tall) = layout.heading;
+        let rows = top.unsigned_abs()..top.unsigned_abs() + tall;
+        let all = rows.flat_map(|y| (0..wide).map(move |x| (left.unsigned_abs() + x, y)));
+        let magenta = all.filter(|&(x, y)| canvas.at(x, y) == 0xffff_00ff).count();
+        assert!(magenta > 20, "{magenta}");
+        assert_eq!(theme.font(Part::WelcomeHeading, States::NONE).weight, 600);
     }
 
     #[test]
