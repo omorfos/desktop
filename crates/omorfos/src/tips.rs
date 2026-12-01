@@ -102,3 +102,43 @@ impl Tip {
         self.shadow.as_ref()
     }
 }
+
+/// Where a tooltip `size` large about `row` stands, on the screen `within`:
+/// under it, at its left, as far in as keeps it on the screen; over it
+/// where there is no room under it.
+pub(crate) fn beside(
+    row: Rectangle<i32, Logical>,
+    within: Rectangle<i32, Logical>,
+    (width, height): (u32, u32),
+) -> (i32, i32) {
+    let (width, height) = (width.cast_signed(), height.cast_signed());
+    let right = within.loc.x + within.size.w - width;
+    let left = row.loc.x.min(right).max(within.loc.x);
+    let under = row.loc.y + row.size.h + 4;
+    let foot = within.loc.y + within.size.h;
+    let top = if under + height <= foot {
+        under
+    } else {
+        row.loc.y - 4 - height
+    };
+    (left, top)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tooltip_stands_under_its_row_at_its_left_and_keeps_on_the_screen() {
+        let screen = Rectangle::new((100, 0).into(), (640, 480).into());
+        let row = |x, y| Rectangle::new((x, y).into(), (300, 20).into());
+        // Under it, 4 down, at its left.
+        assert_eq!(beside(row(150, 100), screen, (200, 40)), (150, 124));
+        // As far in as keeps it on the screen, at either side.
+        assert_eq!(beside(row(600, 100), screen, (200, 40)), (540, 124));
+        assert_eq!(beside(row(50, 100), screen, (200, 40)), (100, 124));
+        // Over it where there is no room under it; just room, under.
+        assert_eq!(beside(row(150, 450), screen, (200, 40)), (150, 406));
+        assert_eq!(beside(row(150, 416), screen, (200, 40)), (150, 440));
+    }
+}

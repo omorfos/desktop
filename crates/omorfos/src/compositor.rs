@@ -3158,6 +3158,7 @@ impl Compositor {
         self.repaint_overlays();
         self.repoint();
         self.note_mark();
+        self.note_about_row();
         self.update_pointer();
         self.announce_scale();
         self.update_idle_inhibition();
@@ -4006,6 +4007,14 @@ impl Compositor {
         let shown = self.hover.mark.take().is_some();
         self.hover.mark_away |= shown;
         shown
+    }
+
+    /// All of the row of "About" cut short the pointer is on, while it is
+    /// shown: a line each. Empty while none is.
+    #[must_use]
+    pub fn about_tooltip(&self) -> &[String] {
+        let about = self.cards.about.shown.as_ref();
+        about.map_or(&[], About::tooltip)
     }
 
     /// What the mark that says the screen is captured says, while the

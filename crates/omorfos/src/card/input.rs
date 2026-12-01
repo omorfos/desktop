@@ -37,6 +37,17 @@ impl Compositor {
         let keyed = self.cards.about.walk.on();
         let enter = matches!(keysym, Keysym::Return | Keysym::KP_Enter);
         let pressed = enter || keysym == Keysym::space;
+        // Escape puts all of a row cut short away first, then the card.
+        let tip = self
+            .cards
+            .about
+            .shown
+            .as_mut()
+            .filter(|about| about.tip.is_some());
+        if let Some(about) = tip.filter(|_| keysym == Keysym::Escape) {
+            about.put_tip_away();
+            return true;
+        }
         if keysym == Keysym::Escape || pressed && keyed == Some(OnCard::Close) {
             self.cards.about.asked = None;
             return true;
@@ -116,6 +127,9 @@ impl Compositor {
             // menu does; its buttons act as they are let go (ADR 113). The
             // pointer used, the keyboard's ring goes.
             self.cards.about.walk.forget();
+            if let Some(about) = self.cards.about.shown.as_mut() {
+                about.put_tip_away();
+            }
             self.cards.pressing.press(on);
             if on.is_none() && !self.over_about() {
                 self.cards.about.asked = None;

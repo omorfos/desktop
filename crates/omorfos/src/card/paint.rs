@@ -127,7 +127,22 @@ struct Row {
     /// whether a hairline is over it (ADR 123).
     right: bool,
     lined: bool,
+    /// All it says, a line each, to be shown where it is cut short; none
+    /// for a row that is not to be (ADR 123's addendum).
+    whole: Vec<String>,
 }
+
+/// A row of what a card lists that was cut short: where it is on the list,
+/// and all it says, a line each, to be shown while the pointer is on it
+/// (ADR 123's addendum).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Cut {
+    pub(crate) place: Area,
+    pub(crate) says: Vec<String>,
+}
+
+/// What a card lists, painted, and its rows cut short.
+pub(crate) type Drawn = (Canvas, Vec<Cut>);
 
 impl Row {
     /// A line with `text` alone on it, in `part`.
@@ -151,6 +166,7 @@ impl Row {
             kept: 0,
             right: false,
             lined: false,
+            whole: Vec::new(),
         }
     }
 
@@ -242,10 +258,11 @@ pub(crate) fn about_list(
     theme: &Theme,
     (system, credits): (&omorfos_core::System, &[omorfos_core::Credits]),
     (room, copy, scale): (u32, (u32, u32), Scale),
-) -> (Canvas, Area) {
+) -> (Canvas, Area, Vec<Cut>) {
     let (mut lines, copy) = computer_rows(words, theme, system, (room, copy));
     lines.extend(credit_rows(words, theme, credits));
-    (listed(text, theme, lines, (room, scale)), copy)
+    let (canvas, cuts) = listed(text, theme, lines, (room, scale));
+    (canvas, copy, cuts)
 }
 
 /// What "About" lists, apart: what the computer is, `system`, `room`
@@ -257,7 +274,7 @@ pub(crate) fn about_apart(
     theme: &Theme,
     (system, credits): (&omorfos_core::System, &[omorfos_core::Credits]),
     ((room, inside), copy, scale): ((u32, u32), (u32, u32), Scale),
-) -> (Canvas, Canvas, Area) {
+) -> (Drawn, Drawn, Area) {
     let (lines, copy) = computer_rows(words, theme, system, (room, copy));
     let still = listed(text, theme, lines, (room, scale));
     let lines = credit_rows(words, theme, credits);
@@ -291,7 +308,10 @@ fn computer_rows(
             (Part::AboutDetail, name.clone()),
             (Part::AboutValue, thing.brief.clone()),
         );
-        lines.push(Row::item(theme, (kind, things), row.max(value)));
+        lines.push(Row {
+            whole: thing.lines.clone(),
+            ..Row::item(theme, (kind, things), row.max(value))
+        });
     }
     (lines, copy)
 }
@@ -313,6 +333,7 @@ fn credit_rows(words: &Words, theme: &Theme, credits: &[omorfos_core::Credits]) 
             );
             lines.push(Row {
                 right: true,
+                whole: vec![credit.what.clone(), credit.licence.clone()],
                 ..Row::of(what, licence, (None, row))
             });
             let by = credit.by.clone();
@@ -365,7 +386,7 @@ pub(crate) fn keys_list(
             at += tall.cast_signed();
         }
     }
-    let mut canvas = listed(text, theme, lines, (room, scale));
+    let (mut canvas, _) = listed(text, theme, lines, (room, scale));
     for (top, tall, caps) in keyed {
         let wide = caps_width(text, &caps, (&key, font));
         let place = (room.saturating_sub(wide).cast_signed(), top, tall);
@@ -443,7 +464,12 @@ fn draw_caps(
 }
 
 /// Draws `lines`, one under the other, `room` across.
-fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, Scale)) -> Canvas {
+fn listed(
+    text: &mut Text,
+    theme: &Theme,
+    lines: Vec<Row>,
+    (room, scale): (u32, Scale),
+) -> (Canvas, Vec<Cut>) {
     let height: u32 = lines.iter().map(|line| line.tall).sum();
     let mut canvas = Canvas::scaled(room, height, scale);
     let looks = |part| {
@@ -453,6 +479,7 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
         )
     };
     let hairline = theme.style(Part::AboutItem, States::NONE);
+    let mut cuts = Vec::new();
     let mut at = 0;
     for line in lines {
         let ((part, first), (then_part, then)) = (line.first, line.then);
@@ -483,9 +510,18 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
         text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
         let rest = (after.cast_signed(), top, room - after, high);
         text.draw(&mut canvas, &then, rest, then_ink, then_font);
+        // Cut short, it is noted with all it says.
+        let cut = natural > wide || text.measure(&then, then_font) > room - after;
+        if cut && !line.whole.is_empty() {
+            let place = (0, at, room, line.tall);
+            cuts.push(Cut {
+                place,
+                says: line.whole,
+            });
+        }
         at += line.tall.cast_signed();
     }
-    canvas
+    (canvas, cuts)
 }
 
 /// How much taller "About" is with a box that scrolls than the room `still`
@@ -912,7 +948,7 @@ mod tests {
             heading: "Built in".to_owned(),
             credits: Vec::new(),
         }];
-        let (list, _) = about_list(
+        let (list, _, _) = about_list(
             (&mut Text::new(), &words),
             &theme,
             (&system, &credits),
@@ -959,7 +995,7 @@ mod tests {
             ],
         };
         let room = 600;
-        let (list, _) = about_list(
+        let (list, _, _) = about_list(
             (&mut Text::new(), &english()),
             &theme,
             (&system, &[]),
@@ -1009,7 +1045,7 @@ mod tests {
         };
         let room = 600;
         let mut text = Text::new();
-        let (list, _) = about_list(
+        let (list, _, _) = about_list(
             (&mut text, &english()),
             &theme,
             (&system, &[]),
@@ -1045,7 +1081,7 @@ mod tests {
         )
         .unwrap();
         let empty = omorfos_core::System { things: Vec::new() };
-        let (list, _) = about_list(
+        let (list, _, _) = about_list(
             (&mut text, &english()),
             &theme,
             (&empty, &credits),
@@ -1060,6 +1096,47 @@ mod tests {
     }
 
     #[test]
+    fn a_row_cut_short_is_noted_with_all_it_says_and_one_that_fits_is_not() {
+        let theme = Theme::default();
+        let long = "Hjgy ".repeat(40);
+        let system = omorfos_core::System {
+            things: vec![
+                omorfos_core::Thing::of("Memory", vec!["8 GiB".to_owned()]),
+                omorfos_core::Thing::of("Storage", vec![long.clone(), "Second".to_owned()]),
+            ],
+        };
+        let credits = [omorfos_core::Credits {
+            heading: String::new(),
+            credits: vec![omorfos_core::Credit {
+                what: "Icons".to_owned(),
+                by: String::new(),
+                licence: long.clone(),
+            }],
+        }];
+        let (list, _, cuts) = about_list(
+            (&mut Text::new(), &english()),
+            &theme,
+            (&system, &credits),
+            (600, (0, 0), Scale::ONE),
+        );
+        let says: Vec<&[String]> = cuts.iter().map(|cut| cut.says.as_slice()).collect();
+        assert_eq!(
+            says,
+            [
+                &[long.clone(), "Second".to_owned()][..],
+                &["Icons".to_owned(), long][..]
+            ],
+            "the storage and the credit, not the memory"
+        );
+        // Each where its row is, across the list, inside it.
+        let first = Row::section(&theme, String::new(), true).tall;
+        let value = theme.font(Part::AboutValue, States::NONE).line();
+        let row = theme.tall(Part::AboutItem, States::NONE, about_row(&theme).max(value));
+        assert_eq!(cuts[0].place, (0, (first + row).cast_signed(), 600, row));
+        assert!(cuts[1].place.1.unsigned_abs() + cuts[1].place.3 <= list.height());
+    }
+
+    #[test]
     fn what_the_computer_is_is_said_in_short() {
         // All of it long, in short a word: the word is drawn.
         let theme = Theme::parse("dialog.about > value { color: #ff0000 }").unwrap();
@@ -1070,7 +1147,7 @@ mod tests {
         let system = omorfos_core::System {
             things: vec![thing],
         };
-        let (list, _) = about_list(
+        let (list, _, _) = about_list(
             (&mut Text::new(), &english()),
             &theme,
             (&system, &[]),
@@ -1102,7 +1179,7 @@ mod tests {
         }];
         let system = omorfos_core::System { things: Vec::new() };
         let room = 600;
-        let (list, _) = about_list(
+        let (list, _, _) = about_list(
             (&mut Text::new(), &english()),
             &theme,
             (&system, &credits),
@@ -1152,7 +1229,7 @@ mod tests {
         };
         let room = 400;
         let looks = (room, copy, Scale::ONE);
-        let (list, place) = about_list((&mut text, &words), &theme, (&system, &[]), looks);
+        let (list, place, _) = about_list((&mut text, &words), &theme, (&system, &[]), looks);
         // At the right, on the heading's line, in the middle of it, the line
         // grown to it: 19 where the words are 15.
         let first = Row::section(&theme, String::new(), true);
@@ -1171,13 +1248,13 @@ mod tests {
         assert_eq!(inked_rows(&list, ground, under), 0);
         // Made taller, the heading's line grows to it, and the list under
         // it moves down by as much.
-        let (tall, _) = about_list(
+        let (tall, _, _) = about_list(
             (&mut text, &words),
             &theme,
             (&system, &[]),
             (room, (copy.0, 60), Scale::ONE),
         );
-        let (short, _) = about_list(
+        let (short, _, _) = about_list(
             (&mut text, &words),
             &theme,
             (&system, &[]),
@@ -1195,7 +1272,7 @@ mod tests {
         let room = 120;
         let copy = (50, 19);
         let looks = (room, copy, Scale::ONE);
-        let (list, (x, ..)) = about_list((&mut text, &words), &theme, (&system, &[]), looks);
+        let (list, (x, ..), _) = about_list((&mut text, &words), &theme, (&system, &[]), looks);
         // "This computer", at 22pt wider than all the room, is cut before
         // Copy's place and the room beside it.
         let ground = canvas_ground(&list);
@@ -1226,7 +1303,7 @@ mod tests {
             }],
         }];
         let room = 1200;
-        let (list, _) = about_list(
+        let (list, _, _) = about_list(
             (&mut text, &words),
             &large,
             (&system, &credits),

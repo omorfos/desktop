@@ -27,6 +27,7 @@ use crate::bridge;
 use crate::card::dressed::Dressed;
 use crate::card::list::List;
 use crate::card::paint as cards;
+use crate::card::paint::{Cut, Drawn};
 use crate::card::walk::Walk;
 use crate::compositor::{Compositor, Element, NOTICE_MARGIN, Painted, View, logical};
 use crate::glass::{self, Pane};
@@ -34,6 +35,7 @@ use crate::icons::WindowIcons;
 use crate::outputs::Head;
 use crate::paint::{Motion, Text};
 use crate::shadows::{Shades, Shadowing};
+use crate::tips::Tip;
 use omorfos_ui::scrolling::OnBar;
 
 /// The widest "About" gets, in units of layout.
@@ -78,19 +80,19 @@ fn about_listing(
     theme: &Theme,
     system: &System,
     ((room, copy, scale), fits): ((u32, (u32, u32), Scale), u32),
-) -> (omorfos_ui::Canvas, Option<omorfos_ui::Canvas>, Area) {
+) -> (Drawn, Option<Drawn>, Area) {
     let credits = omorfos_core::credits(CREDITS);
     let listed = (system, credits.as_slice());
     let set = theme.style(Part::AboutBox, States::NONE);
     let inside = room.saturating_sub(set.inset().across());
     let looks = ((room, inside), copy, scale);
     let (computer, boxed, at) = cards::about_apart((text, words), theme, listed, looks);
-    if cards::about_boxes(theme, fits, (computer.units().1, boxed.units().1)) {
+    if cards::about_boxes(theme, fits, (computer.0.units().1, boxed.0.units().1)) {
         (boxed, Some(computer), at)
     } else {
         let looks = (room, copy, scale);
-        let (list, copy) = cards::about_list((text, words), theme, listed, looks);
-        (list, None, copy)
+        let (list, copy, cuts) = cards::about_list((text, words), theme, listed, looks);
+        ((list, cuts), None, copy)
     }
 }
 
@@ -184,6 +186,13 @@ pub(crate) struct About {
     /// What the computer is, shown still over that box, and where, where it
     /// has one.
     still: Option<(Painted, Rect)>,
+    /// Its rows cut short: on what scrolls, and on what is shown still.
+    cuts: (Vec<Cut>, Vec<Cut>),
+    /// All of the row cut short the pointer is on, while it is; and
+    /// whether that was put away, at Escape or a press, until the pointer
+    /// leaves the row (ADR 123's addendum).
+    tip: Option<Tip>,
+    tip_away: bool,
 }
 
 impl About {
@@ -211,6 +220,7 @@ impl About {
         let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
         let fits = |head: &cards::Head<'_>| tallest.saturating_sub(cards::about_head(theme, head));
         let mut still = None;
+        let mut cuts = (Vec::new(), Vec::new());
         let (list, head, copy, keys) = match content {
             Shows::About(system) => {
                 let copy = cards::about_copy_size(text, theme, (&says.0, &says.1));
@@ -219,9 +229,12 @@ impl About {
                     version,
                 };
                 let looks = (room, copy, scale);
-                let (list, computer, at) =
+                let ((list, on_list), computer, at) =
                     about_listing((text, words), theme, system, (looks, fits(&head)));
+                let (computer, on_still) =
+                    computer.map_or((None, Vec::new()), |(canvas, cuts)| (Some(canvas), cuts));
                 still = computer;
+                cuts = (on_list, on_still);
                 (list, head, Some(at), None)
             }
             Shows::Keys(config) => {
@@ -295,6 +308,9 @@ impl About {
             button: Dressed::default(),
             list: List::new(theme, &list, (on(shown), cards::about_row(theme)), scale),
             still: still.map(|still| (Painted::new(&still), on(still_at))),
+            cuts,
+            tip: None,
+            tip_away: false,
             says,
         }
     }
@@ -354,6 +370,39 @@ impl About {
         }
     }
 
+    /// All of the row cut short it shows, a line each; empty where none.
+    pub(crate) fn tooltip(&self) -> &[String] {
+        self.tip.as_ref().map_or(&[], |tip| tip.says.as_slice())
+    }
+
+    /// Puts away all of the row cut short it shows, until the pointer
+    /// leaves the row.
+    pub(crate) fn put_tip_away(&mut self) {
+        self.tip_away |= self.tip.take().is_some();
+    }
+
+    /// The row cut short `point` is on, where it is on the screen as much as
+    /// is in sight, and all it says.
+    fn cut_at(&self, point: DomainPoint) -> Option<(Rectangle<i32, Logical>, Vec<String>)> {
+        let point = Point::<f64, Logical>::from((f64::from(point.x), f64::from(point.y)));
+        let on_list = self
+            .cuts
+            .0
+            .iter()
+            .map(|cut| (self.list.seen(cut.place, (0.0, 0)), cut));
+        let still = self.still.as_ref().map(|(_, at)| *at);
+        let on_still = still.into_iter().flat_map(|at| {
+            let cut = self.cuts.1.iter();
+            cut.map(move |cut| (list::seen(at, 0.0, cut.place, (0.0, 0)), cut))
+        });
+        let mut all = on_list.chain(on_still);
+        let (seen, cut) = all.find_map(|(seen, cut)| {
+            seen.filter(|(seen, _)| seen.contains(point))
+                .map(|(seen, _)| (seen, cut))
+        })?;
+        Some((seen.to_i32_round(), cut.says.clone()))
+    }
+
     /// Whether `point` is on its button that closes it: in the box a
     /// press takes, round the bead.
     pub(crate) fn closes_at(&self, point: DomainPoint) -> bool {
@@ -387,6 +436,14 @@ impl About {
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
     {
+        // All of the row cut short the pointer is on, over it all, with its
+        // glass and its shadow.
+        let tip = self.tip.as_ref();
+        let glass = tip.and_then(|tip| tip.element(renderer, view, "about's tooltip", elements));
+        if let Some(shadow) = tip.and_then(Tip::shadow) {
+            shadow.elements(renderer, opacity, view, elements);
+        }
+        panes.extend(glass.map(|pane| pane.under(elements.len())));
         // The button that closes it, over it, its outline round it.
         let (x, y, ..) = self.close.1;
         let bead = self.bead.worn().and_then(|(reach, bead)| {
@@ -567,6 +624,30 @@ impl Compositor {
             let bar = barred.then(|| theme.style(Part::AboutScrollbar, states));
             about.list.dress_bar(bar);
         }
+    }
+
+    /// Brings what is shown of a row of "About" cut short up to date with
+    /// where the pointer is: all of it while the pointer is on the row, or
+    /// on that or between them, under the row, inside the screen; unless it
+    /// was put away, until the pointer leaves the row (ADR 123's addendum).
+    pub(crate) fn note_about_row(&mut self) {
+        let pointer = self.pointer_location;
+        let position = self.pointer_position();
+        let theme = &self.store.current().theme;
+        let Some(about) = self.cards.about.shown.as_mut() else {
+            return;
+        };
+        if about.tip.as_ref().is_some_and(|tip| tip.keeps(pointer)) {
+            return;
+        }
+        let found = about.cut_at(position);
+        about.tip_away &= found.is_some();
+        let (within, scale) = (about.within, about.scale);
+        about.tip = found.filter(|_| !about.tip_away).map(|(row, says)| {
+            let place = |size| crate::tips::beside(row, within, size);
+            let tools = (&mut self.text, &mut self.animation.shades);
+            Tip::new(tools, (theme, scale), says, (row, place))
+        });
     }
 
     /// When "About" is to be drawn again of itself: a frame on, while the

@@ -740,8 +740,11 @@ fn a_thin_bar_says_where_in_about_one_is_a_moment_once_scrolled_and_while_pointe
     );
 }
 
-/// "About" with the bar of its list magenta in every state, and no shade.
+/// "About" with the bar of its list magenta in every state, and no shade,
+/// nor tooltip of a row cut short, which the pointer on such a row shows.
 const BARRED: &str = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                      tooltip { background: transparent; color: transparent;\n\
+                      border: none; box-shadow: none; backdrop-filter: none; }\n\
                       dialog.about > list > scrollbar,\n\
                       dialog.about > list > scrollbar:hover,\n\
                       dialog.about > list > scrollbar:active { background: #ff00ff; }\n\
@@ -768,6 +771,14 @@ fn barred_about() -> (Session, i32, std::ops::Range<i32>) {
     (session, column, thumb)
 }
 
+/// What "About" shows left of its bar, with the pointer away from it, so
+/// that no row it rested on shows all of itself; not while the thumb is
+/// held, as the pointer would drag it.
+fn at_rest(session: &mut Session, column: i32) -> Vec<u32> {
+    point_at(session, (2, 2));
+    left_of_the_bar(session, column)
+}
+
 /// What "About" shows left of its bar, as it is now.
 fn left_of_the_bar(session: &mut Session, column: i32) -> Vec<u32> {
     let screen = session.draw();
@@ -787,37 +798,35 @@ fn button(session: &mut Session, pressed: bool) {
 #[test]
 fn a_press_beside_the_thumb_pages_as_it_is_let_go_there_and_not_if_slid_off() {
     let (mut session, column, thumb) = barred_about();
-    let before = left_of_the_bar(&mut session, column);
+    let before = at_rest(&mut session, column);
     // As the key of a page does, in another "About".
     let (mut keyed, ..) = barred_about();
     tap(&mut keyed, key::PAGE_DOWN);
-    let paged = left_of_the_bar(&mut keyed, column);
+    let paged = at_rest(&mut keyed, column);
     assert_ne!(before, paged);
     // Below the thumb, let go there: a page on (ADR 113).
     let below = (column, thumb.end + 12);
     click(&mut session, below);
-    assert!(left_of_the_bar(&mut session, column) == paged, "a page on");
-    // Above it, now that it has moved down: a page back.
+    // Where its thumb has gone, while the pointer on the bar shows it.
     let screen = session.draw();
     let moved: Vec<i32> = (0..HEIGHT)
         .filter(|&y| screen.at(column, y) == 0xffff_00ff)
         .collect();
+    assert!(at_rest(&mut session, column) == paged, "a page on");
+    // Above it, now that it has moved down: a page back.
     click(&mut session, (column, moved[0] - 2));
-    assert!(
-        left_of_the_bar(&mut session, column) == before,
-        "a page back"
-    );
+    assert!(at_rest(&mut session, column) == before, "a page back");
     // Pressed below it and slid off onto the list before it is let go:
     // nothing.
     point_at(&mut session, below);
     button(&mut session, true);
     point_at(&mut session, (WIDTH / 2, HEIGHT / 2));
     button(&mut session, false);
-    assert!(left_of_the_bar(&mut session, column) == before, "slid off");
+    assert!(at_rest(&mut session, column) == before, "slid off");
     // Ten units left of where it is drawn, still on it, as it is pressed
     // across 24 however thin it is drawn.
     click(&mut session, (column - 10, thumb.end + 12));
-    assert!(left_of_the_bar(&mut session, column) == paged, "beside it");
+    assert!(at_rest(&mut session, column) == paged, "beside it");
 }
 
 #[test]
@@ -896,9 +905,9 @@ fn escape_while_the_thumb_is_held_leaves_nothing_dragging() {
     // Shown again, the pointer moving over its bar does not scroll it.
     about(&mut session);
     point_at(&mut session, (WIDTH / 2, HEIGHT / 2));
-    let shown = left_of_the_bar(&mut session, column);
+    let shown = at_rest(&mut session, column);
     point_at(&mut session, (column, thumb.start + 40));
-    assert_eq!(left_of_the_bar(&mut session, column), shown);
+    assert_eq!(at_rest(&mut session, column), shown);
 }
 
 #[test]
@@ -1269,6 +1278,76 @@ fn on_a_tall_screen_about_keeps_what_the_computer_is_still_and_its_credits_scrol
     let text = pasted(&mut session, &mut client);
     assert!(text.starts_with("omorfos "), "{text}");
     drop(window);
+}
+
+/// Where down the screen the pointer, moved down the right of "About" on a
+/// tall screen, shows all of the row of the icons' credit, cut short on any
+/// computer, as its licence is longer than three fifths of its row; and
+/// the session.
+fn a_cut_row() -> (Session, (i32, i32)) {
+    let mut session = Session::with_config(&[("theme.css", BOXED)]);
+    session.resize_screen((WIDTH, 1400));
+    about(&mut session);
+    // At the right of the box, where a value or a licence stands.
+    let x = WIDTH - 12 - 21 - 12 - 20;
+    // Away between each, so that none is kept by the pointer coming onto
+    // it from the row above, under which it is shown.
+    let found = (0..1400).step_by(4).find(|&y| {
+        point_at(&mut session, (WIDTH / 2, 40));
+        point_at(&mut session, (x, y));
+        let said = session.compositor().about_tooltip();
+        said.first()
+            .is_some_and(|said| said.starts_with("Lucide icons"))
+    });
+    (session, (x, found.unwrap_or_default()))
+}
+
+/// What "About" shows of a row cut short where it shows none.
+const NONE: &[String] = &[];
+
+#[test]
+fn a_row_cut_short_shows_all_of_itself_while_the_pointer_is_on_it() {
+    let (mut session, (x, y)) = a_cut_row();
+    // The icons', whose licence is longer than three fifths of its row.
+    let said = session.compositor().about_tooltip().to_vec();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[0].starts_with("Lucide icons"), "{said:?}");
+    assert!(said[1].ends_with("both in LICENSE-lucide"), "{said:?}");
+    // Brought down onto it, under the row, it stays.
+    point_at(&mut session, (x, y + 30));
+    assert_eq!(session.compositor().about_tooltip(), said, "kept");
+    // Off both, on the card's head, it goes.
+    point_at(&mut session, (WIDTH / 2, 40));
+    assert_eq!(session.compositor().about_tooltip(), NONE, "gone");
+    // Escape takes it, and leaves the card; again, the card goes.
+    point_at(&mut session, (x, y));
+    assert_eq!(session.compositor().about_tooltip(), said);
+    tap(&mut session, key::ESCAPE);
+    assert_eq!(session.compositor().about_tooltip(), NONE, "taken");
+    // Inside the card's left edge, half way down the screen.
+    let card = session.draw().at(12 + 8, 700);
+    assert_ne!(card, BACKGROUND, "the card stays");
+    // Put away, it stays away while the pointer is on the row.
+    point_at(&mut session, (x, y + 1));
+    assert_eq!(session.compositor().about_tooltip(), NONE, "away");
+    tap(&mut session, key::ESCAPE);
+    assert_eq!(
+        session.draw().at(WIDTH / 2, 40),
+        BACKGROUND,
+        "the card goes"
+    );
+}
+
+#[test]
+fn a_press_takes_all_of_a_row_cut_short_away() {
+    let (mut session, (x, y)) = a_cut_row();
+    assert_ne!(session.compositor().about_tooltip(), NONE);
+    click(&mut session, (x, y));
+    assert_eq!(session.compositor().about_tooltip(), NONE);
+    // Off the row and back, it is shown again.
+    point_at(&mut session, (WIDTH / 2, 40));
+    point_at(&mut session, (x, y));
+    assert_ne!(session.compositor().about_tooltip(), NONE, "again");
 }
 
 #[test]
