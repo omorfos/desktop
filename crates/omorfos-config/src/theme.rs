@@ -2067,6 +2067,7 @@ mod tests {
             Part::LauncherLegendKey | Part::LauncherLegendCount => {
                 Written::In(Some(Part::LauncherLegend))
             }
+            Part::LauncherInputKey => Written::In(Some(Part::LauncherInput)),
             Part::NotificationTitle | Part::NotificationBody => {
                 Written::In(Some(Part::Notification))
             }
@@ -2654,6 +2655,7 @@ mod tests {
         // On the launcher, its line at the foot, the cards and the card of a
         // window moved by the keyboard (ADR 123), in either scheme.
         let keys = [
+            Part::LauncherInputKey,
             Part::LauncherItemKey,
             Part::LauncherModeKey,
             Part::LauncherLegendKey,
@@ -2685,6 +2687,7 @@ mod tests {
             // So is how many the launcher's foot says are found, so that
             // its figures stand in columns.
             let keys = [
+                Part::LauncherInputKey,
                 Part::LauncherItemKey,
                 Part::LauncherModeKey,
                 Part::LauncherLegendKey,
@@ -2710,6 +2713,7 @@ mod tests {
                 | Part::LauncherLegend
                 | Part::LauncherLegendKey
                 | Part::LauncherLegendCount
+                | Part::LauncherInputKey
                 | Part::LauncherHeading
                 | Part::AboutSection
                 | Part::AboutButton

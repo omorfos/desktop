@@ -116,6 +116,10 @@ pub enum Part {
     /// [`State::Active`] what is typed when all of it is chosen, its
     /// background behind it.
     LauncherInput,
+    /// Escape, drawn as a key at the right end of the launcher's field,
+    /// which clears what is typed and then closes it (ADR 123): its box,
+    /// and its name in its colour and font.
+    LauncherInputKey,
     /// A program in the launcher's list: its name, and under it what it
     /// says of itself, if that is shown, each in half of the room inside
     /// its padding, and its icon as tall as both. It is
@@ -293,7 +297,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 79] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -324,6 +328,7 @@ impl Part {
         Self::PopoverDayOutside,
         Self::Launcher,
         Self::LauncherInput,
+        Self::LauncherInputKey,
         Self::LauncherItem,
         Self::LauncherDescription,
         Self::LauncherItemKey,
@@ -409,6 +414,7 @@ impl Part {
             Self::PopoverDayOutside => "popover-day-outside",
             Self::Launcher => "launcher",
             Self::LauncherInput => "launcher-input",
+            Self::LauncherInputKey => "launcher-input-key",
             Self::LauncherItem => "launcher-item",
             Self::LauncherDescription => "launcher-description",
             Self::LauncherItemKey => "launcher-item-key",
@@ -645,6 +651,7 @@ impl Part {
             Self::PopoverDayOutside => &const { [POPOVER, CALENDAR, classed("day", &["outside"])] },
             Self::Launcher => &const { [LAUNCHER] },
             Self::LauncherInput => &const { [LAUNCHER, node("input")] },
+            Self::LauncherInputKey => &const { [LAUNCHER, node("input"), node("kbd")] },
             Self::LauncherItem => &const { [LAUNCHER, LIST, ITEM] },
             Self::LauncherDescription => &const { [LAUNCHER, LIST, ITEM, node("description")] },
             Self::LauncherItemKey => &const { [LAUNCHER, LIST, ITEM, node("kbd")] },
@@ -863,6 +870,7 @@ impl Part {
             | Self::LauncherLegendKey
             | Self::LauncherLegendSeparator
             | Self::LauncherLegendCount
+            | Self::LauncherInputKey
             | Self::NotificationTitle
             | Self::NotificationBody
             | Self::NotificationLevel
@@ -1501,6 +1509,7 @@ mod tests {
                 "popover-day-outside",
                 "launcher",
                 "launcher-input",
+                "launcher-input-key",
                 "launcher-item",
                 "launcher-description",
                 "launcher-item-key",
@@ -1577,7 +1586,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 78] = [
+    const PATHS: [(Part, &str); 79] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1617,6 +1626,7 @@ mod tests {
         (Part::PopoverDayOutside, "popover > calendar > day.outside"),
         (Part::Launcher, "launcher"),
         (Part::LauncherInput, "launcher > input"),
+        (Part::LauncherInputKey, "launcher > input > kbd"),
         (Part::LauncherItem, "launcher > list > item"),
         (
             Part::LauncherDescription,

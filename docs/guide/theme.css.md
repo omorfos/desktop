@@ -517,8 +517,11 @@ launcher > list > item.top:checked {
  * quiet, a dim ground with a hairline round it, its name in small letters
  * of fixed width. The key that Enter is, at the end of the row it will
  * take: the top hit while what is typed has the keyboard, the row lit once
- * one is; the key that goes to a mode, after its name, which `display:
+ * one is; Escape at the right end of the field, which clears what is
+ * typed and then closes it; the key that goes to a mode, after its name,
+ * which `display:
  * none` leaves out; a key in a line at a foot; and those on the cards. */
+launcher > input > kbd,
 launcher > list > item > kbd,
 launcher > modes > button > kbd,
 launcher > legend > kbd,
@@ -1038,6 +1041,7 @@ before what is in them.
 | `popover > calendar > day.outside` | `:hover`, `:state(today)`, `:state(in-line)` |
 | `launcher` | `:state(closing)` |
 | `launcher > input` | `::selection` |
+| `launcher > input > kbd` | — |
 | `launcher > list > item` | `:checked` |
 | `launcher > list > item > description` | `item:checked` |
 | `launcher > list > item > kbd` | `item:checked` |
