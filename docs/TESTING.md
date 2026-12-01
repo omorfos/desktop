@@ -263,8 +263,10 @@ notices it has not ended.
 `x11.rs` starts a real `Xwayland` and talks to it with `x11rb`.
 
 - X servers take the first free number, so tests that start one hold
-  `STARTING` to read (`start`, `session`), and a test in which one is
-  started again holds it to write (`session_alone`).
+  a lock on a file shared (`start`, `session`), and a test in which one
+  is started again holds it alone (`session_alone`). It is a file in the
+  temporary directory, so that two runs of the tests at once, as a tier
+  beside another, wait for each other too.
 - A call to the X server that waits for an answer is made inside
   `meanwhile`, which keeps the compositor running until it returns.
 - An X server draws no window more than 32767 pixels a side, though a

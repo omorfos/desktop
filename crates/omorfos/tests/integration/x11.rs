@@ -8,12 +8,12 @@
     reason = "test support code fails the test on any error"
 )]
 
+use std::fs::File;
 use std::io::Read;
 use std::os::fd::AsFd;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{PoisonError, RwLock, RwLockWriteGuard};
 use std::time::Duration;
 
 use omorfos::Input;
@@ -79,25 +79,43 @@ fn connect(session: &mut Session) -> RustConnection {
     })
 }
 
-/// Held, to read, while a test starts an X server, and to write for the
-/// whole of a test in which one is started again.
+/// The file locked, shared while a test starts an X server, and alone for
+/// the whole of a test in which one is started again; let go of as it is
+/// closed.
 ///
 /// An X server takes the first number that no other has. One that is
 /// started again takes the number it had, which is free for an instant
 /// first. The tests run side by side and start X servers all the time, so
-/// one of them would now and then take that number in that instant. On a
-/// machine in use nothing else is starting X servers.
-static STARTING: RwLock<()> = RwLock::new(());
+/// one of them would now and then take that number in that instant. The
+/// numbers are the machine's, and two runs of the tests at once, as a tier
+/// run beside another, start X servers side by side as the tests of one
+/// do: a lock in a file is seen by both, where one in memory was not
+/// (#294, #295). On a machine in use nothing else is starting X servers.
+fn starting() -> File {
+    let path = std::env::temp_dir().join("omorfos-tests-starting-x-servers.lock");
+    let mut options = File::options();
+    options.create(true).truncate(false).write(true);
+    options.open(path).unwrap()
+}
+
+/// Keeps others from starting an X server again until it is let go of.
+fn shared() -> File {
+    let starting = starting();
+    starting.lock_shared().unwrap();
+    starting
+}
 
 /// Starts the session's X server, with whatever number is free.
 fn start(session: &mut Session) {
-    let _starting = STARTING.read().unwrap_or_else(PoisonError::into_inner);
+    let _starting = shared();
     session.compositor_mut().start_xwayland(None);
 }
 
-/// Keeps other tests from starting X servers until it is let go of.
-fn alone() -> RwLockWriteGuard<'static, ()> {
-    STARTING.write().unwrap_or_else(PoisonError::into_inner)
+/// Keeps others from starting X servers until it is let go of.
+fn alone() -> File {
+    let starting = starting();
+    starting.lock().unwrap();
+    starting
 }
 
 /// A session with an X server, and a program connected to it.
@@ -968,7 +986,7 @@ fn an_x_server_whose_number_is_never_let_go_of_is_a_problem() {
 
 /// A session with an X server and a program connected to it, with no
 /// other test starting an X server for as long as the guard is kept.
-fn session_alone() -> (Session, RustConnection, RwLockWriteGuard<'static, ()>) {
+fn session_alone() -> (Session, RustConnection, File) {
     let alone = alone();
     let mut session = Session::new();
     session.compositor_mut().start_xwayland(None);
@@ -2082,7 +2100,7 @@ fn started_again_under_a_holder_the_x_server_has_the_number_the_session_had() {
 
 #[test]
 fn the_first_compositor_under_a_holder_tells_it_the_number_its_x_server_took() {
-    let _starting = STARTING.read().unwrap_or_else(PoisonError::into_inner);
+    let _starting = shared();
     let mut session = Session::new();
     let (mut holder, _) = crate::hold::hold(&mut session, &omorfos_ipc::hold::Told::default());
     session.compositor_mut().start_xwayland(None);
