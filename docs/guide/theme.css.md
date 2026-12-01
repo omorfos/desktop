@@ -825,10 +825,15 @@ dialog.about > heading.section {
   font-weight: 600;
 }
 dialog.about > detail { color: var(--text-dim); }
-/* The line at a card's foot that says how it is put away, faint, in the
- * middle; and a key in it, drawn as a key is on the card of the keys
- * where keys are drawn by their signs (ADR 123). */
-dialog.about > legend { color: var(--text-dim); }
+/* The line at a card's foot that says how it is put away, faint, at its
+ * left, under a hairline from edge to edge, its padding measured from the
+ * card's border; and a key in it, drawn as a key where keys are drawn by
+ * their signs (ADR 123). */
+dialog.about > legend {
+  padding: 9px 20px 0 20px;
+  color: var(--text-dim);
+  border-top: var(--edge);
+}
 /* Copy, small, at the right of the heading of what it copies. */
 dialog.about > button {
   padding: 2px 8px;

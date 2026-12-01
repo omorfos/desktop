@@ -648,23 +648,31 @@ fn about_says_at_its_foot_how_it_is_put_away_and_that_line_does_not_scroll() {
 }
 
 #[test]
-fn what_about_says_at_its_foot_is_in_the_middle() {
+fn what_about_says_at_its_foot_is_at_its_left_under_a_hairline_from_edge_to_edge() {
     let theme = "dialog.about { backdrop-filter: none; box-shadow: none; }\n";
     let mut session = Session::with_config(&[("theme.css", theme)]);
     about(&mut session);
     let rows = seen(&mut session);
     let columns = inked_across(&rows[foot(1)], BARE, 1);
-    let (Some(first), Some(last)) = (columns.first(), columns.last()) else {
+    let Some(first) = columns.first() else {
         panic!("nothing is said at its foot");
     };
-    // As far from its left as from its right, and well inside both.
-    let half = usize::try_from(WIDTH / 2).unwrap();
-    assert!((first + last) / 2 >= half - 4, "{first}..{last}");
-    assert!((first + last) / 2 <= half + 4, "{first}..{last}");
-    assert!(
-        *first > 100,
-        "{first}..{last}: a short line, not one from its left"
-    );
+    // From its left, where what it lists begins, inside its border and
+    // padding of 21 (ADR 123).
+    let left = usize::try_from(12 + 21).unwrap();
+    assert!((left..left + 3).contains(first), "{first}: from its left");
+    // Over it, the hairline, from its border on one side to its border on
+    // the other: the row over its padding of 9, the same at either edge as
+    // in the middle, and not the ground.
+    let hairline = &rows[foot(1).start - 9 - 1];
+    let edges = [
+        13,
+        usize::try_from(WIDTH / 2).unwrap(),
+        usize::try_from(WIDTH - 14).unwrap(),
+    ];
+    let ink = edges.map(|x| hairline[x]);
+    assert_ne!(ink[1], BARE, "a hairline");
+    assert_eq!(ink, [ink[1]; 3], "from edge to edge");
 }
 
 #[test]

@@ -6,7 +6,7 @@
 
 use omorfos_config::{Part, States, Theme};
 
-use crate::{Canvas, Text, inset};
+use crate::{Area, Canvas, Text, inset};
 
 /// What is pressed to put a card away, as it is printed on the key, drawn
 /// as a key; and its name, where keys are named.
@@ -26,29 +26,29 @@ pub struct Said {
     pub after: String,
 }
 
-/// How tall the line is under `theme`, `least` at least: a line of its
-/// words, or the key drawn in it, whichever is taller.
+/// How tall the line is under `theme`: a line of its words, or the key
+/// drawn in it, or `least`, whichever is tallest, in its border and
+/// padding, as the hairline over it.
 #[must_use]
 pub fn tall(theme: &Theme, least: u32) -> u32 {
+    let legend = theme.style(Part::AboutLegend, States::NONE);
     let words = theme.font(Part::AboutLegend, States::NONE).line();
     let key = theme.style(Part::AboutLegendKey, States::NONE);
     let keyed = theme.font(Part::AboutLegendKey, States::NONE).line() + key.inset().down();
-    least.max(words).max(keyed)
+    least.max(words).max(keyed) + legend.inset().down()
 }
 
-/// Draws the line on `canvas` from `top`, `tall` high, in the middle of
-/// `room` across from `left`: `said`, its key drawn as a key; cut short
-/// where it is wider than the room.
-pub fn paint(
-    canvas: &mut Canvas,
-    (text, theme): (&mut Text, &Theme),
-    said: &Said,
-    (left, top, room, tall): (i32, i32, u32, u32),
-) {
+/// Draws the line on `canvas` in `area`, which is as wide as the card it is
+/// at the foot of, from border to border (ADR 123): its border, as the
+/// hairline over it; and inside its padding, from the left, `said`, its key
+/// drawn as a key, cut short where it is wider than the room.
+pub fn paint(canvas: &mut Canvas, (text, theme): (&mut Text, &Theme), said: &Said, area: Area) {
     let (legend, font) = (
         theme.style(Part::AboutLegend, States::NONE),
         theme.font(Part::AboutLegend, States::NONE),
     );
+    canvas.draw_box(area, &legend);
+    let (left, top, room, tall) = inset(area, legend.inset());
     let (key, key_font) = (
         theme.style(Part::AboutLegendKey, States::NONE),
         theme.font(Part::AboutLegendKey, States::NONE),
@@ -58,9 +58,8 @@ pub fn paint(
         .map_or(0, |cap| text.measure(cap, key_font) + key.inset().across());
     let first = text.measure(&said.before, font);
     let last = text.measure(&said.after, font);
-    let whole = first + boxed + last;
     let end = left.saturating_add_unsigned(room);
-    let mut at = left.saturating_add_unsigned(room.saturating_sub(whole) / 2);
+    let mut at = left;
     // Each part of it as far as there is room, and no further.
     let put = |at: i32, wide: u32| (at, wide.min(end.saturating_sub(at).max(0).unsigned_abs()));
     let (x, wide) = put(at, first);
@@ -126,12 +125,29 @@ mod tests {
             key: None,
             after: String::new(),
         };
-        assert!(count(&drawn(&signs), 0xffff_00ff) > 20, "a key");
+        let legend = theme.style(Part::AboutLegend, States::NONE);
+        let keyed = drawn(&signs);
+        assert!(count(&keyed, 0xffff_00ff) > 20, "a key");
+        // At the left, inside its padding, from its first column.
+        let from = legend.inset().left;
+        let column = |x: u32| (0..tall).any(|y| keyed.at(x, y) == 0xffff_00ff);
+        assert!(column(from + 2), "from the left");
+        assert!(!column(from.saturating_sub(2)), "inside its padding");
+        // Its hairline over it, from edge to edge.
+        let ink = keyed.at(200, 0);
+        assert_ne!(ink, 0, "the hairline");
+        assert_eq!(
+            (keyed.at(0, 0), keyed.at(399, 0)),
+            (ink, ink),
+            "edge to edge"
+        );
         let named = drawn(&words);
         assert_eq!(count(&named, 0xffff_00ff), 0, "no key");
+        let under = legend.inset().top..tall;
+        let inked = under.flat_map(|y| (0..400).map(move |x| (x, y)));
         assert!(
-            count(&named, 0) < named.width() as usize * tall as usize,
-            "words"
+            inked.into_iter().any(|(x, y)| named.at(x, y) != 0),
+            "its words"
         );
     }
 
@@ -141,7 +157,8 @@ mod tests {
         let key = theme.style(Part::AboutLegendKey, States::NONE);
         let keyed = theme.font(Part::AboutLegendKey, States::NONE).line() + key.inset().down();
         let words = theme.font(Part::AboutLegend, States::NONE).line();
-        assert_eq!(tall(&theme, 0), keyed.max(words));
-        assert_eq!(tall(&theme, 100), 100);
+        let hairline = theme.style(Part::AboutLegend, States::NONE).inset().down();
+        assert_eq!(tall(&theme, 0), keyed.max(words) + hairline);
+        assert_eq!(tall(&theme, 100), 100 + hairline);
     }
 }

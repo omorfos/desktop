@@ -921,12 +921,7 @@ pub(crate) fn about(
     let size = head.tall(theme).cast_signed();
     let below = (left, top + size + ABOUT_GAP.cast_signed(), room, list);
     let under = below.1 + list.cast_signed();
-    about_foot(
-        (&mut canvas, text, words),
-        theme,
-        named,
-        (left, under, room),
-    );
+    about_foot((&mut canvas, text, words), theme, named, (under, width));
     (canvas, below)
 }
 
@@ -936,19 +931,27 @@ fn about_foot_tall(theme: &Theme) -> u32 {
     omorfos_ui::legend::tall(theme, about_row(theme))
 }
 
-/// Draws the line at a card's foot on `canvas`, from `top`, in the middle
-/// of `room` across from `left`, faint: how it is put away, Escape drawn
-/// as a key in it where keys are drawn by their signs, `named` as
-/// `appearance.key_names` has it, or written as its name where they are
-/// named (ADR 123); cut short where it is wider than the room.
+/// Draws the line at a card's foot on `canvas`, from `top`, across the card
+/// `width` wide from its border to its border, its hairline over it: how it
+/// is put away, at its left, faint, Escape drawn as a key in it where keys
+/// are drawn by their signs, `named` as `appearance.key_names` has it, or
+/// written as its name where they are named (ADR 123); cut short where it
+/// is wider than the room.
 fn about_foot(
     (canvas, text, words): (&mut Canvas, &mut Text, &Words),
     theme: &Theme,
     named: KeyNames,
-    (left, top, room): (i32, i32, u32),
+    (top, width): (i32, u32),
 ) {
     let said = put_away(words, named);
-    let place = (left, top, room, about_foot_tall(theme));
+    let edge = theme.style(Part::About, States::NONE).border;
+    let across = width.saturating_sub(edge.left.width + edge.right.width);
+    let place = (
+        edge.left.width.cast_signed(),
+        top,
+        across,
+        about_foot_tall(theme),
+    );
     omorfos_ui::legend::paint(canvas, (text, theme), &said, place);
 }
 
@@ -1821,7 +1824,9 @@ mod tests {
         let ground = canvas.at(width - right - 1, top);
         let band = |from: u32| (from..from + row, across.clone());
         assert!(inked_rows(&canvas, ground, band(top)) + 2 >= rows_alone(TALL, heading));
-        let foot = canvas.height() - style.inset().bottom - about_foot_tall(&large);
+        // Its words under the hairline and padding over them.
+        let hairline = large.style(Part::AboutLegend, States::NONE).inset().down();
+        let foot = canvas.height() - style.inset().bottom - (about_foot_tall(&large) - hairline);
         let help = words.say(
             "put-away",
             &[("key", Value::Words(omorfos_ui::legend::ESCAPE.1))],
