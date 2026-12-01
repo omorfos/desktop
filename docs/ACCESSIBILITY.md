@@ -65,6 +65,12 @@ is, what is not there yet, and how to tell us what stands in your way.
 - The lock screen and the administrator's prompt are used with Tab,
   Shift and Tab, Enter and Escape. On the lock screen, a question that
   would end the session is answered no by Enter unless you move to yes.
+- "About", the card of the keys and the welcome card are used with Tab
+  and Shift and Tab, which walk the button that closes each, Copy on
+  "About", and the list where it scrolls, with a ring of the accent round
+  what the keyboard is on; Enter or the space bar presses it, and Escape
+  puts the card away. The welcome card's steps are told by the shape of
+  their dots as well as their colour.
 - The pictures and windows to share or take a picture of are picked with
   the keyboard as well as the pointer.
 - The fields for a password take Backspace held down, which goes on

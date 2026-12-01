@@ -1063,17 +1063,20 @@ pub(crate) fn about_copy_size(
 
 /// Paints the button of "About" that copies, `size` large, looking as
 /// `style` and `font` say: what it does; or, once it has copied, a tick as
-/// much of it drawn as `tick` says, from 0 to 1, and that it has.
+/// much of it drawn as `tick` says, from 0 to 1, and that it has. Its
+/// outline, where the keyboard is on it, is drawn round it, in room as far
+/// as it reaches, `out`, on every side.
 pub(crate) fn about_copy(
     text: &mut Text,
     (style, font): (&Style, &Font),
-    (size, scale): ((u32, u32), Scale),
+    (size, out, scale): ((u32, u32), u32, Scale),
     (tick, (copy, copied)): (Option<f64>, (&str, &str)),
 ) -> Canvas {
     let (wide, high) = size;
-    let mut canvas = Canvas::scaled(wide, high, scale);
-    canvas.draw_box((0, 0, wide, high), style);
-    let (left, top, room, tall) = inset((0, 0, wide, high), style.inset());
+    let mut canvas = Canvas::scaled(wide + 2 * out, high + 2 * out, scale);
+    let whole = (out.cast_signed(), out.cast_signed(), wide, high);
+    canvas.draw_box(whole, style);
+    let (left, top, room, tall) = inset(whole, style.inset());
     let said = if tick.is_some() { copied } else { copy };
     // What it says, and the tick before it once there is one, in the
     // middle of it.

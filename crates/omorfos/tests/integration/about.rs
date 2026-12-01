@@ -338,6 +338,120 @@ fn in_polish_the_key_in_the_line_at_abouts_foot_stands_where_polish_puts_it() {
     );
 }
 
+/// A theme that rings the button that closes in red, Copy in yellow and
+/// what is listed in blue while the keyboard is on each, on glass with
+/// nothing behind it: colours no window of the tests is.
+const RINGED: &str = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                      dialog.about > button:focus { outline: 2px solid #ffff00; }\n\
+                      dialog.about > button.close:focus { outline: 2px solid #ff0000; }\n\
+                      dialog.about > list:focus { outline: 2px solid #0000ff; }\n";
+
+/// Which of the three rings `RINGED` draws are on the screen: the button
+/// that closes', Copy's and the list's.
+fn rings(session: &mut Session) -> [bool; 3] {
+    let screen = session.draw();
+    let ring = |ink: u32| {
+        let rows = (0..HEIGHT).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+        rows.filter(|&(x, y)| screen.at(x, y) == ink).count() > 20
+    };
+    [ring(0xffff_0000), ring(0xffff_ff00), ring(0xff00_00ff)]
+}
+
+fn shift_tab(session: &mut Session) {
+    let shift = Keycode::new(50);
+    session.compositor_mut().input(
+        Input::Key {
+            code: shift,
+            pressed: true,
+        },
+        0,
+    );
+    tap(session, key::TAB);
+    session.compositor_mut().input(
+        Input::Key {
+            code: shift,
+            pressed: false,
+        },
+        0,
+    );
+    session.settle();
+}
+
+#[test]
+fn tab_walks_the_bead_copy_and_the_list_of_about_round_and_shift_tab_back() {
+    let mut session = Session::with_config(&[("theme.css", RINGED)]);
+    let mut client = session.connect();
+    let window = session.open(&mut client, "app", (100, 50), GREEN);
+    about(&mut session);
+    session.roundtrip(&mut client);
+    client.take_events();
+    // The keyboard on nothing as it opens: no ring.
+    assert_eq!(rings(&mut session), [false; 3]);
+    // Tab: the bead, Copy, the list, which scrolls, and round.
+    for ringed in [
+        [true, false, false],
+        [false, true, false],
+        [false, false, true],
+    ] {
+        tap(&mut session, key::TAB);
+        assert_eq!(rings(&mut session), ringed);
+    }
+    tap(&mut session, key::TAB);
+    assert_eq!(rings(&mut session), [true, false, false], "round");
+    // Shift+Tab, back round.
+    shift_tab(&mut session);
+    assert_eq!(rings(&mut session), [false, false, true], "back");
+    // Scrolled down, Tab back onto Copy brings it back into sight.
+    tap(&mut session, key::PAGE_DOWN);
+    shift_tab(&mut session);
+    assert_eq!(rings(&mut session), [false, true, false], "Copy in sight");
+    // A press of the pointer takes the ring away.
+    click(&mut session, GROUND);
+    assert_eq!(rings(&mut session), [false; 3]);
+    // No window saw Tab.
+    session.roundtrip(&mut client);
+    let keyed = client.take_events();
+    let keyed = keyed.iter().any(|event| matches!(event, Event::Key { .. }));
+    assert!(!keyed, "no window sees a key");
+    drop(window);
+}
+
+#[test]
+fn space_and_enter_press_what_tab_is_on_and_the_keys_card_has_no_copy() {
+    // Space on Copy copies, where space would scroll.
+    let mut session = unblurred();
+    let mut client = session.connect();
+    let window = session.open(&mut client, "app", (100, 50), GREEN);
+    about(&mut session);
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::SPACE);
+    session.roundtrip(&mut client);
+    assert!(pasted(&mut session, &mut client).starts_with("omorfos "));
+    drop(window);
+    // Enter on the bead puts it away.
+    let mut session = unblurred();
+    about(&mut session);
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::RETURN);
+    assert_eq!(
+        session.draw().at(GROUND.0, GROUND.1),
+        BACKGROUND,
+        "put away"
+    );
+    // On the card of the keys, the bead, then its list, and round: there
+    // is nothing to copy. From nothing, Shift+Tab goes back to the last.
+    let mut session = Session::with_config(&[("theme.css", RINGED)]);
+    session.compositor_mut().perform(&Action::ShowKeys);
+    session.settle();
+    shift_tab(&mut session);
+    assert_eq!(rings(&mut session), [false, false, true], "the list, last");
+    tap(&mut session, key::TAB);
+    assert_eq!(rings(&mut session), [true, false, false], "round");
+    tap(&mut session, key::TAB);
+    assert_eq!(rings(&mut session), [false, false, true], "the list");
+}
+
 #[test]
 fn a_press_on_the_bead_puts_about_away_as_it_is_let_go_there_and_not_off_it() {
     let mut session = unblurred();

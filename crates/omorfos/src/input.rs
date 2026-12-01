@@ -15,7 +15,7 @@ use smithay::wayland::shell::wlr_layer::Layer;
 use smithay::wayland::shell::xdg::PopupSurface;
 
 use crate::bridge::{self, Chord};
-use crate::compositor::{Card, Compositor, Look, MENU_DRAG, Ours};
+use crate::compositor::{Card, Compositor, Look, MENU_DRAG, OnCard, Ours};
 use crate::holding::Held;
 use crate::reveal::Placing;
 use crate::roles::Roles;
@@ -707,7 +707,7 @@ impl Compositor {
             // reaches a window; a binding still does what it is bound to,
             // so a key pressed with a modifier held is the binding's.
             let about = compositor.cards.about.asked.is_some();
-            if about && plain && compositor.about_key(keysym) {
+            if about && compositor.about_takes(keysym, bridge::modifiers(held)) {
                 compositor.taken.suppressed.push(code);
                 return FilterResult::Intercept(None);
             }
@@ -1222,20 +1222,27 @@ impl Compositor {
     }
 
     /// What a key does to "About" while it is shown, and whether it did
-    /// anything: Escape puts it away, Enter presses its one button, which
-    /// copies what the computer is, and the keys `about_scroll` knows
-    /// scroll it.
-    fn about_key(&mut self, keysym: Keysym) -> bool {
-        match keysym {
-            Keysym::Escape => {
-                self.cards.about.asked = None;
-                return true;
-            }
-            Keysym::Return | Keysym::KP_Enter => {
-                self.copy_about();
-                return true;
-            }
-            _ => {}
+    /// anything: Escape puts it away; Tab, or Tab with Shift held,
+    /// `back`, walks what can be pressed on it (ADR 123); Enter, and space,
+    /// press the button the keyboard is on, and Enter copies what the
+    /// computer is where the keyboard is on no button, as on what it
+    /// lists, which is not pressed but scrolled; and the keys
+    /// `about_scroll` knows scroll it.
+    fn about_key(&mut self, keysym: Keysym, back: bool) -> bool {
+        let keyed = self.cards.about.keyed;
+        let enter = matches!(keysym, Keysym::Return | Keysym::KP_Enter);
+        let pressed = enter || keysym == Keysym::space;
+        if keysym == Keysym::Escape || pressed && keyed == Some(OnCard::Close) {
+            self.cards.about.asked = None;
+            return true;
+        }
+        if matches!(keysym, Keysym::Tab | Keysym::ISO_Left_Tab) {
+            self.about_tab(back || keysym == Keysym::ISO_Left_Tab);
+            return true;
+        }
+        if enter || pressed && keyed == Some(OnCard::Copy) {
+            self.copy_about();
+            return true;
         }
         let shown = self.cards.about.shown.as_mut();
         let far = shown
@@ -1244,6 +1251,40 @@ impl Compositor {
         let by = about_scroll(keysym, far);
         let _ = shown.zip(by).map(|(about, by)| about.scroll(by));
         by.is_some()
+    }
+
+    /// Whether "About", shown, takes `keysym`, pressed with `held`: as
+    /// [`Self::about_key`] does, with no modifier held, or Tab with Shift
+    /// held, which goes back round it.
+    fn about_takes(&mut self, keysym: Keysym, held: Modifiers) -> bool {
+        let shifted = held == Modifiers::SHIFT;
+        let tab = matches!(keysym, Keysym::Tab | Keysym::ISO_Left_Tab);
+        (held == Modifiers::NONE || shifted && tab) && self.about_key(keysym, shifted)
+    }
+
+    /// Takes the keyboard on to the next of what Tab walks on "About" or
+    /// the card of the keys, or `back` to the one before, round; from
+    /// nothing, to the first, or back to the last. Onto its button that
+    /// copies, what it lists goes back to its top, where that is.
+    fn about_tab(&mut self, back: bool) {
+        let about = self.cards.about.shown.as_mut();
+        let stops = about
+            .as_deref()
+            .map_or_default(crate::compositor::About::stops);
+        let count = stops.len();
+        let here = self.cards.about.keyed;
+        let here = here.and_then(|keyed| stops.iter().position(|stop| *stop == keyed));
+        let next = match (here, back) {
+            (None, false) => Some(0),
+            (None, true) => count.checked_sub(1),
+            (Some(at), false) => (at + 1).checked_rem(count),
+            (Some(at), true) => (at + count - 1).checked_rem(count),
+        };
+        let keyed = next.and_then(|next| stops.get(next).copied());
+        if let Some(about) = about.filter(|_| keyed == Some(OnCard::Copy)) {
+            about.scroll(f64::NEG_INFINITY);
+        }
+        self.cards.about.keyed = keyed;
     }
 
     /// The pointer's button going down or up while "About" is shown: a
@@ -1262,7 +1303,9 @@ impl Compositor {
         };
         if pressed {
             // A press beside it puts it away at once, as one beside a
-            // menu does; its buttons act as they are let go (ADR 113).
+            // menu does; its buttons act as they are let go (ADR 113). The
+            // pointer used, the keyboard's ring goes.
+            self.cards.about.keyed = None;
             self.cards.pressing.press(on);
             if on.is_none() && !self.over_about() {
                 self.cards.about.asked = None;

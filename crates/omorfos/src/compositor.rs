@@ -1659,6 +1659,7 @@ impl Compositor {
         let open = !same && !locked;
         card.keys = keys;
         card.asked = open.then_some(self.pointer_location);
+        card.keyed = None;
         if open && !keys {
             let said = system::said(Path::new("/"), self.monitors());
             self.cards.about.system = System::of(&said);
@@ -3437,9 +3438,11 @@ impl Compositor {
         let since = since.filter(|since| *since < COPIED_FOR);
         self.cards.about.copied = self.cards.about.copied.filter(|_| since.is_some());
         let tick = since.map(|since| (since.as_secs_f64() / TICK_DRAWN.as_secs_f64()).min(1.0));
+        let keyed = self.cards.about.keyed;
         let states = States::NONE
             .when(State::Hovered, copying)
-            .when(State::Active, tick.is_some());
+            .when(State::Active, tick.is_some())
+            .when(State::Focused, keyed == Some(OnCard::Copy));
         if let Some(about) = self.cards.about.shown.as_mut() {
             let style = self
                 .animation
@@ -3449,12 +3452,17 @@ impl Compositor {
             about.dress(&mut self.text, (style, font), tick);
             // Its button that closes, always shown; under the pointer as
             // the theme says.
-            let states = States::NONE.when(State::Hovered, about.closes_at(pointer));
+            let states = States::NONE
+                .when(State::Hovered, about.closes_at(pointer))
+                .when(State::Focused, keyed == Some(OnCard::Close));
             let style = self
                 .animation
                 .motion
                 .style(theme, Part::AboutClose, 0, states);
             about.dress_close(style);
+            // What it lists, ringed while the keyboard is on it.
+            let states = States::NONE.when(State::Focused, keyed == Some(OnCard::List));
+            about.dress_list(theme.style(Part::AboutList, states));
         }
         let about = self.cards.about.shown.as_ref();
         let share = about.map(|_| self.animation.motion.presence(theme, Part::About, 0));
@@ -5780,6 +5788,18 @@ pub(crate) enum Ours {
     Mark,
 }
 
+/// What of "About" or the card of the keys the keyboard is on, after Tab
+/// (ADR 123).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnCard {
+    /// The button that closes it.
+    Close,
+    /// Its button that copies.
+    Copy,
+    /// What it lists, which the keys of scrolling scroll.
+    List,
+}
+
 /// What of a card a press can be on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Card {
@@ -5807,6 +5827,8 @@ pub(crate) struct AboutCard {
     /// Whether it shows the keys that matter, in place of "About" (ADR
     /// 120).
     pub(crate) keys: bool,
+    /// What of it the keyboard is on, after Tab: nothing as it opens.
+    pub(crate) keyed: Option<OnCard>,
     pub(crate) shown: Option<About>,
 }
 
@@ -5862,8 +5884,11 @@ pub(crate) struct About {
     named: KeyNames,
     shadow: Option<Shadowing>,
     /// The button that copies, drawn apart, as it changes: how it looked,
-    /// and how much of its tick there was, when it was last painted.
-    button: Option<(Style, Option<f64>, Painted)>,
+    /// how much of its tick there was, and how far round it its outline
+    /// reached, when it was last painted.
+    button: Option<(Style, Option<f64>, u32, Painted)>,
+    /// The ring round what it lists, while the keyboard is on that.
+    ring: Option<(Style, Painted)>,
     /// What it lists, all of it, and where on the screen it is shown.
     list: Painted,
     shown: Rect,
@@ -5969,6 +5994,7 @@ impl About {
             named,
             shadow: shades.cast(&style, scale, placed, None),
             button: None,
+            ring: None,
             list: Painted::new(&list),
             shown: on(shown),
             scrolled: 0.0,
@@ -5984,7 +6010,7 @@ impl About {
         let same = self
             .button
             .as_ref()
-            .is_some_and(|(was, ticked, _)| *was == style && *ticked == tick);
+            .is_some_and(|(was, ticked, ..)| *was == style && *ticked == tick);
         if same {
             return;
         }
@@ -5993,8 +6019,41 @@ impl About {
         };
         let size = (wide, high);
         let says = (self.says.0.as_str(), self.says.1.as_str());
-        let canvas = paint::about_copy(text, (&style, font), (size, self.scale), (tick, says));
-        self.button = Some((style, tick, Painted::new(&canvas)));
+        let out = style.outline_offset.saturating_add(style.outline.width);
+        let looks = (size, out, self.scale);
+        let canvas = paint::about_copy(text, (&style, font), looks, (tick, says));
+        self.button = Some((style, tick, out, Painted::new(&canvas)));
+    }
+
+    /// Paints the ring round what it lists again if it is to look
+    /// otherwise, as `style` says: only while it has an outline, as while
+    /// the keyboard is on what it lists.
+    fn dress_list(&mut self, style: Style) {
+        if self.ring.as_ref().map(|(was, _)| was) == Some(&style) {
+            return;
+        }
+        let out = style.outline_offset.saturating_add(style.outline.width);
+        let (wide, high) = (self.shown.size.width, self.shown.size.height);
+        let ring = (out > 0).then(|| {
+            let mut canvas = omorfos_ui::Canvas::scaled(wide + 2 * out, high + 2 * out, self.scale);
+            let inside = (out.cast_signed(), out.cast_signed(), wide, high);
+            canvas.draw_box(inside, &style);
+            (style, Painted::new(&canvas))
+        });
+        self.ring = ring;
+    }
+
+    /// What of it Tab walks, in order: the button that closes it, its
+    /// button that copies where it has one, and what it lists where that
+    /// is longer than the room for it, and so scrolls.
+    pub(crate) fn stops(&self) -> Vec<OnCard> {
+        let copy = self.copy.map(|_| OnCard::Copy);
+        let scrolls = self.list.height() > self.shown.size.height;
+        let list = scrolls.then_some(OnCard::List);
+        [Some(OnCard::Close), copy, list]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// Whether `point` is on its button, which copies, or near enough that
@@ -6005,22 +6064,26 @@ impl About {
         let point = Point::<f64, Logical>::from((f64::from(point.x), f64::from(point.y)));
         // Only while some of it is to be seen: the room round it a press
         // takes does not make one scrolled out of sight pressable.
-        let seen = self.copy_seen(0.0).is_some();
+        let seen = self.copy_seen(0.0, 0).is_some();
         seen && self
-            .copy_seen(PRESSED_AT_LEAST)
+            .copy_seen(PRESSED_AT_LEAST, 0)
             .is_some_and(|(seen, _)| seen.contains(point))
     }
 
     /// Where on the screen its button that copies is, where it has one, as
-    /// what it lists is scrolled: as much of it as is in sight, made `tall`
-    /// at least, about its middle; and how far down the button that is.
-    fn copy_seen(&self, tall: f64) -> Option<(Rectangle<f64, Logical>, f64)> {
+    /// what it lists is scrolled, `out` further out on every side, as far
+    /// as its outline reaches: as much of it as is in sight, made `tall` at
+    /// least, about its middle; and how far down what is drawn of it that
+    /// is.
+    fn copy_seen(&self, tall: f64, out: u32) -> Option<(Rectangle<f64, Logical>, f64)> {
         let (x, y, wide, high) = self.copy?;
         let shown = logical(self.shown).to_f64();
-        let grown = (tall - f64::from(high)).max(0.0);
-        let top = shown.loc.y + f64::from(y) - self.scrolled - grown / 2.0;
-        let corner = Point::from((shown.loc.x + f64::from(x), top));
-        let size = (f64::from(wide), f64::from(high) + grown);
+        let out = f64::from(out);
+        let high = f64::from(high) + 2.0 * out;
+        let grown = (tall - high).max(0.0);
+        let top = shown.loc.y + f64::from(y) - out - self.scrolled - grown / 2.0;
+        let corner = Point::from((shown.loc.x + f64::from(x) - out, top));
+        let size = (f64::from(wide) + 2.0 * out, high + grown);
         let button = Rectangle::new(corner, size.into());
         let seen = button.intersection(shown)?;
         Some((seen, seen.loc.y - top - grown / 2.0))
@@ -6092,15 +6155,23 @@ impl About {
         let at = Point::<i32, Logical>::from((shown.origin.x, shown.origin.y));
         let rows = (self.scrolled, shown.size.height);
         elements.extend(self.list.rows(renderer, at.to_f64(), rows, view, opacity));
-        // The button that copies, as much of it as is in sight, scrolled
-        // with what it lists.
-        let button = self.button.as_ref().map(|(.., button)| button);
-        let seen = button.zip(self.copy_seen(0.0));
-        let button = seen.and_then(|(button, (seen, from))| {
+        // The button that copies, as much of it and its outline as is in
+        // sight, scrolled with what it lists.
+        let button = self.button.as_ref().and_then(|(.., out, button)| {
+            let (seen, from) = self.copy_seen(0.0, *out)?;
             let tall = seen.to_i32_round::<i32>().size.h.unsigned_abs();
             button.rows(renderer, seen.loc, (from, tall), view, opacity)
         });
         elements.extend(button);
+        // The ring round what it lists, while the keyboard is on it.
+        let ring = self.ring.as_ref().and_then(|(style, ring)| {
+            let out = style.outline_offset.saturating_add(style.outline.width);
+            let out = out.cast_signed();
+            let corner = (shown.origin.x - out, shown.origin.y - out);
+            let corner = Point::<i32, Logical>::from(corner).to_f64();
+            ring.element(renderer, corner, view, opacity)
+        });
+        elements.extend(ring);
         let at = Point::<i32, Logical>::from((self.area.origin.x, self.area.origin.y));
         elements.extend(self.pixels.element(renderer, at.to_f64(), view, opacity));
         let glass = elements.len();
