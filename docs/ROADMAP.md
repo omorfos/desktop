@@ -34,7 +34,14 @@ a known gap.
   welcome card's keys and the launcher's foot: every key of one letter,
   digit or sign as wide as any other, what is on it in its middle; the
   key that switches a program's windows shows `` ` ``, not "Grave". The
-  welcome card: room under each step's heading before what it shows.
+  welcome card: as much room over each step's heading as under it.
+  "About"'s credits in even columns, each name in the left half and its
+  licence in the right, both wrapped from their left; scroll the box: its
+  thin bar clear of the words, inside the box. On a short screen the card
+  of the keys' list runs down to the line at its foot, with no bare band
+  over it. On the welcome card press Next: the wide dot slides on, the
+  one left narrowing and dimming as the next widens into the accent; with
+  `reduce_motion` it moves at once.
 
 - **`omorfosctl` on Tab (#248, ADR 124).** After `sudo make install`, in a
   new bash, zsh and fish each: `omorfosctl ` and Tab offers its commands
