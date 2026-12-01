@@ -871,7 +871,9 @@ dialog.about > button.close:active { background: var(--close-pressed); }
 /* The box set into "About" that lists what is someone else's and scrolls,
  * a little darker than its glass (ADR 123). */
 dialog.about > box {
-  padding: 0 12px;
+  /* Wider at the right, where the bar that says where in it one is stands
+   * clear of its words. */
+  padding: 0 16px 0 12px;
   background: var(--sunken);
   border-radius: 10px;
 }

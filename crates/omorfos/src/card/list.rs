@@ -15,10 +15,11 @@ use crate::Scale;
 use crate::compositor::{Element, Painted, View, logical};
 
 /// How far out from the right of what a card lists the bar that says where
-/// in it one is stands, in the padding round it, so that it covers none of
-/// what is listed: less than the padding of the box "About" lists what is
-/// someone else's in, and of the card, less the bar's width.
-const SCROLLBAR_OUT: u32 = 4;
+/// in it one is stands, in the padding round it, so that it neither covers
+/// nor touches what is listed: less than the padding at the right of the
+/// box "About" lists what is someone else's in, and of the card, less the
+/// bar's width.
+const SCROLLBAR_OUT: u32 = 8;
 
 /// How wide the bar takes a press, about its middle, however thin it is
 /// drawn: as wide as anything pressed is at least (DESIGN.md).

@@ -760,11 +760,11 @@ fn a_thin_bar_says_where_in_about_one_is_a_moment_once_scrolled_and_while_pointe
     let right = (0..WIDTH)
         .rev()
         .find(|&x| screen.at(x, middle) == 0xffff_00ff);
-    // Clear of what it lists, in the padding at its right: 4 units out,
+    // Clear of what it lists, in the padding at its right: 8 units out,
     // and 4 wide.
     assert_eq!(
         right,
-        Some(WIDTH - 2 * (12 + 21) + 2 * (4 + 4) - 1),
+        Some(WIDTH - 2 * (12 + 21) + 2 * (8 + 4) - 1),
         "at the right"
     );
     // For a moment: due to go a second on, and gone then.
@@ -1759,4 +1759,55 @@ fn a_row_of_the_card_of_the_keys_cut_short_shows_all_of_itself_as_about_does() {
     tap(&mut session, key::TAB);
     tap(&mut session, key::TAB);
     assert_eq!(session.compositor().about_tooltip(), said, "by Tab");
+}
+
+#[test]
+fn the_bar_of_the_credits_box_stands_clear_of_what_it_lists_and_inside_the_box() {
+    // The box magenta, its bar cyan: the bar 8 or more clear of the
+    // nearest of the credits' words, which reach its right, and inside the
+    // box's right edge, as it covered or touched the words.
+    let theme = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                 dialog.about > box { background: #ff00ff; }\n\
+                 dialog.about > list > shade { color: transparent; }\n\
+                 dialog.about > list > scrollbar,\n\
+                 dialog.about > list > scrollbar:hover,\n\
+                 dialog.about > list > scrollbar:active { background: #00ffff; }\n";
+    let mut session = Session::with_config(&[("theme.css", theme)]);
+    session.resize_screen((WIDTH, 700));
+    about(&mut session);
+    let screen = session.draw();
+    let boxed: Vec<(i32, i32)> = (0..700)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .filter(|&(x, y)| screen.at(x, y) == MAGENTA)
+        .collect();
+    let middle = boxed[boxed.len() / 2].1;
+    point_at(&mut session, (WIDTH / 2, middle));
+    // A step on and no further, as settling would go on to when it goes.
+    let input = Input::Scroll {
+        horizontal: 0.0,
+        vertical: 15.0,
+    };
+    session.compositor_mut().input(input, 0);
+    session.step();
+    let screen = session.draw();
+    let cyan: Vec<(i32, i32)> = (0..700)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .filter(|&(x, y)| screen.at(x, y) == 0xff00_ffff)
+        .collect();
+    let bar_left = cyan.iter().map(|&(x, _)| x).min().unwrap();
+    let bar_right = cyan.iter().map(|&(x, _)| x).max().unwrap();
+    let (top, foot) = (cyan[0].1, cyan[cyan.len() - 1].1);
+    // The box's right, and the words' right, over the rows the bar is on.
+    let box_right = (0..WIDTH)
+        .rev()
+        .find(|&x| screen.at(x, top) == MAGENTA)
+        .unwrap();
+    let words = (top..=foot).flat_map(|y| (0..bar_left).map(move |x| (x, y)));
+    let inked = words.filter(|&(x, y)| {
+        let pixel = screen.at(x, y);
+        x > WIDTH / 2 && pixel != MAGENTA && x < box_right
+    });
+    let words_right = inked.map(|(x, _)| x).max().unwrap();
+    assert!(bar_left - words_right > 8, "{words_right} then {bar_left}");
+    assert!(box_right - bar_right >= 3, "{bar_right} in {box_right}");
 }
