@@ -173,6 +173,11 @@ fn said(words: &Words) -> Said {
         back: say("back"),
         next: say("next"),
         finish: say("finish"),
+        put_away: words.say_around_key("put-away"),
+        put_away_named: words.say(
+            "put-away",
+            &[("key", Given::Words(omorfos_ui::legend::ESCAPE.1))],
+        ),
     }
 }
 

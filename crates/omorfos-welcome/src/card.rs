@@ -7,7 +7,7 @@
 //! Nothing here knows of Wayland or of files.
 
 use omorfos_config::{
-    ButtonSide, Color, Edges, Line, Part, SchemeChoice, State, States, Style, Theme,
+    ButtonSide, Color, Edges, KeyNames, Line, Part, SchemeChoice, State, States, Style, Theme,
 };
 use omorfos_ui::{Area, Canvas, Image, Pressing, Scale, Text, inset};
 
@@ -15,8 +15,10 @@ use omorfos_ui::{Area, Canvas, Image, Pressing, Scale, Text, inset};
 /// pictures and what is under it.
 const GAP: u32 = 10;
 
-/// How wide the card is, whatever the theme says.
-const WIDTH: u32 = 600;
+/// How wide the card is, whatever the theme says: wide enough for the line
+/// at its foot to say how it is put away whole, in English and in Polish,
+/// beside its buttons (ADR 123).
+const WIDTH: u32 = 720;
 
 /// How many rows of a list the room for a step's own has, a row as tall as
 /// one of the launcher's.
@@ -34,6 +36,9 @@ const BAR: u32 = 3;
 /// where they are as Next becomes Finish; as tall as the theme makes a
 /// question's button.
 const BUTTON: u32 = 120;
+/// How wide Skip is, written quietly, as a description is, with a word as
+/// short as its own.
+const SKIP: u32 = 80;
 
 /// How large the mark is on the first step.
 const MARK: u32 = 96;
@@ -153,6 +158,11 @@ pub struct Said {
     pub next: String,
     /// On the button on, on the last step.
     pub finish: String,
+    /// The line at its foot that says how it is put away: its words before
+    /// Escape and after it, where Escape is drawn as a key (ADR 123).
+    pub put_away: (String, String),
+    /// The same, Escape named in it, where keys are named.
+    pub put_away_named: String,
 }
 
 /// An application that opens a kind of thing: what the kind is called, and
@@ -206,6 +216,9 @@ pub struct Card {
     /// The side a titlebar's buttons stand, whose top corner the button
     /// that closes it is in.
     side: ButtonSide,
+    /// How keys are named, as `appearance.key_names` has it: Escape, in the
+    /// line at its foot, by the name printed on it or by its name.
+    named: KeyNames,
 }
 
 /// Where the card's parts are, under a theme.
@@ -218,9 +231,13 @@ struct Layout {
     pitch: u32,
     /// Why a choice was not saved, over the buttons.
     problem: Area,
-    /// Skip, the dots, Back and Next.
-    skip: Area,
+    /// The dots that say which step it is, under what each step shows.
     dots: Area,
+    /// The line at its foot, from border to border, its hairline over it,
+    /// and how far across its words may go, short of the buttons.
+    legend: (Area, u32),
+    /// Skip, Back and Next, at the right of the foot.
+    skip: Area,
     back: Area,
     next: Area,
 }
@@ -261,7 +278,14 @@ impl Layout {
         );
         let body = (left, at(head), room, ROWS * pitch);
         let problem = (left, at(head + ROWS * pitch), room, pitch / 2);
-        let foot = head + ROWS * pitch + pitch / 2 + GAP;
+        // Under what each step shows, and why a choice was not saved, the
+        // dots; under them, the line at its foot, under a hairline from
+        // border to border, with its buttons at the right (ADR 123).
+        let dotted = head + ROWS * pitch + pitch / 2 + GAP;
+        let dots = (left, at(dotted), room, 2 * DOT);
+        let hairline = dotted + 2 * DOT + GAP;
+        let line = theme.style(Part::AboutLegend, States::NONE);
+        let foot = hairline + line.inset().top;
         let (wide, tall) = (
             BUTTON,
             // As tall as the line of a button's words, or of Skip's, which
@@ -284,13 +308,26 @@ impl Layout {
             wide,
             tall,
         );
-        let skip = (left, at(foot), wide, tall);
-        let dots = (
-            left.saturating_add_unsigned(wide + GAP),
+        let skip = (
+            left.saturating_add_unsigned(room - 2 * wide - SKIP - 2 * GAP),
             at(foot),
-            room.saturating_sub(3 * wide + 2 * GAP),
+            SKIP,
             tall,
         );
+        let edge = card.border.left.width;
+        let across = WIDTH.saturating_sub(edge + card.border.right.width);
+        let legend = (
+            edge.cast_signed(),
+            at(hairline),
+            across,
+            line.inset().top + tall,
+        );
+        let words = skip
+            .0
+            .saturating_sub_unsigned(GAP)
+            .saturating_sub_unsigned(edge + line.inset().left)
+            .max(0)
+            .unsigned_abs();
         let height = (foot + tall).saturating_add(card.inset().down());
         Self {
             whole: (0, 0, WIDTH, height),
@@ -298,8 +335,9 @@ impl Layout {
             body,
             pitch,
             problem,
-            skip,
             dots,
+            legend: (legend, words),
+            skip,
             back,
             next,
         }
@@ -374,7 +412,16 @@ impl Card {
             pressing: Pressing::new(),
             problem: None,
             side: ButtonSide::Left,
+            named: KeyNames::Signs,
         }
+    }
+
+    /// Names keys as `named` says, in the line at its foot; says whether
+    /// that changes how it looks.
+    pub fn name_keys(&mut self, named: KeyNames) -> bool {
+        let changed = self.named != named;
+        self.named = named;
+        changed
     }
 
     /// Puts the button that closes it in the top corner on `side`, as a
@@ -429,13 +476,14 @@ impl Card {
     }
 
     /// Everything that can have the keyboard at this step, in the order Tab
-    /// goes: its choices, Back but on the first, Next, Skip and the button
-    /// that closes it.
+    /// goes: its choices, then its buttons from the left, Skip, Back but on
+    /// the first, and Next, and the button that closes it.
     fn focusable(&self) -> Vec<Focus> {
         let back = (self.step > 0).then_some(Focus::Back);
         let mut all = self.choices();
+        all.push(Focus::Skip);
         all.extend(back);
-        all.extend([Focus::Next, Focus::Skip, Focus::Close]);
+        all.extend([Focus::Next, Focus::Close]);
         all
     }
 
@@ -752,6 +800,22 @@ impl Card {
     /// Draws Skip, the dots that say which step it is, Back but on the
     /// first step, and Next or Finish.
     fn paint_foot(&self, canvas: &mut Canvas, text: &mut Text, theme: &Theme, layout: &Layout) {
+        // How it is put away, at the left, under a hairline, as the cards
+        // say it (ADR 123).
+        let escape = omorfos_ui::legend::ESCAPE;
+        let said = match self.named {
+            KeyNames::Words => omorfos_ui::legend::Said {
+                before: self.said.put_away_named.clone(),
+                key: None,
+                after: String::new(),
+            },
+            KeyNames::Signs => omorfos_ui::legend::Said {
+                before: self.said.put_away.0.clone(),
+                key: Some(escape.0),
+                after: self.said.put_away.1.clone(),
+            },
+        };
+        omorfos_ui::legend::paint(canvas, (text, theme), &said, layout.legend);
         // Skip is only words, not to be taken for going on.
         let told = theme.style(Part::LauncherDescription, self.states(Focus::Skip));
         let told_font = theme.font(Part::LauncherDescription, States::NONE);
@@ -868,6 +932,8 @@ mod tests {
             back: words("Back"),
             next: words("Next"),
             finish: words("Finish"),
+            put_away: (String::new(), words(", or a click outside, puts it away")),
+            put_away_named: words("Escape, or a click outside, puts it away"),
         }
     }
 
@@ -954,18 +1020,20 @@ mod tests {
         let mut card = card(2, 1);
         card.key(Key::Enter);
         assert_eq!(card.key(Key::Escape), Outcome::Close);
-        // Tab goes Next, Skip, the button in the corner that closes it,
-        // which does what Skip does (ADR 123), and round.
-        card.key(Key::Next);
-        assert_eq!(card.focus(), Focus::Skip);
-        assert_eq!(card.key(Key::Enter), Outcome::Close);
+        // Tab goes along the buttons as they stand, Skip, Back and Next,
+        // then the button in the corner that closes it, which does what
+        // Skip does, and round (ADR 123); Next has the keyboard first.
         card.key(Key::Next);
         assert_eq!(card.focus(), Focus::Close);
         assert_eq!(card.key(Key::Enter), Outcome::Close);
         card.key(Key::Next);
-        assert_eq!(card.focus(), Focus::Back, "round to the first");
+        assert_eq!(card.focus(), Focus::Skip, "round to the first");
+        assert_eq!(card.key(Key::Enter), Outcome::Close);
+        card.key(Key::Next);
+        assert_eq!(card.focus(), Focus::Back);
         card.key(Key::Back);
-        assert_eq!(card.focus(), Focus::Close);
+        card.key(Key::Back);
+        assert_eq!(card.focus(), Focus::Close, "back round");
     }
 
     #[test]
@@ -1194,6 +1262,88 @@ mod tests {
     }
 
     #[test]
+    fn its_foot_has_the_room_for_how_it_is_put_away_whole_in_english_and_polish() {
+        let theme = Theme::default();
+        let (_, room) = Layout::new(&theme).legend;
+        let mut text = Text::new();
+        let font = theme.font(Part::AboutLegend, States::NONE);
+        let key = theme.style(Part::AboutLegendKey, States::NONE);
+        let key_font = theme.font(Part::AboutLegendKey, States::NONE);
+        let escape = omorfos_ui::legend::ESCAPE;
+        let cap = text.measure(escape.0, key_font) + key.inset().across();
+        for languages in [Vec::new(), vec!["pl".to_owned()]] {
+            let words = omorfos_i18n::Words::in_languages(&omorfos_i18n::WELCOME, &languages);
+            let said = crate::said(&words);
+            let (before, after) = &said.put_away;
+            let wide = cap + text.measure(before, font) + text.measure(after, font);
+            assert!(wide <= room, "{wide} in {room}: {before}{after}");
+            let named = text.measure(&said.put_away_named, font);
+            assert!(named <= room, "{named} in {room}");
+            // And Skip's word, written as a description is, in its room.
+            let told = theme.font(Part::LauncherDescription, States::NONE);
+            let skip = text.measure(&said.skip, told);
+            assert!(skip + 2 * GAP <= SKIP, "{skip} in {SKIP}");
+        }
+    }
+
+    #[test]
+    fn its_foot_says_how_it_is_put_away_at_the_left_its_buttons_at_the_right() {
+        // The key in the line at its foot in a colour of its own.
+        let keyed = Theme::parse("dialog.about > legend > kbd { background: #ff00ff }").unwrap();
+        let layout = Layout::new(&keyed);
+        let mut card = card(2, 6);
+        let mut text = Text::new();
+        let magenta = 0xffff_00ff;
+        let ((left, top, _, tall), words) = layout.legend;
+        let foot = |canvas: &Canvas, color: u32| {
+            let rows = top.unsigned_abs()..(top.unsigned_abs() + tall);
+            let all = rows.flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+            all.filter(|&(x, y)| canvas.at(x, y) == color)
+                .map(|(x, _)| x)
+                .collect::<Vec<_>>()
+        };
+        // Escape drawn as a key at the left, short of the buttons, which
+        // are at the right: Skip, Back and Next (ADR 123).
+        let drawn = card.paint(&mut text, &keyed, Scale::ONE);
+        let key = foot(&drawn, magenta);
+        assert!(key.len() > 20, "a key");
+        let start = left.unsigned_abs() + keyed.style(Part::AboutLegend, States::NONE).inset().left;
+        assert!(
+            key.iter()
+                .min()
+                .is_some_and(|x| (start..start + 3).contains(x)),
+            "{key:?}"
+        );
+        assert!(layout.skip.0 < layout.back.0 && layout.back.0 < layout.next.0);
+        assert!(layout.next.0 + layout.next.2.cast_signed() > (WIDTH * 3 / 4).cast_signed());
+        assert!(
+            start.saturating_add(words) < layout.skip.0.unsigned_abs(),
+            "words short of Skip"
+        );
+        // Keys named, Escape is in the words, and no key is drawn.
+        assert!(card.name_keys(KeyNames::Words));
+        assert!(!card.name_keys(KeyNames::Words), "named already");
+        let named = card.paint(&mut text, &keyed, Scale::ONE);
+        assert_eq!(foot(&named, magenta), Vec::<u32>::new(), "no key");
+        // At twice the size, its words still stop short of Skip.
+        let large =
+            Theme::parse("dialog.about > legend, dialog.about > legend > kbd { font-size: 22pt }")
+                .unwrap();
+        let layout = Layout::new(&large);
+        let ((left, top, _, tall), _) = layout.legend;
+        let canvas = card.paint(&mut text, &large, Scale::ONE);
+        let ground = canvas.at(
+            layout.skip.0.unsigned_abs() - 2,
+            top.unsigned_abs() + tall / 2,
+        );
+        let gap = (layout.skip.0.unsigned_abs() - GAP)..layout.skip.0.unsigned_abs();
+        let rows = (top.unsigned_abs() + 10)..(top.unsigned_abs() + tall);
+        let inked = gap.flat_map(|x| rows.clone().map(move |y| (x, y)));
+        let inked = inked.filter(|&(x, y)| canvas.at(x, y) != ground).count();
+        assert_eq!(inked, 0, "nothing in the room before Skip, from {left}");
+    }
+
+    #[test]
     fn every_steps_heading_is_in_the_middle_across() {
         let theme = theme();
         let layout = Layout::new(&theme);
@@ -1241,15 +1391,19 @@ mod tests {
             assert_eq!(inked(&canvas, layout.back) > 0, step > 0, "Back, at {step}");
             card.key(Key::Enter);
         }
-        // Skip with the keyboard is ringed.
+        // Skip with the keyboard is ringed: back from Next, on the first
+        // step, which has no Back.
         let mut ringed = self::card(0, 0);
         let plain = inked(&ringed.paint(&mut text, &theme, Scale::ONE), layout.skip);
-        ringed.key(Key::Next);
+        ringed.key(Key::Back);
+        assert_eq!(ringed.focus(), Focus::Skip);
         let focused = inked(&ringed.paint(&mut text, &theme, Scale::ONE), layout.skip);
         assert!(focused > plain, "{focused} {plain}");
-        // And so is the button that closes it, next, its ring round its bead.
+        // And so is the button that closes it, after Next, its ring round
+        // its bead.
         let round = (12 - 4, 12 - 4, 16 + 8, 16 + 8);
         let plain = inked(&ringed.paint(&mut text, &theme, Scale::ONE), round);
+        ringed.key(Key::Next);
         ringed.key(Key::Next);
         assert_eq!(ringed.focus(), Focus::Close);
         let focused = inked(&ringed.paint(&mut text, &theme, Scale::ONE), round);

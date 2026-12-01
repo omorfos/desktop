@@ -43,5 +43,10 @@ back = Back
 next = Next
 finish = Finish
 
+# The line at its foot saying how it is put away, as the cards say it
+# (ADR 123). $key is Escape, drawn as a key, or written as its name where
+# keys are named; put it where the language puts what is pressed.
+put-away = { $key }, or a click outside, puts it away
+
 # Why a choice could not be saved, in English, as $why.
 refused = config.yaml was left as it was: { $why }

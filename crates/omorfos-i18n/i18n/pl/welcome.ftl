@@ -32,5 +32,6 @@ skip = Pomiń
 back = Wstecz
 next = Dalej
 finish = Gotowe
+put-away = Naciśnij { $key } lub kliknij obok, aby zamknąć
 
 refused = config.yaml pozostał bez zmian: { $why }

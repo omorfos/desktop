@@ -41,14 +41,21 @@ pub fn tall(theme: &Theme, least: u32) -> u32 {
 /// Draws the line on `canvas` in `area`, which is as wide as the card it is
 /// at the foot of, from border to border (ADR 123): its border, as the
 /// hairline over it; and inside its padding, from the left, `said`, its key
-/// drawn as a key, cut short where it is wider than the room.
-pub fn paint(canvas: &mut Canvas, (text, theme): (&mut Text, &Theme), said: &Said, area: Area) {
+/// drawn as a key, cut short where it is wider than the room or than
+/// `words`, as far as they may go, as where the card's buttons begin.
+pub fn paint(
+    canvas: &mut Canvas,
+    (text, theme): (&mut Text, &Theme),
+    said: &Said,
+    (area, words): (Area, u32),
+) {
     let (legend, font) = (
         theme.style(Part::AboutLegend, States::NONE),
         theme.font(Part::AboutLegend, States::NONE),
     );
     canvas.draw_box(area, &legend);
     let (left, top, room, tall) = inset(area, legend.inset());
+    let room = room.min(words);
     let (key, key_font) = (
         theme.style(Part::AboutLegendKey, States::NONE),
         theme.font(Part::AboutLegendKey, States::NONE),
@@ -112,7 +119,12 @@ mod tests {
         let tall = tall(&theme, 0);
         let mut drawn = |said: &Said| {
             let mut canvas = Canvas::new(400, tall);
-            paint(&mut canvas, (&mut text, &theme), said, (0, 0, 400, tall));
+            paint(
+                &mut canvas,
+                (&mut text, &theme),
+                said,
+                ((0, 0, 400, tall), u32::MAX),
+            );
             canvas
         };
         let signs = Said {
@@ -143,6 +155,20 @@ mod tests {
         );
         let named = drawn(&words);
         assert_eq!(count(&named, 0xffff_00ff), 0, "no key");
+        // Cut short where its words may go no further, its hairline whole.
+        let mut short = Canvas::new(400, tall);
+        paint(
+            &mut short,
+            (&mut text, &theme),
+            &signs,
+            ((0, 0, 400, tall), 60),
+        );
+        let beyond = |x: u32| (legend.inset().top..tall).any(|y| short.at(x, y) != 0);
+        assert!(
+            !(from + 60..400).any(beyond),
+            "nothing past where it may go"
+        );
+        assert_eq!(short.at(399, 0), ink, "its hairline whole");
         let under = legend.inset().top..tall;
         let inked = under.flat_map(|y| (0..400).map(move |x| (x, y)));
         assert!(

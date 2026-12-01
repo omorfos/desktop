@@ -952,7 +952,7 @@ fn about_foot(
         across,
         about_foot_tall(theme),
     );
-    omorfos_ui::legend::paint(canvas, (text, theme), &said, place);
+    omorfos_ui::legend::paint(canvas, (text, theme), &said, (place, u32::MAX));
 }
 
 /// What the line at a card's foot says, in `words`: Escape drawn as a key

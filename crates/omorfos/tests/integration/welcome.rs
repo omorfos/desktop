@@ -177,6 +177,8 @@ fn card_in(
         back: word("Back"),
         next: word("Next"),
         finish: word("Finish"),
+        put_away: (String::new(), word(", or a click outside, puts it away")),
+        put_away_named: word("Escape, or a click outside, puts it away"),
     };
     let picture = omorfos_ui::Image::new(16, 9, vec![255; 16 * 9 * 4]).unwrap();
     let shown = omorfos_welcome::Shown {
@@ -242,12 +244,13 @@ fn the_keys_go_round_the_card_and_a_choice_refused_is_said_on_it() {
     let before = session.draw();
 
     // On past the welcome and the keys to the schemes; Shift+Tab from
-    // Next is Back, and again the last scheme, and again the one before
+    // Next is Back, and again Skip, as they stand at the foot from the
+    // left (ADR 123), and again the last scheme, and again the one before
     // it; Tab is the last again; left twice to the first; and a key that
     // means nothing to it does nothing.
     press(&mut session, key::RETURN);
     press(&mut session, key::RETURN);
-    for _ in 0..3 {
+    for _ in 0..4 {
         let shift = |pressed| omorfos::Input::Key {
             code: key::SHIFT,
             pressed,
@@ -275,7 +278,9 @@ fn the_keys_go_round_the_card_and_a_choice_refused_is_said_on_it() {
 
 #[test]
 fn a_click_on_skip_closes_the_card_and_one_beside_it_does_nothing() {
+    // A screen the whole card stands on, its foot and all.
     let mut session = Session::new();
+    session.resize_screen(SCREEN);
     let state = tempfile::TempDir::new().unwrap();
     let chosen = Chosen::default();
     // A backdrop that dims what is behind, as a theme may have it.
@@ -310,10 +315,10 @@ fn a_click_on_skip_closes_the_card_and_one_beside_it_does_nothing() {
     // Beside the card, on what dims the screen.
     click(&mut session, 4, 4);
     assert!(!settle(&mut session, &mut card));
-    // The card is centred; Skip is in its bottom left, inside its border
-    // and padding of 13, 120 wide and 36 tall.
-    let (left, top) = ((WIDTH - width) / 2, (HEIGHT - height) / 2);
-    click(&mut session, left + 13 + 60, top + height - 13 - 18);
+    // The card is centred; Skip is at the foot's right, before Back and
+    // Next, and 36 tall (ADR 123).
+    let (left, top) = ((SCREEN.0 - width) / 2, (SCREEN.1 - height) / 2);
+    click(&mut session, left + SKIP, top + height - 13 - 18);
     assert!(settle(&mut session, &mut card));
     assert!(marked.exists());
     assert!(chosen.borrow().is_empty());
@@ -416,17 +421,26 @@ fn a_card_running_by_itself_gives_up_when_the_session_ends() {
     assert!(card.join().unwrap().is_err());
 }
 
+/// The middle of Skip across the card, 720 wide: at the foot's right,
+/// before Back and Next, each 120 wide, Skip itself 80, 10 apart, inside
+/// its border and padding of 13 (ADR 123).
+const SKIP: i32 = 720 - 13 - 2 * 120 - 80 - 2 * 10 + 40;
+
+/// A screen the whole card stands on, its foot and all.
+const SCREEN: (i32, i32) = (1000, 960);
+
 #[test]
 fn skip_pressed_closes_the_card_as_it_is_let_go_and_not_if_let_go_off_it() {
     let mut session = Session::new();
+    session.resize_screen(SCREEN);
     let state = tempfile::TempDir::new().unwrap();
     let theme = omorfos_config::Theme::default();
     let marked = state.path().join("welcomed");
     let (mut card, (width, height)) =
         card_in(&mut session, &theme, &marked, (Chosen::default(), false));
     assert!(!settle(&mut session, &mut card));
-    let (left, top) = ((WIDTH - width) / 2, (HEIGHT - height) / 2);
-    let skip = (left + 13 + 60, top + height - 13 - 18);
+    let (left, top) = ((SCREEN.0 - width) / 2, (SCREEN.1 - height) / 2);
+    let skip = (left + SKIP, top + height - 13 - 18);
     let to = |session: &mut Session, (x, y): (i32, i32)| {
         let (x, y) = (f64::from(x), f64::from(y));
         session
