@@ -319,8 +319,8 @@ pub enum Part {
     /// drawn as a key: its box, and its name or sign in its colour.
     MovingKey,
     /// The heading of each step of the welcome card (ADR 123), in its
-    /// colour and font: the rest of the card is drawn in the launcher's
-    /// parts, and its button that closes in "About"'s.
+    /// colour and font: the rest of the card is drawn in "About"'s parts
+    /// (ADR 126).
     WelcomeHeading,
     /// A picture the welcome card offers to choose by, a scheme or a
     /// wallpaper (ADR 126): its box, which is rounded no more than its

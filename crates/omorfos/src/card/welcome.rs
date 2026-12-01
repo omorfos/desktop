@@ -26,7 +26,7 @@ const GAP: u32 = 10;
 const WIDTH: u32 = 740;
 
 /// How many rows of a list the room for a step's own has, a row as tall as
-/// one of the launcher's.
+/// one of the card of the keys'.
 const ROWS: u32 = 6;
 
 /// How much of a picture's box is left around the picture, to show the
