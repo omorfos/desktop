@@ -4294,7 +4294,7 @@ impl Compositor {
     }
 
     /// What a locked screen shows: the pointer, over what the locker put
-    /// there.
+    /// there, unless that is covered as the machine sleeps.
     fn locked_elements<R>(&self, renderer: &mut R, output: &Output, view: View) -> Vec<Element<R>>
     where
         R: Renderer + ImportAll + ImportMem,
@@ -4303,8 +4303,8 @@ impl Compositor {
         let unspecified = Kind::Unspecified;
         let mut elements: Vec<Element<R>> = Vec::new();
         self.pointer_elements(renderer, view, &mut elements);
-        let surface = self.lock_surface_on(output).into_iter();
-        let shown = surface.flat_map(|surface| {
+        let surface = self.lock_surface_on(output).filter(|_| !self.is_veiled());
+        let shown = surface.into_iter().flat_map(|surface| {
             surfaces::tree(
                 renderer,
                 surface,

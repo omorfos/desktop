@@ -515,10 +515,24 @@ impl Compositor {
 
     /// Tells each that follows the state whether the session is locked.
     pub(crate) fn locked(&self, locked: bool) {
-        let state = State {
+        self.tell(State {
             locked,
             ..State::default()
-        };
+        });
+    }
+
+    /// Tells each that follows the state that the session is locked, and
+    /// its locker covered.
+    pub(crate) fn veiled(&self) {
+        self.tell(State {
+            locked: true,
+            veiled: true,
+            ..State::default()
+        });
+    }
+
+    /// Tells each that follows the state that it is `state`.
+    fn tell(&self, state: State) {
         let said = encode(&Reply::State(state));
         for mut subscriber in self.subscribers.lock().unwrap().iter() {
             subscriber.write_all(said.as_bytes()).unwrap();

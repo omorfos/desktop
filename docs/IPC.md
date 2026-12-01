@@ -62,6 +62,7 @@ and reads one reply.
 | `{"hold": {"idle": true, "sleep": false}}` | `"done"` |
 | `{"radios": {"radios": [...]}}` | `"done"` |
 | `{"copy": {"text": "42"}}` | `"done"` |
+| `{"sleeping": {"sleeping": true}}` | `"done"` |
 
 Anything that cannot be understood or carried out is answered with
 `{"error": {"message": "..."}}`, and the connection stays open. That
@@ -88,6 +89,16 @@ program to paste, until something else is copied; it stays after the
 client that asked has gone. The launcher copies the answer to a sum so,
 as it ends at once ([ADR 82](adr/0082-the-compositor-copies-for-the-launcher.md)).
 The text is at most 4096 bytes; more is refused.
+
+`"sleeping"` says that the machine is about to sleep (`true`) or has
+woken (`false`), as `omorfos-session` hears it from logind. About to
+sleep with the session locked, the compositor covers what the locker
+shows with black, and says `veiled` in the state once that is on every
+screen; it shows the locker again at the first thing it draws after the
+machine woke, so that a clock it showed as the machine went to sleep is never
+what the screen shows on waking
+([ADR 126](adr/0126-the-locker-covered-as-the-machine-sleeps.md)).
+Unlocked, it does nothing.
 
 After `"subscribe"` the connection carries updates only. Each update is the
 whole state, not a difference, so a client never has to reconstruct
@@ -145,6 +156,7 @@ your own may too; one that only wants to know the state asks `"subscribe"`.
     }
   ],
   "locked": false,
+  "veiled": false,
   "awake": { "until": 1761400800 },
   "radios": [
     { "kind": "wlan", "off": false, "switched": false },
@@ -194,6 +206,12 @@ up, so a program that has to wait for the screen to be locked, as
 `omorfos-session` does before the machine sleeps, waits for it to be
 true. Asking for the `lock` action is refused with an error when nothing
 is set to lock the session with, so that such a program knows at once.
+
+`veiled` is true while what the locker shows is covered with black on
+every screen, as `"sleeping"` asks before the machine sleeps: a frame
+with only black on it has been shown everywhere, or every screen is off. `omorfos-session` waits
+for it before it lets a locked machine sleep. It is false otherwise, or
+from an older compositor.
 
 `radios` are the kinds of radio the machine has, as the kernel names
 them (`wlan`, `bluetooth`, `wwan`, `gps`, `fm`, `nfc`, `uwb`), each `off`

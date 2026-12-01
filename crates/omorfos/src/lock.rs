@@ -21,6 +21,8 @@
 //!
 //! See `docs/adr/0014-idle-and-session-lock.md`.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use omorfos_config::Forgotten;
@@ -35,6 +37,7 @@ use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_se
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use rustix::time::{ClockId, clock_gettime};
 use smithay::utils::SERIAL_COUNTER;
 use smithay::wayland::compositor::get_parent;
 use smithay::wayland::idle_inhibit::IdleInhibitHandler;
@@ -75,6 +78,73 @@ pub(crate) struct Lock {
     /// The promise to tell the locker that the session is locked, kept once
     /// a frame without anything of the session in it has been shown.
     unconfirmed: Option<SessionLocker>,
+    /// Whether what the locker shows is covered, as the machine sleeps.
+    veil: Veil,
+}
+
+/// Whether what the locker shows is covered with black, as it is while
+/// the machine sleeps: what is on the screen as it goes to sleep is what
+/// it shows again on waking, before the locker has drawn anew, and the
+/// time among it would be wrong (ADR 126).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Veil {
+    /// Not covered.
+    Off,
+    /// Covered: how long the machine had slept, since it started, when it
+    /// was; and whether it has been shown so on every screen.
+    Covered { slept: Duration, shown: bool },
+    /// The machine has woken, and it stays covered until the locker draws;
+    /// and whether it had been shown covered on every screen.
+    Lifting { shown: bool },
+}
+
+/// The least sleep that is taken for one: far longer than the moment
+/// between reading the two clocks the time slept is told by, and far
+/// shorter than any machine takes to sleep and wake.
+const SLEPT: Duration = Duration::from_secs(1);
+
+impl Veil {
+    /// As the machine is about to sleep, having slept for `slept` since it
+    /// started, or has woken. Covered and shown so, black is still on
+    /// every screen.
+    const fn sleeping(self, sleeping: bool, slept: Duration) -> Self {
+        match (sleeping, self) {
+            (true, Self::Off) => Self::Covered {
+                slept,
+                shown: false,
+            },
+            (true, Self::Lifting { shown }) => Self::Covered { slept, shown },
+            (false, Self::Covered { shown, .. }) => Self::Lifting { shown },
+            (_, veil) => veil,
+        }
+    }
+
+    /// Once the locker has drawn, the machine having slept for `slept`
+    /// since it started. What it drew before the machine slept has the
+    /// time it went to sleep at, and stays covered; what it drew after,
+    /// which may come before the session says the machine woke, is shown.
+    fn drawn(self, slept: Duration) -> Self {
+        match self {
+            Self::Covered { slept: before, .. } if slept >= before + SLEPT => Self::Off,
+            Self::Lifting { .. } => Self::Off,
+            veil => veil,
+        }
+    }
+}
+
+/// How long the machine has slept since it started: how far the clock
+/// that counts sleep is ahead of the one that does not.
+fn time_asleep() -> Duration {
+    let nanoseconds = |clock: ClockId| {
+        let time = clock_gettime(clock);
+        i128::from(time.tv_sec) * 1_000_000_000 + i128::from(time.tv_nsec)
+    };
+    // Read in this order, the time between the two counts as asleep, not
+    // the other way round: never enough to be taken for a sleep.
+    let awake = nanoseconds(ClockId::Monotonic);
+    let slept = nanoseconds(ClockId::Boottime) - awake;
+    // Neither clock goes back, nor runs behind the other.
+    Duration::from_nanos(u64::try_from(slept).unwrap_or(0))
 }
 
 /// What is known of whether the user is there.
@@ -96,6 +166,9 @@ pub(crate) struct Presence {
     slept_for: Option<Instant>,
     /// The session kept awake, as the user asked, while it is.
     pub(crate) awake: Option<Awake>,
+    /// How long the machine has slept since it started, in milliseconds,
+    /// as a test says it; the clocks say it otherwise.
+    asleep: Option<Arc<AtomicU64>>,
 }
 
 /// The session kept awake, as the user asked: whatever else is so, the
@@ -148,6 +221,16 @@ enum Screens {
     Off,
 }
 
+impl Presence {
+    /// How long the machine has slept since it started.
+    fn asleep(&self) -> Duration {
+        let told = self.asleep.as_ref();
+        told.map_or_else(time_asleep, |told| {
+            Duration::from_millis(told.load(Ordering::Relaxed))
+        })
+    }
+}
+
 impl Default for Presence {
     fn default() -> Self {
         Self {
@@ -158,6 +241,7 @@ impl Default for Presence {
             locked_for: None,
             slept_for: None,
             awake: None,
+            asleep: None,
         }
     }
 }
@@ -171,6 +255,7 @@ impl Compositor {
             by: None,
             surfaces: Vec::new(),
             unconfirmed: None,
+            veil: Veil::Off,
         });
     }
 
@@ -195,6 +280,56 @@ impl Compositor {
         self.lock
             .as_ref()
             .is_some_and(|lock| lock.unconfirmed.is_none())
+    }
+
+    /// Whether what the locker shows is covered on every screen, as it is
+    /// asked to be before the machine sleeps.
+    pub(crate) fn is_veiled_for_certain(&self) -> bool {
+        let lock = self.lock.as_ref();
+        lock.is_some_and(|lock| matches!(lock.veil, Veil::Covered { shown: true, .. }))
+    }
+
+    /// Whether what the locker shows is covered, and is not to be drawn.
+    pub(crate) fn is_veiled(&self) -> bool {
+        self.lock
+            .as_ref()
+            .is_some_and(|lock| lock.veil != Veil::Off)
+    }
+
+    /// Says that the machine is about to sleep, or has woken. About to
+    /// sleep with the session locked, what the locker shows is covered on
+    /// every screen; woken, it is shown again once the locker has drawn.
+    pub(crate) fn sleeping(&mut self, sleeping: bool) {
+        let Some(lock) = self.lock.as_mut() else {
+            return;
+        };
+        let was = lock.veil;
+        lock.veil = was.sleeping(sleeping, self.presence.asleep());
+        // Shown covered once a frame drawn from now on has been shown on
+        // every screen, as a lock is.
+        if was == Veil::Off && sleeping {
+            for head in self.every_head() {
+                head.blanked.set(false);
+            }
+        }
+    }
+
+    /// Notes that `surface` has drawn, which, if it is the locker's, may
+    /// end its being covered.
+    pub(crate) fn lock_drawn(&mut self, surface: &WlSurface) {
+        let ours = self
+            .lock_surfaces()
+            .any(|(_, shown)| shown.wl_surface() == surface);
+        if let Some(lock) = self.lock.as_mut().filter(|_| ours) {
+            lock.veil = lock.veil.drawn(self.presence.asleep());
+        }
+    }
+
+    /// Has it take how long the machine has slept since it started from
+    /// `asleep`, in milliseconds, in place of the clocks: a test's, as no
+    /// test can put the machine to sleep.
+    pub fn time_asleep_by(&mut self, asleep: Arc<AtomicU64>) {
+        self.presence.asleep = Some(asleep);
     }
 
     /// The surfaces the locker is showing, and the output each is on.
@@ -346,7 +481,8 @@ impl Compositor {
     /// Tells the locker that the session is locked, if it has not been told
     /// and a frame showing nothing of the session has been drawn on every
     /// output since it asked, and none was then refused, or every screen
-    /// is off.
+    /// is off; and says the locker is covered, by as much, once it was
+    /// asked to be.
     pub(crate) fn confirm_lock(&mut self) {
         // A screen that mirrors another shows the session as much as that
         // one does; one that is off shows nothing.
@@ -356,9 +492,15 @@ impl Compositor {
         if !blanked && self.presence.screens != Screens::Off {
             return;
         }
-        let lock = self.lock.as_mut();
-        if let Some(confirmation) = lock.and_then(|lock| lock.unconfirmed.take()) {
+        let Some(lock) = self.lock.as_mut() else {
+            return;
+        };
+        if let Some(confirmation) = lock.unconfirmed.take() {
             confirmation.lock();
+        }
+        // Covered, likewise, once a frame of black has been shown.
+        if let Veil::Covered { slept, .. } = lock.veil {
+            lock.veil = Veil::Covered { slept, shown: true };
         }
     }
 
@@ -538,6 +680,7 @@ impl SessionLockHandler for Compositor {
             by: Some(confirmation.ext_session_lock().clone()),
             surfaces: Vec::new(),
             unconfirmed: Some(confirmation),
+            veil: Veil::Off,
         });
         // The keyboard and pointer leave whatever had them at once, not
         // when the session is next brought up to date: input handled in

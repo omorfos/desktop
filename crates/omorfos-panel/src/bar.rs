@@ -496,6 +496,7 @@ mod tests {
             events: Vec::new(),
             screens: Vec::new(),
             locked: false,
+            veiled: false,
             awake: None,
             radios: Vec::new(),
             capturing: Vec::new(),

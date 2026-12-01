@@ -114,8 +114,10 @@ omorfos-ui = { path = "../omorfos-ui" }
 # `event`, which says whether one kept from a compositor before has exited,
 # `fs`, which keeps what the watcher of what records says from blocking, and
 # `stdio`, which puts what the compositor reads from to nothing once it has
-# taken the connection `omorfos-hold` started it with.
-rustix = { version = "1.1.5", default-features = false, features = ["event", "fs", "process", "stdio"] }
+# taken the connection `omorfos-hold` started it with, and `time`, which
+# tells how long the machine has slept, so that a lock screen drawn before
+# it slept is not shown on waking (ADR 126).
+rustix = { version = "1.1.5", default-features = false, features = ["event", "fs", "process", "stdio", "time"] }
 serde = "1.0.229"
 # Reads cursor theme files. Already in the tree through Smithay's winit
 # backend.

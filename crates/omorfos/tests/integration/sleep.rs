@@ -20,7 +20,10 @@ use zbus::blocking::Connection;
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::{OwnedFd, OwnedObjectPath};
 
-use crate::common::Session;
+use crate::common::{HEIGHT, Session, WIDTH};
+use crate::windows::RED;
+
+const BLACK: u32 = 0xff00_0000;
 
 /// A bus of the test's own, gone when the test is.
 struct Daemon {
@@ -179,9 +182,10 @@ fn the_machine_sleeps_only_once_the_session_is_locked() {
     }
     assert_eq!(logind.holds(), [true]);
 
-    // Locked, and the locker told so once a frame of nothing else shows.
+    // Locked, and the locker told so once a frame of nothing else shows,
+    // and then covered once a frame of black does.
     let _locked = crate::lock::lock(&mut session);
-    session.eventually(|_| logind.holds() == [false]);
+    shown_until(&mut session, || logind.holds() == [false]);
 
     // Woken, the next sleep is held back again.
     logind.sleeping(false);
@@ -201,4 +205,41 @@ fn with_nothing_set_to_lock_with_the_machine_sleeps_at_once() {
     logind.sleeping(true);
     // Far sooner than logind would wait.
     session.eventually(|_| logind.holds() == [false]);
+}
+
+/// Draws and shows frames until `done`.
+fn shown_until(session: &mut Session, mut done: impl FnMut() -> bool) {
+    session.eventually(|session| {
+        drop(session.draw());
+        session.send_frames(Duration::from_millis(16));
+        done()
+    });
+}
+
+#[test]
+fn a_locked_machine_sleeps_only_once_its_locker_is_covered_and_shows_it_again_on_waking() {
+    // A locker named, so that one asked for before the session is known
+    // to be locked is not refused.
+    let mut session = Session::with_config(&[("config.yaml", "locker: ['true']\n")]);
+    let (mut locker, _lock, surface) = crate::lock::lock(&mut session);
+    let daemon = Daemon::start();
+    let logind = Logind::start(&daemon);
+    let _running = watching(&mut session, &daemon, &logind);
+
+    logind.sleeping(true);
+    // Held until a frame of black has been shown, and then let go.
+    for _ in 0..20 {
+        session.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(logind.holds(), [true], "not before");
+    shown_until(&mut session, || logind.holds() == [false]);
+    assert_eq!(session.draw().at(50, 50), BLACK, "the locker covered");
+
+    logind.sleeping(false);
+    session.eventually(|_| logind.holds() == [false, true]);
+    assert_eq!(session.draw().at(50, 50), BLACK, "until it draws anew");
+    locker.fill(&surface, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), RED);
 }

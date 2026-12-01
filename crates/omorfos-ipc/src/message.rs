@@ -71,6 +71,17 @@ pub enum Request {
         /// Each kind of radio there is.
         radios: Vec<Radio>,
     },
+    /// Say that the machine is about to sleep, or has woken, as
+    /// `omorfos-session` hears it from logind. About to sleep with the
+    /// session locked, the compositor covers what the locker shows with
+    /// black, so that what it showed is not what the screen shows on
+    /// waking, and says so in [`State::veiled`] once that is on every
+    /// screen. It shows the locker again at the first thing the locker
+    /// draws after the machine woke (ADR 126).
+    Sleeping {
+        /// About to sleep if `true`; woken if `false`.
+        sleeping: bool,
+    },
     /// Put text on the clipboard, for any program to paste, as the
     /// compositor's own: it stays there after the program that asked has
     /// gone, until something else is copied. It is at most
@@ -206,6 +217,12 @@ pub struct State {
     /// screen. Until then a session that is being locked is not.
     #[serde(default)]
     pub locked: bool,
+    /// Whether what the locker shows is covered on every screen, as
+    /// [`Request::Sleeping`] asks before the machine sleeps: a frame with
+    /// only black on it has been shown everywhere, or every screen is off.
+    /// False from a compositor too old to say.
+    #[serde(default)]
+    pub veiled: bool,
     /// Whether the user has asked for the session to stay awake: not to
     /// lock, turn the screens off or sleep when they are away. None from a
     /// compositor too old to say.
@@ -601,6 +618,7 @@ mod tests {
             Request::Copy {
                 text: "42".to_owned(),
             },
+            Request::Sleeping { sleeping: true },
         ] {
             round_trip(&request);
         }
@@ -677,6 +695,7 @@ mod tests {
                 pixel_height: 2160,
             }],
             locked: true,
+            veiled: true,
             awake: Some(Awake {
                 until: Some(1_761_400_800),
             }),
@@ -750,6 +769,7 @@ mod tests {
         let old = r#"{"workspaces":[],"windows":[],"problems":[]}"#;
         let state: State = serde_json::from_str(old).unwrap();
         assert!(!state.locked);
+        assert!(!state.veiled, "nor covered");
     }
 
     #[test]

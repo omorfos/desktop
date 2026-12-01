@@ -486,6 +486,10 @@ impl Compositor {
                 self.reload_config();
                 Reply::Done
             }
+            Request::Sleeping { sleeping } => {
+                self.sleeping(sleeping);
+                Reply::Done
+            }
             Request::Perform { action } => match Action::deserialize(action) {
                 Ok(action) => match self.objection(&action) {
                     None => {
@@ -661,6 +665,7 @@ impl Compositor {
             && state.advice == self.advice()
             && self.events().eq(state.events.iter().map(String::as_str))
             && state.locked == self.is_locked_for_certain()
+            && state.veiled == self.is_veiled_for_certain()
             && state.awake.map(|awake| awake.until) == awake
             && state.radios == self.radios
     }
@@ -723,6 +728,7 @@ impl Compositor {
             events: self.events().map(str::to_owned).collect(),
             screens: self.ipc_screens(),
             locked: self.is_locked_for_certain(),
+            veiled: self.is_veiled_for_certain(),
             awake: self.presence.awake.map(|awake| omorfos_ipc::Awake {
                 until: awake.said(),
             }),

@@ -1,6 +1,8 @@
 //! Locking the session: while it is locked, nothing of it can be seen or
 //! reached.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use omorfos::{Input, Scale};
@@ -613,4 +615,201 @@ fn nothing_is_forgotten_as_the_session_locks_unless_it_is_named() {
     crate::idle::a_moment();
     session.step();
     assert_eq!(std::fs::read_to_string(&asked).unwrap_or_default(), "");
+}
+
+/// Whether the compositor says, to those that ask it, that what the
+/// locker shows is covered on every screen.
+#[track_caller]
+fn said_veiled(session: &mut Session, peer: &mut omorfos_ipc::Client) -> bool {
+    match session.ask(peer, &omorfos_ipc::Request::State) {
+        omorfos_ipc::Reply::State(state) => state.veiled,
+        other => unreachable!("expected the state, got {other:?}"),
+    }
+}
+
+/// Tells the compositor that the machine is about to sleep, or has woken,
+/// as `omorfos-session` does.
+#[track_caller]
+fn sleeping(session: &mut Session, peer: &mut omorfos_ipc::Client, sleeping: bool) {
+    let told = omorfos_ipc::Request::Sleeping { sleeping };
+    assert_eq!(session.ask(peer, &told), omorfos_ipc::Reply::Done);
+}
+
+#[test]
+fn as_the_machine_sleeps_the_locker_is_covered_until_it_draws_after_waking() {
+    let (mut session, mut app) = busy();
+    let (mut locker, _lock, surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    assert!(!said_veiled(&mut session, &mut peer));
+    locker.request_frame(&surface);
+    session.roundtrip(&mut locker);
+    locker.take_events();
+
+    sleeping(&mut session, &mut peer, true);
+    // A frame shown that was drawn before is not one of black.
+    session.send_frames(Duration::from_millis(16));
+    assert!(
+        !said_veiled(&mut session, &mut peer),
+        "what the locker drew is still on the screen"
+    );
+    let picture = session.draw();
+    for (x, y) in [(50, 50), (WIDTH - 20, 20), (WIDTH - 1, HEIGHT - 1)] {
+        assert_eq!(picture.at(x, y), BLACK, "at {x}, {y}");
+    }
+    session.send_frames(Duration::from_millis(16));
+    session.roundtrip(&mut locker);
+    assert!(said_veiled(&mut session, &mut peer));
+    let events = locker.take_events();
+    assert!(
+        events.contains(&Event::FrameDone),
+        "it still draws: {events:?}"
+    );
+    sleeping(&mut session, &mut peer, true);
+    assert!(said_veiled(&mut session, &mut peer), "told twice, still so");
+
+    // Woken, it stays covered until the locker draws again: what it drew
+    // before has the time the machine went to sleep.
+    sleeping(&mut session, &mut peer, false);
+    assert!(!said_veiled(&mut session, &mut peer));
+    // Another program drawing is not the locker.
+    session.open(&mut app, "other", (100, 100), BLUE);
+    assert_eq!(session.draw().at(50, 50), BLACK);
+    locker.fill(&surface, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), RED);
+}
+
+/// Has the compositor tell how long the machine has slept by what is
+/// returned, in milliseconds, which starts at none.
+fn asleep(session: &mut Session) -> Arc<AtomicU64> {
+    let slept = Arc::new(AtomicU64::new(0));
+    session.compositor_mut().time_asleep_by(Arc::clone(&slept));
+    slept
+}
+
+#[test]
+fn a_locker_that_draws_after_waking_is_shown_before_the_session_says_it_woke() {
+    let mut session = Session::new();
+    let slept = asleep(&mut session);
+    let (mut locker, _lock, surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    // Woken without having slept, nothing is covered.
+    sleeping(&mut session, &mut peer, false);
+    assert_eq!(session.draw().at(50, 50), GREEN);
+
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    assert!(said_veiled(&mut session, &mut peer));
+    // Woken, the locker draws before what says it woke has come.
+    slept.fetch_add(60_000, Ordering::Relaxed);
+    locker.fill(&surface, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), RED);
+    sleeping(&mut session, &mut peer, false);
+    assert_eq!(session.draw().at(50, 50), RED);
+}
+
+#[test]
+fn what_the_locker_draws_before_the_machine_sleeps_stays_covered_on_waking() {
+    let mut session = Session::new();
+    let slept = asleep(&mut session);
+    let (mut locker, _lock, surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    // It slept for an hour before, which counts for nothing now.
+    slept.fetch_add(3_600_000, Ordering::Relaxed);
+    sleeping(&mut session, &mut peer, true);
+    // Drawn before a frame of black has been shown, and after: as its
+    // cursor blinks, with the time the machine goes to sleep at.
+    locker.fill(&surface, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
+    show_frame(&mut session);
+    // Less than a sleep is the moment between reading two clocks.
+    slept.fetch_add(500, Ordering::Relaxed);
+    locker.fill(&surface, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLACK);
+
+    // Woken, it is shown once it draws again.
+    slept.fetch_add(60_000, Ordering::Relaxed);
+    sleeping(&mut session, &mut peer, false);
+    assert_eq!(session.draw().at(50, 50), BLACK);
+    locker.fill(&surface, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), GREEN);
+}
+
+#[test]
+fn a_machine_put_to_sleep_again_before_the_locker_drew_is_let_sleep_at_once() {
+    let mut session = Session::new();
+    let _slept = asleep(&mut session);
+    let (_locker, _lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    sleeping(&mut session, &mut peer, false);
+    assert!(!said_veiled(&mut session, &mut peer));
+
+    // Black is still on every screen, as the locker has not drawn.
+    sleeping(&mut session, &mut peer, true);
+    assert!(said_veiled(&mut session, &mut peer));
+    assert_eq!(session.draw().at(50, 50), BLACK);
+}
+
+#[test]
+fn a_sleep_put_off_before_the_locker_was_covered_is_covered_anew() {
+    let mut session = Session::new();
+    let (_locker, _lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    // Put off by logind before any frame of black was shown.
+    sleeping(&mut session, &mut peer, true);
+    sleeping(&mut session, &mut peer, false);
+    sleeping(&mut session, &mut peer, true);
+    assert!(
+        !said_veiled(&mut session, &mut peer),
+        "what the locker drew is still on the screen"
+    );
+    show_frame(&mut session);
+    assert!(said_veiled(&mut session, &mut peer));
+}
+
+#[test]
+fn with_every_screen_off_the_locker_is_covered_without_a_frame_being_drawn() {
+    let config = "idle: { screen_off: 60 }\n";
+    let mut session = Session::with_config(&[("config.yaml", config)]);
+    let (_locker, _lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    session.advance(Duration::from_secs(61));
+    session.compositor_mut().screens_turned_off();
+    sleeping(&mut session, &mut peer, true);
+    assert!(said_veiled(&mut session, &mut peer));
+    // Back on, the first frame is drawn covered.
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 1.0, y: 1.0 }, 0);
+    session.step();
+    assert_eq!(session.draw().at(50, 50), BLACK);
+}
+
+#[test]
+fn a_session_not_locked_is_not_covered_as_the_machine_sleeps() {
+    let (mut session, _app) = busy();
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    assert_eq!(session.draw().at(50, 50), RED);
+    assert!(!said_veiled(&mut session, &mut peer));
+
+    // Nor once it is locked after.
+    let (mut locker, lock, _surface) = lock(&mut session);
+    assert_eq!(session.draw().at(50, 50), GREEN);
+    assert!(!said_veiled(&mut session, &mut peer));
+
+    // Covered, it is uncovered with the lock.
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    assert!(said_veiled(&mut session, &mut peer));
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    assert!(!said_veiled(&mut session, &mut peer));
+    assert_eq!(session.draw().at(50, 50), RED);
 }

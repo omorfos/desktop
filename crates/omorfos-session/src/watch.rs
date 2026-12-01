@@ -45,6 +45,9 @@ pub(crate) enum Heard {
     LockAsked,
     /// Whether the session is locked, as the compositor says.
     Locked(bool),
+    /// Whether what the locker shows is covered on every screen, as the
+    /// compositor says.
+    Veiled(bool),
 }
 
 /// What is to be done about what was heard.
@@ -52,6 +55,9 @@ pub(crate) enum Heard {
 pub(crate) enum Do {
     /// Ask the compositor to lock the session.
     Lock,
+    /// Tell the compositor that the machine is about to sleep, for it to
+    /// cover what the locker shows.
+    Veil,
     /// Let the machine sleep: once the session is locked, or once nothing
     /// will lock it, or once logind would not wait any longer.
     LetSleep {
@@ -59,8 +65,9 @@ pub(crate) enum Do {
         /// was to have been locked, and was not in time.
         warn: bool,
     },
-    /// Hold the next sleep back until it is let go.
-    Hold,
+    /// Tell the compositor that the machine has woken, and hold the next
+    /// sleep back until it is let go.
+    Wake,
 }
 
 /// What is known, and what is being waited for.
@@ -70,6 +77,8 @@ pub(crate) struct Watch {
     delay: Duration,
     /// Whether the session is locked.
     locked: bool,
+    /// Whether what the locker shows is covered.
+    veiled: bool,
     /// When the compositor was last asked to lock, until it has.
     asked: Option<Instant>,
     /// While the machine waits to sleep, when it is let go whatever
@@ -84,6 +93,7 @@ impl Watch {
         Self {
             delay,
             locked: false,
+            veiled: false,
             asked: None,
             sleeping: None,
         }
@@ -93,13 +103,27 @@ impl Watch {
     pub(crate) fn heard(&mut self, heard: Heard, now: Instant) -> Option<Do> {
         match heard {
             Heard::Locked(locked) => {
-                self.locked = locked;
+                let was = std::mem::replace(&mut self.locked, locked);
                 // The locker asked for has come.
                 self.asked = self.asked.filter(|_| !locked);
-                let waiting = self.sleeping.take_if(|_| locked);
+                // Locked as the machine waits to sleep, what the locker
+                // first drew is covered before it is let go: asked once,
+                // however often the compositor says it is locked.
+                let now_locked = locked && !was;
+                self.sleeping.filter(|_| now_locked).map(|_| Do::Veil)
+            }
+            Heard::Veiled(veiled) => {
+                self.veiled = veiled;
+                let waiting = self.sleeping.take_if(|_| veiled);
                 waiting.map(|_| Do::LetSleep { warn: false })
             }
-            Heard::Sleeping(true) if self.locked => Some(Do::LetSleep { warn: false }),
+            Heard::Sleeping(true) if self.locked && self.veiled => {
+                Some(Do::LetSleep { warn: false })
+            }
+            Heard::Sleeping(true) if self.locked => {
+                self.sleeping = Some(now + self.delay);
+                Some(Do::Veil)
+            }
             Heard::Sleeping(true) => {
                 self.sleeping = Some(now + self.delay);
                 self.lock(now)
@@ -108,7 +132,7 @@ impl Watch {
             // waited. What held it then holds nothing now.
             Heard::Sleeping(false) => {
                 self.sleeping = None;
-                Some(Do::Hold)
+                Some(Do::Wake)
             }
             Heard::LockAsked => self.lock(now),
         }
@@ -119,17 +143,20 @@ impl Watch {
         self.sleeping
     }
 
-    /// What to do once [`Self::due`] has come with nothing heard.
+    /// What to do once [`Self::due`] has come with nothing heard: it is
+    /// said that the machine slept unlocked, unless it was locked and only
+    /// the locker not yet covered.
     pub(crate) const fn waited(&mut self) -> Option<Do> {
         match self.sleeping.take() {
-            Some(_) => Some(Do::LetSleep { warn: true }),
+            Some(_) => Some(Do::LetSleep { warn: !self.locked }),
             None => None,
         }
     }
 
     /// What to do once the compositor has said that nothing will lock the
-    /// session, since none is set to: the user is told so by the
-    /// compositor, and the machine is not kept awake for it.
+    /// session, since none is set to, or that it will not cover the
+    /// locker, being too old to: the user is told of the first by the
+    /// compositor, and the machine is not kept awake for either.
     pub(crate) fn refused(&mut self) -> Option<Do> {
         self.asked = None;
         let waiting = self.sleeping.take();
@@ -208,8 +235,9 @@ pub fn watch(places: &Places) -> Result<(), Failure> {
         };
         while let Some(action) = done.take() {
             done = match action {
-                Do::Lock if ask_to_lock(compositor) => None,
-                Do::Lock => watch.refused(),
+                Do::Lock if ask(compositor, &lock()) => None,
+                Do::Veil if ask(compositor, &Request::Sleeping { sleeping: true }) => None,
+                Do::Lock | Do::Veil => watch.refused(),
                 Do::LetSleep { warn: warned } => {
                     drop(held.take());
                     if warned {
@@ -220,7 +248,10 @@ pub fn watch(places: &Places) -> Result<(), Failure> {
                 // As at the start: a logind too busy to hold sleep back
                 // ends this, to be started again and hold it then, rather
                 // than the next sleep coming before the lock.
-                Do::Hold => {
+                Do::Wake => {
+                    // A compositor too old to have covered the locker has
+                    // nothing to show again.
+                    ask(compositor, &Request::Sleeping { sleeping: false });
                     held = Some(inhibit(&bus)?);
                     None
                 }
@@ -324,21 +355,27 @@ fn ended(mut news: Client) {
 fn follow(mut news: Client, tell: &Sender<Told>) {
     while let Some(state) = news.receive().ok().and_then(Reply::into_state) {
         let _ = tell.send(Ok(Heard::Locked(state.locked)));
+        let _ = tell.send(Ok(Heard::Veiled(state.veiled)));
     }
     let _ = tell.send(Err(Ok(())));
 }
 
-/// Asks the compositor to lock the session, with the locker its
-/// configuration names, and says whether it was asked: whether it did
-/// not refuse because none is named. One that could not be asked at all
-/// may still lock, and is waited for.
-fn ask_to_lock(compositor: &Path) -> bool {
-    let lock = Request::Perform {
+/// What asks the compositor to lock the session, with the locker its
+/// configuration names.
+fn lock() -> Request {
+    Request::Perform {
         action: serde_json::Value::from("lock"),
-    };
+    }
+}
+
+/// Asks the compositor `asked`, and says whether it did not refuse: to
+/// lock, because no locker is named, or to cover the locker, because it is
+/// too old to know how. One that could not be asked at all may still do
+/// it, and is waited for.
+fn ask(compositor: &Path, asked: &Request) -> bool {
     let connected = Client::connect(compositor);
     let answer =
-        connected.and_then(|mut client| client.send(&lock).and_then(|()| client.receive()));
+        connected.and_then(|mut client| client.send(asked).and_then(|()| client.receive()));
     !matches!(answer, Ok(Reply::Error { .. }))
 }
 
@@ -377,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn sleep_is_held_back_until_the_session_is_locked() {
+    fn sleep_is_held_back_until_the_session_is_locked_and_its_locker_covered() {
         let start = Instant::now();
         let mut watch = Watch::new(DELAY);
         assert_eq!(watch.heard(Heard::Locked(false), start), None);
@@ -385,26 +422,70 @@ mod tests {
         assert_eq!(watch.due(), Some(after(start, 5)), "logind waits as long");
         let now = after(start, 1);
         assert_eq!(watch.heard(Heard::Locked(false), now), None, "not yet");
-        let locked = Some(Do::LetSleep { warn: false });
-        assert_eq!(watch.heard(Heard::Locked(true), now), locked);
+        // What the locker draws first, the time among it, is not to be
+        // what the screen shows on waking.
+        assert_eq!(watch.heard(Heard::Locked(true), now), Some(Do::Veil));
+        assert_eq!(watch.heard(Heard::Locked(true), now), None, "asked once");
+        assert_eq!(watch.due(), Some(after(start, 5)), "no longer than that");
+        assert_eq!(watch.heard(Heard::Veiled(false), now), None, "not yet");
+        let veiled = Some(Do::LetSleep { warn: false });
+        assert_eq!(watch.heard(Heard::Veiled(true), now), veiled);
         assert_eq!(watch.due(), None);
         assert_eq!(watch.waited(), None, "nothing more is let go");
-        assert_eq!(watch.heard(Heard::Sleeping(false), now), Some(Do::Hold));
+        assert_eq!(watch.heard(Heard::Sleeping(false), now), Some(Do::Wake));
     }
 
     #[test]
-    fn a_session_locked_already_is_let_sleep_at_once() {
+    fn a_session_locked_already_is_let_sleep_once_its_locker_is_covered() {
         let start = Instant::now();
         let mut watch = Watch::new(DELAY);
         assert_eq!(watch.heard(Heard::Locked(true), start), None);
-        let heard = watch.heard(Heard::Sleeping(true), start);
-        assert_eq!(heard, Some(Do::LetSleep { warn: false }));
-        assert_eq!(watch.due(), None);
+        assert_eq!(watch.heard(Heard::Sleeping(true), start), Some(Do::Veil));
+        assert_eq!(watch.due(), Some(after(start, 5)));
         assert_eq!(
             watch.heard(Heard::LockAsked, start),
             None,
             "nor locked again"
         );
+        let veiled = watch.heard(Heard::Veiled(true), after(start, 1));
+        assert_eq!(veiled, Some(Do::LetSleep { warn: false }));
+        assert_eq!(watch.due(), None);
+    }
+
+    #[test]
+    fn a_locked_session_whose_locker_is_not_covered_in_time_is_let_sleep_without_a_warning() {
+        let start = Instant::now();
+        let mut watch = Watch::new(DELAY);
+        watch.heard(Heard::Locked(true), start);
+        assert_eq!(watch.heard(Heard::Sleeping(true), start), Some(Do::Veil));
+        // Locked it is, whatever the screen shows on waking.
+        assert_eq!(watch.waited(), Some(Do::LetSleep { warn: false }));
+        assert_eq!(watch.heard(Heard::Veiled(true), start), None, "let go");
+    }
+
+    #[test]
+    fn a_locker_covered_already_is_let_sleep_at_once() {
+        let start = Instant::now();
+        let mut watch = Watch::new(DELAY);
+        watch.heard(Heard::Locked(true), start);
+        assert_eq!(
+            watch.heard(Heard::Veiled(true), start),
+            None,
+            "not sleeping"
+        );
+        let heard = watch.heard(Heard::Sleeping(true), start);
+        assert_eq!(heard, Some(Do::LetSleep { warn: false }));
+        assert_eq!(watch.due(), None);
+    }
+
+    #[test]
+    fn a_compositor_that_will_not_cover_the_locker_lets_the_machine_sleep_at_once() {
+        let start = Instant::now();
+        let mut watch = Watch::new(DELAY);
+        watch.heard(Heard::Locked(true), start);
+        assert_eq!(watch.heard(Heard::Sleeping(true), start), Some(Do::Veil));
+        assert_eq!(watch.refused(), Some(Do::LetSleep { warn: false }));
+        assert_eq!(watch.due(), None);
     }
 
     #[test]
@@ -416,7 +497,7 @@ mod tests {
         assert_eq!(watch.due(), None);
         // Woken, and locked only now: nothing is waiting to be let go.
         let now = after(start, 30);
-        assert_eq!(watch.heard(Heard::Sleeping(false), now), Some(Do::Hold));
+        assert_eq!(watch.heard(Heard::Sleeping(false), now), Some(Do::Wake));
         assert_eq!(watch.heard(Heard::Locked(true), now), None);
     }
 
@@ -437,7 +518,7 @@ mod tests {
         let start = Instant::now();
         let mut watch = Watch::new(DELAY);
         watch.heard(Heard::Sleeping(true), start);
-        assert_eq!(watch.heard(Heard::Sleeping(false), start), Some(Do::Hold));
+        assert_eq!(watch.heard(Heard::Sleeping(false), start), Some(Do::Wake));
         assert_eq!(watch.due(), None);
     }
 
@@ -497,6 +578,10 @@ mod tests {
 
     /// What is asked of the compositor to lock the session.
     const LOCK: &str = r#"{"perform":{"action":"lock"}}"#;
+    /// What the compositor is told as the machine is about to sleep, and
+    /// once it has woken.
+    const SLEEPING: &str = r#"{"sleeping":{"sleeping":true}}"#;
+    const WOKEN: &str = r#"{"sleeping":{"sleeping":false}}"#;
 
     #[test]
     fn before_the_machine_sleeps_the_session_is_locked_and_then_let_sleep() {
@@ -511,11 +596,17 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(logind.holds(), [true], "held back while it locks");
         compositor.locked(true);
+        eventually(|| *compositor.asked.lock().unwrap() == [LOCK, SLEEPING]);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(logind.holds(), [true], "and while the locker is covered");
+        compositor.veiled();
         eventually(|| logind.holds() == [false]);
 
-        // Woken, the next sleep is held back too.
+        // Woken, the compositor is told, and the next sleep is held back.
         logind.sleeping(false);
         eventually(|| logind.holds() == [false, true]);
+        let asked = compositor.asked.lock().unwrap().clone();
+        assert_eq!(asked, [LOCK, SLEEPING, WOKEN]);
         compositor.end();
         assert_eq!(running.join().unwrap(), "ended", "with the compositor");
     }
@@ -528,7 +619,7 @@ mod tests {
         let running = watching(places(&daemon, &compositor), &logind, &compositor);
         logind.sleeping(true);
         eventually(|| *compositor.asked.lock().unwrap() == [LOCK]);
-        compositor.locked(true);
+        compositor.veiled();
         eventually(|| logind.holds() == [false]);
 
         // Too busy at waking to hold the next sleep back: else the next
@@ -572,6 +663,25 @@ mod tests {
         // wait no longer warns that the machine slept unlocked.
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!(*shown.lock().unwrap(), [], "not waited for");
+    }
+
+    #[test]
+    fn a_compositor_too_old_to_cover_the_locker_lets_a_locked_machine_sleep_at_once() {
+        let daemon = Daemon::start();
+        let logind = stand_in::logind_waiting(&daemon, Duration::from_secs(60));
+        let (_service, shown) = stand_in::notifications(&daemon);
+        let compositor = Compositor::start();
+        let _running = watching(places(&daemon, &compositor), &logind, &compositor);
+        logind.sleeping(true);
+        eventually(|| *compositor.asked.lock().unwrap() == [LOCK]);
+        // Locked, and asked to cover the locker, it answers as one that
+        // does not know the request.
+        compositor.refuse();
+        compositor.locked(true);
+        eventually(|| logind.holds() == [false]);
+        assert_eq!(*compositor.asked.lock().unwrap(), [LOCK, SLEEPING]);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(*shown.lock().unwrap(), [], "it slept locked");
     }
 
     #[test]
