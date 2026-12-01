@@ -626,6 +626,11 @@ const LEFT_SIDE: i32 = 60;
 /// as on a screen this short it goes without its mark (ADR 123).
 const HEAD: std::ops::Range<usize> = 24..146;
 
+/// How tall the line at "About"'s foot is on a short screen, in units: on a
+/// card 296 wide it takes two lines of 20, under its hairline and padding
+/// of 10 (finding 2 of the review of the three cards).
+const FOOT: i32 = 50;
+
 #[test]
 fn what_about_lists_is_set_apart_from_its_head_and_its_foot_as_it_scrolls() {
     let mut session = short(&[]);
@@ -634,10 +639,11 @@ fn what_about_lists_is_set_apart_from_its_head_and_its_foot_as_it_scrolls() {
     let screen = session.draw();
     // In pixels, at twice the scale: under the head, which is its two lines
     // on a screen this short, 12 + 21 + 40 units down, and over the
-    // hairline over its foot, 12 + 21 + 30 units up from the screen's foot,
-    // 16 units each with nothing in them but the ground (ADR 123).
+    // hairline over its foot, 12 + 21 + 50 units up from the screen's foot,
+    // its line in two lines on a card this narrow, 16 units each with
+    // nothing in them but the ground (ADR 123).
     let under = 2 * (12 + 21 + 40)..2 * (12 + 21 + 40 + 16);
-    let over = 2 * (HEIGHT / 2 - 12 - 21 - 30 - 16)..2 * (HEIGHT / 2 - 12 - 21 - 30);
+    let over = 2 * (HEIGHT / 2 - 12 - 21 - FOOT - 16)..2 * (HEIGHT / 2 - 12 - 21 - FOOT);
     let across = 2 * (12 + 21)..WIDTH - 2 * (12 + 21);
     for (rows, what) in [(under, "under its head"), (over, "over its foot")] {
         let rows = rows.flat_map(|y| across.clone().map(move |x| (x, y)));
@@ -661,13 +667,13 @@ fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
     session.settle();
     about(&mut session);
     // In pixels, at twice the scale: the window of what it lists from 12 +
-    // 21 + 40 + 16 units down to 12 + 21 + 30 + 16 up from the screen's
+    // 21 + 40 + 16 units down to 12 + 21 + FOOT + 16 up from the screen's
     // foot, its first row and its last, in the middle across, where the
     // shade is whole, a glow round the middle of its edge.
     let x = WIDTH / 2;
     let (top, foot) = (
         2 * (12 + 21 + 40 + 16),
-        2 * (HEIGHT / 2 - 12 - 21 - 30 - 16) - 1,
+        2 * (HEIGHT / 2 - 12 - 21 - FOOT - 16) - 1,
     );
     let red = |session: &mut Session, y| (session.draw().at(x, y) >> 16) & 0xff;
     let bare = (BARE >> 16) & 0xff;
@@ -1060,13 +1066,14 @@ fn what_about_says_at_its_foot_is_at_its_left_under_a_hairline_from_edge_to_edge
 #[test]
 fn an_arrow_scrolls_about_by_a_line_as_tall_as_its_words_make_it() {
     // A line is 20 units at the built-in size, and 36 at 22pt (ADR 123):
-    // on a screen 240 units tall, where at 22pt "About" goes without its
-    // mark, which would leave no room to list anything.
-    for (font, line) in [("", 20.0), ("font-size: 22pt;", 36.0)] {
+    // on a screen 240 units tall, and at 22pt on one 480 tall, as on one
+    // 240 tall the line at its foot, held whole, leaves no room to list.
+    for (font, line, scale) in [("", 20.0, 2), ("font-size: 22pt;", 36.0, 1)] {
         let theme = format!("dialog.about {{ backdrop-filter: none; box-shadow: none; {font} }}\n");
+        let config = format!("output: {{ scale: {scale} }}\n");
         let files = [
             ("theme.css", theme.as_str()),
-            ("config.yaml", "output: { scale: 2 }\n"),
+            ("config.yaml", config.as_str()),
         ];
         let mut session = Session::with_config(&files);
         about(&mut session);

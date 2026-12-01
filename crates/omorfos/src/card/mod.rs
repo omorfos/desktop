@@ -236,7 +236,9 @@ impl About {
         // As much of it as there is room for on the screen, within the
         // margins, which is all of it on most screens.
         let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
-        let fits = |head: &cards::Head<'_>| tallest.saturating_sub(cards::about_head(theme, head));
+        let foot = cards::about_foot_tall((text, words), (theme, named), width);
+        let fits =
+            |head: &cards::Head<'_>| tallest.saturating_sub(cards::about_head(theme, head, foot));
         let mut still = None;
         let mut cuts = Vec::new();
         let (list, head, copy, keys) = match content {

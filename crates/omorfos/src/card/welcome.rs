@@ -216,6 +216,8 @@ pub(crate) struct Card {
     /// The scheme in use.
     scheme: SchemeChoice,
     focus: Focus,
+    /// What it has measured of its words, for its layout to hold them.
+    fit: Fit,
     /// What is ringed: what has the keyboard, once a key has moved it
     /// since the pointer was last pressed, as the pointer has no need of
     /// the ring (finding 7 of the review of 1 December 2026); walked by Tab
@@ -236,6 +238,48 @@ pub(crate) struct Card {
 }
 
 /// Where the card's parts are, under a theme.
+/// What the card has measured of its words, for its layout to hold them
+/// (finding 2 of the review of the three cards): how wide Skip, Back and
+/// Next are, and how many lines the line at its foot takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Fit {
+    skip: u32,
+    back: u32,
+    next: u32,
+    lines: u32,
+}
+
+impl Default for Fit {
+    /// As wide as they are at the theme's size, on one line.
+    fn default() -> Self {
+        Self {
+            skip: SKIP,
+            back: BUTTON,
+            next: BUTTON,
+            lines: 1,
+        }
+    }
+}
+
+/// How wide a button of the card is to be to hold `label` in whichever of
+/// its states it is widest in, and no narrower than `least`.
+fn button_wide(text: &mut Text, theme: &Theme, (label, least): (&str, u32)) -> u32 {
+    let states = [
+        States::NONE,
+        States::NONE.with(State::Active),
+        States::NONE.with(State::Focused),
+        States::NONE.with(State::Active).with(State::Focused),
+    ];
+    let widths = states.map(|states| {
+        let (style, font) = omorfos_ui::button_look(theme, states);
+        let wide = text
+            .measure(label, font)
+            .saturating_add(style.inset().across());
+        style.fit(wide)
+    });
+    widths.into_iter().fold(least, u32::max)
+}
+
 struct Layout {
     whole: Area,
     /// The heading of a step.
@@ -260,7 +304,15 @@ struct Layout {
 }
 
 impl Layout {
+    /// It with what was measured by default, as at the theme's size in
+    /// English.
+    #[cfg(test)]
     fn new(theme: &Theme) -> Self {
+        Self::fitted(theme, Fit::default())
+    }
+
+    /// It under `theme`, holding what `fit` says its words need.
+    fn fitted(theme: &Theme, fit: Fit) -> Self {
         // Drawn as the cards are (ADR 126): a row as tall as one of the card
         // of the keys, with its keys, or taller where its text needs it, as
         // at twice the size (ADR 123); half of it holds a line, as under
@@ -300,32 +352,24 @@ impl Layout {
         let hairline = dotted + 2 * DOT + GAP;
         let line = theme.style(Part::AboutLegend, States::NONE);
         let foot = hairline + line.inset().top;
-        let (wide, tall) = (
-            BUTTON,
-            // As tall as the line of a button's words, in whichever state
-            // is tallest, as with the keyboard on it.
-            theme.tallest(Part::QuestionButton, |states| {
-                theme.font(Part::QuestionButton, states).line()
-            }),
-        );
-        let next = (
-            left.saturating_add_unsigned(room - wide),
-            at(foot),
-            wide,
-            tall,
-        );
-        let back = (
-            left.saturating_add_unsigned(room - 2 * wide - GAP),
-            at(foot),
-            wide,
-            tall,
-        );
+        // As tall as the line of a button's words, in whichever state is
+        // tallest, as with the keyboard on it.
+        let tall = theme.tallest(Part::QuestionButton, |states| {
+            theme.font(Part::QuestionButton, states).line()
+        });
+        // From the right: Next, Back and Skip, each as wide as its words.
+        let from = |right: u32| left.saturating_add_unsigned(room.saturating_sub(right));
+        let next = (from(fit.next), at(foot), fit.next, tall);
+        let back = (from(fit.next + GAP + fit.back), at(foot), fit.back, tall);
         let skip = (
-            left.saturating_add_unsigned(room - 2 * wide - SKIP - 2 * GAP),
+            from(fit.next + fit.back + fit.skip + 2 * GAP),
             at(foot),
-            SKIP,
+            fit.skip,
             tall,
         );
+        // The foot as tall as the buttons, or as the line's lines.
+        let lines = omorfos_ui::legend::tall(theme, 0, fit.lines) - line.inset().down();
+        let tall = tall.max(lines);
         let edge = card.border.left.width;
         let across = WIDTH.saturating_sub(edge + card.border.right.width);
         let legend = (
@@ -421,6 +465,7 @@ impl Card {
             step: 0,
             scheme,
             drawn_in: Scheme::Dark,
+            fit: Fit::default(),
             focus: Focus::Next,
             walk: Walk::default(),
             hovered: None,
@@ -603,7 +648,7 @@ impl Card {
     /// What is at `x`, `y` on the card at this step, if anything a click
     /// means something on.
     fn at(&self, x: i32, y: i32, theme: &Theme) -> Option<Focus> {
-        let mut areas = self.areas(&Layout::new(theme));
+        let mut areas = self.areas(&Layout::fitted(theme, self.fit));
         areas.push((Focus::Close, self.close(theme).0));
         let found = areas.into_iter().find(|(_, area)| inside(*area, (x, y)));
         found.map(|(focus, _)| focus)
@@ -673,6 +718,44 @@ impl Card {
         }
     }
 
+    /// Measures its words under `theme`, for its layout to hold them: its
+    /// buttons first, then the line at its foot in the room they leave;
+    /// whether that changed it.
+    pub(crate) fn measure(&mut self, text: &mut Text, theme: &Theme) -> bool {
+        let said = &self.said;
+        let next = button_wide(text, theme, (&said.next, BUTTON));
+        let buttons = Fit {
+            skip: button_wide(text, theme, (&said.skip, SKIP)),
+            back: button_wide(text, theme, (&said.back, BUTTON)),
+            next: button_wide(text, theme, (&said.finish, next)),
+            lines: 1,
+        };
+        let (_, room) = Layout::fitted(theme, buttons).legend;
+        let lines = omorfos_ui::legend::lines(text, theme, &self.put_away(), room);
+        let fit = Fit { lines, ..buttons };
+        let changed = fit != self.fit;
+        self.fit = fit;
+        changed
+    }
+
+    /// What the line at its foot says: how it is put away, Escape drawn as a
+    /// key where keys are drawn by their signs.
+    fn put_away(&self) -> omorfos_ui::legend::Said {
+        let escape = omorfos_ui::legend::ESCAPE;
+        match self.named {
+            KeyNames::Words => omorfos_ui::legend::Said {
+                before: self.said.put_away_named.clone(),
+                key: None,
+                after: String::new(),
+            },
+            KeyNames::Signs => omorfos_ui::legend::Said {
+                before: self.said.put_away.0.clone(),
+                key: Some(escape.0),
+                after: self.said.put_away.1.clone(),
+            },
+        }
+    }
+
     /// Draws it in `scheme`, its mark with it, as the scheme in use
     /// changes while it is shown; whether that changed it.
     pub(crate) fn draw_in(&mut self, scheme: Scheme) -> bool {
@@ -714,7 +797,7 @@ impl Card {
         theme: &Theme,
         scale: Scale,
     ) -> Canvas {
-        let layout = Layout::new(theme);
+        let layout = Layout::fitted(theme, self.fit);
         let (_, _, width, height) = layout.whole;
         let mut canvas = Canvas::scaled(width, height, scale);
         canvas.draw_box(layout.whole, &theme.style(Part::About, States::NONE));
@@ -950,20 +1033,7 @@ impl Card {
     /// question's are; and over the foot the dots that say which step it
     /// is.
     fn paint_foot(&self, canvas: &mut Canvas, text: &mut Text, theme: &Theme, layout: &Layout) {
-        let escape = omorfos_ui::legend::ESCAPE;
-        let said = match self.named {
-            KeyNames::Words => omorfos_ui::legend::Said {
-                before: self.said.put_away_named.clone(),
-                key: None,
-                after: String::new(),
-            },
-            KeyNames::Signs => omorfos_ui::legend::Said {
-                before: self.said.put_away.0.clone(),
-                key: Some(escape.0),
-                after: self.said.put_away.1.clone(),
-            },
-        };
-        omorfos_ui::legend::paint(canvas, (text, theme), &said, layout.legend);
+        omorfos_ui::legend::paint(canvas, (text, theme), &self.put_away(), layout.legend);
         let mut button = |canvas: &mut Canvas, focus: Focus, area: Area, said: &str| {
             let states = self.states(focus).when(State::Active, focus == Focus::Next);
             let (style, font) = omorfos_ui::button_look(theme, states);
@@ -1191,6 +1261,41 @@ mod tests {
         assert!(card.draw_in(Scheme::Light), "changed");
         assert!(!card.draw_in(Scheme::Light), "in it already");
         assert_eq!((dark, at(&card)), (0xffff_0000, 0xff00_0000));
+    }
+
+    #[test]
+    fn at_twice_the_size_in_polish_its_foot_wraps_and_its_buttons_hold_their_words() {
+        // Finding 2 of the review of the three cards: "Pomiń" wider than
+        // Skip was, and the line at its foot cut.
+        let large = Theme::parse(
+            "dialog.about > legend { color: #ff00ff }\n\
+             * { font-size: 22pt }",
+        )
+        .unwrap();
+        let words =
+            omorfos_i18n::Words::in_languages(&omorfos_i18n::COMPOSITOR, &["pl".to_owned()]);
+        let mut card = Card::new(
+            crate::welcome::said(&words),
+            shown(0, 0),
+            (None, SchemeChoice::Dark),
+        );
+        let mut text = Text::new();
+        assert!(card.measure(&mut text, &large), "measured");
+        assert!(!card.measure(&mut text, &large), "the same again");
+        let layout = Layout::fitted(&large, card.fit);
+        let (wide, _) = omorfos_ui::button_size(&mut text, &large, &words.say("welcome-skip", &[]));
+        assert!(layout.skip.2 >= wide, "{} {wide}", layout.skip.2);
+        assert!(card.fit.lines >= 2, "{}", card.fit.lines);
+        // Its words on a second line, under the first.
+        let canvas = drawn(&card, &large);
+        let ((left, top, across, tall), _) = layout.legend;
+        let line = tall / card.fit.lines;
+        let second = (top.unsigned_abs() + line + 4..top.unsigned_abs() + 2 * line)
+            .any(|y| (left.unsigned_abs()..across).any(|x| canvas.at(x, y) == 0xffff_00ff));
+        assert!(second, "a second line");
+        // Its buttons inside the card, in order, apart.
+        assert!(layout.skip.0 + layout.skip.2.cast_signed() < layout.back.0);
+        assert!(layout.back.0 + layout.back.2.cast_signed() < layout.next.0);
     }
 
     #[test]
