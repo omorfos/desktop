@@ -154,9 +154,9 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBdialog.about > detail\fR
 .PP
-\fBdialog.about > button\fR: \fB:hover\fR, \fB:state(copied)\fR, \fB:focus\fR
+\fBdialog.about > button\fR: \fB:hover\fR, \fB:state(copied)\fR, \fB:focus\fR, \fB:active\fR
 .PP
-\fBdialog.about > button.close\fR: \fB:hover\fR, \fB:focus\fR
+\fBdialog.about > button.close\fR: \fB:hover\fR, \fB:focus\fR, \fB:active\fR
 .PP
 \fBdialog.about > legend\fR
 .PP
@@ -252,6 +252,7 @@ Every element there is:
   /* The bead that closes a card, on its glass: in the light scheme, the
    * colour of danger, which is seen there. */
   \-\-close\-on\-glass: var(\-\-close);
+  \-\-close\-pressed: #d64a57; /* the one that closes a card, held */
   \-\-minimize: #fde047;
   \-\-maximize: #a3e635;
   \-\-on\-button: #0c1226;      /* the sign on one */
@@ -1052,6 +1053,14 @@ dialog.about > button.close:focus {
   outline: 2px solid var(\-\-accent);
   outline\-offset: 2px;
 }
+/* A card's buttons held, as a press on them acts as it is let go there
+ * (ADR 113): Copy on the accent's tint, as a question's button is, and the
+ * one that closes in a red its cross is seen on in either scheme. */
+dialog.about > button:active {
+  background: var(\-\-accent\-tint);
+  color: var(\-\-text);
+}
+dialog.about > button.close:active { background: var(\-\-close\-pressed); }
 /* The box set into "About" that lists what is someone else's and scrolls,
  * a little darker than its glass (ADR 123). */
 dialog.about > box {

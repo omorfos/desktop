@@ -433,10 +433,12 @@ theme.css dialog.about
 theme.css dialog.about :state(closing)
 theme.css dialog.about > box
 theme.css dialog.about > button
+theme.css dialog.about > button :active
 theme.css dialog.about > button :focus
 theme.css dialog.about > button :hover
 theme.css dialog.about > button :state(copied)
 theme.css dialog.about > button.close
+theme.css dialog.about > button.close :active
 theme.css dialog.about > button.close :focus
 theme.css dialog.about > button.close :hover
 theme.css dialog.about > detail

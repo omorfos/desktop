@@ -1961,6 +1961,18 @@ mod tests {
     }
 
     #[test]
+    fn a_cards_buttons_are_drawn_pressed_while_held() {
+        let held = States::NONE.with(State::Pressed);
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let theme = Theme::parse_in("", scheme, Accent::default()).unwrap();
+            for part in [Part::AboutButton, Part::AboutClose] {
+                let ground = |states| theme.style(part, states).background;
+                assert_ne!(ground(held), ground(States::NONE), "{scheme:?} {part:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_row_of_a_card_the_keyboard_is_on_is_ringed_in_the_accent() {
         let theme = Theme::default();
         let row = |states| theme.style(Part::AboutItem, states);

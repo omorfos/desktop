@@ -79,6 +79,7 @@ it.
   /* The bead that closes a card, on its glass: in the light scheme, the
    * colour of danger, which is seen there. */
   --close-on-glass: var(--close);
+  --close-pressed: #d64a57; /* the one that closes a card, held */
   --minimize: #fde047;
   --maximize: #a3e635;
   --on-button: #0c1226;      /* the sign on one */
@@ -879,6 +880,14 @@ dialog.about > button.close:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* A card's buttons held, as a press on them acts as it is let go there
+ * (ADR 113): Copy on the accent's tint, as a question's button is, and the
+ * one that closes in a red its cross is seen on in either scheme. */
+dialog.about > button:active {
+  background: var(--accent-tint);
+  color: var(--text);
+}
+dialog.about > button.close:active { background: var(--close-pressed); }
 /* The box set into "About" that lists what is someone else's and scrolls,
  * a little darker than its glass (ADR 123). */
 dialog.about > box {
@@ -1157,8 +1166,8 @@ before what is in them.
 | `dialog.about > heading` | — |
 | `dialog.about > heading.section` | — |
 | `dialog.about > detail` | — |
-| `dialog.about > button` | `:hover`, `:state(copied)`, `:focus` |
-| `dialog.about > button.close` | `:hover`, `:focus` |
+| `dialog.about > button` | `:hover`, `:state(copied)`, `:focus`, `:active` |
+| `dialog.about > button.close` | `:hover`, `:focus`, `:active` |
 | `dialog.about > legend` | — |
 | `dialog.about > legend > kbd` | — |
 | `dialog.about > list` | `:focus` |

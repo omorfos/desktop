@@ -784,7 +784,7 @@ impl Part {
             | Self::Switcher
             | Self::About
             | Self::Moving => &const { [CLOSING] },
-            Self::MenuItem | Self::MenuKeys => {
+            Self::MenuItem | Self::MenuKeys | Self::AboutClose => {
                 &const {
                     [
                         own(State::Hovered, 1, ":hover"),
@@ -898,6 +898,7 @@ impl Part {
                         own(State::Hovered, 1, ":hover"),
                         own(State::Active, 1, ":state(copied)"),
                         own(State::Focused, 1, ":focus"),
+                        own(State::Pressed, 1, ":active"),
                     ]
                 }
             }
@@ -907,14 +908,6 @@ impl Part {
                     [
                         own(State::Hovered, 2, ":hover"),
                         own(State::Pressed, 2, ":active"),
-                    ]
-                }
-            }
-            Self::AboutClose => {
-                &const {
-                    [
-                        own(State::Hovered, 1, ":hover"),
-                        own(State::Focused, 1, ":focus"),
                     ]
                 }
             }
