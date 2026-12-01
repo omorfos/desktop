@@ -263,6 +263,8 @@ pub(crate) struct Card {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Fit {
     width: u32,
+    /// How many rows of pictures the step that shows most of them needs.
+    pictures: u32,
     skip: u32,
     back: u32,
     next: u32,
@@ -274,6 +276,7 @@ impl Default for Fit {
     fn default() -> Self {
         Self {
             width: WIDTH,
+            pictures: 1,
             skip: SKIP,
             back: BUTTON,
             next: BUTTON,
@@ -361,14 +364,18 @@ impl Layout {
             room.saturating_sub(2 * kept),
             head,
         );
-        let body = (left, at(head), room, ROWS * pitch);
-        // Why a choice was not saved, in two lines of its words.
+        // The room for a step's own: six rows of the card, or as many rows
+        // of pictures as it offers with their names, whichever is taller.
         let told = theme.font(Part::AboutDetail, States::NONE).line();
-        let problem = (left, at(head + ROWS * pitch), room, 2 * told);
+        let (_, pictured) = picture_size(room, told);
+        let step = (ROWS * pitch).max(GAP + fit.pictures * pictured);
+        let body = (left, at(head), room, step);
+        // Why a choice was not saved, in two lines of its words.
+        let problem = (left, at(head + step), room, 2 * told);
         // Under what each step shows, and why a choice was not saved, the
         // dots; under them, the line at its foot, under a hairline from
         // border to border, with its buttons at the right (ADR 123).
-        let dotted = head + ROWS * pitch + 2 * told + GAP;
+        let dotted = head + step + 2 * told + GAP;
         let dots = (left, at(dotted), room, 2 * DOT);
         let hairline = dotted + 2 * DOT + GAP;
         let line = theme.style(Part::AboutLegend, States::NONE);
@@ -435,9 +442,7 @@ impl Layout {
     /// make them, with room under each for its bar and its name.
     fn pictures(&self, count: usize) -> Vec<Area> {
         let (left, top, room, _) = self.body;
-        let cell = room.saturating_sub(GAP * (ACROSS - 1)) / ACROSS;
-        let tall = cell.saturating_sub(2 * FRAME) * 9 / 16 + 2 * FRAME;
-        let down = tall + GAP / 2 + self.told + GAP;
+        let ((cell, tall), down) = picture_size(room, self.told);
         let places = 0..u32::try_from(count).unwrap_or(0);
         places
             .map(|place| {
@@ -451,6 +456,16 @@ impl Layout {
             })
             .collect()
     }
+}
+
+/// How large each picture is, `room` across [`ACROSS`] to a row, as wide
+/// as it can be with the room between them and as tall as a screen would
+/// make it; and how far down the next row is, under its name a line of
+/// `told` tall.
+const fn picture_size(room: u32, told: u32) -> ((u32, u32), u32) {
+    let cell = room.saturating_sub(GAP * (ACROSS - 1)) / ACROSS;
+    let tall = cell.saturating_sub(2 * FRAME) * 9 / 16 + 2 * FRAME;
+    ((cell, tall), tall + GAP / 2 + told + GAP)
 }
 
 /// Whether `point` is in `area`.
@@ -768,8 +783,13 @@ impl Card {
     ) -> bool {
         let said = &self.said;
         let next = button_wide(text, theme, (&said.next, BUTTON));
+        let most = self.shown.schemes.len().max(self.shown.wallpapers.len());
+        let rows = u32::try_from(most.div_ceil(ACROSS_PLACES))
+            .unwrap_or(1)
+            .max(1);
         let buttons = Fit {
             width: WIDTH.min(across.saturating_sub(2 * margin)),
+            pictures: rows,
             skip: button_wide(text, theme, (&said.skip, SKIP)),
             back: button_wide(text, theme, (&said.back, BUTTON)),
             next: button_wide(text, theme, (&said.finish, next)),
@@ -1485,6 +1505,24 @@ mod tests {
         assert_eq!(card.key(Key::Enter), Outcome::Stay);
         assert_eq!(card.step(), Step::Keys, "nothing pressed");
         assert_eq!(card.tip(None).map(|cut| cut.on), Some(Focus::Row(0)));
+    }
+
+    #[test]
+    fn two_rows_of_wallpapers_and_their_names_stand_above_the_dots() {
+        // Five wallpapers, in two rows: the second ran over the dots and the
+        // foot, as the step had the room of six rows of text alone.
+        let theme = theme();
+        let mut five = card(5, 0);
+        five.measure(&mut Text::new(), &theme, (u32::MAX, 0));
+        let layout = Layout::fitted(&theme, five.fit);
+        let places = layout.pictures(5);
+        let (_, top, _, tall) = places[4];
+        let named = top.saturating_add_unsigned(tall + GAP / 2 + layout.told);
+        assert!(named <= layout.dots.1, "{named} {:?}", layout.dots);
+        // And no taller than one row needs, where there is one.
+        let mut one = card(3, 0);
+        one.measure(&mut Text::new(), &theme, (u32::MAX, 0));
+        assert!(Layout::fitted(&theme, one.fit).whole.3 < layout.whole.3);
     }
 
     #[test]
