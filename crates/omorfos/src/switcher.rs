@@ -263,13 +263,14 @@ pub(crate) fn held_with(state: &ModifiersState) -> Modifiers {
 }
 
 /// How the switcher is laid out under `theme`, and how tall each window's
-/// picture is in its place.
+/// picture is in its place: each place as tall as its title is in
+/// whichever state it is tallest, so that the one picked cuts none.
 fn metrics(theme: &Theme) -> (SwitcherMetrics, u32) {
     let item = theme.style(Part::SwitcherItem, States::NONE);
     let width = item.min_width.max(NARROWEST);
     let room = width.saturating_sub(item.inset().across());
     let picture = room * SHAPE.0 / SHAPE.1;
-    let title = theme.font(Part::SwitcherTitle, States::NONE).line();
+    let title = theme.most(|states| theme.font(Part::SwitcherTitle, states).line());
     let height = item.inset().down() + picture + UNDER + title;
     let metrics = SwitcherMetrics {
         item: DomainSize::new(width, height),
@@ -1430,5 +1431,17 @@ impl Compositor {
         for mapped in shown {
             told(Told::Window(&mapped.window));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_in_the_switcher_is_as_tall_as_its_title_is_in_whichever_state_it_is_tallest() {
+        let plain = metrics(&Theme::default()).0.item.height;
+        let picked = Theme::parse("switcher > item:checked > title { font-size: 30pt; }").unwrap();
+        assert!(metrics(&picked).0.item.height > plain);
     }
 }

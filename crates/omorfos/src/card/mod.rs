@@ -706,9 +706,13 @@ impl Compositor {
                 .motion
                 .style(theme, Part::AboutClose, 0, states);
             about.dress_close(style);
-            // What it lists, ringed while the keyboard is on it.
-            let states = States::NONE.when(State::Focused, keyed == Some(OnCard::List));
-            about.list.dress_ring(theme.style(Part::AboutList, states));
+            // What it lists, ringed while the keyboard is on it, and its
+            // shades and its bar in its states.
+            let listed = States::NONE.when(State::Focused, keyed == Some(OnCard::List));
+            about.list.dress_ring(theme.style(Part::AboutList, listed));
+            about
+                .list
+                .dress_shades(theme.style(Part::AboutShade, listed));
             // The row cut short the keyboard is on, ringed.
             let row = match keyed {
                 Some(OnCard::Row(index)) => about.cut_seen(index),
@@ -722,7 +726,7 @@ impl Compositor {
             let on_bar = about.list.bar_at(pointer);
             let held = self.cards.about.dragging.is_some();
             let barred = lately || about.list.at(pointer) || on_bar.is_some() || held;
-            let states = States::NONE
+            let states = listed
                 .when(State::Hovered, on_bar == Some(OnBar::Thumb))
                 .when(State::Pressed, held);
             let bar = barred.then(|| theme.style(Part::AboutScrollbar, states));

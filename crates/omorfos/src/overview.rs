@@ -286,8 +286,9 @@ struct Drawn {
     /// The button that makes a new workspace: as it is, and under the
     /// pointer.
     adds: [Painted; 2],
-    /// The button that closes a window or a workspace.
-    close: Painted,
+    /// The button that closes a window or a workspace: as it is, and on
+    /// the window picked, `thumbnail:checked`.
+    close: [Painted; 2],
     /// The border and title of the window picked, if there is one.
     picked: Option<Picked>,
 }
@@ -1335,7 +1336,8 @@ impl Compositor {
             ];
             let add = |hovered| Painted::new(&paint::overview_add(theme, strip, hovered, scale));
             let adds = [add(false), add(true)];
-            let close = Painted::new(&paint::overview_close(theme, scale));
+            let close = |states| Painted::new(&paint::overview_close(theme, states, scale));
+            let close = [close(States::NONE), close(shown)];
             let text = &mut self.text;
             let picked = wanted.map(|(window, title, size)| {
                 let ring = Painted::new(&paint::overview_window(theme, size, scale));
@@ -1420,10 +1422,12 @@ impl Compositor {
             let seen = looking.close_seen(closing);
             if seen > 0.0 {
                 let side = drawn.config.general.appearance.buttons;
-                let drawn_button =
-                    drawn
-                        .close
-                        .stretched(renderer, button(card.place, side), view, seen);
+                // On the window picked, as its ring is drawn, or going from
+                // one that was.
+                let picked = drawn.picked.as_ref();
+                let picked = picked.is_some_and(|picked| picked.window == card.window);
+                let close = &drawn.close[usize::from(picked)];
+                let drawn_button = close.stretched(renderer, button(card.place, side), view, seen);
                 elements.extend(drawn_button);
                 let glass = (close_key(closing), elements.len());
                 panes.extend(close_glass(theme, (card.place, side, view), glass, seen));
@@ -1519,7 +1523,9 @@ impl Compositor {
             if seen > 0.0 {
                 let side = drawn.config.general.appearance.buttons;
                 let placed = button(rect, side);
-                elements.extend(drawn.close.stretched(renderer, placed, view, seen));
+                // A workspace is not a thumbnail, and is in no state of one.
+                let close = &drawn.close[0];
+                elements.extend(close.stretched(renderer, placed, view, seen));
                 let glass = (close_key(closing), elements.len());
                 let theme = &drawn.config.theme;
                 panes.extend(close_glass(theme, (rect, side, view), glass, seen));

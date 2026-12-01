@@ -707,6 +707,52 @@ fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
     assert_eq!(red(&mut session, foot), bare, "none at the end");
 }
 
+#[test]
+fn the_shade_and_the_bar_of_what_about_lists_are_drawn_as_it_has_the_keyboard_or_not() {
+    let theme = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                 dialog.about > list > shade { color: #ff00ff; }\n\
+                 dialog.about > list:focus > shade { color: #00ffff; }\n\
+                 dialog.about > list > scrollbar { background: #ff00ff; }\n\
+                 dialog.about > list:focus > scrollbar { background: #00ffff; }\n\
+                 dialog.about, dialog.about > heading, dialog.about > detail,\n\
+                 dialog.about > value { color: transparent; }\n\
+                 dialog.about > item { border-top: none; }\n";
+    let mut session = short(&[]);
+    session.write_config("theme.css", theme);
+    session.settle();
+    about(&mut session);
+    // The shade at the foot of what it lists, in the middle across, as in
+    // the test of the shades.
+    let (x, foot) = (WIDTH / 2, 2 * (HEIGHT / 2 - 12 - 21 - FOOT) - 1);
+    let channel = |pixel: u32, shift: u32| pixel >> shift & 0xff;
+    let shade = session.draw().at(x, foot);
+    assert!(
+        channel(shade, 16) > channel(BARE, 16),
+        "magenta: {shade:#x}"
+    );
+    assert!(channel(shade, 8) <= channel(BARE, 8), "magenta: {shade:#x}");
+    // The keyboard on it, back round from where it is on nothing.
+    shift_tab(&mut session);
+    let shade = session.draw().at(x, foot);
+    assert!(channel(shade, 16) <= channel(BARE, 16), "cyan: {shade:#x}");
+    assert!(channel(shade, 8) > channel(BARE, 8), "cyan: {shade:#x}");
+    // Scrolled by a key, the bar shown for a moment, cyan: a step on and
+    // no further, as settling would go on to when it goes.
+    for pressed in [true, false] {
+        let code = key::DOWN;
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+    session.step();
+    let screen = session.draw();
+    let cyan = (0..HEIGHT).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+    let cyan = cyan
+        .filter(|&(x, y)| screen.at(x, y) == 0xff00_ffff)
+        .count();
+    assert!(cyan > 20, "the bar");
+}
+
 /// Where on the screen the bar that says where in what "About" lists one
 /// is, drawn magenta, is: the rows it is on.
 fn barred(session: &mut Session) -> Vec<i32> {

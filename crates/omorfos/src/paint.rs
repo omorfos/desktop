@@ -57,6 +57,8 @@ pub(crate) fn corner(
 pub(crate) struct Looks {
     /// Whether the frame has keyboard focus.
     pub(crate) focused: bool,
+    /// Whether it fills the screen, or a part of it.
+    pub(crate) fullscreen: bool,
     /// Which tab is the one being shown.
     pub(crate) active: usize,
     /// The frame: its border and how far its corners are rounded.
@@ -69,10 +71,9 @@ pub(crate) struct Looks {
 }
 
 impl Looks {
-    /// The states of a frame's tab.
-    fn tab_states(focused: bool, active: bool) -> States {
-        let states = States::NONE.when(State::Focused, focused);
-        states.when(State::Active, active)
+    /// The states of a frame's tab, its frame's among them.
+    fn tab_states(framed: States, active: bool) -> States {
+        framed.when(State::Active, active)
     }
 
     /// How the frame showing the window numbered `shown` looks, with a tab
@@ -82,8 +83,9 @@ impl Looks {
     /// three are in, by which the built-in theme has each say what it does
     /// once the pointer is among them (ADR 97). Whatever has just
     /// changed state is as far on its way as
-    /// `motion` has it. The frame and its titlebar are `:fullscreen` if
-    /// it fills the screen or a part of it. The tabs' looks are worked out
+    /// `motion` has it. The frame, and all that is in its titlebar, are
+    /// `:fullscreen` if it fills the screen or a part of it. The tabs'
+    /// looks are worked out
     /// in the room `room` has, so that a frame with as many tabs as before
     /// costs nothing to look at again.
     pub(crate) fn of_in(
@@ -99,17 +101,18 @@ impl Looks {
         let framed = states.when(State::Fullscreen, fullscreen);
         let controls = states.when(State::Hovered, hovered.is_some());
         let buttons = Button::ALL.map(|button| {
-            let own = states.when(State::Hovered, hovered == Some(button));
+            let own = framed.when(State::Hovered, hovered == Some(button));
             motion.style_in(theme, button_part(button), shown, (own, controls))
         });
         let tabs = tabs.enumerate().map(|(index, window)| {
-            let states = Self::tab_states(focused, index == active);
+            let states = Self::tab_states(framed, index == active);
             motion.style(theme, Part::Tab, window, states)
         });
         room.clear();
         room.extend(tabs);
         Self {
             focused,
+            fullscreen,
             active,
             tabs: room,
             buttons,
@@ -180,7 +183,9 @@ pub(crate) fn titlebar(
     for (index, (title, style)) in titles.iter().zip(&looks.tabs).enumerate() {
         let tab = decoration.tab(index);
         let left = tab.origin.x - bar.origin.x;
-        let tab_states = Looks::tab_states(looks.focused, index == looks.active);
+        let framed = States::NONE.when(State::Focused, looks.focused);
+        let framed = framed.when(State::Fullscreen, looks.fullscreen);
+        let tab_states = Looks::tab_states(framed, index == looks.active);
         let mut style = *style;
         // The line on a tab's left is the line between it and the tab
         // before, which the first has none of. A title alone in its
@@ -341,8 +346,11 @@ pub(crate) fn menu_panel<A: Clone>(
         // drawn round it, as far out as its padding, and moves nothing.
         let around = tall.saturating_sub(SIGN) / 2;
         let place = (left, top.saturating_add_unsigned(around), SIGN, SIGN);
+        // Its sign and its keys are in its states, and on while what it
+        // turns on and off is.
         let on = matches!(mark, Mark::Toggle(_, true));
-        let sign = theme.style(Part::MenuSign, states.when(State::Active, on));
+        let marked = states.when(State::Active, on);
+        let sign = theme.style(Part::MenuSign, marked);
         canvas.draw_box(outset(place, sign.inset()), &sign);
         let pixels = icon_pixels(SIGN, scale);
         if let Some(image) = icons.mark(mark, pixels, sign.color) {
@@ -362,8 +370,8 @@ pub(crate) fn menu_panel<A: Clone>(
             Item::Entry { keys, .. } => keys,
             _ => &[],
         };
-        let written = theme.style(Part::MenuKeys, states);
-        let keys_font = theme.font(Part::MenuKeys, states);
+        let written = theme.style(Part::MenuKeys, marked);
+        let keys_font = theme.font(Part::MenuKeys, marked);
         let room = room.saturating_sub(used + arrow);
         let keys_wide = keys_width(text, keys, keys_font);
         let apart = if keys_wide > 0 { KEYS_APART } else { 0 };
@@ -807,11 +815,11 @@ pub(crate) fn overview_add(
 pub(crate) const OVERVIEW_CLOSE: u32 = 26;
 
 /// Paints the button that closes a window or a workspace in the overview,
-/// as the theme has `overview > thumbnail > button.close`: a box filled
-/// with its background, ringed by its border, and a small cross in its
-/// colour, with room round it.
-pub(crate) fn overview_close(theme: &Theme, scale: Scale) -> Canvas {
-    let disc = theme.style(Part::OverviewClose, States::NONE);
+/// as the theme has `overview > thumbnail > button.close` in `states`: a
+/// box filled with its background, ringed by its border, and a small
+/// cross in its colour, with room round it.
+pub(crate) fn overview_close(theme: &Theme, states: States, scale: Scale) -> Canvas {
+    let disc = theme.style(Part::OverviewClose, states);
     let mut canvas = Canvas::scaled(OVERVIEW_CLOSE, OVERVIEW_CLOSE, scale);
     canvas.draw_box((0, 0, OVERVIEW_CLOSE, OVERVIEW_CLOSE), &disc);
     let ink = disc.color;
@@ -1249,6 +1257,76 @@ mod tests {
             "the hovered row is highlighted"
         );
         assert_eq!(lit.at(190, 50), argb(colors.surface), "the others are not");
+    }
+
+    #[test]
+    fn a_title_in_the_switcher_is_drawn_as_its_window_s_place_is_picked_or_not() {
+        use omorfos_core::{SwitcherItem, WindowId};
+
+        let theme = Theme::parse("switcher > item:checked > title { color: #ff0000; }").unwrap();
+        let item = |x: i32, picked| SwitcherItem {
+            window: WindowId::from_raw(1),
+            place: Rect::new(Point::new(x, 0), Size::new(160, 140)),
+            picked,
+            opacity: 1000,
+        };
+        let layout = SwitcherLayout {
+            area: Rect::new(Point::new(0, 0), Size::new(340, 140)),
+            items: vec![item(0, false), item(170, true)],
+            program: Vec::new(),
+            focus: None,
+        };
+        let shown = |title: &str| Shown {
+            title: title.to_owned(),
+            icon: None,
+            pictured: true,
+        };
+        let shown = [shown("Terminal"), shown("Terminal")];
+        let canvas = switcher(&mut Text::new(), &theme, &layout, &shown, 60, Scale::ONE);
+        let red = |columns: std::ops::Range<u32>| {
+            let place = columns.flat_map(|x| (60..140).map(move |y| (x, y)));
+            let red = |pixel: u32| pixel >> 16 & 0xff > 150 && pixel >> 8 & 0xff < 80;
+            place.filter(|(x, y)| red(canvas.at(*x, *y))).count()
+        };
+        assert_eq!(red(0..160), 0, "not picked");
+        assert!(red(170..330) > 5, "picked");
+    }
+
+    #[test]
+    fn the_keys_of_a_row_are_drawn_as_the_row_is_turned_on_or_off() {
+        use omorfos_core::MenuMetrics;
+
+        let theme = Theme::parse("menu > item:checked > kbd { color: #ff0000; }").unwrap();
+        let entry = |on| Item::Entry {
+            label: "Keep above".to_owned(),
+            action: (),
+            mark: Mark::Toggle(Sign::Pin, on),
+            keys: vec![Keycap::Text("Q".to_owned())],
+        };
+        let metrics = MenuMetrics {
+            width: 240,
+            row: 28,
+            separator: 9,
+            above: 4,
+            below: 4,
+            overlap: 0,
+        };
+        let area = Rect::new(Point::new(0, 0), Size::new(1000, 800));
+        let menu = Menu::open(
+            vec![entry(false), entry(true)],
+            Point::new(0, 0),
+            area,
+            metrics,
+        );
+        let panel = menu_panel(&mut Text::new(), &theme, &menu);
+        // Rows at 4..32 and 32..60, their keys at the end of each.
+        let red = |rows: std::ops::Range<u32>| {
+            let place = (160..236).flat_map(move |x| rows.clone().map(move |y| (x, y)));
+            let red = |pixel: u32| pixel >> 16 & 0xff > 150 && pixel >> 8 & 0xff < 80;
+            place.filter(|(x, y)| red(panel.at(*x, *y))).count()
+        };
+        assert_eq!(red(4..32), 0, "off");
+        assert!(red(32..60) > 5, "on");
     }
 
     #[test]
@@ -1742,18 +1820,67 @@ mod tests {
     }
 
     #[test]
+    fn what_is_in_a_titlebar_is_drawn_in_its_window_s_states() {
+        let theme = Theme::parse(
+            "window:fullscreen > titlebar > tab { color: #ff0000; font-size: 18pt; }\n\
+             window:fullscreen button.close { background: #00ff00; }",
+        )
+        .unwrap();
+        let looks = |fullscreen| {
+            Looks::of_in(
+                Vec::new(),
+                &theme,
+                &mut Motion::new(),
+                0,
+                0..1,
+                (0, None),
+                (true, fullscreen),
+            )
+        };
+        let red = Color::rgb(0xff, 0, 0);
+        let green = Color::rgb(0, 0xff, 0);
+        let (tiled, floating) = (looks(true), looks(false));
+        assert_eq!(tiled.tabs[0].color, red);
+        assert_eq!(tiled.buttons[0].background, green);
+        assert_ne!(floating.tabs[0].color, red);
+        assert_ne!(floating.buttons[0].background, green);
+        // Its title written in the font it has then, larger.
+        let mut text = Text::new();
+        let mut drawn = |looks: &Looks| {
+            super::titlebar(&mut text, &theme, &frame(1), &["Title"], looks, Scale::ONE)
+        };
+        let tall = |canvas: &Canvas| {
+            let inked = |y: u32| (0..400).any(|x| canvas.at(x, y) >> 16 & 0xff > 0xc0);
+            (0..28).filter(|y| inked(*y)).count()
+        };
+        let mut floating = floating;
+        floating.tabs[0].color = red;
+        assert!(tall(&drawn(&tiled)) > tall(&drawn(&floating)));
+    }
+
+    #[test]
     fn the_overview_s_close_button_takes_its_look_from_its_element() {
         let theme = Theme::parse(
             "overview > thumbnail > button.close { border: 2px solid #ff0000; \
              background: #0000ff; color: #00ff00; }",
         )
         .unwrap();
-        let canvas = overview_close(&theme, Scale::ONE);
+        let canvas = overview_close(&theme, States::NONE, Scale::ONE);
         let middle = OVERVIEW_CLOSE / 2;
         // Its ring at its edge, its ground inside it, its cross across the
         // middle.
         assert_eq!(canvas.at(middle, 0), 0xffff_0000, "the ring");
         assert_eq!(canvas.at(middle, 3), 0xff00_00ff, "the ground");
         assert_eq!(canvas.at(middle, middle), 0xff00_ff00, "the cross");
+    }
+
+    #[test]
+    fn the_overview_s_close_button_is_drawn_as_the_window_it_is_on_is_picked() {
+        let theme =
+            Theme::parse("overview > thumbnail:checked > button.close { background: #0000ff; }")
+                .unwrap();
+        let ground = |states| overview_close(&theme, states, Scale::ONE).at(OVERVIEW_CLOSE / 2, 3);
+        assert_eq!(ground(States::NONE.with(State::Active)), 0xff00_00ff);
+        assert_ne!(ground(States::NONE), 0xff00_00ff);
     }
 }

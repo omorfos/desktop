@@ -1463,6 +1463,26 @@ fn the_window_picked_has_a_button_to_close_it_which_asks_its_program() {
 }
 
 #[test]
+fn the_button_that_closes_the_window_picked_is_drawn_as_a_button_on_what_is_checked() {
+    let theme = "overview::backdrop { backdrop-filter: none; }\n\
+                 overview > thumbnail:checked > button.close { background: #00ff00; }\n";
+    let mut session = Session::with_config(&[("theme.css", theme)]);
+    let mut client = session.connect();
+    session.open(&mut client, "first", (180, 120), RED);
+    session.step();
+    open(&mut session);
+    session.settle();
+    // Inside its ring, clear of its cross.
+    let (x, y) = corner(place(&session, "first"));
+    let pixel = session.draw().at(x - 9, y);
+    let channel = |shift: u32| pixel >> shift & 0xff;
+    assert!(
+        channel(8) > 200 && channel(16) < 60 && channel(0) < 60,
+        "{pixel:#x}"
+    );
+}
+
+#[test]
 fn the_button_that_closes_comes_and_goes_as_a_menu_does_as_another_window_is_picked() {
     let theme = "overview::backdrop { backdrop-filter: none; }\n\
                  menu { transition: 100ms linear; }\n\

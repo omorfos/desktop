@@ -39,9 +39,10 @@ pub(crate) struct List {
     /// it was as that was last looked at.
     scrolled: f64,
     noted: f64,
-    /// The shades at the top and the foot of its window, painted once,
-    /// shown as far as it is scrolled from each, and how deep they are.
-    shades: (Painted, Painted, u32),
+    /// The shades at the top and the foot of its window, shown as far as it
+    /// is scrolled from each: how they look, them painted, and how deep
+    /// they are.
+    shades: (Style, Painted, Painted, u32),
     /// The bar that says where in it one is, while it is shown: how it
     /// looks, and it painted, as wide as it is and as tall as what is shown
     /// of it makes it.
@@ -52,7 +53,8 @@ pub(crate) struct List {
 
 impl List {
     /// `canvas`, shown through the window `shown` on the screen, at
-    /// `scale`, a line of it `line` tall, shaded as `theme` says.
+    /// `scale`, a line of it `line` tall, shaded as `theme` says while the
+    /// keyboard is not on it.
     pub(crate) fn new(
         theme: &Theme,
         canvas: &Canvas,
@@ -61,7 +63,10 @@ impl List {
     ) -> Self {
         Self {
             painted: Painted::new(canvas),
-            shades: shades(theme, (shown.size.width, scale)),
+            shades: shades(
+                theme.style(Part::AboutShade, States::NONE),
+                (shown.size.width, scale),
+            ),
             shown,
             scale,
             line,
@@ -190,6 +195,14 @@ impl List {
         self.ring = ring;
     }
 
+    /// Paints the shades at its edges again if they are to look otherwise,
+    /// as `style` says, as while the keyboard is on it.
+    pub(crate) fn dress_shades(&mut self, style: Style) {
+        if self.shades.0 != style {
+            self.shades = shades(style, (self.shown.size.width, self.scale));
+        }
+    }
+
     /// Paints the bar that says where in it one is again if it is to look
     /// otherwise, as `style` says, while it is to be shown and it scrolls;
     /// or takes it away.
@@ -234,7 +247,7 @@ impl List {
             bar.element(renderer, corner.to_f64(), view, opacity)
         });
         elements.extend(bar);
-        let (top, foot, depth) = &self.shades;
+        let (_, top, foot, depth) = &self.shades;
         let hidden = f64::from(self.hidden());
         let shared = omorfos_ui::scrolling::shade_share(self.scrolled, hidden, f64::from(*depth));
         let under = shown.origin.y + window.saturating_sub(*depth).cast_signed();
@@ -290,12 +303,11 @@ pub(crate) fn seen(
 }
 
 /// The shades at the top and the foot of a card's list `width` across, at
-/// `scale`, as the theme's `dialog.about > list > shade` has them: a glow
-/// of its colour round the middle of each edge, as deep as its height; and
-/// that height.
-fn shades(theme: &Theme, (width, scale): (u32, Scale)) -> (Painted, Painted, u32) {
-    let style = theme.style(Part::AboutShade, States::NONE);
+/// `scale`, as `style`, the theme's `dialog.about > list > shade`, has
+/// them: a glow of its colour round the middle of each edge, as deep as its
+/// height; and that height.
+fn shades(style: Style, (width, scale): (u32, Scale)) -> (Style, Painted, Painted, u32) {
     let depth = style.height;
     let (top, foot) = omorfos_ui::scrolling::shade(width, depth, style.color, scale);
-    (Painted::new(&top), Painted::new(&foot), depth)
+    (style, Painted::new(&top), Painted::new(&foot), depth)
 }
