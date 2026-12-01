@@ -2930,7 +2930,14 @@ Security:
 - [ ] Low: smaller things written more than once
       ([finding 17](reviews/2026-11-16-the-whole-tree.md#17-smaller-things-written-more-than-once)).
 - [ ] Low: every window placed again each turn
-      ([finding 30](reviews/2026-11-16-the-whole-tree.md#30-every-window-is-placed-in-smithays-space-again-on-every-turn)).
+      ([finding 30](reviews/2026-11-16-the-whole-tree.md#30-every-window-is-placed-in-smithays-space-again-on-every-turn)):
+      the windows are mapped into the space again only when it does not
+      hold them as shown (0991b79c). Left (#288): with tiles shown, the
+      lines between them are collected each turn, twice, by
+      `Desktop::lines`, which makes a list, and `cut` under it another;
+      a quiet turn with two windows tiled made 30 allocations on
+      1 December 2026, where two floating made 21. The lines to be kept
+      with the layout, and a quiet test with tiles to hold the count.
 - [ ] Low: smaller things in the helpers and services
       ([finding 6 of what was not looked at](reviews/2026-11-16-what-the-first-review-did-not-look-at.md#6-smaller-things)).
 - [x] Whether a program in a sandbox is told when the user is away at all
