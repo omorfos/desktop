@@ -18,18 +18,13 @@ use crate::compositor::{Compositor, Element, NOTICE_MARGIN, Painted, View, logic
 use crate::glass::{self, Pane};
 use crate::shadows::Shadowing;
 
-/// The welcome card, while it is asked for: the card, which keeps its step
-/// and its choices while it is shown, and the wallpapers it offers; and it
-/// painted.
+/// The welcome card: open, while it is asked for, and painted; and what
+/// outlives it.
 #[derive(Debug, Default)]
 pub(crate) struct WelcomeCard {
-    /// Where the pointer was when it was asked for, while it is to be
-    /// shown, on the screen that was there.
-    pub(crate) asked: Option<Point<f64, Logical>>,
-    card: Option<(Card, crate::welcome::Offered)>,
+    /// The card, while it is asked for.
+    pub(crate) open: Option<Open>,
     pub(crate) shown: Option<Welcomed>,
-    /// Whether it is to be painted again, as what is on it has changed.
-    stale: bool,
     /// Whether the press that put it away, beside it, is still held, so
     /// that letting it go reaches no window either.
     pub(crate) put_away_by: bool,
@@ -37,6 +32,20 @@ pub(crate) struct WelcomeCard {
     /// state directory, once a backend has said where that is: then it is
     /// not shown at a login again (ADR 126).
     pub(crate) marked: Option<PathBuf>,
+}
+
+/// The welcome card while it is asked for: where, the card, which keeps
+/// its step and its choices while it is shown, and the wallpapers it
+/// offers.
+#[derive(Debug)]
+pub(crate) struct Open {
+    /// Where the pointer was when it was asked for: it is shown on the
+    /// screen there.
+    at: Point<f64, Logical>,
+    card: Card,
+    offered: crate::welcome::Offered,
+    /// Whether it is to be painted again, as what is on it has changed.
+    stale: bool,
 }
 
 /// The welcome card painted: where it is, and as what.
@@ -80,13 +89,14 @@ impl Welcomed {
     }
 }
 
-/// What a key is to the card, with no modifier held but Shift with Tab.
-fn key_of(keysym: Keysym) -> Option<Key> {
+/// What a key is to the card: Tab back round it with Shift held, as
+/// `shifted` says.
+fn key_of(keysym: Keysym, shifted: bool) -> Option<Key> {
     match keysym {
         Keysym::Escape => Some(Key::Escape),
         Keysym::Return | Keysym::KP_Enter | Keysym::space => Some(Key::Enter),
-        Keysym::Tab => Some(Key::Next),
-        Keysym::ISO_Left_Tab => Some(Key::Back),
+        Keysym::Tab if !shifted => Some(Key::Next),
+        Keysym::Tab | Keysym::ISO_Left_Tab => Some(Key::Back),
         Keysym::Left | Keysym::KP_Left => Some(Key::Left),
         Keysym::Right | Keysym::KP_Right => Some(Key::Right),
         Keysym::Up | Keysym::KP_Up => Some(Key::Up),
@@ -96,72 +106,62 @@ fn key_of(keysym: Keysym) -> Option<Key> {
 }
 
 impl Compositor {
-    /// Shows the welcome card in the middle of the screen the pointer is
-    /// on, unless the session is locked; asked for while it is shown, it
-    /// stays, so that a step half done is not lost.
+    /// Shows the welcome card, made from what is offered now, in the middle
+    /// of the screen the pointer is on, unless the session is locked; asked
+    /// for while it is shown, it stays, so that a step half done is not
+    /// lost.
     pub(crate) fn show_welcome(&mut self) {
-        if self.is_locked() || self.cards.welcome.asked.is_some() {
+        if self.is_locked() || self.cards.welcome.open.is_some() {
             return;
         }
-        self.cards.welcome.asked = Some(self.pointer_location);
-        self.cards.welcome.card = None;
+        let config = self.store.current();
+        let (config_dirs, data) = &self.applications_places();
+        let locales = self.called.locales();
+        let places = ((config_dirs.as_slice(), data.as_slice()), locales);
+        let (shown, offered) = crate::welcome::shown(config, &self.words, places);
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let picture = config.general.wallpaper.picture.as_ref();
+        let in_use = crate::welcome::in_use(picture, &offered, home.as_deref());
+        let said = crate::welcome::said(&self.words);
+        let card = Card::new(said, shown, (in_use, config.general.appearance.scheme));
+        self.cards.welcome.open = Some(Open {
+            at: self.pointer_location,
+            card,
+            offered,
+            stale: true,
+        });
     }
 
-    /// Brings the welcome card up to date: made as it is first shown,
-    /// painted again where what is on it, the theme or the screen has
-    /// changed, and gone once it is no longer asked for.
+    /// Brings the welcome card up to date: painted again where what is on
+    /// it, the theme or the screen has changed, and gone once it is no
+    /// longer asked for, or there is no screen to show it on.
     pub(crate) fn repaint_welcome(&mut self, config: &Config) {
-        let asked = self.cards.welcome.asked;
-        let screen = asked.and_then(|at| self.head_at(at).or(self.primary_head()));
-        let Some(screen) = screen else {
-            // Gone, all but whether the press that put it away is held, and
-            // where it is marked closed.
-            let welcome = &mut self.cards.welcome;
-            *welcome = WelcomeCard {
-                put_away_by: welcome.put_away_by,
-                marked: welcome.marked.take(),
-                ..WelcomeCard::default()
-            };
-            return;
-        };
-        let (within, scale) = (screen.area(), screen.scale);
-        let theme = &config.theme;
-        if self.cards.welcome.card.is_none() {
-            let (config_dirs, data) = &self.applications_places();
-            let locales = self.called.locales().to_vec();
-            let places = (
-                (config_dirs.as_slice(), data.as_slice()),
-                locales.as_slice(),
-            );
-            let (shown, offered) = crate::welcome::shown(config, &self.words, places);
-            let home = std::env::var_os("HOME").map(PathBuf::from);
-            let picture = config.general.wallpaper.picture.as_ref();
-            let in_use = crate::welcome::in_use(picture, &offered, home.as_deref());
-            let said = crate::welcome::said(&self.words);
-            let card = Card::new(said, shown, (in_use, config.general.appearance.scheme));
-            self.cards.welcome.card = Some((card, offered));
-            self.cards.welcome.stale = true;
-        }
+        let at = self.cards.welcome.open.as_ref().map(|open| open.at);
+        let screen = at.and_then(|at| self.head_at(at).or(self.primary_head()));
+        let screen = screen.map(|screen| (screen.area(), screen.scale));
         let welcome = &mut self.cards.welcome;
-        let Some((card, _)) = welcome.card.as_mut() else {
+        let Some(((within, scale), open)) = screen.zip(welcome.open.as_mut()) else {
+            welcome.open = None;
+            welcome.shown = None;
             return;
         };
+        let theme = &config.theme;
         let appearance = &config.general.appearance;
         // The keys as they are bound now, as `keys.yaml` changes while it is
         // shown (#148).
-        welcome.stale |= card.rebound(crate::welcome::rows(config, &self.words));
-        welcome.stale |= card.name_keys(appearance.key_names);
-        welcome.stale |= card.buttons(appearance.buttons);
+        open.stale |= open.card.rebound(crate::welcome::rows(config, &self.words));
+        open.stale |= open.card.name_keys(appearance.key_names);
+        open.stale |= open.card.buttons(appearance.buttons);
         let same = welcome.shown.as_ref().is_some_and(|shown| {
             shown.theme == *theme && shown.scale == scale && shown.within == within
         });
-        if same && !welcome.stale {
+        if same && !open.stale {
             return;
         }
-        welcome.stale = false;
+        open.stale = false;
         let naming = bridge::KeyWords::new(appearance.key_names, &self.words);
         let tools = (&mut self.text, &mut self.switch.icons, &naming);
-        let canvas = card.paint(tools, theme, scale);
+        let canvas = open.card.paint(tools, theme, scale);
         let (across, down) = canvas.units();
         let (wide, high) = (within.size.w.unsigned_abs(), within.size.h.unsigned_abs());
         // In the middle, and as far down as keeps its top on the screen.
@@ -185,6 +185,34 @@ impl Compositor {
         });
     }
 
+    /// Where `position` is on the welcome card, painted, in units of layout
+    /// from its corner; none beside it.
+    fn on_welcome(&self, position: DomainPoint) -> Option<(i32, i32)> {
+        let shown = self.cards.welcome.shown.as_ref();
+        let shown = shown.filter(|shown| shown.area.contains(position));
+        shown.map(|shown| shown.local(position))
+    }
+
+    /// Drives the welcome card, while it is open, by `drive`, and does what
+    /// comes of it: saves a choice, saying on the card why where it could
+    /// not be, or puts the card away. Whether it was open.
+    fn drive_welcome(&mut self, drive: &mut dyn FnMut(&mut Open, &Theme) -> Outcome) -> bool {
+        let Some(mut open) = self.cards.welcome.open.take() else {
+            return false;
+        };
+        let theme = self.store.current().theme.clone();
+        match drive(&mut open, &theme) {
+            Outcome::Stay => {}
+            Outcome::Close => {
+                self.close_welcome();
+                return true;
+            }
+            Outcome::Choose(choice) => self.choose_on_welcome(&mut open, choice),
+        }
+        self.cards.welcome.open = Some(open);
+        true
+    }
+
     /// What a key does to the welcome card while it is shown, and whether
     /// it took it: those of its steps, its choices and its buttons, with no
     /// modifier held but Shift with Tab, which goes back round it.
@@ -195,69 +223,48 @@ impl Compositor {
     ) -> bool {
         let shifted = held == omorfos_config::Modifiers::SHIFT;
         let tab = matches!(keysym, Keysym::Tab | Keysym::ISO_Left_Tab);
-        let key =
-            key_of(keysym).filter(|_| held == omorfos_config::Modifiers::NONE || shifted && tab);
-        let key = if shifted && keysym == Keysym::Tab {
-            Some(Key::Back)
-        } else {
-            key
-        };
-        let Some(key) = key else {
-            return false;
-        };
-        let welcome = &mut self.cards.welcome;
-        let outcome = welcome.card.as_mut().map(|(card, _)| card.key(key));
-        welcome.stale = true;
-        if let Some(outcome) = outcome {
-            self.welcome_outcome(outcome);
-        }
-        true
+        let key = key_of(keysym, shifted);
+        let key = key.filter(|_| held == omorfos_config::Modifiers::NONE || shifted && tab);
+        key.is_some_and(|key| {
+            self.drive_welcome(&mut |open, _| {
+                open.stale = true;
+                open.card.key(key)
+            })
+        })
     }
 
     /// The pointer moved, to `position`, while the welcome card is shown.
     pub(crate) fn point_welcome(&mut self, position: DomainPoint) {
-        let theme = self.store.current().theme.clone();
-        let welcome = &mut self.cards.welcome;
-        let local = welcome
-            .shown
-            .as_ref()
-            .filter(|shown| shown.area.contains(position));
-        let local = local.map(|shown| shown.local(position));
-        if let Some((card, _)) = welcome.card.as_mut() {
-            welcome.stale |= match local {
-                Some((x, y)) => card.point(x, y, &theme),
-                None => card.left(),
+        let local = self.on_welcome(position);
+        self.drive_welcome(&mut |open, theme| {
+            open.stale |= match local {
+                Some((x, y)) => open.card.point(x, y, theme),
+                None => open.card.left(),
             };
-        }
+            Outcome::Stay
+        });
     }
 
     /// The pointer's button going down or up while the welcome card is
     /// shown: a press beside it puts it away at once, as one beside the
-    /// other cards does (ADR 126); on it, what it went down on is pressed
-    /// as it is let go there (ADR 113).
+    /// other cards does (ADR 126), and its release reaches no window
+    /// either; on it, what it went down on is pressed as it is let go there
+    /// (ADR 113).
     pub(crate) fn press_welcome(&mut self, position: DomainPoint, pressed: bool) {
-        let theme = self.store.current().theme.clone();
-        let welcome = &mut self.cards.welcome;
-        let local = welcome
-            .shown
-            .as_ref()
-            .filter(|shown| shown.area.contains(position));
-        let local = local.map(|shown| shown.local(position));
-        let Some((card, _)) = welcome.card.as_mut() else {
-            return;
-        };
-        welcome.stale = true;
-        match (pressed, local) {
-            (true, None) => {
-                self.close_welcome();
-                self.cards.welcome.put_away_by = true;
+        let local = self.on_welcome(position);
+        let beside = pressed && local.is_none();
+        self.cards.welcome.put_away_by |= beside;
+        self.drive_welcome(&mut |open, theme| {
+            open.stale = true;
+            match (pressed, local) {
+                (true, None) => Outcome::Close,
+                (true, Some((x, y))) => {
+                    open.card.pointer_down(x, y, theme);
+                    Outcome::Stay
+                }
+                (false, at) => open.card.pointer_up(at, theme),
             }
-            (true, Some((x, y))) => card.pointer_down(x, y, &theme),
-            (false, at) => {
-                let outcome = card.pointer_up(at, &theme);
-                self.welcome_outcome(outcome);
-            }
-        }
+        });
     }
 
     /// Whether the pointer's button let go, `pressed` being false, is the end
@@ -272,49 +279,25 @@ impl Compositor {
     /// Whether `position` is on what of the welcome card a press does
     /// something with, for the pointer to be a hand over it.
     pub(crate) fn welcome_presses_at(&self, position: DomainPoint) -> bool {
-        let welcome = &self.cards.welcome;
         let theme = &self.store.current().theme;
-        let card = welcome.card.as_ref().map(|(card, _)| card);
-        let shown = welcome
-            .shown
-            .as_ref()
-            .filter(|shown| shown.area.contains(position));
-        card.zip(shown).is_some_and(|(card, shown)| {
-            let (x, y) = shown.local(position);
-            card.focus_at(x, y, theme).is_some()
-        })
+        let open = self.cards.welcome.open.as_ref();
+        let local = self.on_welcome(position);
+        open.zip(local)
+            .is_some_and(|(open, (x, y))| open.card.focus_at(x, y, theme).is_some())
     }
 
-    /// Does what came of a key or a press on the welcome card: saves a
-    /// choice, saying on the card why where it could not be, or puts the
-    /// card away.
-    fn welcome_outcome(&mut self, outcome: Outcome) {
-        match outcome {
-            Outcome::Stay => {}
-            Outcome::Close => self.close_welcome(),
-            Outcome::Choose(choice) => self.choose_on_welcome(choice),
-        }
-    }
-
-    /// Saves `choice` to `config.yaml`, and reads the configuration again
-    /// at once, so that the desktop behind changes as it is made; or says
-    /// on the card why the file was left as it was.
-    fn choose_on_welcome(&mut self, choice: Choice) {
+    /// Saves `choice` on `open` to `config.yaml`, and reads the
+    /// configuration again at once, so that the desktop behind changes as it
+    /// is made; or says on the card why the file was left as it was.
+    fn choose_on_welcome(&mut self, open: &mut Open, choice: Choice) {
         let directory = self.store.directory().to_owned();
-        let Some((_, offered)) = self.cards.welcome.card.as_ref() else {
-            return;
-        };
-        let saved = crate::welcome::save(&directory, choice, (offered, &self.words));
-        if saved.is_ok() {
-            self.reload_config();
-        }
-        let welcome = &mut self.cards.welcome;
-        welcome.stale = true;
-        if let Some((card, _)) = welcome.card.as_mut() {
-            match saved {
-                Ok(()) => card.saved(choice),
-                Err(why) => card.refused(why),
+        let saved = crate::welcome::save(&directory, choice, (&open.offered, &self.words));
+        match saved {
+            Ok(()) => {
+                self.reload_config();
+                open.card.saved(choice);
             }
+            Err(why) => open.card.refused(why),
         }
     }
 
@@ -331,7 +314,7 @@ impl Compositor {
     /// shown at a login again; one that cannot be marked is said, as it
     /// would be shown at every login.
     pub(crate) fn close_welcome(&mut self) {
-        self.cards.welcome.asked = None;
+        self.cards.welcome.open = None;
         let Some(marked) = self.cards.welcome.marked.clone() else {
             return;
         };

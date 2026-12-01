@@ -73,15 +73,14 @@ impl Compositor {
     /// card of the keys and the welcome card have, so that no window sees
     /// a key meanwhile.
     pub(crate) fn card_has_keyboard(&self) -> bool {
-        self.cards.about.asked.is_some() || self.cards.welcome.asked.is_some()
+        self.cards.about.asked.is_some() || self.cards.welcome.open.is_some()
     }
 
     /// Whether a card shown takes `keysym`, pressed with `held`: "About",
     /// or the card of the keys, or the welcome card (ADR 126).
     pub(crate) fn cards_take(&mut self, keysym: Keysym, held: Modifiers) -> bool {
         let about = self.cards.about.asked.is_some();
-        let welcome = self.cards.welcome.asked.is_some();
-        about && self.about_takes(keysym, held) || welcome && self.welcome_takes(keysym, held)
+        about && self.about_takes(keysym, held) || self.welcome_takes(keysym, held)
     }
 
     /// Whether "About", shown, takes `keysym`, pressed with `held`: as

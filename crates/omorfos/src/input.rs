@@ -922,7 +922,7 @@ impl Compositor {
 
         if self.over_notice()
             || self.cards.about.asked.is_some()
-            || self.cards.welcome.asked.is_some()
+            || self.cards.welcome.open.is_some()
             || self.cards.leave.asked.is_some()
         {
             // The notice is ours, and "About" has the pointer while it is
@@ -930,9 +930,7 @@ impl Compositor {
             // and the welcome card; nothing underneath sees it. The thumb
             // of "About"'s bar, held, goes with it.
             self.drag_about(position);
-            if self.cards.welcome.asked.is_some() {
-                self.point_welcome(position);
-            }
+            self.point_welcome(position);
             self.move_pointer(None, time);
             return;
         }
@@ -1090,7 +1088,7 @@ impl Compositor {
             || self.menu.is_some()
             || self.over_notice()
             || self.cards.about.asked.is_some()
-            || self.cards.welcome.asked.is_some()
+            || self.cards.welcome.open.is_some()
             || self.cards.leave.asked.is_some()
             || self.over_line().is_some()
             || self.over_palette()
@@ -1176,7 +1174,7 @@ impl Compositor {
             return Look::Icon(CursorIcon::Grabbing);
         }
         // The welcome card's are too.
-        if self.cards.welcome.asked.is_some() && self.welcome_presses_at(position) {
+        if self.cards.welcome.open.is_some() && self.welcome_presses_at(position) {
             return Look::Icon(CursorIcon::Pointer);
         }
         // Its buttons are pointed at with a hand, over its bar as well.
@@ -1200,7 +1198,7 @@ impl Compositor {
         {
             return Look::Icon(CursorIcon::Pointer);
         }
-        let welcome = self.cards.welcome.asked.is_some();
+        let welcome = self.cards.welcome.open.is_some();
         if self.over_notice() || about || welcome || self.menu.is_some() || self.over_palette() {
             return Look::Icon(CursorIcon::Default);
         }
@@ -1550,7 +1548,7 @@ impl Compositor {
             self.press_about(position, pressed);
             return;
         }
-        if self.cards.welcome.asked.is_some() {
+        if self.cards.welcome.open.is_some() {
             // So has the welcome card (ADR 126).
             self.press_welcome(position, pressed);
             return;

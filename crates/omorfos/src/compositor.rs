@@ -2309,7 +2309,7 @@ impl Compositor {
 
     /// Starts the program `of` names with `arguments`, unless one it
     /// started is still open: one that has the keyboard, whatever had it,
-    /// while it is open, as the launcher and the welcome card do.
+    /// while it is open, as the launcher does.
     fn open_once(
         &mut self,
         of: fn(&mut OnDemand) -> &mut (Option<PathBuf>, Option<u32>),

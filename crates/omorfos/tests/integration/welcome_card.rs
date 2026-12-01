@@ -312,3 +312,128 @@ fn a_card_that_cannot_be_marked_closed_says_so() {
         .any(|said| said.contains("could not be marked as closed"));
     assert!(told, "{said:?}");
 }
+
+/// Taps `code` with `held` held down.
+fn chord(session: &mut Session, held: Keycode, code: Keycode) {
+    let input = |code, pressed| Input::Key { code, pressed };
+    session.compositor_mut().input(input(held, true), 0);
+    tap(session, code);
+    session.compositor_mut().input(input(held, false), 0);
+    session.settle();
+}
+
+/// The cyan pixels of the card, where its rings are drawn.
+fn ringed(session: &mut Session, place: (i32, i32, i32, i32)) -> Vec<usize> {
+    let all = pixels(session, place);
+    let cyan = all
+        .iter()
+        .enumerate()
+        .filter(|(_, pixel)| **pixel == 0xff00_ffff);
+    cyan.map(|(at, _)| at).collect()
+}
+
+#[test]
+fn the_arrows_move_the_ring_and_a_key_held_with_ctrl_is_not_the_cards() {
+    let rings = "dialog.about { background: #ff00ff; backdrop-filter: none; \
+                 box-shadow: none; }\n\
+                 dialog.welcome > thumbnail:focus, dialog.question > button:focus \
+                 { outline: 2px solid #00ffff; }\n";
+    let mut session = shown(rings);
+    let place = card(&mut session);
+    // On to the schemes, the ring on the one in use as Up goes to them.
+    tap(&mut session, key::RETURN);
+    tap(&mut session, key::RETURN);
+    tap(&mut session, key::UP);
+    let first = ringed(&mut session, place);
+    assert!(!first.is_empty(), "ringed");
+    tap(&mut session, key::RIGHT);
+    let second = ringed(&mut session, place);
+    assert_ne!(second, first, "right");
+    // Ctrl held, the arrow is not the card's.
+    chord(&mut session, key::CONTROL, key::LEFT);
+    assert_eq!(ringed(&mut session, place), second, "not with Ctrl");
+    tap(&mut session, key::LEFT);
+    assert_eq!(ringed(&mut session, place), first, "left");
+    // Nor is a key the card does nothing with.
+    tap(&mut session, key::A);
+    assert_eq!(ringed(&mut session, place), first, "a letter");
+    // Down to Next, and Shift with Tab back round to Back.
+    tap(&mut session, key::DOWN);
+    let next = ringed(&mut session, place);
+    assert_ne!(next, first, "down");
+    chord(&mut session, key::SHIFT, key::TAB);
+    let back = ringed(&mut session, place);
+    assert!(!back.is_empty(), "ringed");
+    assert_ne!(back, next, "back round");
+}
+
+#[test]
+fn under_the_default_theme_it_is_drawn_with_the_cards_shadow() {
+    let screen = |theme: &str| {
+        let mut session = Session::with_config(&[("theme.css", theme)]);
+        session.resize_screen(SCREEN);
+        point(&mut session, (2, 2));
+        let before = session.draw();
+        session.compositor_mut().perform(&Action::ShowWelcome);
+        session.settle();
+        let after = session.draw();
+        let all = (0..SCREEN.1).flat_map(|y| (0..SCREEN.0).map(move |x| (x, y)));
+        let changed = all.filter(|&(x, y)| after.at(x, y) != before.at(x, y));
+        changed.count()
+    };
+    let shadowed = screen("");
+    let bare = screen("dialog.about { box-shadow: none; }\n");
+    assert!(shadowed > bare, "{shadowed} {bare}");
+}
+
+#[test]
+fn a_wallpaper_chosen_is_saved_by_where_its_pictures_are() {
+    // A place of data with the wallpapers Prism and Spill in it.
+    let data = tempfile::TempDir::new().unwrap();
+    let there = data.path().join("backgrounds/omorfos");
+    std::fs::create_dir_all(&there).unwrap();
+    for design in ["prism", "spill"] {
+        for scheme in ["dark", "light"] {
+            std::fs::write(there.join(format!("{design}-{scheme}.png")), "").unwrap();
+        }
+    }
+    let mut session = Session::with_config(&[("theme.css", MARKED)]);
+    session.resize_screen(SCREEN);
+    session
+        .compositor_mut()
+        .set_data_directories(vec![data.path().to_owned()]);
+    session.compositor_mut().perform(&Action::ShowWelcome);
+    session.settle();
+    // On to the wallpapers, Up to Prism, in use, and right to Spill.
+    for code in [
+        key::RETURN,
+        key::RETURN,
+        key::RETURN,
+        key::UP,
+        key::RIGHT,
+        key::RETURN,
+    ] {
+        tap(&mut session, code);
+    }
+    let written = std::fs::read_to_string(session.config.path().join("config.yaml")).unwrap();
+    let spill = data.path().join("backgrounds/omorfos/spill-dark.png");
+    assert!(written.contains(&spill.display().to_string()), "{written}");
+}
+
+#[test]
+fn a_choice_config_yaml_cannot_take_leaves_it_as_it_was_and_is_said_on_the_card() {
+    let mut session = shown(MARKED);
+    let place = card(&mut session);
+    let at = session.config.path().join("config.yaml");
+    let written = "appearance: { accent: teal }\n";
+    std::fs::write(&at, written).unwrap();
+    session.settle();
+    tap(&mut session, key::RETURN);
+    tap(&mut session, key::RETURN);
+    tap(&mut session, key::UP);
+    tap(&mut session, key::RIGHT);
+    let chosen = pixels(&mut session, place);
+    tap(&mut session, key::RETURN);
+    assert_eq!(std::fs::read_to_string(&at).unwrap(), written);
+    assert_ne!(pixels(&mut session, place), chosen, "why, said on the card");
+}
