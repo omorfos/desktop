@@ -611,6 +611,10 @@ struct Row {
     inside: (u32, u32),
     /// How much of the room across is kept at its right, for a button.
     kept: u32,
+    /// Whether what follows what is first on it stands at its right, and
+    /// whether a hairline is over it (ADR 123).
+    right: bool,
+    lined: bool,
 }
 
 impl Row {
@@ -633,6 +637,23 @@ impl Row {
             tall,
             inside: (0, tall),
             kept: 0,
+            right: false,
+            lined: false,
+        }
+    }
+
+    /// A row of what a card lists: `first` at its left, `then` at its right,
+    /// a hairline over it, as tall as the theme's `dialog.about > item` at
+    /// least, or `tall` where that is taller (ADR 123).
+    fn item(theme: &Theme, (first, then): ((Part, String), (Part, String)), tall: u32) -> Self {
+        let whole = theme.tall(Part::AboutItem, States::NONE, tall);
+        // Its words in the middle of it, under its hairline.
+        let down = (whole - tall).div_ceil(2);
+        Self {
+            right: true,
+            lined: true,
+            inside: (down, tall),
+            ..Self::of(first, then, (None, whole))
         }
     }
 
@@ -711,29 +732,24 @@ pub(crate) fn about_list(
     (room, copy, scale): (u32, (u32, u32), Scale),
 ) -> (Canvas, Area) {
     let mut lines: Vec<Row> = Vec::new();
-    // What it is goes after the widest of the kinds, and a little room.
-    let kind = theme.font(Part::AboutDetail, States::NONE);
     let named: Vec<String> = system
         .things
         .iter()
         .map(|(name, _)| words.say("thing", &[("kind", Value::Words(name))]))
         .collect();
-    let widest = named.iter().map(|name| text.measure(name, kind));
-    let column = widest.max().unwrap_or_default() + ABOUT_GAP;
     let row = about_row(theme);
     let heading = words.say("this-computer", &[]);
     let (heading, copy) = Row::copied(theme, heading, (room, copy));
     lines.push(heading);
+    // A row for each kind of thing, what there is of it on one line at
+    // its right, in a font of fixed width (ADR 123).
+    let value = theme.font(Part::AboutValue, States::NONE).line();
     for ((_, things), name) in system.things.iter().zip(&named) {
-        for (index, thing) in things.iter().enumerate() {
-            // The kind is said once, beside the first of its things.
-            let name = if index == 0 { name.as_str() } else { "" };
-            let (kind, thing) = (
-                (Part::AboutDetail, name.to_owned()),
-                (Part::About, thing.clone()),
-            );
-            lines.push(Row::of(kind, thing, (Some(column), row)));
-        }
+        let (kind, things) = (
+            (Part::AboutDetail, name.clone()),
+            (Part::AboutValue, things.join(" \u{b7} ")),
+        );
+        lines.push(Row::item(theme, (kind, things), row.max(value)));
     }
     // Each section is set apart from the one before by its heading's
     // margin, and the last from the foot by a little room.
@@ -741,12 +757,15 @@ pub(crate) fn about_list(
         let heading = credits_heading(words, &section.heading);
         lines.push(Row::section(theme, heading, false));
         for credit in &section.credits {
-            let licence = format!(" \u{b7} {}", credit.licence);
+            // Its licence at its right, and whose it is under it (ADR 123).
             let (what, licence) = (
                 (Part::About, credit.what.clone()),
-                (Part::AboutDetail, licence),
+                (Part::AboutDetail, credit.licence.clone()),
             );
-            lines.push(Row::of(what, licence, (None, row)));
+            lines.push(Row {
+                right: true,
+                ..Row::of(what, licence, (None, row))
+            });
             let by = credit.by.clone();
             lines.push(Row::alone(Part::AboutDetail, by, row));
         }
@@ -772,9 +791,6 @@ pub(crate) fn keys_list(
     let key = theme.style(Part::AboutKey, States::NONE);
     let font = theme.font(Part::AboutKey, States::NONE);
     let caps = |keys: &str| bridge::written_caps(keys, naming);
-    let keys = groups.iter().flat_map(|(_, rows)| rows);
-    let widest = keys.map(|(keys, _)| caps_width(text, &caps(keys), (&key, font)));
-    let column = widest.max().unwrap_or_default() + ABOUT_GAP;
     let keys_tall = keys_row(theme);
     let mut lines = Vec::new();
     let mut keyed = Vec::new();
@@ -784,21 +800,33 @@ pub(crate) fn keys_list(
         let heading = Row::section(theme, words.say(group.message(), &[]), index == 0);
         at += heading.tall.cast_signed();
         lines.push(heading);
+        // What each key does at the left, its keys at the right, a line
+        // over each (ADR 123).
         for (keys, does) in rows {
-            keyed.push((at, caps(keys)));
+            let caps = caps(keys);
+            let wide = caps_width(text, &caps, (&key, font));
             let does = (Part::About, words.say(does, &[]));
-            lines.push(Row::of(
-                (Part::AboutKey, String::new()),
-                does,
-                (Some(column), keys_tall),
-            ));
-            at += keys_tall.cast_signed();
+            let row = Row::item(theme, (does, (Part::About, String::new())), keys_tall);
+            let tall = row.tall;
+            keyed.push((at, tall, caps));
+            lines.push(Row {
+                kept: wide + ABOUT_GAP,
+                ..row
+            });
+            at += tall.cast_signed();
         }
     }
     let mut canvas = listed(text, theme, lines, (room, scale));
-    for (top, caps) in keyed {
-        let row = (top, keys_tall);
-        draw_caps(&mut canvas, (text, icons), &caps, row, (&key, font, scale));
+    for (top, tall, caps) in keyed {
+        let wide = caps_width(text, &caps, (&key, font));
+        let place = (room.saturating_sub(wide).cast_signed(), top, tall);
+        draw_caps(
+            &mut canvas,
+            (text, icons),
+            &caps,
+            place,
+            (&key, font, scale),
+        );
     }
     canvas
 }
@@ -827,19 +855,19 @@ fn cap_width(text: &mut Text, cap: &Keycap, (key, font): (&Style, &Font)) -> u32
     }
 }
 
-/// Draws `caps` as keys from the left of `canvas`, in the middle of a row
+/// Draws `caps` as keys on `canvas` from `left`, in the middle of a row
 /// `tall` from `top`: each in a box of `key`, its sign or its words inside
 /// in its colour and `font`.
 fn draw_caps(
     canvas: &mut Canvas,
     (text, icons): (&mut Text, &mut WindowIcons),
     caps: &[Keycap],
-    (top, tall): (i32, u32),
+    (left, top, tall): (i32, i32, u32),
     (key, font, scale): (&Style, &Font, Scale),
 ) {
     let high = cap_tall(key, font);
     let down = top.saturating_add_unsigned(tall.saturating_sub(high) / 2);
-    let mut at = 0;
+    let mut at = left;
     for cap in caps {
         let wide = cap_width(text, cap, (key, font));
         let boxed = (at, down, wide, high);
@@ -875,20 +903,39 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
             theme.font(part, States::NONE),
         )
     };
+    let hairline = theme.style(Part::AboutItem, States::NONE);
     let mut at = 0;
     for line in lines {
         let ((part, first), (then_part, then)) = (line.first, line.then);
         let (down, high) = line.inside;
         let top = at + down.cast_signed();
+        if line.lined {
+            let edge = Style {
+                background: Color::rgba(0, 0, 0, 0),
+                ..hairline
+            };
+            canvas.draw_box((0, at, room, line.tall), &edge);
+        }
         let (ink, font) = looks(part);
-        let wide = text
-            .measure(&first, font)
-            .min(room.saturating_sub(line.kept));
+        let (then_ink, then_font) = looks(then_part);
+        let open = room.saturating_sub(line.kept);
+        let natural = text.measure(&first, font);
+        let (wide, after) = if line.right {
+            // Each whole where both fit; else what is first as wide as it
+            // is up to half the room, or as what is at the right leaves it,
+            // and what is at the right cut short of it.
+            let then_wide = text.measure(&then, then_font);
+            let leaves = open.saturating_sub(then_wide + ABOUT_GAP);
+            let wide = natural.min(leaves.max(open / 2));
+            let after = room.saturating_sub(then_wide).max(wide + ABOUT_GAP);
+            (wide, after.min(room))
+        } else {
+            let wide = natural.min(open);
+            (wide, line.column.unwrap_or(wide).min(room))
+        };
         text.draw(&mut canvas, &first, (0, top, wide, high), ink, font);
-        let after = line.column.unwrap_or(wide).min(room);
-        let (ink, font) = looks(then_part);
         let rest = (after.cast_signed(), top, room - after, high);
-        text.draw(&mut canvas, &then, rest, ink, font);
+        text.draw(&mut canvas, &then, rest, then_ink, then_font);
         at += line.tall.cast_signed();
     }
     canvas
@@ -1818,7 +1865,7 @@ mod tests {
         Theme::parse(
             "dialog.about, dialog.about > heading, dialog.about > detail,\n\
              dialog.about > kbd, dialog.about > legend,\n\
-             dialog.about > legend > kbd { font-size: 40pt }",
+             dialog.about > legend > kbd, dialog.about > value { font-size: 40pt }",
         )
         .unwrap()
     }
@@ -1898,7 +1945,9 @@ mod tests {
             (600, (0, 0), Scale::ONE),
         );
         let ground = canvas_ground(&list);
-        let top = first.tall + about_row(&theme);
+        let value = theme.font(Part::AboutValue, States::NONE).line();
+        let thing = theme.tall(Part::AboutItem, States::NONE, about_row(&theme).max(value));
+        let top = first.tall + thing;
         let inked: Vec<u32> = (top..top + later.tall)
             .filter(|&y| (0..600).any(|x| list.at(x, y) != ground))
             .collect();
@@ -1911,6 +1960,158 @@ mod tests {
         // And the list ends with its last line: the room under it is the
         // card's, outside the window that scrolls (ADR 123).
         assert_eq!(list.height(), top + later.tall);
+    }
+
+    /// The columns of `canvas`'s rows `rows` with a pixel of `color` in them.
+    fn columns_of(canvas: &Canvas, rows: std::ops::Range<u32>, color: u32) -> Vec<u32> {
+        (0..canvas.width())
+            .filter(|&x| rows.clone().any(|y| canvas.at(x, y) == color))
+            .collect()
+    }
+
+    #[test]
+    fn this_computer_has_a_row_for_each_kind_what_it_is_at_the_right_a_line_over_it() {
+        // Its kinds in blue, what they are in red, its hairlines magenta.
+        let theme = Theme::parse(
+            "dialog.about > detail { color: #0000ff }\n\
+             dialog.about > value { color: #ff0000 }\n\
+             dialog.about > item { border-top: 1px solid #ff00ff }",
+        )
+        .unwrap();
+        let system = omorfos_core::System {
+            things: vec![
+                ("Processor", vec!["Hjgy".to_owned()]),
+                ("Graphics", vec!["Hjgy".to_owned(), "Hjgy".to_owned()]),
+            ],
+        };
+        let room = 600;
+        let (list, _) = about_list(
+            (&mut Text::new(), &english()),
+            &theme,
+            (&system, &[]),
+            (room, (0, 0), Scale::ONE),
+        );
+        let first = Row::section(&theme, String::new(), true).tall;
+        let value = theme.font(Part::AboutValue, States::NONE).line();
+        let row = theme.tall(Part::AboutItem, States::NONE, about_row(&theme).max(value));
+        // Two rows, the two graphics on one of them (ADR 123).
+        assert_eq!(list.height(), first + 2 * row);
+        let rows = [first..first + row, first + row..first + 2 * row];
+        let mut wide = Vec::new();
+        for rows in rows {
+            // A line over it, from edge to edge.
+            assert_eq!(
+                columns_of(&list, rows.start..rows.start + 1, 0xffff_00ff).len(),
+                600
+            );
+            // Its kind at the left, what it is at the right.
+            let kind = columns_of(&list, rows.clone(), 0xff00_00ff);
+            let thing = columns_of(&list, rows, 0xffff_0000);
+            assert!(kind.last() < Some(&(room / 2)), "{kind:?}");
+            assert!(thing.first() > Some(&(room / 2)), "{thing:?}");
+            assert!(thing.last() >= Some(&(room - 12)), "{thing:?}");
+            wide.push(
+                thing
+                    .last()
+                    .zip(thing.first())
+                    .map(|(last, first)| last - first),
+            );
+        }
+        // The second says both graphics, with something between them.
+        let wide: Vec<u32> = wide.into_iter().flatten().collect();
+        assert!(wide[1] > 2 * wide[0], "{wide:?}");
+    }
+
+    #[test]
+    fn what_a_thing_is_too_long_for_its_row_is_cut_short_and_its_kind_kept_whole() {
+        let theme = Theme::parse(
+            "dialog.about > detail { color: #0000ff }\n\
+             dialog.about > value { color: #ff0000 }",
+        )
+        .unwrap();
+        let long = "Hjgy ".repeat(80);
+        let system = omorfos_core::System {
+            things: vec![("Storage", vec![long.clone()])],
+        };
+        let room = 600;
+        let mut text = Text::new();
+        let (list, _) = about_list(
+            (&mut text, &english()),
+            &theme,
+            (&system, &[]),
+            (room, (0, 0), Scale::ONE),
+        );
+        let first = Row::section(&theme, String::new(), true).tall;
+        let rows = first..list.height();
+        let kind = columns_of(&list, rows.clone(), 0xff00_00ff);
+        let thing = columns_of(&list, rows, 0xffff_0000);
+        // Its kind as wide as it is written, at the left.
+        let detail = theme.font(Part::AboutDetail, States::NONE);
+        let named = english().say("thing", &[("kind", Value::Words("Storage"))]);
+        let wide = text.measure(&named, detail);
+        assert!(kind.last() >= Some(&(wide - 4)), "{kind:?} of {wide}");
+        // What it is after it, to the right, cut short.
+        assert!(thing.first() > kind.last(), "{thing:?}");
+        assert!(thing.last() >= Some(&(room - 12)), "{thing:?}");
+        // A credit's long name leaves its licence half the room at least.
+        let credits = [omorfos_core::Credits {
+            heading: String::new(),
+            credits: vec![omorfos_core::Credit {
+                what: long,
+                by: String::new(),
+                licence: "MIT".to_owned(),
+            }],
+        }];
+        let theme = Theme::parse(
+            "dialog.about { color: #0000ff }\n\
+             dialog.about > detail { color: #ff0000 }",
+        )
+        .unwrap();
+        let empty = omorfos_core::System { things: Vec::new() };
+        let (list, _) = about_list(
+            (&mut text, &english()),
+            &theme,
+            (&empty, &credits),
+            (room, (0, 0), Scale::ONE),
+        );
+        let row = about_row(&theme);
+        let top = list.height() - 2 * row;
+        let what = columns_of(&list, top..top + row, 0xff00_00ff);
+        let licence = columns_of(&list, top..top + row, 0xffff_0000);
+        assert!(what.last() < licence.first(), "{what:?} {licence:?}");
+        assert!(licence.last() >= Some(&(room - 12)), "{licence:?}");
+    }
+
+    #[test]
+    fn a_credits_licence_is_at_the_right_of_what_it_is_for() {
+        let theme = Theme::parse(
+            "dialog.about { color: #0000ff }\n\
+             dialog.about > detail { color: #ff0000 }",
+        )
+        .unwrap();
+        let credits = [omorfos_core::Credits {
+            heading: String::new(),
+            credits: vec![omorfos_core::Credit {
+                what: "Hjgy".to_owned(),
+                by: String::new(),
+                licence: "MIT".to_owned(),
+            }],
+        }];
+        let system = omorfos_core::System { things: Vec::new() };
+        let room = 600;
+        let (list, _) = about_list(
+            (&mut Text::new(), &english()),
+            &theme,
+            (&system, &credits),
+            (room, (0, 0), Scale::ONE),
+        );
+        let row = about_row(&theme);
+        let top = list.height() - 2 * row;
+        let what = columns_of(&list, top..top + row, 0xff00_00ff);
+        let licence = columns_of(&list, top..top + row, 0xffff_0000);
+        assert!(what.last() < Some(&(room / 2)), "{what:?}");
+        assert!(licence.first() > Some(&(room / 2)), "{licence:?}");
+        assert!(licence.last() >= Some(&(room - 12)), "{licence:?}");
     }
 
     #[test]
@@ -2003,10 +2204,7 @@ mod tests {
         let words = english();
         let mut text = Text::new();
         let row = about_row(&large);
-        let (about, detail) = (
-            large.font(Part::About, States::NONE),
-            large.font(Part::AboutDetail, States::NONE),
-        );
+        let detail = large.font(Part::AboutDetail, States::NONE);
         // What the computer is, and a credit with whose it is under it.
         let system = omorfos_core::System {
             things: vec![("Processor", vec![TALL.to_owned()])],
@@ -2027,14 +2225,18 @@ mod tests {
             (room, (0, 0), Scale::ONE),
         );
         let ground = canvas_ground(&list);
-        let band = |from: u32| (from..from + row, 0..room);
-        // Its heading, the processor, then the heading of the credits with
-        // its margin above it, the credit, and whose it is.
+        let band = |from: u32, tall: u32| (from..from + tall, 0..room);
+        // Its heading, the processor, in a row of its own with a line over
+        // it, then the heading of the credits with its margin above it, the
+        // credit, and whose it is.
         let first = Row::section(&large, String::new(), true).tall;
         let later = Row::section(&large, String::new(), false).tall;
-        assert!(inked_rows(&list, ground, band(first)) + 2 >= rows_alone(TALL, about));
-        let whose = first + row + later + row;
-        assert!(inked_rows(&list, ground, band(whose)) + 2 >= rows_alone(TALL, detail));
+        let value = large.font(Part::AboutValue, States::NONE);
+        let thing = large.tall(Part::AboutItem, States::NONE, row.max(value.line()));
+        let processor = inked_rows(&list, ground, band(first + 1, thing - 1));
+        assert!(processor + 2 >= rows_alone(TALL, value), "{processor}");
+        let whose = first + thing + later + row;
+        assert!(inked_rows(&list, ground, band(whose, row)) + 2 >= rows_alone(TALL, detail));
 
         // A key drawn as a key: its words whole in its box, and its sign
         // in the middle of its box, however tall the box is.
@@ -2053,10 +2255,21 @@ mod tests {
         let key = large.style(Part::AboutKey, States::NONE);
         let key_font = large.font(Part::AboutKey, States::NONE);
         let high = cap_tall(&key, key_font);
-        let down = first + (keys_row(&large) - high) / 2;
+        // At the right of a row with a line over it (ADR 123).
+        let tall = large.tall(Part::AboutItem, States::NONE, keys_row(&large));
+        let down = first + (tall - high) / 2;
         let inner = down + key.inset().top..down + high - key.inset().bottom;
         let ground = argb_of(key.background);
-        let sign = key.inset().left..key.inset().left + KEYCAP;
+        let caps = bridge::written_caps("Super+J", &naming);
+        let left = room - caps_width(&mut text, &caps, (&key, key_font));
+        let sign = left + key.inset().left..left + key.inset().left + KEYCAP;
+        // Its box is there, in its padding left of its sign.
+        let middle = inner.start.midpoint(inner.end);
+        assert_eq!(
+            keys.at(sign.start - 1, middle),
+            ground,
+            "a key at the right"
+        );
         let inked: Vec<u32> = inner
             .clone()
             .filter(|&y| sign.clone().any(|x| keys.at(x, y) != ground))
@@ -2069,7 +2282,7 @@ mod tests {
         );
         let wide = KEYCAP + key.inset().across() + KEYS_BETWEEN;
         // Inside the box of J alone, as wide as its words.
-        let from = wide + key.inset().left;
+        let from = left + wide + key.inset().left;
         let letter = (inner, from..from + text.measure("J", key_font));
         assert!(inked_rows(&keys, ground, letter) + 2 >= rows_alone("J", key_font));
     }
