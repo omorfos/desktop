@@ -293,11 +293,15 @@ pub enum Part {
     /// A key that moves or resizes the window, or keeps or puts it back,
     /// drawn as a key: its box, and its name or sign in its colour.
     MovingKey,
+    /// The heading of each step of the welcome card (ADR 123), in its
+    /// colour and font: the rest of the card is drawn in the launcher's
+    /// parts, and its button that closes in "About"'s.
+    WelcomeHeading,
 }
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 79] = [
+    pub const ALL: [Self; 80] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -377,6 +381,7 @@ impl Part {
         Self::Moving,
         Self::MovingDetail,
         Self::MovingKey,
+        Self::WelcomeHeading,
     ];
 
     /// The name a stylesheet called the part by before ADR 110, kept only
@@ -463,6 +468,7 @@ impl Part {
             Self::Moving => "moving",
             Self::MovingDetail => "moving-detail",
             Self::MovingKey => "moving-key",
+            Self::WelcomeHeading => "welcome-heading",
         }
     }
 
@@ -585,6 +591,7 @@ const SWITCHER: Node = node("switcher");
 const OVERVIEW: Node = node("overview");
 const ABOUT: Node = classed("dialog", &["about"]);
 const MOVING: Node = classed("dialog", &["move"]);
+const WELCOME: Node = classed("dialog", &["welcome"]);
 
 /// A window's focus, said of what is in it.
 const WINDOW_FOCUS: Spelling = own(State::Focused, 0, ":focus-within");
@@ -704,6 +711,7 @@ impl Part {
             Self::Moving => &const { [MOVING] },
             Self::MovingDetail => &const { [MOVING, node("detail")] },
             Self::MovingKey => &const { [MOVING, node("kbd")] },
+            Self::WelcomeHeading => &const { [WELCOME, node("heading")] },
         }
     }
 
@@ -889,7 +897,8 @@ impl Part {
             | Self::AboutLegend
             | Self::AboutLegendKey
             | Self::MovingDetail
-            | Self::MovingKey => &const { [] },
+            | Self::MovingKey
+            | Self::WelcomeHeading => &const { [] },
         }
     }
 
@@ -1557,7 +1566,8 @@ mod tests {
                 "about-key",
                 "moving",
                 "moving-detail",
-                "moving-key"
+                "moving-key",
+                "welcome-heading"
             ]
         );
     }
@@ -1586,7 +1596,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 79] = [
+    const PATHS: [(Part, &str); 80] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1681,6 +1691,7 @@ mod tests {
         (Part::Moving, "dialog.move"),
         (Part::MovingDetail, "dialog.move > detail"),
         (Part::MovingKey, "dialog.move > kbd"),
+        (Part::WelcomeHeading, "dialog.welcome > heading"),
     ];
 
     #[test]

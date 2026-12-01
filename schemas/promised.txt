@@ -463,6 +463,7 @@ theme.css dialog.question > input
 theme.css dialog.question > input ::selection
 theme.css dialog.question > input :disabled
 theme.css dialog.question > input :focus
+theme.css dialog.welcome > heading
 theme.css frame.capture
 theme.css launcher
 theme.css launcher :state(closing)

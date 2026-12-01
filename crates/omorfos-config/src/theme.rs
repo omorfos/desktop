@@ -2058,7 +2058,9 @@ mod tests {
             | Part::LauncherTop
             | Part::LauncherTile
             | Part::LauncherHeading
-            | Part::LauncherLegend => Written::In(Some(Part::Launcher)),
+            | Part::LauncherLegend
+            // On the welcome card, which is drawn as the launcher is.
+            | Part::WelcomeHeading => Written::In(Some(Part::Launcher)),
             Part::LauncherDescription | Part::LauncherItemKey => {
                 Written::In(Some(Part::LauncherItem))
             }
@@ -2707,7 +2709,7 @@ mod tests {
             // and so the heading of a section, "About"'s Copy on it, and
             // every key drawn as a key (ADR 123).
             let size = match part {
-                Part::LauncherInput => 20,
+                Part::LauncherInput | Part::WelcomeHeading => 20,
                 Part::LauncherModeKey
                 | Part::LauncherItemKey
                 | Part::LauncherLegend
@@ -2725,8 +2727,8 @@ mod tests {
             assert_eq!(font.size.get(), size, "{part:?}");
         }
         // Only the launcher's top hit, a notification's title, and the
-        // headings of "About" and of the launcher's sections, are heavier
-        // than the rest.
+        // headings of "About", of the launcher's sections and of the
+        // welcome card's steps, are heavier than the rest.
         let heavy = Part::ALL.into_iter();
         let heavy: Vec<Part> = heavy
             .filter(|part| theme.font(*part, States::NONE).weight != 400)
@@ -2738,7 +2740,8 @@ mod tests {
                 Part::LauncherHeading,
                 Part::NotificationTitle,
                 Part::AboutHeading,
-                Part::AboutSection
+                Part::AboutSection,
+                Part::WelcomeHeading
             ]
         );
         let theme = Theme::parse(

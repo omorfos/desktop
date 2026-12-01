@@ -877,6 +877,14 @@ dialog.about > list:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The heading of each step of the welcome card, large as what is typed in
+ * the launcher is, and heavy as a heading is (ADR 123). The rest of the
+ * card is drawn in the launcher's parts. */
+dialog.welcome > heading {
+  color: var(--text);
+  font-size: 20pt;
+  font-weight: 600;
+}
 /* What says a window is moved or resized by the keyboard, in the middle of
  * it, on glass as everything that floats is: what is done, where it is or
  * how large, and each key drawn as a key. */
@@ -1095,6 +1103,7 @@ before what is in them.
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |
 | `dialog.move > kbd` | — |
+| `dialog.welcome > heading` | — |
 
 **Naming them** is as in CSS:
 
