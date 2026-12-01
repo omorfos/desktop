@@ -328,6 +328,14 @@ impl Canvas {
     /// the middle. A picture with more pixels than it is given room for is
     /// smoothed down; one with fewer is drawn blocky.
     pub fn draw_image(&mut self, area: Area, image: &Image) {
+        self.draw_image_rounded(area, image, 0);
+    }
+
+    /// Draws a picture as [`Canvas::draw_image`] does, its corners rounded
+    /// to `radius`, in units, smoothed along their curve as a box's are, so
+    /// that a square picture keeps inside a rounded box and the ring round
+    /// it (finding 4 of the review of 1 December 2026).
+    pub fn draw_image_rounded(&mut self, area: Area, image: &Image, radius: u32) {
         let (left, width) = span(self.scale, area.0, area.2);
         let (top, height) = span(self.scale, area.1, area.3);
         let (wide, tall) = (u64::from(image.width), u64::from(image.height));
@@ -344,12 +352,24 @@ impl Canvas {
         );
         let left = left.saturating_add_unsigned((width - across) / 2);
         let top = top.saturating_add_unsigned((height - down) / 2);
+        let radius = span(self.scale, 0, radius).1.min(across / 2).min(down / 2);
+        // How much of a pixel, of the samples of one, is inside the
+        // corners: all of it but in a corner's square.
+        let kept = |(x, y): (u32, u32)| {
+            let (x, y) = (x.min(across - 1 - x), y.min(down - 1 - y));
+            if x < radius && y < radius {
+                corner_coverage(x, y, radius)
+            } else {
+                SAMPLES
+            }
+        };
         let columns = visible(left, across, self.width);
         for row in visible(top, down, self.height) {
             for column in columns.clone() {
                 let within = (column.abs_diff(left), row.abs_diff(top));
                 let (color, opacity) = image.sample(within, (across, down));
-                self.blend(column, row, color, opacity);
+                let opacity = u32::from(opacity) * kept(within) / SAMPLES;
+                self.blend(column, row, color, u8::try_from(opacity).unwrap_or(u8::MAX));
             }
         }
     }
@@ -1315,6 +1335,34 @@ mod tests {
             family: family.to_owned(),
             ..Font::default()
         }
+    }
+
+    #[test]
+    fn a_picture_drawn_in_rounded_corners_leaves_them_and_smooths_their_curve() {
+        let red = [0xff, 0, 0, 0xff].repeat(40 * 40);
+        let picture = Image::new(40, 40, red).unwrap();
+        for scale in [Scale::ONE, Scale::new(2.0)] {
+            let mut canvas = Canvas::scaled(40, 40, scale);
+            canvas.draw_image_rounded((0, 0, 40, 40), &picture, 10);
+            let (wide, tall) = (canvas.width(), canvas.height());
+            let alpha = |x: u32, y: u32| canvas.at(x, y) >> 24;
+            // Each corner left as it was, the middle drawn.
+            for (x, y) in [(0, 0), (wide - 1, 0), (0, tall - 1), (wide - 1, tall - 1)] {
+                assert_eq!(alpha(x, y), 0, "{x},{y} at {scale:?}");
+            }
+            assert_eq!(alpha(wide / 2, tall / 2), 255);
+            assert_eq!(alpha(wide / 2, 0), 255, "along an edge, between corners");
+            // Along the curve, partly.
+            let partly = (0..wide / 4).flat_map(|x| (0..tall / 4).map(move |y| (x, y)));
+            let partly = partly
+                .filter(|&(x, y)| (1..255).contains(&alpha(x, y)))
+                .count();
+            assert!(partly >= 3, "{partly} at {scale:?}");
+        }
+        // With no radius, as a picture is drawn square.
+        let mut square = Canvas::new(40, 40);
+        square.draw_image_rounded((0, 0, 40, 40), &picture, 0);
+        assert_eq!(square.at(0, 0) >> 24, 255);
     }
 
     #[test]
