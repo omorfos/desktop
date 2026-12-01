@@ -7,14 +7,14 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::io;
 use std::mem;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-use omorfos_config::{Color, Fit, Part, State, States, Store, Style, Theme, Transition};
+use omorfos_config::{Alarm, Color, Fit, Part, State, States, Store, Style, Theme, Transition};
 use omorfos_i18n::{LOCK, Words};
 use omorfos_shell::said::Said;
 use omorfos_shell::shake::{FRAME, SHAKING, shaken};
@@ -171,6 +171,15 @@ impl Lock {
         })
     }
 
+    /// Has it read the time by `reads`, which says how the time reads and
+    /// how long until it reads differently, in place of the clock where the
+    /// user is: a test's clock, held as it is to be.
+    #[must_use]
+    pub fn reading_the_time_by(mut self, reads: fn() -> (String, Duration)) -> Self {
+        self.shell.reads = reads;
+        self
+    }
+
     /// Does whatever there is to do, without waiting: hears the compositor
     /// and the helpers, locks the session once it can, puts a surface on
     /// every screen, starts the helpers that are due, and draws. Returns
@@ -274,9 +283,13 @@ impl Lock {
                 .map(|due| due.saturating_duration_since(Instant::now()));
             let longest = longest.and_then(|longest| Timespec::try_from(longest).ok());
             let readable = PollFlags::IN;
+            // Without an alarm, what wakes it from another thread stands in.
+            let alarm = self.shell.alarm.as_ref();
+            let alarm = alarm.map_or(self.woken.as_fd(), AsFd::as_fd);
             let mut sources = [
                 PollFd::new(&self.connection, readable),
                 PollFd::new(&self.woken, readable),
+                PollFd::new(&alarm, readable),
             ];
             // A wait that is interrupted is a wake-up like any other.
             let _ = poll(&mut sources, longest.as_ref());
@@ -345,6 +358,14 @@ struct Shell {
     from: f32,
     /// What the clock reads, and when it reads differently.
     clock: Option<(String, Instant)>,
+    /// How the time is read, and how long until it reads differently.
+    reads: fn() -> (String, Duration),
+    /// What rings when the clock on the wall comes to when the time reads
+    /// differently, or is set, as it is when the machine wakes from sleep:
+    /// the time until then, waited for by how long has passed, does not
+    /// move while the machine sleeps. Without one, the time is read again
+    /// only by that.
+    alarm: Option<Alarm>,
     /// When a helper is next due to be asked again.
     again: Option<Instant>,
     /// While the field shakes, after a wrong password: when the first frame
@@ -441,6 +462,10 @@ impl Shell {
             moving: None,
             from: 0.0,
             clock: None,
+            reads: the_time,
+            // A lock screen that cannot have one locks all the same: the
+            // time it shows is then late after a sleep, until a minute.
+            alarm: Alarm::new().ok(),
             again: None,
             shaking: None,
             blink: Blink::new(Instant::now(), still),
@@ -521,12 +546,16 @@ impl Shell {
                 }
             }
         }
-        if self
-            .clock
-            .as_ref()
-            .is_none_or(|(_, changes)| *changes <= now)
+        let rang = self.alarm.as_ref().is_some_and(Alarm::rang);
+        if rang
+            || self
+                .clock
+                .as_ref()
+                .is_none_or(|(_, changes)| *changes <= now)
         {
-            let (time, changes, _) = omorfos_shell::clock::now();
+            let (time, changes) = (self.reads)();
+            let at = SystemTime::now() + changes;
+            self.alarm.iter().for_each(|alarm| alarm.wake_at(Some(at)));
             self.clock = Some((time, now + changes));
             self.stale = true;
         }
@@ -1454,6 +1483,13 @@ delegate_noop!(Shell: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
 fn moves(theme: &Theme, going: bool) -> Transition {
     let states = States::NONE.when(State::Closing, going);
     theme.style(Part::Question, states).transition
+}
+
+/// How the time reads where the user is, and how long until it reads
+/// differently.
+fn the_time() -> (String, Duration) {
+    let (time, changes, _) = omorfos_shell::clock::now();
+    (time, changes)
 }
 
 #[cfg(test)]

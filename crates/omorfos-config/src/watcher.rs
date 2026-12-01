@@ -9,13 +9,12 @@ use std::time::{Duration, SystemTime};
 
 use inotify::{EventMask, Inotify, WatchDescriptor, WatchMask};
 use rustix::event::epoll;
-use rustix::io::Errno;
 use rustix::time::{
     Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
     timerfd_settime,
 };
 
-use crate::{FILES, Store};
+use crate::{Alarm, FILES, Store};
 
 /// How long the watcher waits before it has a directory whose path leads
 /// nowhere looked for again, where nothing would say it leads somewhere.
@@ -64,7 +63,7 @@ pub struct Watcher {
     /// if that may be watched.
     parent: Option<WatchDescriptor>,
     /// Readable once the time it was told to wake at has come.
-    timer: OwnedFd,
+    timer: Alarm,
     /// Readable once it is time to look again for a directory whose path
     /// leads nowhere, and how long it waits before that.
     looking: OwnedFd,
@@ -100,8 +99,8 @@ impl Watcher {
                 let parent = inotify.watches().add(parent, named).ok();
                 // Woken by the time of day, and woken again if the clock is
                 // set, as after a suspend, for the time to be asked anew.
+                let timer = Alarm::made();
                 let flags = TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC;
-                let timer = timerfd_create(TimerfdClockId::Realtime, flags);
                 // Looked for again by how long has passed, whatever the
                 // clock on the wall is set to meanwhile.
                 let looking = timerfd_create(TimerfdClockId::Monotonic, flags);
@@ -169,31 +168,7 @@ impl Watcher {
     /// time it was told before; or not by the clock at all, if at none. A
     /// time the kernel cannot be told of is not waited for.
     pub fn wake_at(&mut self, at: Option<SystemTime>) {
-        let since = at.map(|at| {
-            let since = at
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap_or_default();
-            // To the kernel no time at all is never.
-            since.max(Duration::from_nanos(1))
-        });
-        let at = since.map_or(Timespec::default(), |since| Timespec {
-            tv_sec: i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(since.subsec_nanos()),
-        });
-        let when = Itimerspec {
-            it_interval: Timespec::default(),
-            it_value: at,
-        };
-        let flags = TimerfdTimerFlags::ABSTIME | TimerfdTimerFlags::CANCEL_ON_SET;
-        let _told = timerfd_settime(&self.timer, flags, &when);
-    }
-
-    /// Whether the time it was told to wake at has come, or the clock was
-    /// set since, which is reason enough to ask the time again.
-    fn rang(&self) -> bool {
-        let mut count = [0; 8];
-        let read = rustix::io::read(&self.timer, &mut count);
-        read.map_or_else(|error| error != Errno::AGAIN, |_| true)
+        self.timer.wake_at(at);
     }
 
     /// Consumes all pending events without blocking.
@@ -238,7 +213,7 @@ impl Watcher {
                     if again || lost {
                         self.look_again();
                     }
-                    return Ok(changed | again | back | self.rang());
+                    return Ok(changed | again | back | self.timer.rang());
                 }
                 Err(error) => return Err(error),
             }

@@ -1317,3 +1317,39 @@ fn a_power_button_pressed_acts_as_it_is_let_go_and_not_if_let_go_off_it() {
         ["sleep --locked"]
     );
 }
+
+/// The minute the held clock reads, which the test below sets.
+static MINUTE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// A clock held at nine and the minute in [`MINUTE`], which says it reads
+/// differently soon, by the clock on the wall.
+fn held_clock() -> (String, Duration) {
+    let minute = MINUTE.load(std::sync::atomic::Ordering::Relaxed);
+    (format!("09:{minute:02}"), Duration::from_millis(40))
+}
+
+/// Everything the first screen shows.
+fn picture(session: &mut Session) -> Vec<Vec<u32>> {
+    (0..HEIGHT).map(|y| row(session, y)).collect()
+}
+
+#[test]
+fn the_time_is_read_again_by_the_clock_on_the_wall_though_no_time_passed_for_the_lock_screen() {
+    // As after the machine slept: what the lock screen waits for by how
+    // long has passed has not come, but the clock on the wall has.
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.reading_the_time_by(held_clock);
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    let held = Instant::now();
+    settle_at(&mut session, &mut lock, held);
+    let nine = picture(&mut session);
+
+    MINUTE.store(1, std::sync::atomic::Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(100));
+    settle_at(&mut session, &mut lock, held);
+    assert_ne!(picture(&mut session), nine, "09:01 is drawn");
+}

@@ -2891,8 +2891,13 @@ Security:
       `_NET_WM_PID` (#281). The menus of a program with a private window
       are still known by `_NET_WM_PID` as pictures are drawn, where a
       question to the X server for each would cost a round trip a frame.
-- [ ] Low: the lock screen's clock after sleep
-      ([finding 20](reviews/2026-11-16-the-whole-tree.md#20-the-lock-screen-shows-the-time-the-machine-went-to-sleep-for-up-to-a-minute-after-it-wakes)).
+- [x] Low: the lock screen's clock after sleep
+      ([finding 20](reviews/2026-11-16-the-whole-tree.md#20-the-lock-screen-shows-the-time-the-machine-went-to-sleep-for-up-to-a-minute-after-it-wakes)):
+      it reads the time again when the clock on the wall comes to the
+      next minute or is set, as after a sleep, by `omorfos_config::Alarm`,
+      the timer the configuration's watcher wakes by (#283). Not yet: a
+      change of the time zone alone, which sets no clock; and the panel's
+      clock, which waits for its minute as the lock screen did.
 - [x] Low: the relay takes a version not offered
       ([finding 21](reviews/2026-11-16-the-whole-tree.md#21-the-relay-takes-a-bind-at-a-version-the-compositor-does-not-offer)):
       a bind and a global told are bounded by the version

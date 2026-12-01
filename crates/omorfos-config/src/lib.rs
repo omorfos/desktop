@@ -14,6 +14,7 @@
 //! while deserializing, so nothing downstream needs to re-check it.
 
 mod action;
+mod alarm;
 mod bounded;
 mod color;
 #[cfg(feature = "schema")]
@@ -51,6 +52,7 @@ mod watcher;
 pub use action::{
     Action, Along, Application, Command, Half, MAX_WORKSPACES, Role, Started, WorkspaceNumber,
 };
+pub use alarm::Alarm;
 pub use bounded::Bounded;
 pub use color::Color;
 pub use config::{Config, FILES, MAX_FILE_SIZE};
