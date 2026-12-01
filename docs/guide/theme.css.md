@@ -1123,25 +1123,25 @@ before what is in them.
 | `desktop > separator` | — |
 | `desktop > button.offer` | `:hover` |
 | `window > titlebar` | `window:focus-within`, `window:fullscreen` |
-| `window > titlebar > tab` | `:checked`, `window:focus-within` |
-| `window > titlebar > controls` | `window:focus-within`, `:hover` |
-| `window > titlebar > controls > button.close` | `window:focus-within`, `:hover`, `controls:hover` |
-| `window > titlebar > controls > button.maximize` | `window:focus-within`, `:hover`, `controls:hover` |
-| `window > titlebar > controls > button.minimize` | `window:focus-within`, `:hover`, `controls:hover` |
+| `window > titlebar > tab` | `:checked`, `window:focus-within`, `window:fullscreen` |
+| `window > titlebar > controls` | `window:focus-within`, `:hover`, `window:fullscreen` |
+| `window > titlebar > controls > button.close` | `window:focus-within`, `window:fullscreen`, `:hover`, `controls:hover` |
+| `window > titlebar > controls > button.maximize` | `window:focus-within`, `window:fullscreen`, `:hover`, `controls:hover` |
+| `window > titlebar > controls > button.minimize` | `window:focus-within`, `window:fullscreen`, `:hover`, `controls:hover` |
 | `menu` | `:state(closing)` |
 | `menu > item` | `:hover`, `:focus`, `:active` |
 | `menu > separator` | — |
 | `menu > item > icon` | `item:hover`, `item:focus`, `item:checked`, `item:active` |
-| `menu > item > kbd` | `item:hover`, `item:focus`, `item:active` |
+| `menu > item > kbd` | `item:hover`, `item:focus`, `item:checked`, `item:active` |
 | `notice` | `:state(closing)` |
 | `notice > heading` | — |
 | `capture` | — |
 | `frame.capture` | — |
 | `tooltip` | `:state(closing)` |
 | `panel` | `:state(closing)` |
-| `panel > workspace` | `:checked` |
-| `panel > task` | `:checked`, `:state(closing)` |
-| `panel > clock` | `:state(closing)` |
+| `panel > workspace` | `:checked`, `:focus` |
+| `panel > task` | `:checked`, `:focus`, `:state(closing)` |
+| `panel > clock` | `:focus`, `:state(closing)` |
 | `popover` | `:state(closing)` |
 | `popover > item` | `:hover` |
 | `popover > calendar > day` | `:hover`, `:state(today)`, `:state(in-line)` |
@@ -1157,30 +1157,30 @@ before what is in them.
 | `launcher > list > heading` | — |
 | `launcher > modes` | `:state(closing)` |
 | `launcher > modes > button` | `:checked`, `:hover`, `:focus` |
-| `launcher > modes > button > kbd` | `button:checked` |
+| `launcher > modes > button > kbd` | `button:checked`, `button:hover`, `button:focus` |
 | `launcher > legend` | — |
 | `launcher > legend > kbd` | — |
 | `launcher > legend > separator` | — |
 | `launcher > legend > status` | — |
 | `launcher::backdrop` | `launcher:state(closing)` |
 | `notification` | `:state(urgent)`, `:hover`, `:focus`, `:state(closing)` |
-| `notification > title` | — |
-| `notification > body` | — |
-| `notification > meter` | — |
+| `notification > title` | `notification:state(urgent)`, `notification:hover`, `notification:focus` |
+| `notification > body` | `notification:state(urgent)`, `notification:hover`, `notification:focus` |
+| `notification > meter` | `notification:state(urgent)`, `notification:hover`, `notification:focus` |
 | `dialog.question` | `:state(closing)` |
 | `dialog.question > detail` | — |
-| `dialog.question > button` | `:default`, `:hover`, `:focus`, `:active` |
-| `dialog.question > input` | `:focus`, `::selection` |
+| `dialog.question > button` | `:default`, `:hover`, `:focus`, `:active`, `:disabled` |
+| `dialog.question > input` | `:focus`, `::selection`, `:disabled` |
 | `switcher` | `:state(closing)` |
 | `switcher > item` | `:checked` |
-| `switcher > item > title` | — |
+| `switcher > item > title` | `item:checked` |
 | `switcher > thumbnail` | `:checked` |
 | `switcher::backdrop` | — |
 | `overview > thumbnail` | `:checked` |
 | `overview > title` | — |
 | `overview > workspace` | `:checked`, `:hover` |
 | `overview > button.add` | `:hover` |
-| `overview > thumbnail > button.close` | — |
+| `overview > thumbnail > button.close` | `thumbnail:checked` |
 | `overview::backdrop` | — |
 | `picker` | — |
 | `sealed` | — |
@@ -1193,8 +1193,8 @@ before what is in them.
 | `dialog.about > legend` | — |
 | `dialog.about > legend > kbd` | — |
 | `dialog.about > list` | `:focus` |
-| `dialog.about > list > shade` | — |
-| `dialog.about > list > scrollbar` | `:hover`, `:active` |
+| `dialog.about > list > shade` | `list:focus` |
+| `dialog.about > list > scrollbar` | `:hover`, `:active`, `list:focus` |
 | `dialog.about > item` | `:focus` |
 | `dialog.about > value` | — |
 | `dialog.about > version` | — |
@@ -1215,13 +1215,17 @@ before what is in them.
 - `window button` is a button anywhere in a window, and `window >
   titlebar` a titlebar directly in one.
 - `launcher::backdrop` is what is behind the launcher over the screen.
-- A state follows the element it is of, which may be one further out:
+- A state follows the element it is of, which may be any further out:
   `window:focus-within > titlebar` is a titlebar whose window has the
   keyboard, `controls:hover button.close` the close button while the
-  pointer is on any of the three, and `button.close:hover` while it is on
-  that one. In this step a state can be named of the element itself, and
-  of those the table names it with; `menu:state(closing) item` is not read
-  yet (ADR 110, step 2).
+  pointer is on any of the three, `button.close:hover` while it is on
+  that one, and `window:fullscreen:focus-within titlebar controls
+  button:hover` names states of three. What is in an element is drawn in
+  each state the element can be in but two: `:state(closing)`, as what
+  is in something going from the screen is faded with it rather than
+  drawn again, so `menu:state(closing) item` is an error and
+  `menu:state(closing)` is what to write; and `::selection`, which has
+  nothing in it.
 - Rules may be nested, as CSS Nesting has them, eight deep:
   `launcher { modes { button { … } } }` is `launcher modes button`, and
   `button { &.close { … } &:hover { … } > kbd { … } }` is `button.close`,

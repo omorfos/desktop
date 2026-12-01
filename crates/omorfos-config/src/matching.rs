@@ -9,10 +9,12 @@
 //!
 //! A selector that reaches nothing is an error, with the first reason found
 //! reading it from the left: a type or class that no element has; then a
-//! state no element of its type can be in; then a path not in the tree, or
-//! a state of an element further out than step 1 of ADR 110 reads.
+//! state no element of its type can be in; then a state of an element
+//! further out that it is never in, or that does not reach what is in it;
+//! then a path not in the tree.
 
 use crate::css::{Combinator, Compound, Fault, Selector};
+use crate::style::written;
 use crate::{Node, Part, Slot, States};
 
 /// A part a selector reaches, and the states it needs of it and of the
@@ -59,8 +61,13 @@ enum Missed {
     /// The elements do not fall on its path.
     Path,
     /// The state, at the place in the text it is written, of compound
-    /// `at` of the selector, the last being the one styled.
-    State { compound: usize, at: usize },
+    /// `compound` of the selector, the last being the one styled, which
+    /// fell on element `node` of the part's path.
+    State {
+        compound: usize,
+        node: usize,
+        at: usize,
+    },
 }
 
 /// Whether `compound` is `node`: its type, its classes among the node's,
@@ -141,6 +148,7 @@ fn states_at(selector: &Selector, part: Part, nodes: &[usize]) -> Result<Reached
                     let at = *at;
                     return Err(Missed::State {
                         compound: index,
+                        node: *node,
                         at,
                     });
                 }
@@ -172,17 +180,36 @@ fn why(selector: &Selector) -> Fault {
     let further = Part::ALL
         .into_iter()
         .find_map(|part| match matched(selector, part) {
-            Err(Missed::State { compound, at }) if compound < last => Some((part, compound, at)),
+            Err(Missed::State { compound, node, at }) if compound < last => {
+                Some((part, (compound, node), at))
+            }
             _ => None,
         });
-    if let Some((part, compound, at)) = further {
+    if let Some((part, (compound, node), at)) = further {
+        // A state the element further out can be in reaches what is in
+        // it, but for these two (`Part::spellings`); or it is one that
+        // element is never in, though others of its type are.
         let state = written_at(compounds[compound], at);
-        let outer = compounds[compound].kind.as_deref().unwrap_or("*");
-        let styled = part.path().last().map_or("", |node| node.kind);
-        let message = format!(
-            "`{state}` of `{outer}`, an element further out than the one holding `{styled}`, is \
-             not read yet (ADR 110, step 2)"
-        );
+        let element: Vec<Node> = part.path().iter().take(node + 1).copied().collect();
+        let outer = element.last().map_or("", |node| node.kind);
+        let can = spelled_on(&element);
+        let message = if !can.contains(&state) {
+            let can_be = if can.is_empty() {
+                "is in no state".to_owned()
+            } else {
+                format!("can be `{}`", can.join("`, `"))
+            };
+            format!("`{}` is never `{state}`: it {can_be}", written(&element))
+        } else if state == "::selection" {
+            format!(
+                "`{state}` is what is chosen of what is typed in an `{outer}`, and nothing is in it"
+            )
+        } else {
+            format!(
+                "what is in a `{outer}` is not drawn again as it goes, but faded with it: \
+                 `{state}` is said of the `{outer}` itself"
+            )
+        };
         return Fault::new(at, message);
     }
     let never = Part::ALL
@@ -234,6 +261,24 @@ fn why(selector: &Selector) -> Fault {
         )
     };
     Fault::new(selector.at, message)
+}
+
+/// How the states the last element of `element`, a path from the root,
+/// can be in are written, each once, as the parts at it and in it spell
+/// them on it.
+fn spelled_on(element: &[Node]) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    for part in Part::ALL {
+        if !part.path().starts_with(element) {
+            continue;
+        }
+        for one in part.spellings() {
+            if one.node + 1 == element.len() && !names.contains(&one.name) {
+                names.push(one.name);
+            }
+        }
+    }
+    names
 }
 
 /// The state written at `at` in `compound`.
@@ -570,11 +615,114 @@ mod tests {
     }
 
     #[test]
-    fn a_state_further_out_than_step_1_reaches_is_an_error_for_now() {
+    fn a_state_of_any_element_a_part_is_in_reaches_it_in_that_state() {
+        let buttons = [
+            Part::ButtonClose,
+            Part::ButtonMaximize,
+            Part::ButtonMinimize,
+        ];
+        assert_eq!(
+            parts("window:focus-within titlebar controls button"),
+            buttons
+        );
+        assert_eq!(parts("window:fullscreen button"), buttons);
+        // As the guide has it, states of three elements.
+        let three = reach(&selector(
+            "window:fullscreen:focus-within titlebar controls:hover button:hover",
+        ))
+        .unwrap();
+        let all = States::NONE
+            .with(State::Fullscreen)
+            .with(State::Focused)
+            .with(State::Hovered);
+        for one in &three {
+            assert_eq!(
+                (one.states, one.within),
+                (all, Some(States::NONE.with(State::Hovered)))
+            );
+        }
+        assert_eq!(three.len(), 3);
+        let fullscreen = States::NONE.with(State::Fullscreen);
+        let tab = only("window:fullscreen > titlebar > tab:checked");
+        assert_eq!(
+            (tab.part, tab.states),
+            (Part::Tab, fullscreen.with(State::Active))
+        );
+        assert_eq!(
+            only("window:fullscreen controls").part,
+            Part::WindowControls
+        );
+        assert_eq!(
+            parts("notification:state(urgent) *"),
+            [
+                Part::NotificationTitle,
+                Part::NotificationBody,
+                Part::NotificationLevel
+            ]
+        );
+        let hovered = only("notification:hover > title");
+        assert_eq!(hovered.states, States::NONE.with(State::Hovered));
+        let keys = only("menu item:checked > kbd");
+        assert_eq!(
+            (keys.part, keys.states),
+            (Part::MenuKeys, States::NONE.with(State::Active))
+        );
+        let key = only("modes > button:hover:focus > kbd");
+        assert_eq!(key.part, Part::LauncherModeKey);
+        assert_eq!(
+            key.states,
+            States::NONE.with(State::Hovered).with(State::Focused)
+        );
+        assert_eq!(
+            only("switcher item:checked title").part,
+            Part::SwitcherTitle
+        );
+        let close = only("thumbnail:checked button");
+        assert_eq!(
+            (close.part, close.states),
+            (Part::OverviewClose, States::NONE.with(State::Active))
+        );
+        assert_eq!(
+            parts("list:focus *"),
+            [Part::AboutShade, Part::AboutScrollbar]
+        );
+    }
+
+    #[test]
+    fn what_is_in_something_going_is_not_drawn_again_so_its_going_reaches_nothing_in_it() {
         assert_eq!(
             why_not("menu:state(closing) item"),
-            "`:state(closing)` of `menu`, an element further out than the one holding `item`, \
-             is not read yet (ADR 110, step 2)"
+            "what is in a `menu` is not drawn again as it goes, but faded with it: \
+             `:state(closing)` is said of the `menu` itself"
+        );
+        let fault = reach(&selector("window:state(closing) titlebar")).unwrap_err();
+        assert_eq!(fault.offset, 6, "at the state");
+        assert!(fault.message.contains("in a `window` is not drawn again"));
+        // Named after the element it fell on, whatever it is written as.
+        assert!(why_not("*:state(closing) > item").starts_with("what is in a `menu`"));
+    }
+
+    #[test]
+    fn a_state_an_element_further_out_is_never_in_there_is_said_with_those_it_can_be_in() {
+        // A menu's row can have the keyboard; a switcher's cannot.
+        assert_eq!(
+            why_not("switcher item:focus title"),
+            "`switcher > item` is never `:focus`: it can be `:checked`"
+        );
+        // Only the card's list has the keyboard; the launcher's is nothing
+        // drawn of its own.
+        assert_eq!(
+            why_not("launcher list:focus item"),
+            "`launcher > list` is never `:focus`: it is in no state"
+        );
+    }
+
+    #[test]
+    fn what_is_chosen_of_what_is_typed_has_nothing_in_it() {
+        assert_eq!(
+            why_not("launcher > input::selection > kbd"),
+            "`::selection` is what is chosen of what is typed in an `input`, and nothing is \
+             in it"
         );
     }
 

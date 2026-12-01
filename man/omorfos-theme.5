@@ -24,15 +24,15 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBwindow > titlebar\fR: \fBwindow:focus\-within\fR, \fBwindow:fullscreen\fR
 .PP
-\fBwindow > titlebar > tab\fR: \fB:checked\fR, \fBwindow:focus\-within\fR
+\fBwindow > titlebar > tab\fR: \fB:checked\fR, \fBwindow:focus\-within\fR, \fBwindow:fullscreen\fR
 .PP
-\fBwindow > titlebar > controls\fR: \fBwindow:focus\-within\fR, \fB:hover\fR
+\fBwindow > titlebar > controls\fR: \fBwindow:focus\-within\fR, \fB:hover\fR, \fBwindow:fullscreen\fR
 .PP
-\fBwindow > titlebar > controls > button.close\fR: \fBwindow:focus\-within\fR, \fB:hover\fR, \fBcontrols:hover\fR
+\fBwindow > titlebar > controls > button.close\fR: \fBwindow:focus\-within\fR, \fBwindow:fullscreen\fR, \fB:hover\fR, \fBcontrols:hover\fR
 .PP
-\fBwindow > titlebar > controls > button.maximize\fR: \fBwindow:focus\-within\fR, \fB:hover\fR, \fBcontrols:hover\fR
+\fBwindow > titlebar > controls > button.maximize\fR: \fBwindow:focus\-within\fR, \fBwindow:fullscreen\fR, \fB:hover\fR, \fBcontrols:hover\fR
 .PP
-\fBwindow > titlebar > controls > button.minimize\fR: \fBwindow:focus\-within\fR, \fB:hover\fR, \fBcontrols:hover\fR
+\fBwindow > titlebar > controls > button.minimize\fR: \fBwindow:focus\-within\fR, \fBwindow:fullscreen\fR, \fB:hover\fR, \fBcontrols:hover\fR
 .PP
 \fBmenu\fR: \fB:state(closing)\fR
 .PP
@@ -42,7 +42,7 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBmenu > item > icon\fR: \fBitem:hover\fR, \fBitem:focus\fR, \fBitem:checked\fR, \fBitem:active\fR
 .PP
-\fBmenu > item > kbd\fR: \fBitem:hover\fR, \fBitem:focus\fR, \fBitem:active\fR
+\fBmenu > item > kbd\fR: \fBitem:hover\fR, \fBitem:focus\fR, \fBitem:checked\fR, \fBitem:active\fR
 .PP
 \fBnotice\fR: \fB:state(closing)\fR
 .PP
@@ -92,7 +92,7 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBlauncher > modes > button\fR: \fB:checked\fR, \fB:hover\fR, \fB:focus\fR
 .PP
-\fBlauncher > modes > button > kbd\fR: \fBbutton:checked\fR
+\fBlauncher > modes > button > kbd\fR: \fBbutton:checked\fR, \fBbutton:hover\fR, \fBbutton:focus\fR
 .PP
 \fBlauncher > legend\fR
 .PP
@@ -106,11 +106,11 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBnotification\fR: \fB:state(urgent)\fR, \fB:hover\fR, \fB:focus\fR, \fB:state(closing)\fR
 .PP
-\fBnotification > title\fR
+\fBnotification > title\fR: \fBnotification:state(urgent)\fR, \fBnotification:hover\fR, \fBnotification:focus\fR
 .PP
-\fBnotification > body\fR
+\fBnotification > body\fR: \fBnotification:state(urgent)\fR, \fBnotification:hover\fR, \fBnotification:focus\fR
 .PP
-\fBnotification > meter\fR
+\fBnotification > meter\fR: \fBnotification:state(urgent)\fR, \fBnotification:hover\fR, \fBnotification:focus\fR
 .PP
 \fBdialog.question\fR: \fB:state(closing)\fR
 .PP
@@ -124,7 +124,7 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBswitcher > item\fR: \fB:checked\fR
 .PP
-\fBswitcher > item > title\fR
+\fBswitcher > item > title\fR: \fBitem:checked\fR
 .PP
 \fBswitcher > thumbnail\fR: \fB:checked\fR
 .PP
@@ -138,7 +138,7 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBoverview > button.add\fR: \fB:hover\fR
 .PP
-\fBoverview > thumbnail > button.close\fR
+\fBoverview > thumbnail > button.close\fR: \fBthumbnail:checked\fR
 .PP
 \fBoverview::backdrop\fR
 .PP
@@ -164,9 +164,9 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBdialog.about > list\fR: \fB:focus\fR
 .PP
-\fBdialog.about > list > shade\fR
+\fBdialog.about > list > shade\fR: \fBlist:focus\fR
 .PP
-\fBdialog.about > list > scrollbar\fR: \fB:hover\fR, \fB:active\fR
+\fBdialog.about > list > scrollbar\fR: \fB:hover\fR, \fB:active\fR, \fBlist:focus\fR
 .PP
 \fBdialog.about > item\fR: \fB:focus\fR
 .PP

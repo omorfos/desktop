@@ -28,21 +28,24 @@ pub enum Part {
     /// and [`State::Fullscreen`], with its window.
     Titlebar,
     /// One window's title in a titlebar. It is [`State::Active`] when it
-    /// is the window being shown, and [`State::Focused`] with its frame.
-    /// Its border is the line between it and the tab before it.
+    /// is the window being shown, and [`State::Focused`] and
+    /// [`State::Fullscreen`] with its frame. Its border is the line between
+    /// it and the tab before it.
     Tab,
     /// What holds a titlebar's three buttons, as GTK calls the same box.
     /// Nothing of it is drawn: it is there to be named before a button,
-    /// as in `windowcontrols:hover button-close`, for the button to look
-    /// as the three do together. It is [`State::Focused`] with its frame,
-    /// and [`State::Hovered`] while the pointer is on any of its buttons.
+    /// as in `controls:hover button.close`, for the button to look as the
+    /// three do together. It is [`State::Focused`] and
+    /// [`State::Fullscreen`] with its frame, and [`State::Hovered`] while
+    /// the pointer is on any of its buttons.
     WindowControls,
     /// The button at the left of a titlebar that closes the window. Like
     /// the two after it, it is a box in its share of the titlebar: its
     /// width is its `min-width` and its margin is the room around it, and
     /// its text colour is that of the sign drawn on it. It is in
-    /// [`Part::WindowControls`], is [`State::Focused`] with its frame, and
-    /// is [`State::Hovered`] while the pointer is on it.
+    /// [`Part::WindowControls`], is [`State::Focused`] and
+    /// [`State::Fullscreen`] with its frame, and is [`State::Hovered`] while
+    /// the pointer is on it.
     /// One with no width is not there.
     ButtonClose,
     /// The button that makes the frame fill its screen, or puts it back.
@@ -65,7 +68,8 @@ pub enum Part {
     MenuSign,
     /// The keys that do what a row of the menu does, at the row's end, in
     /// its text colour. It is [`State::Hovered`] or [`State::Focused`] with
-    /// its row.
+    /// its row, and [`State::Active`] while what its row turns on and off
+    /// is on.
     MenuKeys,
     /// The notice that says something is wrong.
     Notice,
@@ -157,7 +161,8 @@ pub enum Part {
     LauncherMode,
     /// The key that goes to a mode, after its name in that row: the sign of
     /// the key held and the digit, in its colour, and its font for the
-    /// digit; [`State::Active`] on the mode shown. `display: none` leaves
+    /// digit; [`State::Active`], [`State::Hovered`] and [`State::Focused`]
+    /// with its mode. `display: none` leaves
     /// it out, and the mode's button is narrower by it.
     LauncherModeKey,
     /// The line at the launcher's foot, under a hairline, that says what
@@ -183,7 +188,9 @@ pub enum Part {
     /// `question-button`. Its margin is room kept between it, the next one
     /// and the edges of the screen.
     Notification,
-    /// The first line of a notification, which says what it is about.
+    /// The first line of a notification, which says what it is about. It,
+    /// and the rest of what is in a notification, is in the notification's
+    /// [`State::Urgent`], [`State::Hovered`] and [`State::Focused`].
     NotificationTitle,
     /// The rest of what a notification says.
     NotificationBody,
@@ -211,7 +218,8 @@ pub enum Part {
     /// title. The one picked is [`State::Active`]. Its `min-width` is how
     /// wide each is.
     SwitcherItem,
-    /// The title of a window in the switcher.
+    /// The title of a window in the switcher, [`State::Active`] with its
+    /// window's place.
     SwitcherTitle,
     /// A window in the switcher on a diagonal: its border round its
     /// picture, its padding away. Only its border, padding and corners are
@@ -236,7 +244,8 @@ pub enum Part {
     OverviewAdd,
     /// The button on a window, or a workspace, in the overview that closes
     /// it: its border the ring round it, its background the disc inside,
-    /// and its colour the cross on it, as large as the button is.
+    /// and its colour the cross on it, as large as the button is. On the
+    /// window picked it is [`State::Active`], with the window.
     OverviewClose,
     /// The screen behind the overview while it is open: its background dims
     /// it, and its `backdrop-filter` blurs what is behind.
@@ -284,12 +293,13 @@ pub enum Part {
     /// The shade at an edge of a card's list past which there is more,
     /// which grows with how far it is scrolled (ADR 123): its colour, and
     /// its `height`, how deep it is and how far the list is scrolled before
-    /// it is whole.
+    /// it is whole. It is [`State::Focused`] with its list.
     AboutShade,
     /// The thin bar that says where in a card's list one is, while the
     /// pointer is over it and for a moment after it is scrolled (ADR 123):
     /// its ground and corners, and its `min-width`, how wide it is; under
-    /// the pointer, and held, as it is dragged.
+    /// the pointer, and held, as it is dragged; [`State::Focused`] with its
+    /// list.
     AboutScrollbar,
     /// A row of what a card lists, which has a line over it (ADR 123): its
     /// border, and its `height`, the least it is drawn; and its outline
@@ -644,8 +654,9 @@ const FULLSCREEN: Spelling = own(State::Fullscreen, 0, ":fullscreen");
 /// Coming and going, said of the first element of a path.
 const CLOSING: Spelling = own(State::Closing, 0, ":state(closing)");
 /// The three buttons of a titlebar's states.
-const TITLEBAR_BUTTON: [Spelling; 3] = [
+const TITLEBAR_BUTTON: [Spelling; 4] = [
     WINDOW_FOCUS,
+    FULLSCREEN,
     own(State::Hovered, 3, ":hover"),
     Spelling {
         slot: Slot::Holder(State::Hovered),
@@ -778,8 +789,10 @@ impl Part {
         match self {
             Self::Window => &const { [WINDOW_FOCUS, CLOSING, FULLSCREEN] },
             Self::Titlebar => &const { [WINDOW_FOCUS, FULLSCREEN] },
-            Self::Tab => &const { [own(State::Active, 2, ":checked"), WINDOW_FOCUS] },
-            Self::WindowControls => &const { [WINDOW_FOCUS, own(State::Hovered, 2, ":hover")] },
+            Self::Tab => &const { [own(State::Active, 2, ":checked"), WINDOW_FOCUS, FULLSCREEN] },
+            Self::WindowControls => {
+                &const { [WINDOW_FOCUS, own(State::Hovered, 2, ":hover"), FULLSCREEN] }
+            }
             Self::ButtonClose | Self::ButtonMaximize | Self::ButtonMinimize => &TITLEBAR_BUTTON,
             Self::Menu
             | Self::Notice
@@ -792,7 +805,7 @@ impl Part {
             | Self::Switcher
             | Self::About
             | Self::Moving => &const { [CLOSING] },
-            Self::MenuItem | Self::MenuKeys | Self::AboutClose => {
+            Self::MenuItem | Self::AboutClose => {
                 &const {
                     [
                         own(State::Hovered, 1, ":hover"),
@@ -801,7 +814,7 @@ impl Part {
                     ]
                 }
             }
-            Self::MenuSign | Self::WelcomeThumbnail => {
+            Self::MenuSign | Self::MenuKeys | Self::WelcomeThumbnail => {
                 &const {
                     [
                         own(State::Hovered, 1, ":hover"),
@@ -848,9 +861,8 @@ impl Part {
             | Self::LauncherDescription
             | Self::LauncherItemKey
             | Self::LauncherTile
-            | Self::LauncherTop
-            | Self::LauncherModeKey => &const { [own(State::Active, 2, ":checked")] },
-            Self::LauncherMode => {
+            | Self::LauncherTop => &const { [own(State::Active, 2, ":checked")] },
+            Self::LauncherMode | Self::LauncherModeKey => {
                 &const {
                     [
                         own(State::Active, 2, ":checked"),
@@ -866,6 +878,16 @@ impl Part {
                         own(State::Hovered, 0, ":hover"),
                         own(State::Focused, 0, ":focus"),
                         CLOSING,
+                    ]
+                }
+            }
+            // A notification's states, said of what is in it.
+            Self::NotificationTitle | Self::NotificationBody | Self::NotificationLevel => {
+                &const {
+                    [
+                        own(State::Urgent, 0, ":state(urgent)"),
+                        own(State::Hovered, 0, ":hover"),
+                        own(State::Focused, 0, ":focus"),
                     ]
                 }
             }
@@ -889,9 +911,11 @@ impl Part {
                     ]
                 }
             }
-            Self::SwitcherItem | Self::SwitcherWindow | Self::OverviewWindow => {
-                &const { [own(State::Active, 1, ":checked")] }
-            }
+            Self::SwitcherItem
+            | Self::SwitcherTitle
+            | Self::SwitcherWindow
+            | Self::OverviewWindow
+            | Self::OverviewClose => &const { [own(State::Active, 1, ":checked")] },
             Self::OverviewWorkspace => {
                 &const {
                     [
@@ -910,12 +934,15 @@ impl Part {
                     ]
                 }
             }
-            Self::AboutList | Self::AboutItem => &const { [own(State::Focused, 1, ":focus")] },
+            Self::AboutList | Self::AboutItem | Self::AboutShade => {
+                &const { [own(State::Focused, 1, ":focus")] }
+            }
             Self::AboutScrollbar => {
                 &const {
                     [
                         own(State::Hovered, 2, ":hover"),
                         own(State::Pressed, 2, ":active"),
+                        own(State::Focused, 1, ":focus"),
                     ]
                 }
             }
@@ -931,15 +958,10 @@ impl Part {
             | Self::LauncherLegendSeparator
             | Self::LauncherLegendCount
             | Self::LauncherInputKey
-            | Self::NotificationTitle
-            | Self::NotificationBody
-            | Self::NotificationLevel
             | Self::QuestionDetail
-            | Self::SwitcherTitle
             | Self::SwitcherBackdrop
             | Self::OverviewTitle
             | Self::OverviewBackdrop
-            | Self::OverviewClose
             | Self::Picker
             | Self::Sealed
             | Self::AboutHeading
@@ -950,7 +972,6 @@ impl Part {
             | Self::AboutLegendKey
             | Self::MovingDetail
             | Self::MovingKey
-            | Self::AboutShade
             | Self::AboutValue
             | Self::AboutVersion
             | Self::AboutBox
@@ -962,23 +983,7 @@ impl Part {
     /// `launcher > modes > button`.
     #[must_use]
     pub fn selector(self) -> String {
-        let written: Vec<String> = self
-            .path()
-            .iter()
-            .map(|node| {
-                let mut one = node.kind.to_owned();
-                for class in node.classes {
-                    one.push('.');
-                    one.push_str(class);
-                }
-                if let Some(pseudo) = node.pseudo {
-                    one.push_str("::");
-                    one.push_str(pseudo);
-                }
-                one
-            })
-            .collect();
-        written.join(" > ")
+        written(self.path())
     }
 
     /// The namespace of the layer surface a program puts the part on the
@@ -997,6 +1002,27 @@ impl Part {
             _ => None,
         }
     }
+}
+
+/// A path of elements written as a selector that names it alone:
+/// `launcher > modes > button`.
+pub(crate) fn written(path: &[Node]) -> String {
+    let written: Vec<String> = path
+        .iter()
+        .map(|node| {
+            let mut one = node.kind.to_owned();
+            for class in node.classes {
+                one.push('.');
+                one.push_str(class);
+            }
+            if let Some(pseudo) = node.pseudo {
+                one.push_str("::");
+                one.push_str(pseudo);
+            }
+            one
+        })
+        .collect();
+    written.join(" > ")
 }
 
 /// Whether two names are the same, as the tables are checked while the
@@ -1046,6 +1072,75 @@ const fn a_kind_twice() -> bool {
 }
 
 const _: () = assert!(!a_kind_twice(), "a path in the tree has a type twice");
+
+/// The most looks a part can have: one for each combination of the states
+/// it can be in, its own and those of the elements it is in (ADR 110).
+/// Only the states the tree gives it are counted, so no theme can ask for
+/// more than the tree holds, and a tree that held more fails to build.
+const MOST_LOOKS: usize = 4096;
+
+/// Whether two slots are the same state of the same part.
+const fn same_slot(one: Slot, other: Slot) -> bool {
+    match (one, other) {
+        (Slot::Own(one), Slot::Own(other)) | (Slot::Holder(one), Slot::Holder(other)) => {
+            one as u8 == other as u8
+        }
+        _ => false,
+    }
+}
+
+/// Whether two of `spellings` are the same slot, which would make one
+/// state drawn stand for two written.
+const fn slot_twice(spellings: &[Spelling]) -> bool {
+    let mut one = 0;
+    while one < spellings.len() {
+        let mut other = one + 1;
+        while other < spellings.len() {
+            if same_slot(spellings[one].slot, spellings[other].slot) {
+                return true;
+            }
+            other += 1;
+        }
+        one += 1;
+    }
+    false
+}
+
+/// Whether a part spelled `spellings` would have more than [`MOST_LOOKS`].
+const fn looks_over(spellings: &[Spelling]) -> bool {
+    // One look for each combination: two to the power of how many.
+    spellings.len() > MOST_LOOKS.ilog2() as usize
+}
+
+/// Whether some part spells one state as two, as a button's pointer and
+/// its controls' would be were both its own.
+const fn a_state_twice() -> bool {
+    let mut any = false;
+    let mut part = 0;
+    while part < Part::ALL.len() {
+        any |= slot_twice(Part::ALL[part].spellings());
+        part += 1;
+    }
+    any
+}
+
+/// Whether some part can be in so many states that its looks would be
+/// more than [`MOST_LOOKS`].
+const fn too_many_looks() -> bool {
+    let mut any = false;
+    let mut part = 0;
+    while part < Part::ALL.len() {
+        any |= looks_over(Part::ALL[part].spellings());
+        part += 1;
+    }
+    any
+}
+
+const _: () = assert!(!a_state_twice(), "a part spells one state as two");
+const _: () = assert!(
+    !too_many_looks(),
+    "a part can be in so many states that its looks are more than 4,096"
+);
 
 /// A state a part can be in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1844,6 +1939,7 @@ mod tests {
             [
                 (Slot::Own(State::Active), 2, ":checked"),
                 (Slot::Own(State::Focused), 0, ":focus-within"),
+                (Slot::Own(State::Fullscreen), 0, ":fullscreen"),
             ]
         );
         assert_eq!(
@@ -1863,6 +1959,63 @@ mod tests {
         let fullscreen = (Slot::Own(State::Fullscreen), 0, ":fullscreen");
         assert!(spelled(Part::Window).contains(&fullscreen));
         assert!(spelled(Part::Titlebar).contains(&fullscreen));
+    }
+
+    #[test]
+    fn every_state_of_an_element_is_one_what_is_in_it_is_drawn_in_but_going_and_what_is_chosen() {
+        // ADR 110: a state may be named of any element of a selector. What
+        // is in something is drawn in each of its states but two: as it
+        // goes, it is faded as it was drawn; and what is chosen of what is
+        // typed has nothing in it.
+        let drawn_within = |name: &str| !matches!(name, ":state(closing)" | "::selection");
+        for part in Part::ALL {
+            let path = part.path();
+            for other in Part::ALL {
+                for one in other.spellings() {
+                    let further_out = one.node + 1 < path.len();
+                    let same = path.get(..=one.node) == other.path().get(..=one.node);
+                    if !(further_out && same && drawn_within(one.name)) {
+                        continue;
+                    }
+                    let spelled = part.spellings().iter();
+                    let mut spelled = spelled.filter(|mine| mine.node == one.node);
+                    let state = (path[one.node].kind, one.name);
+                    assert!(
+                        spelled.any(|mine| mine.name == one.name),
+                        "{part:?} is never drawn in {state:?} of {other:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_part_is_in_more_states_than_its_looks_can_hold() {
+        assert!(!a_state_twice());
+        assert!(!too_many_looks());
+        // Told apart: the same state of the part's own, or of what it is in.
+        assert!(same_slot(
+            Slot::Own(State::Hovered),
+            Slot::Own(State::Hovered)
+        ));
+        assert!(!same_slot(
+            Slot::Own(State::Hovered),
+            Slot::Holder(State::Hovered)
+        ));
+        assert!(!same_slot(
+            Slot::Holder(State::Hovered),
+            Slot::Holder(State::Focused)
+        ));
+        let twice = [
+            own(State::Hovered, 1, ":hover"),
+            own(State::Hovered, 0, ":hover"),
+        ];
+        assert!(slot_twice(&twice));
+        assert!(!slot_twice(&twice[..1]));
+        let most = [own(State::Hovered, 0, ":hover"); 12];
+        assert!(!looks_over(&most));
+        let more = [own(State::Hovered, 0, ":hover"); 13];
+        assert!(looks_over(&more));
     }
 
     #[test]

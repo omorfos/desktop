@@ -1440,6 +1440,35 @@ mod tests {
     }
 
     #[test]
+    fn what_is_in_an_element_looks_as_a_rule_naming_its_state_says_while_it_is_in_it() {
+        let theme = Theme::parse(
+            "notification:state(urgent) > title { color: #f00 }\n\
+             window:fullscreen:focus-within button.close:hover { background: #f00 }\n\
+             dialog.about > list:focus > shade { height: 20px }",
+        )
+        .unwrap();
+        let urgent = States::NONE.with(State::Urgent);
+        let title = |states| theme.style(Part::NotificationTitle, states);
+        assert_eq!(title(urgent).color, RED);
+        assert_eq!(title(urgent.with(State::Hovered)).color, RED);
+        assert_ne!(title(States::NONE).color, RED);
+        assert_ne!(theme.style(Part::NotificationBody, urgent).color, RED);
+        // All three states, of two elements, or none of it.
+        let fullscreen = States::NONE.with(State::Fullscreen);
+        let all = fullscreen.with(State::Focused).with(State::Hovered);
+        let close = |states| theme.style(Part::ButtonClose, states).background;
+        assert_eq!(close(all), RED);
+        assert_ne!(close(fullscreen.with(State::Hovered)), RED);
+        assert_ne!(
+            close(States::NONE.with(State::Focused).with(State::Hovered)),
+            RED
+        );
+        let shade = |states| theme.style(Part::AboutShade, states).height;
+        assert_eq!(shade(States::NONE.with(State::Focused)), 20);
+        assert_ne!(shade(States::NONE), 20);
+    }
+
+    #[test]
     fn of_two_rules_for_a_button_the_more_specific_wins_and_then_the_later() {
         // As CSS counts them (ADR 110): a state of the controls it is in
         // counts as one of its own, and of two as specific, the later wins.
