@@ -541,12 +541,15 @@ fn about_head_tall(theme: &Theme) -> u32 {
 /// its name and its version beside it.
 const UNDER_MARK: u32 = 8;
 
-/// How tall a line of the largest of "About"'s fonts is.
+/// How tall a line of the largest of "About"'s fonts is, or its version's
+/// pill, as tall as the line of its own font and its padding.
 fn about_line(theme: &Theme) -> u32 {
+    let pill = theme.font(Part::AboutVersion, States::NONE).line();
+    let pill = theme.tall(Part::AboutVersion, States::NONE, pill);
     [Part::About, Part::AboutHeading, Part::AboutDetail]
         .into_iter()
         .map(|part| theme.font(part, States::NONE).line())
-        .fold(0, u32::max)
+        .fold(pill, u32::max)
 }
 /// How large the mark is at the top of "About", and the room between it
 /// and the name beside it.
@@ -1063,7 +1066,7 @@ fn about_titles(
     let version = words.say("version", &[("version", Value::Words(version))]);
     let named = [
         (Part::AboutHeading, "omorfos"),
-        (Part::AboutDetail, &version),
+        (Part::AboutVersion, &version),
     ];
     let marked = mark.map_or(0, |_| ABOUT_MARK + UNDER_MARK);
     let under = top + marked.cast_signed();
@@ -1073,9 +1076,10 @@ fn about_titles(
     centred(canvas, (text, theme), &licence, (left, under + row, room));
 }
 
-/// Draws `words`, each in its part, side by side and a little apart, on a
-/// line of "About" from `top`, in the middle of `room` across from `left`;
-/// cut short where they are wider than it.
+/// Draws `words`, each in its part and the box the part has, as the
+/// version's pill, side by side and a little apart, on a line of "About"
+/// from `top`, in the middle of `room` across from `left`; cut short where
+/// they are wider than it.
 fn centred(
     canvas: &mut Canvas,
     (text, theme): (&mut Text, &Theme),
@@ -1084,7 +1088,8 @@ fn centred(
 ) {
     let row = about_row(theme);
     let wide = |text: &mut Text, (part, said): &(Part, &str)| {
-        text.measure(said, theme.font(*part, States::NONE))
+        let padded = theme.style(*part, States::NONE).inset().across();
+        text.measure(said, theme.font(*part, States::NONE)) + padded
     };
     let widths: Vec<u32> = words.iter().map(|word| wide(text, word)).collect();
     let count = u32::try_from(widths.len()).unwrap_or(u32::MAX);
@@ -1092,10 +1097,18 @@ fn centred(
     let mut at = left + (room.saturating_sub(whole) / 2).cast_signed();
     let end = left.saturating_add_unsigned(room);
     for ((part, said), wide) in words.iter().zip(widths) {
-        let ink = theme.style(*part, States::NONE).color;
+        let style = theme.style(*part, States::NONE);
         let font = theme.font(*part, States::NONE);
         let shown = wide.min(end.saturating_sub(at).max(0).unsigned_abs());
-        text.draw(canvas, said, (at, top, shown, row), ink, font);
+        canvas.draw_box((at, top, shown, row), &style);
+        let inset = style.inset();
+        let words = (
+            at.saturating_add_unsigned(inset.left),
+            top,
+            shown.saturating_sub(inset.across()),
+            row,
+        );
+        text.draw(canvas, said, words, style.color, font);
         at = at.saturating_add_unsigned(wide + UNDER_MARK);
     }
 }
@@ -2370,11 +2383,71 @@ mod tests {
     }
 
     #[test]
+    fn the_version_on_about_is_in_a_pill_of_its_own_beside_the_name() {
+        // The name red, the version green on a pill of blue padded by 8.
+        let theme = Theme::parse(
+            "dialog.about > heading { color: #ff0000 }\n\
+             dialog.about > version { color: #00ff00; background: #0000ff;\n\
+             padding: 0 8px; border: none; border-radius: 0 }",
+        )
+        .unwrap();
+        let style = theme.style(Part::About, States::NONE);
+        let (left, top) = (style.inset().left, style.inset().top);
+        let row = about_row(&theme);
+        let head = Head::Named("0.1.0");
+        let (canvas, ..) = about(
+            (&mut Text::new(), &english()),
+            (&theme, KeyNames::Signs),
+            &head,
+            (480, 0, Scale::ONE),
+        );
+        let spread = |color: u32| {
+            let column = |x| (top..top + row).any(|y| canvas.at(x, y) == color);
+            let xs: Vec<u32> = (left..480).filter(|&x| column(x)).collect();
+            (xs[0], xs[xs.len() - 1])
+        };
+        let (name, pill, version) = (
+            spread(0xffff_0000),
+            spread(0xff00_00ff),
+            spread(0xff00_ff00),
+        );
+        // After the name, and round the version, wider by its padding.
+        assert!(name.1 < pill.0, "{name:?} before {pill:?}");
+        assert!(
+            pill.0 + 8 <= version.0 && version.1 + 8 <= pill.1,
+            "{version:?} in {pill:?}"
+        );
+        // As tall as the line, blue from its top to its foot.
+        let x = pill.0 + 2;
+        assert!((top..top + row).all(|y| canvas.at(x, y) == 0xff00_00ff));
+    }
+
+    #[test]
+    fn the_version_written_larger_makes_its_pill_and_its_line_taller_rather_than_cut() {
+        let theme = Theme::parse("dialog.about > version { font-size: 40pt; background: #0000ff }")
+            .unwrap();
+        let line = theme.font(Part::AboutVersion, States::NONE).line();
+        let row = about_row(&theme);
+        assert!(row >= line, "{row} for {line}");
+        let style = theme.style(Part::About, States::NONE);
+        let top = style.inset().top;
+        let (canvas, ..) = about(
+            (&mut Text::new(), &english()),
+            (&theme, KeyNames::Signs),
+            &Head::Named("0.1.0"),
+            (640, 0, Scale::ONE),
+        );
+        let blue = |y: u32| (0..640).any(|x| canvas.at(x, y) == 0xff00_00ff);
+        let tall = (top..canvas.height()).filter(|&y| blue(y)).count();
+        assert!(tall >= usize::try_from(line).unwrap(), "{tall} for {line}");
+    }
+
+    #[test]
     fn the_heads_of_about_and_of_the_keys_are_in_the_middle_across() {
         // The heading and what is said under it each in a colour of its own.
         let theme = Theme::parse(
             "dialog.about > heading { color: #ff0000 }\n\
-             dialog.about > detail { color: #00ff00 }",
+             dialog.about > detail, dialog.about > version { color: #00ff00 }",
         )
         .unwrap();
         let (red, green) = (0xffff_0000, 0xff00_ff00);
