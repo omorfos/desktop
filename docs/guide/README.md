@@ -12,12 +12,14 @@ saved to `config.yaml` as it is made, the rest of the file kept as it is
 written, so the desktop behind the card changes at once; and the keys it
 shows are as `keys.yaml` binds them, changing as it is saved. Next goes on and
 Back goes back; the arrows, Tab and Enter, or the pointer, choose. Skip,
-Escape, or Finish on the last step closes it, keeping what was chosen, and it is not shown at a login
-again. The `show_welcome` action shows it again, from a key or an entry
+its button that closes it in its top corner, on the side `appearance.buttons`
+puts a titlebar's, Escape, or Finish on the last step closes it, keeping what
+was chosen, and it is not shown at a login again. The `show_welcome` action shows it again, from a key or an entry
 of `menu.yaml`. Where `config.yaml` is written in a way it will not change, as a
 section written on one line, it says so and leaves the file alone. It is
 drawn with the launcher's parts of the theme, its buttons as a question's
-(`dialog.question > button`).
+(`dialog.question > button`), and its button that closes it as "About"'s
+(`dialog.about > button.close`).
 
 There is a panel along the bottom of every screen, with its workspaces,
 the windows open and the time; notifications come in at the top right.

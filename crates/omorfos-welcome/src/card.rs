@@ -6,7 +6,7 @@
 //!
 //! Nothing here knows of Wayland or of files.
 
-use omorfos_config::{Color, Edges, Part, SchemeChoice, State, States, Style, Theme};
+use omorfos_config::{ButtonSide, Color, Edges, Part, SchemeChoice, State, States, Style, Theme};
 use omorfos_ui::{Area, Canvas, Image, Pressing, Scale, Text, inset};
 
 /// The room between what stands side by side, and between a row of
@@ -95,6 +95,9 @@ pub enum Focus {
     Next,
     /// Done, with what was chosen kept.
     Skip,
+    /// The button that closes it in its top corner, doing what Skip does
+    /// (ADR 123).
+    Close,
 }
 
 /// A choice made on the card, to be saved.
@@ -196,6 +199,9 @@ pub struct Card {
     pressing: Pressing<Focus>,
     /// Why the last choice was not saved.
     problem: Option<String>,
+    /// The side a titlebar's buttons stand, whose top corner the button
+    /// that closes it is in.
+    side: ButtonSide,
 }
 
 /// Where the card's parts are, under a theme.
@@ -238,7 +244,17 @@ impl Layout {
         // The heading a row, or a line of the large font it is written in
         // where that is taller.
         let head = pitch.max(theme.font(Part::LauncherInput, States::NONE).line());
-        let heading = (left, top, room, head);
+        // Clear of the button that closes it at either end, so that it
+        // stays in the middle whichever side that is on (ADR 123).
+        let bead = theme.style(Part::AboutClose, States::NONE);
+        let (pressed, _) = omorfos_ui::closing::place(&bead, WIDTH, ButtonSide::Left);
+        let kept = pressed.2.saturating_sub(card.inset().left);
+        let heading = (
+            left.saturating_add_unsigned(kept),
+            top,
+            room.saturating_sub(2 * kept),
+            head,
+        );
         let body = (left, at(head), room, ROWS * pitch);
         let problem = (left, at(head + ROWS * pitch), room, pitch / 2);
         let foot = head + ROWS * pitch + pitch / 2 + GAP;
@@ -353,7 +369,23 @@ impl Card {
             hovered: None,
             pressing: Pressing::new(),
             problem: None,
+            side: ButtonSide::Left,
         }
+    }
+
+    /// Puts the button that closes it in the top corner on `side`, as a
+    /// titlebar's buttons stand; says whether that moves it.
+    pub fn buttons(&mut self, side: ButtonSide) -> bool {
+        let moved = self.side != side;
+        self.side = side;
+        moved
+    }
+
+    /// Where the button that closes it is under `theme`: the box a press
+    /// takes, and its bead.
+    fn close(&self, theme: &Theme) -> (Area, Area) {
+        let bead = theme.style(Part::AboutClose, States::NONE);
+        omorfos_ui::closing::place(&bead, WIDTH, self.side)
     }
 
     /// How large the card is under `theme`, in units of layout: the same
@@ -393,12 +425,13 @@ impl Card {
     }
 
     /// Everything that can have the keyboard at this step, in the order Tab
-    /// goes: its choices, Back but on the first, Next and Skip.
+    /// goes: its choices, Back but on the first, Next, Skip and the button
+    /// that closes it.
     fn focusable(&self) -> Vec<Focus> {
         let back = (self.step > 0).then_some(Focus::Back);
         let mut all = self.choices();
         all.extend(back);
-        all.extend([Focus::Next, Focus::Skip]);
+        all.extend([Focus::Next, Focus::Skip, Focus::Close]);
         all
     }
 
@@ -443,7 +476,7 @@ impl Card {
     /// What pressing `focus` comes to, by a key or a click.
     fn press(&mut self, focus: Focus) -> Outcome {
         match focus {
-            Focus::Skip => Outcome::Close,
+            Focus::Skip | Focus::Close => Outcome::Close,
             Focus::Next if self.last() => Outcome::Close,
             Focus::Next => self.go(self.step + 1),
             Focus::Back => self.go(self.step.saturating_sub(1)),
@@ -470,7 +503,8 @@ impl Card {
     /// What is at `x`, `y` on the card at this step, if anything a click
     /// means something on.
     fn at(&self, x: i32, y: i32, theme: &Theme) -> Option<Focus> {
-        let areas = self.areas(&Layout::new(theme));
+        let mut areas = self.areas(&Layout::new(theme));
+        areas.push((Focus::Close, self.close(theme).0));
         let found = areas.into_iter().find(|(_, area)| inside(*area, (x, y)));
         found.map(|(focus, _)| focus)
     }
@@ -579,6 +613,12 @@ impl Card {
             Step::Applications => self.paint_openers(&mut canvas, text, theme, &layout),
         }
         self.paint_foot(&mut canvas, text, theme, &layout);
+        // The button that closes it, in its top corner.
+        let states = self
+            .states(Focus::Close)
+            .when(State::Focused, self.focus == Focus::Close);
+        let bead = theme.style(Part::AboutClose, states);
+        omorfos_ui::closing::paint(&mut canvas, &bead, self.close(theme).1);
         canvas
     }
 
@@ -893,15 +933,18 @@ mod tests {
         let mut card = card(2, 1);
         card.key(Key::Enter);
         assert_eq!(card.key(Key::Escape), Outcome::Close);
-        // Tab goes Next, Skip, and round: there is no button in the corner
-        // that closes it, Skip being the one that does.
+        // Tab goes Next, Skip, the button in the corner that closes it,
+        // which does what Skip does (ADR 123), and round.
         card.key(Key::Next);
         assert_eq!(card.focus(), Focus::Skip);
         assert_eq!(card.key(Key::Enter), Outcome::Close);
         card.key(Key::Next);
+        assert_eq!(card.focus(), Focus::Close);
+        assert_eq!(card.key(Key::Enter), Outcome::Close);
+        card.key(Key::Next);
         assert_eq!(card.focus(), Focus::Back, "round to the first");
         card.key(Key::Back);
-        assert_eq!(card.focus(), Focus::Skip);
+        assert_eq!(card.focus(), Focus::Close);
     }
 
     #[test]
@@ -1032,12 +1075,17 @@ mod tests {
         );
         let (x, y) = middle(layout.skip);
         assert_eq!(card.click(x, y, &theme), Outcome::Close);
-        // In the corner where a button that closed it was, a click does
-        // nothing.
-        let (left, top, wide, _) = layout.heading;
-        let corner = (left + wide.cast_signed() - 7, top + 7);
-        assert_eq!(card.click(corner.0, corner.1, &theme), Outcome::Stay);
+        // In the top left corner, the button that closes it, in its box of
+        // 32 though off its bead; in the other, nothing (ADR 123).
+        assert_eq!(card.click(2, 2, &theme), Outcome::Close);
+        let right = WIDTH.cast_signed() - 2;
+        assert_eq!(card.click(right, 2, &theme), Outcome::Stay);
         assert_eq!(card.click(-5, -5, &theme), Outcome::Stay);
+        // With a titlebar's buttons at the right, there.
+        assert!(card.buttons(ButtonSide::Right));
+        assert!(!card.buttons(ButtonSide::Right), "already there");
+        assert_eq!(card.click(right, 2, &theme), Outcome::Close);
+        assert_eq!(card.click(2, 2, &theme), Outcome::Stay);
     }
 
     #[test]
@@ -1112,9 +1160,15 @@ mod tests {
             let canvas = card.paint(&mut text, &theme, Scale::ONE);
             assert!(inked(&canvas, layout.body) > 50, "step {step}");
             assert!(inked(&canvas, layout.next) > 50, "Next, at step {step}");
-            let (left, top, wide, tall) = layout.heading;
-            let corner = (left + wide.cast_signed() - 20, top, 20, tall);
-            assert_eq!(inked(&canvas, corner), 0, "nothing in the corner");
+            // The bead that closes it in the top left corner, 12 in, and
+            // nothing in the middle of where it would be in the other, whose
+            // curve its square's corner touches.
+            assert!(
+                inked(&canvas, (12, 12, 16, 16)) > 150,
+                "the bead, at {step}"
+            );
+            let right = (WIDTH - 12 - 12).cast_signed();
+            assert_eq!(inked(&canvas, (right, 16, 8, 8)), 0, "nothing at the right");
             assert_eq!(inked(&canvas, layout.back) > 0, step > 0, "Back, at {step}");
             card.key(Key::Enter);
         }
@@ -1123,6 +1177,13 @@ mod tests {
         let plain = inked(&ringed.paint(&mut text, &theme, Scale::ONE), layout.skip);
         ringed.key(Key::Next);
         let focused = inked(&ringed.paint(&mut text, &theme, Scale::ONE), layout.skip);
+        assert!(focused > plain, "{focused} {plain}");
+        // And so is the button that closes it, next, its ring round its bead.
+        let round = (12 - 4, 12 - 4, 16 + 8, 16 + 8);
+        let plain = inked(&ringed.paint(&mut text, &theme, Scale::ONE), round);
+        ringed.key(Key::Next);
+        assert_eq!(ringed.focus(), Focus::Close);
+        let focused = inked(&ringed.paint(&mut text, &theme, Scale::ONE), round);
         assert!(focused > plain, "{focused} {plain}");
         // Without a mark, the first step still says hello.
         let shown = Shown {

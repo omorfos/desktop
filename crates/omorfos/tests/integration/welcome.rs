@@ -460,6 +460,53 @@ fn skip_pressed_closes_the_card_as_it_is_let_go_and_not_if_let_go_off_it() {
 }
 
 #[test]
+fn the_cards_bead_follows_a_titlebars_buttons_and_a_click_on_it_closes_the_card() {
+    // A screen the whole card stands on, its top corners and all.
+    let mut session = Session::new();
+    let screen = (1280, 960);
+    session.resize_screen(screen);
+    let state = tempfile::TempDir::new().unwrap();
+    let config = tempfile::TempDir::new().unwrap();
+    let theme = omorfos_config::Theme::default();
+    let marked = state.path().join("welcomed");
+    let (mut card, (width, height)) =
+        card_in(&mut session, &theme, &marked, (Chosen::default(), false));
+    let rows: omorfos_welcome::Rows = Box::new(|_: &omorfos_config::Config| Vec::new());
+    card.follow(omorfos_config::Store::open(config.path()), rows);
+    assert!(!settle(&mut session, &mut card));
+    // The bead of the colour of closing, 16 across, 12 in from the card's
+    // top left corner (ADR 123): its top, clear of its cross.
+    let close = 0xfff8_616d;
+    let (left, top) = ((screen.0 - width) / 2, (screen.1 - height) / 2);
+    let at_left = (left + 12 + 8, top + 12 + 2);
+    let at_right = (left + width - 12 - 8, top + 12 + 2);
+    assert_eq!(session.draw().at(at_left.0, at_left.1), close);
+    assert_ne!(session.draw().at(at_right.0, at_right.1), close);
+    // With a titlebar's buttons put at the right while it is shown, it
+    // moves there.
+    let yaml = config.path().join("config.yaml");
+    std::fs::write(&yaml, "appearance: { buttons: right }\n").unwrap();
+    let later = Instant::now() + Duration::from_secs(10);
+    while session.draw().at(at_right.0, at_right.1) != close {
+        assert!(Instant::now() < later, "the bead never moved");
+        settle(&mut session, &mut card);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_ne!(session.draw().at(at_left.0, at_left.1), close);
+    // A click on it closes the card, as Skip does.
+    let (x, y) = (f64::from(at_right.0), f64::from(at_right.1));
+    let input = |session: &mut Session, input| session.compositor_mut().input(input, 0);
+    input(&mut session, omorfos::Input::Motion { x, y });
+    input(&mut session, omorfos::Input::Motion { x: x + 1.0, y });
+    for pressed in [true, false] {
+        let button = 0x110;
+        input(&mut session, omorfos::Input::Button { button, pressed });
+    }
+    assert!(settle(&mut session, &mut card));
+    assert!(marked.exists());
+}
+
+#[test]
 fn the_keys_the_card_shows_follow_keys_yaml_while_it_is_shown() {
     let mut session = Session::new();
     let state = tempfile::TempDir::new().unwrap();

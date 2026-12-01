@@ -143,9 +143,12 @@ impl Welcome {
 
 impl Welcome {
     /// Has the card show the keys as `store` has them bound, worked out by
-    /// `rows`, as they change while it is shown (#148): `store` is loaded
-    /// again whenever a file of it changes.
+    /// `rows`, and its button that closes it on the side `store` puts a
+    /// titlebar's (ADR 123), as they change while it is shown (#148):
+    /// `store` is loaded again whenever a file of it changes.
     pub fn follow(&mut self, store: Store, rows: Rows) {
+        let side = store.current().general.appearance.buttons;
+        self.shell.card.buttons(side);
         let watcher = Watcher::of(&store).ok();
         self.follow = Some(Follow {
             store,
@@ -155,7 +158,8 @@ impl Welcome {
     }
 
     /// Loads the configuration it follows again if a file of it changed,
-    /// and shows the keys as they are bound in it now.
+    /// and shows the keys as they are bound in it now, and its button that
+    /// closes it on the side it says.
     fn follow_keys(&mut self) -> io::Result<()> {
         let Some(follow) = self.follow.as_mut() else {
             return Ok(());
@@ -165,7 +169,9 @@ impl Welcome {
         let shell = &mut self.shell;
         changed.map(|changed| {
             if changed {
-                shell.card.rebound((follow.rows)(follow.store.current()));
+                let config = follow.store.current();
+                shell.card.rebound((follow.rows)(config));
+                shell.card.buttons(config.general.appearance.buttons);
                 shell.stale = true;
             }
         })
