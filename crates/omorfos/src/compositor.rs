@@ -1691,6 +1691,14 @@ impl Compositor {
         // change that, so the menu goes, as it does when one of its own
         // entries is chosen.
         self.menu = None;
+        // What a binding opens has the keyboard, the welcome card stepping
+        // aside for it (finding 4 of the review of the three cards).
+        if matches!(
+            action,
+            Action::Spawn(_) | Action::ShowLauncher | Action::ShowPrograms | Action::Open(_)
+        ) {
+            self.welcome_step_aside();
+        }
         match action {
             Action::Spawn(command) => self.spawn(command),
             Action::Close => {
@@ -4422,9 +4430,10 @@ impl Compositor {
                 about.elements(renderer, view, seen.opacity, drawn);
             });
         }
+        let over = (view, 1.0, false);
         self.cards
             .welcome
-            .elements(renderer, view, 1.0, (&mut elements, &mut panes));
+            .elements(renderer, over, (&mut elements, &mut panes));
         if let Some(notice) = &self.cards.notice {
             let seen = self.animation.notice_seen;
             let drawn = (&mut elements, &mut panes);
@@ -4456,6 +4465,11 @@ impl Compositor {
             // Behind everything else, the desktop: its colour and what is
             // drawn on it.
             if layer == Layer::Background {
+                // The welcome card stepped aside, behind the windows.
+                let behind = (view, 1.0, true);
+                self.cards
+                    .welcome
+                    .elements(renderer, behind, (&mut elements, &mut panes));
                 desktop = elements.len();
             }
             let drawn = (&mut elements, &mut panes);

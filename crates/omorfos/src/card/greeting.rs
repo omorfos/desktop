@@ -42,12 +42,12 @@ pub(crate) struct WelcomeCard {
 
 impl WelcomeCard {
     /// It, its tooltip over it, as see-through as `opacity` says; and their
-    /// glass.
+    /// glass: where it is drawn, over everything, or `behind` the windows,
+    /// as it is while it has stepped aside.
     pub(crate) fn elements<R>(
         &self,
         renderer: &mut R,
-        view: View,
-        opacity: f32,
+        (view, opacity, behind): (View, f32, bool),
         (elements, panes): (&mut Vec<Element<R>>, &mut Vec<Pane>),
     ) where
         R: Renderer + ImportAll + ImportMem,
@@ -56,6 +56,9 @@ impl WelcomeCard {
         let Some(shown) = &self.shown else {
             return;
         };
+        if self.aside() != behind {
+            return;
+        }
         let tip = self.tip.as_ref();
         let glass = tip.and_then(|tip| tip.element(renderer, view, "welcome's tooltip", elements));
         if let Some(shadow) = tip.and_then(Tip::shadow) {
@@ -63,6 +66,11 @@ impl WelcomeCard {
         }
         panes.extend(glass.map(|pane| pane.under(elements.len())));
         shown.elements(renderer, view, opacity, (elements, panes));
+    }
+
+    /// Whether it has stepped aside, behind the windows.
+    pub(crate) fn aside(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.aside)
     }
 
     /// All of what of it cut short is shown, a line each; empty where none.
@@ -83,6 +91,11 @@ pub(crate) struct Open {
     offered: crate::welcome::Offered,
     /// Whether it is to be painted again, as what is on it has changed.
     stale: bool,
+    /// Whether it has stepped aside for what a binding opened, behind the
+    /// windows, keeping its step, with neither the keyboard nor the
+    /// pointer, until a press on it or `show_welcome` takes it back
+    /// (finding 4 of the review of the three cards).
+    aside: bool,
 }
 
 /// The welcome card painted: where it is, and as what.
@@ -148,7 +161,12 @@ impl Compositor {
     /// for while it is shown, it stays, so that a step half done is not
     /// lost.
     pub(crate) fn show_welcome(&mut self) {
-        if self.is_locked() || self.cards.welcome.open.is_some() {
+        if self.is_locked() {
+            return;
+        }
+        // Shown already, it is taken back from where it stepped aside.
+        if let Some(open) = self.cards.welcome.open.as_mut() {
+            open.aside = false;
             return;
         }
         let config = self.store.current();
@@ -166,7 +184,42 @@ impl Compositor {
             card,
             offered,
             stale: true,
+            aside: false,
         });
+    }
+
+    /// Whether the welcome card has the keyboard and the pointer: shown,
+    /// and not stepped aside.
+    pub(crate) fn welcome_holds(&self) -> bool {
+        self.cards
+            .welcome
+            .open
+            .as_ref()
+            .is_some_and(|open| !open.aside)
+    }
+
+    /// Has the welcome card, where it is shown, step aside for what a
+    /// binding opens, so that it has the keyboard (finding 4 of the review
+    /// of the three cards).
+    pub(crate) fn welcome_step_aside(&mut self) {
+        let welcome = &mut self.cards.welcome;
+        welcome.open.iter_mut().for_each(|open| open.aside = true);
+        welcome.tip = None;
+    }
+
+    /// Whether a press at `position`, `pressed`, on nothing but the
+    /// desktop, is on the welcome card stepped aside, which takes it back;
+    /// it is taken.
+    pub(crate) fn welcome_taken_back(&mut self, position: DomainPoint, pressed: bool) -> bool {
+        let on = pressed && self.cards.welcome.aside() && self.on_welcome(position).is_some();
+        if on {
+            self.cards
+                .welcome
+                .open
+                .iter_mut()
+                .for_each(|open| open.aside = false);
+        }
+        on
     }
 
     /// Brings the welcome card up to date: painted again where what is on
@@ -319,10 +372,21 @@ impl Compositor {
         });
     }
 
+    /// Whether the welcome card takes the pointer's button going down or up
+    /// at `position`: while it holds the pointer, or as the end of the
+    /// press that put it away.
+    pub(crate) fn welcome_takes_press(&mut self, position: DomainPoint, pressed: bool) -> bool {
+        if self.welcome_holds() {
+            self.press_welcome(position, pressed);
+            return true;
+        }
+        self.welcome_release_taken(pressed)
+    }
+
     /// Whether the pointer's button let go, `pressed` being false, is the end
     /// of the press that put the welcome card away, which no window is to
     /// see; it is taken.
-    pub(crate) fn welcome_release_taken(&mut self, pressed: bool) -> bool {
+    fn welcome_release_taken(&mut self, pressed: bool) -> bool {
         let taken = !pressed && self.cards.welcome.put_away_by;
         self.cards.welcome.put_away_by &= pressed;
         taken
@@ -350,7 +414,9 @@ impl Compositor {
         let local = self.on_welcome(self.pointer_position()).filter(|_| !under);
         let welcome = &mut self.cards.welcome;
         let shown = welcome.shown.as_ref();
-        let found = welcome.open.as_ref().zip(shown).and_then(|(open, shown)| {
+        // None while it has stepped aside.
+        let open = welcome.open.as_ref().filter(|open| !open.aside);
+        let found = open.zip(shown).and_then(|(open, shown)| {
             let cut = open.card.tip(local)?;
             let (x, y, width, height) = cut.place;
             let (left, top) = (shown.area.origin.x + x, shown.area.origin.y + y);

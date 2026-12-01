@@ -19,7 +19,9 @@ click beside it, or Finish on the last step closes it, keeping what was
 chosen, and it is not shown at a login again: the session's state
 directory marks it closed. The `show_welcome` action shows it again, from
 a key or an entry of `menu.yaml`, at the step it was left on while it is
-still shown. Where `config.yaml` is written in a way it will not change,
+still shown. A key that opens something, as the terminal or the launcher, has
+it step aside behind the windows, at its step, so that what opened has
+the keyboard; a click on it, or `show_welcome`, brings it back. Where `config.yaml` is written in a way it will not change,
 as a section written on one line, it says so and leaves the file alone.
 It is the compositor's own, as "About" and the card of the keys are, and
 drawn as they are: in `dialog.about`'s parts, on the same glass, its keys

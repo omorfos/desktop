@@ -552,3 +552,52 @@ fn a_name_of_a_picture_cut_short_is_shown_whole_while_the_picture_is_ringed() {
     tap(&mut session, key::DOWN);
     assert_eq!(session.compositor().welcome_tooltip(), [] as [&str; 0]);
 }
+
+/// Whether `client` was given a key since it was last asked.
+fn keyed(session: &mut Session, client: &mut crate::common::Client) -> bool {
+    session.roundtrip(client);
+    let events = client.take_events();
+    events
+        .iter()
+        .any(|event| matches!(event, crate::common::Event::Key { pressed: true, .. }))
+}
+
+#[test]
+fn a_binding_that_opens_something_has_the_card_step_aside_until_it_is_taken_back() {
+    // Finding 4 of the review of the three cards: the keys the card
+    // teaches opened what could then not be typed into.
+    let mut session = Session::with_config(&[("theme.css", MARKED)]);
+    session.resize_screen(SCREEN);
+    let mut client = session.connect();
+    let window = session.open(&mut client, "app", (100, 50), GREEN);
+    point(&mut session, (2, 2));
+    session.compositor_mut().perform(&Action::ShowWelcome);
+    session.settle();
+    session.roundtrip(&mut client);
+    client.take_events();
+    tap(&mut session, key::A);
+    assert!(!keyed(&mut session, &mut client), "the card has the keys");
+    // Something opened by a binding: the card steps aside, at its step,
+    // and what has the keyboard has the keys.
+    let command = omorfos_config::Command::new("true", Vec::<String>::new()).unwrap();
+    session
+        .compositor_mut()
+        .perform(&Action::Spawn(command.into()));
+    session.settle();
+    tap(&mut session, key::A);
+    assert!(keyed(&mut session, &mut client), "the window has them");
+    // Still seen, behind the windows, and taken back by a press on it.
+    assert!(on_screen(&mut session), "still there");
+    click(&mut session, (SCREEN.0 / 2, SCREEN.1 / 2));
+    session.roundtrip(&mut client);
+    client.take_events();
+    tap(&mut session, key::A);
+    assert!(!keyed(&mut session, &mut client), "taken back");
+    // Aside again, show_welcome takes it back too.
+    session.compositor_mut().perform(&Action::ShowLauncher);
+    session.compositor_mut().perform(&Action::ShowWelcome);
+    session.settle();
+    tap(&mut session, key::A);
+    assert!(!keyed(&mut session, &mut client), "shown again");
+    drop(window);
+}

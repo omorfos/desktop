@@ -97,3 +97,24 @@ its cards, loses the step it was at.
   name, its manual page and its packaging for nothing.
 - **The write by `omorfosctl` or on a thread.** Either is a second way
   for a choice to go astray, for a stall not yet seen.
+
+## Addendum: the card steps aside for what a binding opens
+
+Asked by the maintainer on 1 December 2026, from finding 4 of the
+[review of the three cards](../reviews/2026-12-01-the-three-cards.md),
+and settled then.
+
+The card teaches the keys that start a terminal and open the launcher,
+and kept the keyboard while what they opened could have been typed
+into. Now a binding that opens something, a program, the launcher, its
+programs or what opens a kind of thing, has the card step aside: it
+keeps its step and what was chosen, and is drawn behind the windows,
+with neither the keyboard nor the pointer. A press on it, where nothing
+is over it, or `show_welcome` takes it back, over everything with the
+keyboard again. A binding that does something else, such as showing the
+card of the keys, leaves it where it is.
+
+The alternatives were to put the card away, which loses the step and
+marks it closed for something the user did not mean to close; and to
+have it take only its own keys once something else has the keyboard,
+which leaves a card over the window being typed into.

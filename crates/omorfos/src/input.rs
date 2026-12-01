@@ -922,7 +922,7 @@ impl Compositor {
 
         if self.over_notice()
             || self.cards.about.asked.is_some()
-            || self.cards.welcome.open.is_some()
+            || self.welcome_holds()
             || self.cards.leave.asked.is_some()
         {
             // The notice is ours, and "About" has the pointer while it is
@@ -1088,7 +1088,7 @@ impl Compositor {
             || self.menu.is_some()
             || self.over_notice()
             || self.cards.about.asked.is_some()
-            || self.cards.welcome.open.is_some()
+            || self.welcome_holds()
             || self.cards.leave.asked.is_some()
             || self.over_line().is_some()
             || self.over_palette()
@@ -1174,7 +1174,7 @@ impl Compositor {
             return Look::Icon(CursorIcon::Grabbing);
         }
         // The welcome card's are too.
-        if self.cards.welcome.open.is_some() && self.welcome_presses_at(position) {
+        if self.welcome_holds() && self.welcome_presses_at(position) {
             return Look::Icon(CursorIcon::Pointer);
         }
         // Its buttons are pointed at with a hand, over its bar as well.
@@ -1198,7 +1198,7 @@ impl Compositor {
         {
             return Look::Icon(CursorIcon::Pointer);
         }
-        let welcome = self.cards.welcome.open.is_some();
+        let welcome = self.welcome_holds();
         if self.over_notice() || about || welcome || self.menu.is_some() || self.over_palette() {
             return Look::Icon(CursorIcon::Default);
         }
@@ -1548,12 +1548,8 @@ impl Compositor {
             self.press_about(position, pressed);
             return;
         }
-        if self.cards.welcome.open.is_some() {
-            // So has the welcome card (ADR 126).
-            self.press_welcome(position, pressed);
-            return;
-        }
-        if self.welcome_release_taken(pressed) {
+        // So has the welcome card (ADR 126).
+        if self.welcome_takes_press(position, pressed) {
             return;
         }
         if self.over_notice() {
@@ -1606,6 +1602,10 @@ impl Compositor {
                 ..
             })
         );
+        // The welcome card stepped aside is taken back by a press on it.
+        if desktop && self.welcome_taken_back(position, pressed) {
+            return;
+        }
         if pressed && button == BUTTON_RIGHT && desktop {
             // A right click on the bare desktop, or on a wallpaper covering
             // it, opens the root menu, held until its button is let go.

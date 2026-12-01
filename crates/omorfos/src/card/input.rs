@@ -73,7 +73,7 @@ impl Compositor {
     /// card of the keys and the welcome card have, so that no window sees
     /// a key meanwhile.
     pub(crate) fn card_has_keyboard(&self) -> bool {
-        self.cards.about.asked.is_some() || self.cards.welcome.open.is_some()
+        self.cards.about.asked.is_some() || self.welcome_holds()
     }
 
     /// Whether a card shown takes `keysym`, pressed with `held`: "About",
