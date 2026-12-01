@@ -47,6 +47,8 @@ const MARK: u32 = 96;
 /// How large a dot is that says which step it is, and the room between;
 /// and how wide the one of the step it is at is.
 const DOT: u32 = 8;
+/// How much room is between a step's heading and what it shows.
+const UNDER_HEADING: u32 = 24;
 /// How large the tick on the picture in use is, in its top right corner.
 const TICK: u32 = 18;
 const DOT_SHOWN: u32 = 20;
@@ -361,13 +363,15 @@ impl Layout {
         let told = theme.font(Part::AboutDetail, States::NONE).line();
         let (_, pictured) = picture_size(room, told);
         let step = (ROWS * pitch).max(GAP + fit.pictures * pictured);
-        let body = (left, at(head), room, step);
+        // Set apart from the heading, as the maintainer asked trying it.
+        let below = head + UNDER_HEADING;
+        let body = (left, at(below), room, step);
         // Why a choice was not saved, in two lines of its words.
-        let problem = (left, at(head + step), room, 2 * told);
+        let problem = (left, at(below + step), room, 2 * told);
         // Under what each step shows, and why a choice was not saved, the
         // dots; under them, the line at its foot, under a hairline from
         // border to border, with its buttons at the right (ADR 123).
-        let dotted = head + step + 2 * told + GAP;
+        let dotted = below + step + 2 * told + GAP;
         let dots = (left, at(dotted), room, 2 * DOT);
         let hairline = dotted + 2 * DOT + GAP;
         let line = theme.style(Part::AboutLegend, States::NONE);
@@ -1663,11 +1667,14 @@ mod tests {
         let huge = Theme::parse("dialog.question > button { font-size: 30pt }").unwrap();
         assert_eq!(Layout::new(&huge).next.3, 50);
         // The heading, in a part of its own (ADR 123), made larger alone:
-        // as tall as a line of it, and the body under it.
+        // as tall as a line of it, and the body under it, set apart.
         let heading = Theme::parse("dialog.welcome > heading { font-size: 40pt }").unwrap();
         let heading = Layout::new(&heading);
         assert_eq!(heading.heading.3, 66);
-        assert_eq!(heading.body.1, heading.heading.1 + 66);
+        assert_eq!(
+            heading.body.1,
+            heading.heading.1 + (66 + UNDER_HEADING).cast_signed()
+        );
         // Next written larger while it is the one that goes on, or has the
         // keyboard: the buttons as tall as that.
         for rule in [
