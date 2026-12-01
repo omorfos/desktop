@@ -1591,6 +1591,47 @@ the first than on the last.
             8](reviews/2026-12-01-the-three-cards.md#8-why-a-choice-was-refused-is-said-in-english-in-a-polish-sentence-and-the-mark-is-always-dark)).
       - [x] Low: on a screen narrower or shorter than the welcome card, part of it is off the screen ([finding
             9](reviews/2026-12-01-the-three-cards.md#9-on-a-screen-narrower-or-shorter-than-the-welcome-card-part-of-it-is-off-the-screen)).
+- [ ] What the [review of the mocks and the COMPONENTS.md proposal](reviews/2026-12-01-the-mocks-and-the-components-proposal.md)
+      found, each to be answered where its stage, or the document, is
+      taken up (#297):
+      - [ ] High, stage 7: the apps put their own search and controls in the titlebar, which the frame does not allow ([finding
+            1](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#1-the-apps-put-their-own-search-and-controls-in-the-titlebar-which-the-frame-does-not-allow)).
+      - [ ] High, stage 7: "End task" is armed for 4 seconds, and a double click ends the task ([finding
+            2](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#2-end-task-is-armed-for-4-seconds-and-a-double-click-ends-the-task)).
+      - [ ] High, stage 7: in Files and Tasks nothing can be chosen from the keyboard, and the view menu does not take it ([finding
+            3](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#3-in-files-and-tasks-nothing-can-be-chosen-from-the-keyboard-and-the-view-menu-does-not-take-it)).
+      - [ ] Low, stage 7: the greeter's on-screen keyboard cannot type most passwords ([finding
+            4](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#4-the-greeters-on-screen-keyboard-cannot-type-most-passwords)).
+      - [ ] Medium, the proposal: the proposal names a setting and three colours that do not exist, and reverses a default ([finding
+            5](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#5-the-proposal-names-a-setting-and-three-colours-that-do-not-exist-and-reverses-a-default)).
+      - [ ] Medium, the proposal: the proposal draws what is read, and what says a state, in colours too faint for it ([finding
+            6](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#6-the-proposal-draws-what-is-read-and-what-says-a-state-in-colours-too-faint-for-it)).
+      - [ ] Medium, the proposal: the proposal's icons and motion are the mocks', not the design's ([finding
+            7](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#7-the-proposals-icons-and-motion-are-the-mocks-not-the-designs)).
+      - [ ] Medium, the proposal: the proposal's cards and lists are those ADR 123 decided against ([finding
+            8](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#8-the-proposals-cards-and-lists-are-those-adr-123-decided-against)).
+      - [ ] Low, the proposal: the proposal's two amendments of the accent and of ACCESSIBILITY.md misread what is there ([finding
+            9](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#9-the-proposals-two-amendments-of-the-accent-and-of-accessibilitymd-misread-what-is-there)).
+      - [ ] Medium, the lock screen: the lock screen mock shows what a locked screen must not, and moves by itself ([finding
+            10](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#10-the-lock-screen-mock-shows-what-a-locked-screen-must-not-and-moves-by-itself)).
+      - [ ] Medium, stage 7: the mocks teach keys the desktop does not bind ([finding
+            11](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#11-the-mocks-teach-keys-the-desktop-does-not-bind)).
+      - [ ] Medium, stage 7: errors, live lists and folded sidebars in the mocks hide things from the keyboard and the screen reader ([finding
+            12](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#12-errors-live-lists-and-folded-sidebars-in-the-mocks-hide-things-from-the-keyboard-and-the-screen-reader)).
+      - [ ] Medium, stage 7: the ghost search is hard to find at rest, and cut at twice the size ([finding
+            13](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#13-the-ghost-search-is-hard-to-find-at-rest-and-cut-at-twice-the-size)).
+      - [ ] Low, stage 8: the greeter promises what it cannot do, and shows who uses the machine ([finding
+            14](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#14-the-greeter-promises-what-it-cannot-do-and-shows-who-uses-the-machine)).
+      - [ ] Medium, stage 5: the dock names its programs by a letter, says their state to no one, bounces, and spends the accent on what is hidden ([finding
+            15](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#15-the-dock-names-its-programs-by-a-letter-says-their-state-to-no-one-bounces-and-spends-the-accent-on-what-is-hidden)).
+      - [ ] Medium, stage 7: the on-screen keyboard is drawn as a window that takes the focus ([finding
+            16](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#16-the-on-screen-keyboard-is-drawn-as-a-window-that-takes-the-focus)).
+      - [ ] Medium, before stages 5 and 7: what the dock and the apps need is built twice, or held where they cannot reach it ([finding
+            17](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#17-what-the-dock-and-the-apps-need-is-built-twice-or-held-where-they-cannot-reach-it)).
+      - [ ] Low, the mocks: in the apps' light scheme, red stays the dark scheme's ([finding
+            18](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#18-in-the-apps-light-scheme-red-stays-the-dark-schemes)).
+      - [ ] Low, DESIGN.md: dESIGN.md still says a chosen row is the accent ([finding
+            19](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#19-designmd-still-says-a-chosen-row-is-the-accent)).
 - [ ] A question's button as tall as its words everywhere, as the
       welcome card's is (ADR 123): the boxes that ask, the lock screen
       and the notifications each size theirs from the theme's `height`
