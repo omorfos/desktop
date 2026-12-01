@@ -942,10 +942,10 @@ fn a_press_beside_the_thumb_pages_as_it_is_let_go_there_and_not_if_slid_off() {
 #[test]
 fn the_thumb_dragged_scrolls_as_far_and_stops_at_either_end() {
     let (mut session, column, thumb) = barred_about();
-    let top = left_of_the_bar(&mut session, column);
+    let top = at_rest(&mut session, column);
     let (mut ended, ..) = barred_about();
     tap(&mut ended, key::END);
-    let end = left_of_the_bar(&mut ended, column);
+    let end = at_rest(&mut ended, column);
     // Taken, and moved down a little: scrolled, not to the end.
     point_at(&mut session, (column, thumb.start + 2));
     button(&mut session, true);
