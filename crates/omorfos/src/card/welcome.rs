@@ -14,6 +14,7 @@ use omorfos_ui::{Area, Canvas, Image, Pressing, Text, inset};
 use crate::Scale;
 use crate::bridge;
 use crate::card::paint as cards;
+use crate::card::walk::Walk;
 use crate::icons::WindowIcons;
 
 /// The room between what stands side by side, and between a row of
@@ -212,10 +213,11 @@ pub(crate) struct Card {
     /// The scheme in use.
     scheme: SchemeChoice,
     focus: Focus,
-    /// Whether a key has moved what has the keyboard since the pointer was
-    /// last pressed, and so whether it is ringed: the pointer has no need
-    /// of the ring (finding 7 of the review of 1 December 2026).
-    keyed: bool,
+    /// What is ringed: what has the keyboard, once a key has moved it
+    /// since the pointer was last pressed, as the pointer has no need of
+    /// the ring (finding 7 of the review of 1 December 2026); walked by Tab
+    /// as on the other cards.
+    walk: Walk<Focus>,
     hovered: Option<Focus>,
     /// What the pointer's button went down on, pressed as it is let go
     /// there (ADR 113).
@@ -416,7 +418,7 @@ impl Card {
             step: 0,
             scheme,
             focus: Focus::Next,
-            keyed: false,
+            walk: Walk::default(),
             hovered: None,
             pressing: Pressing::new(),
             problem: None,
@@ -513,19 +515,20 @@ impl Card {
 
     /// What a key comes to. Whatever it moves the keyboard onto is ringed.
     pub(crate) fn key(&mut self, key: Key) -> Outcome {
-        self.keyed = true;
         let all = self.focusable();
-        let here = all
-            .iter()
-            .position(|focus| *focus == self.focus)
-            .unwrap_or(0);
         let choices = self.choices();
         let along = choices.iter().position(|focus| *focus == self.focus);
-        self.focus = match (key, along) {
+        let focus = match (key, along) {
             (Key::Escape, _) => return Outcome::Close,
-            (Key::Enter, _) => return self.press(self.focus),
-            (Key::Next, _) => all[(here + 1) % all.len()],
-            (Key::Back, _) => all[(here + all.len() - 1) % all.len()],
+            (Key::Enter, _) => {
+                let outcome = self.press(self.focus);
+                self.walk.set(self.focus);
+                return outcome;
+            }
+            // Tab as on the other cards: from nothing ringed to the first,
+            // or back to the last.
+            (Key::Next, _) => self.walk.tab(&all, false).unwrap_or(self.focus),
+            (Key::Back, _) => self.walk.tab(&all, true).unwrap_or(self.focus),
             (Key::Left, Some(place)) => choices[place.saturating_sub(1)],
             (Key::Right, Some(place)) => choices[(place + 1).min(choices.len() - 1)],
             // A row at a time among the pictures, to Next from the last.
@@ -548,6 +551,8 @@ impl Card {
             (Key::Right, None) if self.focus == Focus::Back => Focus::Next,
             _ => self.focus,
         };
+        self.focus = focus;
+        self.walk.set(focus);
         Outcome::Stay
     }
 
@@ -559,20 +564,27 @@ impl Card {
             Focus::Next => self.go(self.step + 1),
             Focus::Back => self.go(self.step.saturating_sub(1)),
             Focus::Wallpaper(place) => {
-                self.focus = focus;
+                self.put(focus);
                 Outcome::Choose(Choice::Wallpaper(place))
             }
             Focus::Scheme(place) => {
-                self.focus = focus;
+                self.put(focus);
                 Outcome::Choose(Choice::Scheme(SCHEMES[place]))
             }
         }
     }
 
+    /// Puts what Enter presses on `focus`, the ring with it where there is
+    /// one.
+    fn put(&mut self, focus: Focus) {
+        self.focus = focus;
+        self.walk.follow(focus);
+    }
+
     /// Goes to the step `step`, Next having the keyboard.
     fn go(&mut self, step: usize) -> Outcome {
         self.step = step;
-        self.focus = Focus::Next;
+        self.put(Focus::Next);
         self.hovered = None;
         self.problem = None;
         Outcome::Stay
@@ -635,7 +647,7 @@ impl Card {
     /// what is there is pressed as the button is let go on it (ADR 113).
     pub(crate) fn pointer_down(&mut self, x: i32, y: i32, theme: &Theme) {
         let over = self.at(x, y, theme);
-        self.keyed = false;
+        self.walk.forget();
         self.pressing.press(over);
     }
 
@@ -677,7 +689,7 @@ impl Card {
         States::NONE
             .when(State::Hovered, self.hovered == Some(focus))
             .when(State::Pressed, self.pressing.held() == Some(focus))
-            .when(State::Focused, self.keyed && self.focus == focus)
+            .when(State::Focused, self.walk.on() == Some(focus))
     }
 
     /// Draws the card at `scale`, under `theme`, in the cards' own parts,
@@ -1083,6 +1095,33 @@ mod tests {
         let mut card = Card::new(said(), shown(2, 6), (None, SchemeChoice::Dark));
         card.key(Key::Next);
         assert_eq!(card.focus(), Focus::Close);
+    }
+
+    #[test]
+    fn shift_and_tab_with_nothing_ringed_goes_to_the_last_stop_as_on_about() {
+        // On to the second step by the pointer, nothing ringed; Shift and
+        // Tab goes to the last stop, Next, as it does on "About" (finding 7
+        // of the review of the three cards).
+        let theme = theme();
+        let layout = Layout::new(&theme);
+        let mut card = card(2, 6);
+        let (x, y) = middle(layout.next);
+        assert_eq!(card.click(x, y, &theme), Outcome::Stay);
+        assert_eq!(card.step(), Step::Keys);
+        card.key(Key::Back);
+        assert!(card.states(Focus::Next).has(State::Focused), "Next ringed");
+        // And Tab from nothing to the first, the button that closes.
+        let mut card = card_on_keys(&theme);
+        card.key(Key::Next);
+        assert!(card.states(Focus::Close).has(State::Focused));
+    }
+
+    /// A card on its second step, reached by the pointer.
+    fn card_on_keys(theme: &Theme) -> Card {
+        let mut card = card(2, 6);
+        let (x, y) = middle(Layout::new(theme).next);
+        card.click(x, y, theme);
+        card
     }
 
     #[test]
@@ -1532,10 +1571,12 @@ mod tests {
             assert_eq!(inked(&canvas, layout.back) > 0, step > 0, "Back, at {step}");
             card.key(Key::Enter);
         }
-        // Skip with the keyboard is ringed: back from Next, on the first
-        // step, which has no Back.
+        // Skip with the keyboard is ringed: back from nothing to Next, the
+        // last, then to Skip, on the first step, which has no Back.
         let mut ringed = self::card(0, 0);
         let plain = inked(&drawn(&ringed, &theme), layout.skip);
+        ringed.key(Key::Back);
+        assert_eq!(ringed.focus(), Focus::Next);
         ringed.key(Key::Back);
         assert_eq!(ringed.focus(), Focus::Skip);
         let focused = inked(&drawn(&ringed, &theme), layout.skip);

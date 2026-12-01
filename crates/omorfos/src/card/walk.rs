@@ -40,6 +40,17 @@ impl<On: Copy + PartialEq> Walk<On> {
         self.on
     }
 
+    /// Puts the keyboard on `on`, as a key other than Tab moves it.
+    pub(crate) const fn set(&mut self, on: On) {
+        self.on = Some(on);
+    }
+
+    /// Moves the keyboard to `on` where it is on something, as a card
+    /// moves what Enter presses; on nothing, it stays on nothing.
+    pub(crate) fn follow(&mut self, on: On) {
+        self.on = self.on.map(|_| on);
+    }
+
     /// Takes the keyboard off everything, as a press of the pointer does.
     pub(crate) fn forget(&mut self) {
         self.on = None;
