@@ -6,7 +6,9 @@
 //!
 //! Nothing here knows of Wayland or of files.
 
-use omorfos_config::{ButtonSide, Color, Edges, Part, SchemeChoice, State, States, Style, Theme};
+use omorfos_config::{
+    ButtonSide, Color, Edges, Line, Part, SchemeChoice, State, States, Style, Theme,
+};
 use omorfos_ui::{Area, Canvas, Image, Pressing, Scale, Text, inset};
 
 /// The room between what stands side by side, and between a row of
@@ -36,8 +38,10 @@ const BUTTON: u32 = 120;
 /// How large the mark is on the first step.
 const MARK: u32 = 96;
 
-/// How large a dot is that says which step it is, and the room between.
+/// How large a dot is that says which step it is, and the room between;
+/// and how wide the one of the step it is at is.
 const DOT: u32 = 8;
+const DOT_SHOWN: u32 = 20;
 
 /// How many pictures stand side by side, the rest in rows under them.
 const ACROSS: u32 = 3;
@@ -778,32 +782,49 @@ impl Card {
         };
         button(canvas, Focus::Next, layout.next, on);
 
-        // A dot for each step, the one it is at in the accent.
-        let (left, top, room, tall) = layout.dots;
-        let count = u32::try_from(self.steps.len()).unwrap_or(0);
-        let wide = count.saturating_mul(DOT * 2).saturating_sub(DOT);
-        let from = left.saturating_add_unsigned(room.saturating_sub(wide) / 2);
-        let down = top.saturating_add_unsigned(tall.saturating_sub(DOT) / 2);
+        // A dot for each step, ringed in the dim text's colour, which is
+        // seen at 3 to 1: the one it is at wider and filled with the
+        // accent, those it has been at filled dim, and those to come
+        // hollow, so that the step is said by the shape as well as the
+        // colour (ADR 123).
         let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
-        // The others in the colour of a line between things, which the
-        // hairline round the card, being seen through, is too faint for.
-        let quiet = theme.style(Part::MenuSeparator, States::NONE);
-        for (place, dot) in (0..count).zip(0..) {
-            let background = if dot == self.step {
-                accent.background
-            } else {
-                quiet.color
+        let dim = theme.style(Part::LauncherDescription, States::NONE).color;
+        let places = dot_places(self.steps.len(), self.step, layout.dots);
+        for (place, area) in places.into_iter().enumerate() {
+            let background = match place.cmp(&self.step) {
+                std::cmp::Ordering::Less => dim,
+                std::cmp::Ordering::Equal => accent.background,
+                std::cmp::Ordering::Greater => Color::rgba(0, 0, 0, 0),
             };
-            let at = from.saturating_add_unsigned(place * DOT * 2);
             let style = Style {
                 background,
-                gradient: None,
+                border: Edges::all(Line {
+                    color: dim,
+                    width: 1,
+                }),
                 radius: DOT / 2,
-                ..accent
+                ..Style::NONE
             };
-            canvas.draw_box((at, down, DOT, DOT), &style);
+            canvas.draw_box(area, &style);
         }
     }
+}
+
+/// Where the dots that say which step it is stand, `count` of them, side by
+/// side in the middle of `area`, a dot apart, the one of the step `at`
+/// wider than the rest.
+fn dot_places(count: usize, at: usize, (left, top, room, tall): Area) -> Vec<Area> {
+    let wide = |place: usize| if place == at { DOT_SHOWN } else { DOT };
+    let all = (0..count).map(wide).map(|dot| dot + DOT).sum::<u32>();
+    let mut across = left.saturating_add_unsigned(room.saturating_sub(all.saturating_sub(DOT)) / 2);
+    let down = top.saturating_add_unsigned(tall.saturating_sub(DOT) / 2);
+    (0..count)
+        .map(|place| {
+            let dot = (across, down, wide(place), DOT);
+            across = across.saturating_add_unsigned(wide(place) + DOT);
+            dot
+        })
+        .collect()
 }
 
 /// `style`, with the ring round what has the keyboard if `focused`, as a
@@ -1122,6 +1143,54 @@ mod tests {
             .flat_map(|y| (left..left + width).map(move |x| (x, y)))
             .filter(|(x, y)| canvas.at(*x, *y) != ground)
             .count()
+    }
+
+    #[test]
+    fn the_step_is_said_by_the_shape_of_its_dot_as_well_as_its_colour() {
+        use omorfos_config::{Accent, Scheme};
+        let argb =
+            |color: Color| u32::from_be_bytes([color.alpha, color.red, color.green, color.blue]);
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let theme = Theme::built_in(scheme, Accent::Cyan);
+            let layout = Layout::new(&theme);
+            let dim = argb(theme.style(Part::LauncherDescription, States::NONE).color);
+            let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+            let accent = argb(accent.background);
+            let mut card = card(2, 6);
+            let mut text = Text::new();
+            let count = card.steps.len();
+            for step in 0..count {
+                let canvas = card.paint(&mut text, &theme, Scale::ONE);
+                let ground = canvas.at(layout.dots.0.unsigned_abs(), layout.dots.1.unsigned_abs());
+                let places = dot_places(count, step, layout.dots);
+                for (place, (x, y, wide, tall)) in places.into_iter().enumerate() {
+                    let (x, y) = (x.unsigned_abs(), y.unsigned_abs());
+                    // The one it is at wider than the rest.
+                    assert_eq!(
+                        wide,
+                        if place == step { 20 } else { DOT },
+                        "{scheme:?} {step}"
+                    );
+                    assert_eq!(tall, DOT);
+                    // Ringed in the dim text's colour, at its top.
+                    assert_eq!(
+                        canvas.at(x + wide / 2, y),
+                        dim,
+                        "{scheme:?}: ring of {place}"
+                    );
+                    // Filled with the accent where it is, dim where it has
+                    // been, and hollow where it is to go.
+                    let inside = canvas.at(x + wide / 2, y + tall / 2);
+                    let filled = match place.cmp(&step) {
+                        std::cmp::Ordering::Less => dim,
+                        std::cmp::Ordering::Equal => accent,
+                        std::cmp::Ordering::Greater => ground,
+                    };
+                    assert_eq!(inside, filled, "{scheme:?}: dot {place} at {step}");
+                }
+                card.key(Key::Enter);
+            }
+        }
     }
 
     #[test]
