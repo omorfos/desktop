@@ -177,13 +177,10 @@ fn about_fades_out_as_it_goes_and_a_theme_may_give_it_no_shadow() {
     assert_eq!(session.draw().at(GROUND.0, GROUND.1), BARE);
 }
 
-/// The colour of the ring and cross of the button that closes "About", as
-/// the overview's: a titlebar's close button with the pointer on it.
+/// The colour of the bead that closes "About" in the dark scheme, the
+/// colour of closing, and of its cross, the background's.
 const DANGER: u32 = 0xfff8_616d;
-
-/// The button that closes "About", 26 units across, on the middle of its
-/// top left corner, which is 12 units in from the screen's.
-const CLOSE: std::ops::Range<i32> = 12 - 13..12 + 13;
+const CROSS: u32 = 0xff0c_1226;
 
 /// Moves the pointer to `at`, and draws the frame that sees it there.
 fn point(session: &mut Session, (x, y): (i32, i32)) {
@@ -195,75 +192,132 @@ fn point(session: &mut Session, (x, y): (i32, i32)) {
     session.step();
 }
 
-/// Where on the screen the button that closes "About" has its colour.
-fn red(session: &mut Session) -> Vec<(i32, i32)> {
+/// Where on the screen `ink` is, inside the top of "About", which is 12
+/// units in from the screen's edges.
+fn inked_with(session: &mut Session, ink: u32) -> Vec<(i32, i32)> {
     let screen = session.draw();
-    (0..HEIGHT)
+    (12..12 + 60)
         .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
-        .filter(|&(x, y)| screen.at(x, y) == DANGER)
+        .filter(|&(x, y)| screen.at(x, y) == ink)
         .collect()
 }
 
-#[test]
-fn the_button_that_closes_about_is_on_its_top_left_corner_while_the_pointer_is_on_it() {
-    // It comes and goes as a menu does.
-    let theme = "dialog.about { backdrop-filter: none; }\n\
-                 menu { transition: 100ms linear; }\n\
-                 menu:state(closing) { transition: 100ms linear; }\n";
-    let mut session = Session::with_config(&[("theme.css", theme)]);
-    // Beside "About", in the corner of the screen below it.
-    point(&mut session, (4, HEIGHT - 4));
-    about(&mut session);
-    assert!(
-        red(&mut session).is_empty(),
-        "not there with the pointer beside it"
-    );
-
-    point(&mut session, GROUND);
-    session.advance(Duration::from_millis(50));
-    let coming = red(&mut session);
-    assert!(coming.is_empty(), "on its way, not yet as it will be");
-    session.settle();
-    let shown = red(&mut session);
-    assert!(shown.len() > 20, "a ring and a cross: {}", shown.len());
-    let on_corner = |&(x, y): &(i32, i32)| CLOSE.contains(&x) && CLOSE.contains(&y);
-    assert!(
-        shown.iter().all(on_corner),
-        "and nothing else in its colour"
-    );
-
-    // It goes as a menu does, over a little time, and is then gone.
-    point(&mut session, (4, HEIGHT - 4));
-    session.advance(Duration::from_millis(50));
-    let (x, y) = shown[0];
-    let going = session.draw().at(x, y);
-    session.settle();
-    let gone = session.draw().at(x, y);
-    assert!(![DANGER, gone].contains(&going), "going: {going:#x}");
-    assert!(red(&mut session).is_empty(), "gone");
+/// The span across and down that `points` take, each from the least to
+/// the most. No points at all span nothing at 0, which the tests find
+/// wanting, as nothing they look for is there.
+fn span(points: &[(i32, i32)]) -> ((i32, i32), (i32, i32)) {
+    let xs = points.iter().map(|(x, _)| *x);
+    let ys = points.iter().map(|(_, y)| *y);
+    let most = |of: &mut dyn Iterator<Item = i32>, least: bool| {
+        let found = if least { of.min() } else { of.max() };
+        found.unwrap_or_default()
+    };
+    let across = (most(&mut xs.clone(), true), most(&mut xs.clone(), false));
+    let down = (most(&mut ys.clone(), true), most(&mut ys.clone(), false));
+    (across, down)
 }
 
 #[test]
-fn with_a_titlebars_buttons_on_the_right_the_button_that_closes_about_is_on_its_top_right() {
+fn the_bead_that_closes_about_is_always_in_its_top_left_corner_cross_and_all() {
+    let theme = "dialog.about { backdrop-filter: none; box-shadow: none; }\n";
+    let mut session = Session::with_config(&[("theme.css", theme)]);
+    // The pointer beside "About", in the corner of the screen below it.
+    point(&mut session, (4, HEIGHT - 4));
+    about(&mut session);
+    // A disc 16 across, 12 in from "About"'s top and left (ADR 123), and
+    // nothing else of its colour; its cross through its middle.
+    let bead = inked_with(&mut session, DANGER);
+    let ((left, right), (top, bottom)) = span(&bead);
+    assert_eq!((left, top), (12 + 12, 12 + 12), "{bead:?}");
+    assert!((right - left).abs_diff(15) <= 1 && (bottom - top).abs_diff(15) <= 1);
+    assert_eq!(
+        session.draw().at(12 + 12 + 8, 12 + 12 + 8),
+        CROSS,
+        "the cross"
+    );
+    // The same under the pointer, and on the card of the keys.
+    point(&mut session, (12 + 12 + 4, 12 + 12 + 4));
+    session.settle();
+    assert_eq!(span(&inked_with(&mut session, DANGER)), span(&bead));
+    tap(&mut session, key::ESCAPE);
+    session.compositor_mut().perform(&Action::ShowKeys);
+    session.settle();
+    assert_eq!(
+        span(&inked_with(&mut session, DANGER)),
+        span(&bead),
+        "the keys"
+    );
+}
+
+#[test]
+fn the_bead_that_closes_about_follows_a_titlebars_buttons_and_the_scheme() {
+    let theme = "dialog.about { backdrop-filter: none; box-shadow: none; }\n";
     let mut session = Session::with_config(&[
-        ("theme.css", "dialog.about { backdrop-filter: none; }\n"),
+        ("theme.css", theme),
         ("config.yaml", "appearance: { buttons: right }\n"),
     ]);
     about(&mut session);
+    // At the right, 12 in from "About"'s right edge, 12 in from the
+    // screen's.
+    let ((_, right), (top, _)) = span(&inked_with(&mut session, DANGER));
+    assert_eq!((right, top), (WIDTH - 12 - 12 - 1, 12 + 12));
+    // In the light scheme, the colour of danger there, where the colour
+    // of closing is not seen on cream (ADR 123).
+    let light = "appearance: { buttons: right, scheme: light }\n";
+    session.write_config("config.yaml", light);
+    session.eventually(|session| {
+        session.settle();
+        !inked_with(session, 0xffc4_303a).is_empty()
+    });
+    assert_eq!(inked_with(&mut session, DANGER), []);
+    // A click on it there puts "About" away, bead and all.
+    click(&mut session, (right - 8, top + 8));
+    assert_eq!(inked_with(&mut session, 0xffc4_303a), [], "put away");
+}
+
+#[test]
+fn a_press_on_the_bead_puts_about_away_as_it_is_let_go_there_and_not_off_it() {
+    let mut session = unblurred();
+    let mut client = session.connect();
+    let window = session.open(&mut client, "app", (100, 50), GREEN);
+    about(&mut session);
+    session.roundtrip(&mut client);
+    client.take_events();
+    // In the box of 32 that a press takes, in the very corner of "About",
+    // though off the bead.
+    let corner = (12 + 2, 12 + 2);
+    let button = |session: &mut Session, pressed| {
+        let input = Input::Button {
+            button: LEFT_BUTTON,
+            pressed,
+        };
+        session.compositor_mut().input(input, 0);
+        session.settle();
+    };
+    point(&mut session, corner);
+    button(&mut session, true);
+    assert_ne!(session.draw().at(GROUND.0, GROUND.1), BACKGROUND, "pressed");
+    // Let go off it, it stays.
     point(&mut session, GROUND);
-    session.settle();
-    let shown = red(&mut session);
-    assert!(shown.len() > 20, "a ring and a cross: {}", shown.len());
-    let right = WIDTH - 12 - 13..WIDTH - 12 + 13;
-    let on_corner = |&(x, y): &(i32, i32)| right.contains(&x) && CLOSE.contains(&y);
-    assert!(shown.iter().all(on_corner), "on its top right corner only");
-    // Inside "About", where only the button can take the press.
-    click(&mut session, (WIDTH - 12 - 6, 12 + 6));
+    button(&mut session, false);
+    assert_ne!(session.draw().at(GROUND.0, GROUND.1), BACKGROUND, "stays");
+    // Pressed and let go on it, it goes.
+    point(&mut session, (12 + 12 + 8 + 10, 12 + 12 + 8 + 10));
+    button(&mut session, true);
+    button(&mut session, false);
     assert_eq!(
         session.draw().at(GROUND.0, GROUND.1),
         BACKGROUND,
         "put away"
     );
+    // None of it reached the window under it.
+    session.roundtrip(&mut client);
+    let events = client.take_events();
+    let pressed = events
+        .iter()
+        .any(|event| matches!(event, Event::PointerButton { .. }));
+    assert!(!pressed, "the window under it is not pressed");
+    drop(window);
 }
 
 #[test]

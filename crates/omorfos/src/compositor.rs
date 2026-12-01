@@ -3445,11 +3445,14 @@ impl Compositor {
                 .style(theme, Part::AboutButton, 0, states);
             let font = theme.font(Part::AboutButton, states);
             about.dress(&mut self.text, (style, font), tick);
-            // Its button that closes, while the pointer is on it, coming
-            // and going as a menu does.
-            let on = about.area.contains(pointer) || about.closes_at(pointer);
-            let key = glass::key(&ABOUT_CLOSE);
-            about.close_seen = self.animation.motion.fade(theme, Part::Menu, key, on);
+            // Its button that closes, always shown; under the pointer as
+            // the theme says.
+            let states = States::NONE.when(State::Hovered, about.closes_at(pointer));
+            let style = self
+                .animation
+                .motion
+                .style(theme, Part::AboutClose, 0, states);
+            about.dress_close(style);
         }
         let about = self.cards.about.shown.as_ref();
         let share = about.map(|_| self.animation.motion.presence(theme, Part::About, 0));
@@ -5737,10 +5740,6 @@ impl Notice {
     }
 }
 
-/// What tells the button that closes "About" from others that fade, and
-/// its glass from other glass.
-const ABOUT_CLOSE: &str = "about's close button";
-
 /// The widest "About" gets, in units of layout.
 const ABOUT_WIDTH: u32 = 640;
 
@@ -5847,13 +5846,14 @@ pub(crate) struct About {
     /// typed, and how keys were named, where it lists them (ADR 120).
     keys: Option<(omorfos_config::Keys, Option<&'static str>, KeyNames)>,
     pixels: Painted,
-    /// The button that closes it, the overview's, on its top left corner,
-    /// and how much of it there is to see: it is shown while the pointer
-    /// is on "About".
-    close: Painted,
-    close_seen: f32,
-    /// The side a titlebar's buttons stand, whose top corner of it the
-    /// button that closes it is on.
+    /// The button that closes it, always shown, in its top corner on the
+    /// side a titlebar's buttons stand (ADR 123): where on the screen a
+    /// press takes it, where on it the bead is, and the bead as it was
+    /// last painted, in the states it was in, with room round it for its
+    /// outline, as far as that reaches.
+    close: (Rect, Area),
+    bead: Option<(Style, u32, Painted)>,
+    /// The side a titlebar's buttons stand.
     side: ButtonSide,
     shadow: Option<Shadowing>,
     /// The button that copies, drawn apart, as it changes: how it looked,
@@ -5942,6 +5942,8 @@ impl About {
             )
         };
         let placed = (area.origin.x, area.origin.y, across, down);
+        let bead = theme.style(Part::AboutClose, States::NONE);
+        let (pressed, bead) = omorfos_ui::closing::place(&bead, across, buttons);
         Self {
             theme: theme.clone(),
             scheme,
@@ -5951,8 +5953,8 @@ impl About {
             copy,
             keys,
             pixels: Painted::new(&canvas),
-            close: Painted::new(&paint::overview_close(theme, scale)),
-            close_seen: 0.0,
+            close: (on(pressed), bead),
+            bead: None,
             side: buttons,
             shadow: shades.cast(&style, scale, placed, None),
             button: None,
@@ -6013,9 +6015,25 @@ impl About {
         Some((seen, seen.loc.y - top - grown / 2.0))
     }
 
-    /// Whether `point` is on its button that closes it.
+    /// Whether `point` is on its button that closes it: in the box a
+    /// press takes, round the bead.
     pub(crate) fn closes_at(&self, point: DomainPoint) -> bool {
-        crate::overview::close_of(self.area, self.side).contains(point)
+        self.close.0.contains(point)
+    }
+
+    /// Paints its button that closes it again if it is to look otherwise,
+    /// as `style` says, with room round it for its outline.
+    fn dress_close(&mut self, style: Style) {
+        if self.bead.as_ref().is_some_and(|(was, ..)| *was == style) {
+            return;
+        }
+        let (.., wide, high) = self.close.1;
+        let reach = style.outline_offset.saturating_add(style.outline.width);
+        let room = |length: u32| length.saturating_add(2 * reach);
+        let mut canvas = omorfos_ui::Canvas::scaled(room(wide), room(high), self.scale);
+        let bead = (reach.cast_signed(), reach.cast_signed(), wide, high);
+        omorfos_ui::closing::paint(&mut canvas, &style, bead);
+        self.bead = Some((style, reach, Painted::new(&canvas)));
     }
 
     /// Scrolls what it lists `by` units of layout further down, or up if
@@ -6050,22 +6068,15 @@ impl About {
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
     {
-        // The button that closes it, over it, on glass of its own, while
-        // the pointer is on it.
-        if self.close_seen > 0.0 {
-            let seen = opacity * self.close_seen;
-            let close = crate::overview::close_of(self.area, self.side);
-            let corner = Point::<i32, Logical>::from((close.origin.x, close.origin.y));
-            elements.extend(self.close.element(renderer, corner.to_f64(), view, seen));
-            let glass = (glass::key(&ABOUT_CLOSE), elements.len());
-            let place = (self.area, self.side, view);
-            panes.extend(crate::overview::close_glass(
-                &self.theme,
-                place,
-                glass,
-                seen,
-            ));
-        }
+        // The button that closes it, over it, its outline round it.
+        let (x, y, ..) = self.close.1;
+        let bead = self.bead.as_ref().and_then(|(_, reach, bead)| {
+            let out = reach.cast_signed();
+            let corner = (self.area.origin.x + x - out, self.area.origin.y + y - out);
+            let corner = Point::<i32, Logical>::from(corner).to_f64();
+            bead.element(renderer, corner, view, opacity)
+        });
+        elements.extend(bead);
         let shown = self.shown;
         let at = Point::<i32, Logical>::from((shown.origin.x, shown.origin.y));
         let rows = (self.scrolled, shown.size.height);

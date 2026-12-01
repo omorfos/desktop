@@ -789,9 +789,8 @@ sealed {
  * computer is, and what is someone else's under its headings, whose each
  * is dimmer, as is the line at its foot that says how it is put away. It
  * is glass, as glass is drawn everywhere; Escape, a press beside it or
- * the overview's button that closes, on its top left corner while the
- * pointer is on it, coming and going as a menu does, puts it away,
- * and its button copies what the computer is. */
+ * its button that closes, `button.close`, in its top corner, puts it
+ * away, and its button copies what the computer is. */
 dialog.about {
   padding: 20px;
   background: var(--glass-thick);

@@ -231,7 +231,12 @@ pub(crate) fn titlebar(
 /// button's edge, drawn as Lucide draws its `x`, `plus` and `minus`: lines
 /// a twelfth as thick as the button is wide, with round ends, smooth at
 /// any scale.
-fn sign(canvas: &mut Canvas, button: Button, (left, top, width, height): Area, ink: Color) {
+fn sign(canvas: &mut Canvas, button: Button, area: Area, ink: Color) {
+    if button == Button::Close {
+        omorfos_ui::closing::cross(canvas, area, ink);
+        return;
+    }
+    let (left, top, width, height) = area;
     let whole = f64::from(width.min(height));
     let size = whole * 3.0 / 8.0;
     let x = f64::from(left) + (f64::from(width) - size) / 2.0;
@@ -240,16 +245,9 @@ fn sign(canvas: &mut Canvas, button: Button, (left, top, width, height): Area, i
     let thick = whole / 12.0;
     let across = [(x, y + middle), (x + end, y + middle)];
     let mut line = |points: [(f64, f64); 2]| canvas.draw_stroke(&points, thick, ink, 1.0);
-    match button {
-        Button::Close => {
-            line([(x, y), (x + end, y + end)]);
-            line([(x + end, y), (x, y + end)]);
-        }
-        Button::Maximize => {
-            line(across);
-            line([(x + middle, y), (x + middle, y + end)]);
-        }
-        Button::Minimize => line(across),
+    line(across);
+    if button == Button::Maximize {
+        line([(x + middle, y), (x + middle, y + end)]);
     }
 }
 
@@ -866,9 +864,9 @@ fn listed(text: &mut Text, theme: &Theme, lines: Vec<Row>, (room, scale): (u32, 
 /// Paints "About"'s card, `width` across, with `head` at its top and room
 /// `list` tall below it for what it lists, which is drawn on it apart; and
 /// at its foot, faint and in the middle, how it is put away. Says where
-/// on it what it lists goes. The button that closes it, the overview's, is drawn over it
-/// apart; Escape puts it away too, and a press beside it, as its foot
-/// says.
+/// on it what it lists goes. The button that closes it is drawn over it
+/// apart, in its top corner, its head kept clear of it; Escape puts it
+/// away too, and a press beside it, as its foot says.
 pub(crate) fn about(
     (text, words): (&mut Text, &Words),
     theme: &Theme,
@@ -881,16 +879,23 @@ pub(crate) fn about(
     let mut canvas = Canvas::scaled(width, height, scale);
     canvas.draw_box(whole, &style);
     let (left, top, room, _) = inset(whole, style.inset());
+    // The head clear of the button that closes, at either end, so that it
+    // stays in the middle whichever side that is on (ADR 123).
+    let bead = theme.style(Part::AboutClose, States::NONE);
+    let (pressed, _) = omorfos_ui::closing::place(&bead, width, omorfos_config::ButtonSide::Left);
+    let kept = pressed.2.saturating_sub(style.inset().left);
+    let clear = (
+        left + kept.cast_signed(),
+        top,
+        room.saturating_sub(2 * kept),
+    );
     match *head {
-        Head::About { mark, version } => about_titles(
-            (&mut canvas, text, words),
-            theme,
-            (mark, version),
-            (left, top, room),
-        ),
+        Head::About { mark, version } => {
+            about_titles((&mut canvas, text, words), theme, (mark, version), clear);
+        }
         Head::Titled(heading) => {
             let line = [(Part::AboutHeading, heading)];
-            centred(&mut canvas, (text, theme), &line, (left, top, room));
+            centred(&mut canvas, (text, theme), &line, clear);
         }
     }
     let size = head.tall(theme).cast_signed();

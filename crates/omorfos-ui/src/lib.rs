@@ -11,6 +11,7 @@ pub mod blink;
 mod blur;
 mod button;
 mod canvas;
+pub mod closing;
 pub mod field;
 mod glide;
 mod motion;
