@@ -332,14 +332,14 @@ and settled then:
     pointer is over the box and for a moment after it is scrolled by any
     means, so that one scrolling by the keyboard sees it too; the shades
     say at all times that there is more.
-  - The version stands in a small pill beside the name; headings of
-    sections are in small capitals; a hairline is over the line at the
-    foot.
+  - The version stands in a small pill beside the name; a hairline is
+    over the line at the foot. Its headings in capitals are not taken
+    (below).
 - **From the maintainer's mockups of the card of the keys and the
   welcome card**, taken as they asked:
   - The card of the keys has what each key does at the left and its keys
-    at the right, a hairline between rows, as This computer has; its
-    headings in small capitals. What the mockup says of recording a new
+    at the right, a hairline between rows, as This computer has. What
+    the mockup says of recording a new
     key is left out, as nothing records one yet.
   - The welcome card has its dots in its body, under what each step
     shows, and its foot under a hairline: the line saying how it is put
@@ -368,3 +368,18 @@ and settled then:
 - The modes as buttons of their own, coming out of the launcher, are to
   be tried apart, and decided once they have been seen.
 
+Settled with the maintainer on 1 December 2026, as the addendum was
+planned:
+
+- On a screen too short for both, the box goes before the mark: "About"
+  scrolls as one with its mark until the head would leave less than a
+  few lines, and then goes without its mark too.
+- Esc at the end of the field is pressed by the pointer as well, as it
+  is let go, doing what Escape does.
+- The words of the line at the launcher's foot keep their colour, the
+  faintest that is read at 4.5 to 1.
+- Nothing is set in capitals: the mockups' headings in capitals read
+  more slowly, as a word in capitals has no shape of its own, and the
+  headings stay small and heavy as they are.
+- Enter, and a click on a row, forget what was typed (ADR 122's
+  addendum).

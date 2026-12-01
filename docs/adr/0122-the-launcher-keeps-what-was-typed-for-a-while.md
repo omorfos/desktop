@@ -93,3 +93,12 @@ the key that opens the launcher closes it.**
   new one does not see the unlock. The file is still the user's alone,
   in memory, and gone at logout; removing it as the compositor starts
   would close that too, if it is wanted.
+
+## Addendum: what Enter has taken is not kept
+
+Asked by the maintainer on 1 December 2026, from ADR 123's addendum
+(#277): once Enter, or a click on a row, has taken what was found, a
+program started or an answer copied, what was typed has done its work,
+and the launcher forgets it as Escape does, so that it opens empty the
+next time. `Super+Space`, a click beside it, and the compositor closing
+it keep what was typed, as above.
