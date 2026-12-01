@@ -499,7 +499,7 @@ impl Compositor {
                     .about
                     .shown
                     .as_mut()
-                    .map(|it| it.scroll(vertical));
+                    .map(|it| it.list.scroll(vertical));
             }
             Placed::Scroll {
                 horizontal,

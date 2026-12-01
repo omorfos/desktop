@@ -6,6 +6,7 @@
 pub(crate) mod paint;
 
 pub(crate) mod input;
+pub(crate) mod list;
 
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,7 @@ use smithay::utils::{Logical, Point, Rectangle};
 
 use crate::Scale;
 use crate::bridge;
+use crate::card::list::List;
 use crate::card::paint as cards;
 use crate::compositor::{Compositor, Element, NOTICE_MARGIN, Painted, View, logical};
 use crate::glass::{self, Pane};
@@ -45,26 +47,6 @@ pub(crate) enum OnCard {
     Copy,
     /// What it lists, which the keys of scrolling scroll.
     List,
-}
-
-/// The shades at the top and the foot of a card's list `width` across, at
-/// `scale`, as the theme's `dialog.about > list > shade` has them: its
-/// colour at the edge, fading to nothing over its height; and that height.
-fn list_shades(theme: &Theme, (width, scale): (u32, Scale)) -> (Painted, Painted, u32) {
-    let style = theme.style(Part::AboutShade, States::NONE);
-    let depth = style.height;
-    let color = style.color;
-    let mut top = omorfos_ui::Canvas::scaled(width, depth.max(1), scale);
-    let mut foot = omorfos_ui::Canvas::scaled(width, depth.max(1), scale);
-    for row in 0..depth {
-        // Its own share of the colour, less with each row from the edge.
-        let left = u32::from(color.alpha) * (depth - row) / depth;
-        let alpha = u8::try_from(left).unwrap_or(u8::MAX);
-        let ink = omorfos_config::Color::rgba(color.red, color.green, color.blue, alpha);
-        top.fill((0, row.cast_signed(), width, 1), ink);
-        foot.fill((0, (depth - 1 - row).cast_signed(), width, 1), ink);
-    }
-    (Painted::new(&top), Painted::new(&foot), depth)
 }
 
 /// omorfos's mark in `scheme`, as large as "About" draws it, in pixels at
@@ -151,12 +133,6 @@ const COPIED_FOR: Duration = Duration::from_millis(1500);
 /// How long the bar that says where in what a card lists one is shows once
 /// it is scrolled (ADR 123).
 const SCROLLBAR_FOR: Duration = Duration::from_secs(1);
-/// How far out from the right of what a card lists the bar that says where
-/// in it one is stands, in the padding round it, so that it covers none of
-/// what is listed: less than the padding of the box "About" lists what is
-/// someone else's in, and of the card, less the bar's width.
-const SCROLLBAR_OUT: u32 = 4;
-
 /// "About omorfos", as it is shown.
 #[derive(Debug)]
 pub(crate) struct About {
@@ -195,28 +171,12 @@ pub(crate) struct About {
     /// how much of its tick there was, and how far round it its outline
     /// reached, when it was last painted.
     button: Option<(Style, Option<f64>, u32, Painted)>,
-    /// The ring round what it lists, while the keyboard is on that.
-    ring: Option<(Style, Painted)>,
-    /// The shades at the top and the foot of what it lists, painted once,
-    /// shown as far as it is scrolled from each, and how deep they are
-    /// (ADR 123).
-    shades: (Painted, Painted, u32),
-    /// What it lists that scrolls, all of it, and where on the screen it is
-    /// shown: all it lists, or what is someone else's, in a box of its own,
-    /// where it has the room for that box (ADR 123).
-    list: Painted,
-    shown: Rect,
+    /// What it lists that scrolls: all it lists, or what is someone
+    /// else's, in a box of its own, where it has the room for that box.
+    pub(crate) list: List,
     /// What the computer is, shown still over that box, and where, where it
     /// has one.
     still: Option<(Painted, Rect)>,
-    /// How far down what it lists has been scrolled, in units of layout,
-    /// and how far it was as that was last looked at.
-    scrolled: f64,
-    noted: f64,
-    /// The bar that says where in what it lists one is, while it is shown:
-    /// how it looks, and it painted, as wide as it is and as tall as what
-    /// is shown of the list makes it (ADR 123).
-    bar: Option<(Style, Painted, (u32, u32))>,
 }
 
 impl About {
@@ -326,14 +286,8 @@ impl About {
             named,
             shadow: shades.cast(&style, scale, placed, None),
             button: None,
-            ring: None,
-            shades: list_shades(theme, (shown.2, scale)),
-            list: Painted::new(&list),
-            shown: on(shown),
+            list: List::new(theme, &list, (on(shown), cards::about_row(theme)), scale),
             still: still.map(|still| (Painted::new(&still), on(still_at))),
-            scrolled: 0.0,
-            noted: 0.0,
-            bar: None,
             says,
         }
     }
@@ -361,62 +315,12 @@ impl About {
         self.button = Some((style, tick, out, Painted::new(&canvas)));
     }
 
-    /// Paints the ring round what it lists again if it is to look
-    /// otherwise, as `style` says: only while it has an outline, as while
-    /// the keyboard is on what it lists.
-    fn dress_list(&mut self, style: Style) {
-        if self.ring.as_ref().map(|(was, _)| was) == Some(&style) {
-            return;
-        }
-        let out = style.outline_offset.saturating_add(style.outline.width);
-        let (wide, high) = (self.shown.size.width, self.shown.size.height);
-        let ring = (out > 0).then(|| {
-            let mut canvas = omorfos_ui::Canvas::scaled(wide + 2 * out, high + 2 * out, self.scale);
-            let inside = (out.cast_signed(), out.cast_signed(), wide, high);
-            canvas.draw_box(inside, &style);
-            (style, Painted::new(&canvas))
-        });
-        self.ring = ring;
-    }
-
-    /// Whether what it lists has been scrolled since this was last asked.
-    fn moved(&mut self) -> bool {
-        let moved = self.noted.to_bits() != self.scrolled.to_bits();
-        self.noted = self.scrolled;
-        moved
-    }
-
-    /// Whether `point` is over what it lists that scrolls.
-    pub(crate) fn lists_at(&self, point: DomainPoint) -> bool {
-        self.shown.contains(point)
-    }
-
-    /// Paints the bar that says where in what it lists one is again if it
-    /// is to look otherwise, as `style` says, while it is to be shown and
-    /// what it lists scrolls; or takes it away.
-    fn dress_bar(&mut self, style: Option<Style>) {
-        let (list, window) = (self.list.height(), self.shown.size.height);
-        let tall = omorfos_ui::scrolling::scrollbar(0.0, list, window).map(|(_, tall)| tall);
-        let Some((style, tall)) = style.zip(tall) else {
-            self.bar = None;
-            return;
-        };
-        if self.bar.as_ref().is_some_and(|(was, ..)| *was == style) {
-            return;
-        }
-        let wide = style.min_width.max(1);
-        let mut canvas = omorfos_ui::Canvas::scaled(wide, tall, self.scale);
-        canvas.draw_box((0, 0, wide, tall), &style);
-        self.bar = Some((style, Painted::new(&canvas), (wide, tall)));
-    }
-
     /// What of it Tab walks, in order: the button that closes it, its
     /// button that copies where it has one, and what it lists where that
     /// is longer than the room for it, and so scrolls.
     pub(crate) fn stops(&self) -> Vec<OnCard> {
         let copy = self.copy.map(|_| OnCard::Copy);
-        let scrolls = self.list.height() > self.shown.size.height;
-        let list = scrolls.then_some(OnCard::List);
+        let list = self.list.scrolls().then_some(OnCard::List);
         [Some(OnCard::Close), copy, list]
             .into_iter()
             .flatten()
@@ -443,21 +347,12 @@ impl About {
     /// least, about its middle; and how far down what is drawn of it that
     /// is.
     fn copy_seen(&self, tall: f64, out: u32) -> Option<(Rectangle<f64, Logical>, f64)> {
-        let (x, y, wide, high) = self.copy?;
+        let place = self.copy?;
         // On what is shown still, where it has that, which does not scroll.
-        let (shown, scrolled) = match &self.still {
-            Some((_, at)) => (logical(*at).to_f64(), 0.0),
-            None => (logical(self.shown).to_f64(), self.scrolled),
-        };
-        let out = f64::from(out);
-        let high = f64::from(high) + 2.0 * out;
-        let grown = (tall - high).max(0.0);
-        let top = shown.loc.y + f64::from(y) - out - scrolled - grown / 2.0;
-        let corner = Point::from((shown.loc.x + f64::from(x) - out, top));
-        let size = (f64::from(wide) + 2.0 * out, high + grown);
-        let button = Rectangle::new(corner, size.into());
-        let seen = button.intersection(shown)?;
-        Some((seen, seen.loc.y - top - grown / 2.0))
+        match &self.still {
+            Some((_, at)) => list::seen(*at, 0.0, place, (tall, out)),
+            None => self.list.seen(place, (tall, out)),
+        }
     }
 
     /// Whether `point` is on its button that closes it: in the box a
@@ -481,26 +376,6 @@ impl About {
         self.bead = Some((style, reach, Painted::new(&canvas)));
     }
 
-    /// Scrolls what it lists `by` units of layout further down, or up if
-    /// less than nothing: no further than its end, nor back past its top.
-    pub(crate) fn scroll(&mut self, by: f64) {
-        let hidden = self.list.height().saturating_sub(self.shown.size.height);
-        self.scrolled = (self.scrolled + by).clamp(0.0, f64::from(hidden));
-    }
-
-    /// How far a line of what it lists is, as an arrow scrolls it.
-    pub(crate) fn line(&self) -> f64 {
-        f64::from(cards::about_row(&self.theme))
-    }
-
-    /// How far a page of what it lists is: all that is shown of it, less a
-    /// line, so that the last line of one page is the first of the next.
-    pub(crate) fn page(&self) -> f64 {
-        let line = cards::about_row(&self.theme);
-        let lines = self.shown.size.height.saturating_sub(line);
-        f64::from(lines.max(line))
-    }
-
     /// It, then the shadow under it, as see-through as `opacity` says;
     /// and its glass, if the theme makes it glass.
     pub(crate) fn elements<R>(
@@ -522,34 +397,7 @@ impl About {
             bead.element(renderer, corner, view, opacity)
         });
         elements.extend(bead);
-        let shown = self.shown;
-        let at = Point::<i32, Logical>::from((shown.origin.x, shown.origin.y));
-        // At the right of what it lists, clear of it in the padding round
-        // it, the bar that says where in it one is, while it is shown.
-        let bar = self.bar.as_ref().and_then(|(_, bar, (_, tall))| {
-            let window = shown.size.height;
-            let hidden = self.list.height().saturating_sub(window);
-            let room = window.saturating_sub(*tall);
-            let down = omorfos_ui::scrolling::scrollbar_down(self.scrolled, hidden, room);
-            let left = shown.origin.x + (shown.size.width + SCROLLBAR_OUT).cast_signed();
-            let corner = Point::<i32, Logical>::from((left, shown.origin.y + down.cast_signed()));
-            bar.element(renderer, corner.to_f64(), view, opacity)
-        });
-        elements.extend(bar);
-        // Over what it lists, the shade at an edge past which there is more,
-        // as far as it is scrolled from that edge.
-        let (top, foot, depth) = &self.shades;
-        let hidden = self.list.height().saturating_sub(shown.size.height);
-        let shared =
-            omorfos_ui::scrolling::shade_share(self.scrolled, f64::from(hidden), f64::from(*depth));
-        let under = shown.origin.y + shown.size.height.saturating_sub(*depth).cast_signed();
-        let edges = [(top, shared.0, shown.origin.y), (foot, shared.1, under)];
-        for (shade, share, y) in edges.into_iter().filter(|(_, share, _)| *share > 0.0) {
-            let corner = Point::<i32, Logical>::from((shown.origin.x, y)).to_f64();
-            elements.extend(shade.element(renderer, corner, view, opacity * share));
-        }
-        let rows = (self.scrolled, shown.size.height);
-        elements.extend(self.list.rows(renderer, at.to_f64(), rows, view, opacity));
+        self.list.elements(renderer, view, opacity, elements);
         let still = self.still.as_ref().and_then(|(still, at)| {
             let corner = Point::<i32, Logical>::from((at.origin.x, at.origin.y));
             still.element(renderer, corner.to_f64(), view, opacity)
@@ -564,13 +412,7 @@ impl About {
         });
         elements.extend(button);
         // The ring round what it lists, while the keyboard is on it.
-        let ring = self.ring.as_ref().and_then(|(style, ring)| {
-            let out = style.outline_offset.saturating_add(style.outline.width);
-            let out = out.cast_signed();
-            let corner = (shown.origin.x - out, shown.origin.y - out);
-            let corner = Point::<i32, Logical>::from(corner).to_f64();
-            ring.element(renderer, corner, view, opacity)
-        });
+        let ring = self.list.ring(renderer, view, opacity);
         elements.extend(ring);
         let at = Point::<i32, Logical>::from((self.area.origin.x, self.area.origin.y));
         elements.extend(self.pixels.element(renderer, at.to_f64(), view, opacity));
@@ -598,7 +440,7 @@ impl Compositor {
         // One that is no longer wanted fades out as it was; one painted
         // again is scrolled as far as it was.
         let had = self.cards.about.shown.take();
-        let scrolled = had.as_ref().map_or(0.0, |about| about.scrolled);
+        let scrolled = had.as_ref().map_or(0.0, |about| about.list.scrolled());
         let pointer = self.pointer_position();
         let copying = had.as_ref().is_some_and(|about| about.copies_at(pointer));
         let (had, closed) = if wanted { (had, None) } else { (None, had) };
@@ -646,8 +488,7 @@ impl Compositor {
                 let named = config.general.appearance.key_names;
                 let what = (theme, scheme, shows, (side, named));
                 let mut about = About::paint(tools, what, within, scale);
-                about.scroll(scrolled);
-                about.noted = about.scrolled;
+                about.list.restore(scrolled);
                 Some(about)
             }
             (None, false) => None,
@@ -662,8 +503,8 @@ impl Compositor {
         // The bar that says where in what it lists one is, for a moment
         // once it is scrolled by any means, and while the pointer is over
         // it (ADR 123).
-        let moved = self.cards.about.shown.as_mut().is_some_and(About::moved);
-        if moved {
+        let about = self.cards.about.shown.as_mut();
+        if about.is_some_and(|about| about.list.moved()) {
             self.cards.about.scrolled_at = Some(clock);
         }
         let lately = self.cards.about.scrolled_at;
@@ -693,10 +534,10 @@ impl Compositor {
             about.dress_close(style);
             // What it lists, ringed while the keyboard is on it.
             let states = States::NONE.when(State::Focused, keyed == Some(OnCard::List));
-            about.dress_list(theme.style(Part::AboutList, states));
-            let barred = lately.is_some() || about.lists_at(pointer);
+            about.list.dress_ring(theme.style(Part::AboutList, states));
+            let barred = lately.is_some() || about.list.at(pointer);
             let bar = barred.then(|| theme.style(Part::AboutScrollbar, States::NONE));
-            about.dress_bar(bar);
+            about.list.dress_bar(bar);
         }
         let about = self.cards.about.shown.as_ref();
         let share = about.map(|_| self.animation.motion.presence(theme, Part::About, 0));

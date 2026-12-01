@@ -50,9 +50,9 @@ impl Compositor {
         let shown = self.cards.about.shown.as_mut();
         let far = shown
             .as_deref()
-            .map_or((0.0, 0.0), |about| (about.line(), about.page()));
+            .map_or((0.0, 0.0), |about| (about.list.line(), about.list.page()));
         let by = about_scroll(keysym, far);
-        let _ = shown.zip(by).map(|(about, by)| about.scroll(by));
+        let _ = shown.zip(by).map(|(about, by)| about.list.scroll(by));
         by.is_some()
     }
 
@@ -83,7 +83,7 @@ impl Compositor {
         };
         let keyed = next.and_then(|next| stops.get(next).copied());
         if let Some(about) = about.filter(|_| keyed == Some(OnCard::Copy)) {
-            about.scroll(f64::NEG_INFINITY);
+            about.list.scroll(f64::NEG_INFINITY);
         }
         self.cards.about.keyed = keyed;
     }
