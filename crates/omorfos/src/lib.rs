@@ -17,6 +17,7 @@ mod backdrops;
 pub mod backend;
 pub mod bridge;
 mod capture;
+mod card;
 pub mod cli;
 mod compositor;
 mod corners;

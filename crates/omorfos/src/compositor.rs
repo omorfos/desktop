@@ -114,6 +114,7 @@ use crate::asked::Asked;
 use crate::backdrops::Backdrops;
 use crate::bridge::{self, Bindings};
 use crate::capture::{self, Capture, Due, Gpu, Pass, Subject};
+use crate::card::paint as cards;
 use crate::corners::{self, Names, Strip};
 use crate::cursor::{self, Themes};
 use crate::fading::Fade;
@@ -5868,7 +5869,7 @@ fn list_shades(theme: &Theme, (width, scale): (u32, Scale)) -> (Painted, Painted
 /// omorfos's mark in `scheme`, as large as "About" draws it, in pixels at
 /// `scale`; none where it cannot be drawn.
 fn about_mark(scheme: Scheme, scale: Scale) -> Option<omorfos_ui::Image> {
-    let side = scale.pixels(paint::ABOUT_MARK.cast_signed()).unsigned_abs();
+    let side = scale.pixels(cards::ABOUT_MARK.cast_signed()).unsigned_abs();
     let brand = match scheme {
         Scheme::Dark => omorfos_brand::Scheme::Dark,
         Scheme::Light => omorfos_brand::Scheme::Light,
@@ -5895,12 +5896,12 @@ fn about_listing(
     let set = theme.style(Part::AboutBox, States::NONE);
     let inside = room.saturating_sub(set.inset().across());
     let looks = ((room, inside), copy, scale);
-    let (computer, boxed, at) = paint::about_apart((text, words), theme, listed, looks);
-    if paint::about_boxes(theme, fits, (computer.units().1, boxed.units().1)) {
+    let (computer, boxed, at) = cards::about_apart((text, words), theme, listed, looks);
+    if cards::about_boxes(theme, fits, (computer.units().1, boxed.units().1)) {
         (boxed, Some(computer), at)
     } else {
         let looks = (room, copy, scale);
-        let (list, copy) = paint::about_list((text, words), theme, listed, looks);
+        let (list, copy) = cards::about_list((text, words), theme, listed, looks);
         (list, None, copy)
     }
 }
@@ -6051,12 +6052,12 @@ impl About {
         // As much of it as there is room for on the screen, within the
         // margins, which is all of it on most screens.
         let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
-        let fits = |head: &paint::Head<'_>| tallest.saturating_sub(paint::about_head(theme, head));
+        let fits = |head: &cards::Head<'_>| tallest.saturating_sub(cards::about_head(theme, head));
         let mut still = None;
         let (list, head, copy, keys) = match content {
             Shows::About(system) => {
-                let copy = paint::about_copy_size(text, theme, (&says.0, &says.1));
-                let head = paint::Head::About {
+                let copy = cards::about_copy_size(text, theme, (&says.0, &says.1));
+                let head = cards::Head::About {
                     mark: mark.as_slice(),
                     version,
                 };
@@ -6070,10 +6071,10 @@ impl About {
                 let groups = omorfos_config::matter::bound(config);
                 let naming = bridge::KeyWords::new(config.general.appearance.key_names, words);
                 let listed = (groups.as_slice(), &naming);
-                let list = paint::keys_list((text, words, icons), theme, listed, (room, scale));
+                let list = cards::keys_list((text, words, icons), theme, listed, (room, scale));
                 (
                     list,
-                    paint::Head::Titled(&heading),
+                    cards::Head::Titled(&heading),
                     None,
                     Some((
                         config.keys.clone(),
@@ -6086,7 +6087,7 @@ impl About {
         // Where what scrolls would have less than a few lines, "About" goes
         // without its mark, so that what it lists is not crowded out
         // (ADR 123).
-        let few = (3 * paint::about_row(theme)).min(list.units().1);
+        let few = (3 * cards::about_row(theme)).min(list.units().1);
         let head = if still.is_none() && fits(&head) < few {
             head.without_mark()
         } else {
@@ -6096,11 +6097,11 @@ impl About {
         let standing = still.as_ref().map_or(0, |still| still.units().1);
         let extra = still
             .as_ref()
-            .map_or(0, |_| standing + paint::about_box_extra(theme));
+            .map_or(0, |_| standing + cards::about_box_extra(theme));
         let room = fits(&head).saturating_sub(extra);
         let length = list.units().1.min(room);
         let looks = (width, (standing, length), scale);
-        let (canvas, still_at, shown) = paint::about((text, words), (theme, named), &head, looks);
+        let (canvas, still_at, shown) = cards::about((text, words), (theme, named), &head, looks);
         let (across, down) = canvas.units();
         let left = wide.saturating_sub(across) / 2;
         let top = high.saturating_sub(down) / 2;
@@ -6166,7 +6167,7 @@ impl About {
         let says = (self.says.0.as_str(), self.says.1.as_str());
         let out = style.outline_offset.saturating_add(style.outline.width);
         let looks = (size, out, self.scale);
-        let canvas = paint::about_copy(text, (&style, font), looks, (tick, says));
+        let canvas = cards::about_copy(text, (&style, font), looks, (tick, says));
         self.button = Some((style, tick, out, Painted::new(&canvas)));
     }
 
@@ -6205,7 +6206,7 @@ impl About {
     /// what it lists scrolls; or takes it away.
     fn dress_bar(&mut self, style: Option<Style>) {
         let (list, window) = (self.list.height(), self.shown.size.height);
-        let tall = paint::scrollbar(0.0, list, window).map(|(_, tall)| tall);
+        let tall = cards::scrollbar(0.0, list, window).map(|(_, tall)| tall);
         let Some((style, tall)) = style.zip(tall) else {
             self.bar = None;
             return;
@@ -6299,13 +6300,13 @@ impl About {
 
     /// How far a line of what it lists is, as an arrow scrolls it.
     pub(crate) fn line(&self) -> f64 {
-        f64::from(paint::about_row(&self.theme))
+        f64::from(cards::about_row(&self.theme))
     }
 
     /// How far a page of what it lists is: all that is shown of it, less a
     /// line, so that the last line of one page is the first of the next.
     pub(crate) fn page(&self) -> f64 {
-        let line = paint::about_row(&self.theme);
+        let line = cards::about_row(&self.theme);
         let lines = self.shown.size.height.saturating_sub(line);
         f64::from(lines.max(line))
     }
@@ -6339,7 +6340,7 @@ impl About {
             let window = shown.size.height;
             let hidden = self.list.height().saturating_sub(window);
             let room = window.saturating_sub(*tall);
-            let down = paint::scrollbar_down(self.scrolled, hidden, room);
+            let down = cards::scrollbar_down(self.scrolled, hidden, room);
             let left = shown.origin.x + (shown.size.width + SCROLLBAR_OUT).cast_signed();
             let corner = Point::<i32, Logical>::from((left, shown.origin.y + down.cast_signed()));
             bar.element(renderer, corner.to_f64(), view, opacity)
@@ -6349,7 +6350,7 @@ impl About {
         // as far as it is scrolled from that edge.
         let (top, foot, depth) = &self.shades;
         let hidden = self.list.height().saturating_sub(shown.size.height);
-        let shared = paint::shade_share(self.scrolled, f64::from(hidden), f64::from(*depth));
+        let shared = cards::shade_share(self.scrolled, f64::from(hidden), f64::from(*depth));
         let under = shown.origin.y + shown.size.height.saturating_sub(*depth).cast_signed();
         let edges = [(top, shared.0, shown.origin.y), (foot, shared.1, under)];
         for (shade, share, y) in edges.into_iter().filter(|(_, share, _)| *share > 0.0) {
