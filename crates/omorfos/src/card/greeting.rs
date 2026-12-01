@@ -152,7 +152,8 @@ impl Compositor {
         open.stale |= open.card.rebound(crate::welcome::rows(config, &self.words));
         open.stale |= open.card.name_keys(appearance.key_names);
         open.stale |= open.card.draw_in(config.scheme);
-        open.stale |= open.card.measure(&mut self.text, theme);
+        let across = (within.size.w.unsigned_abs(), NOTICE_MARGIN);
+        open.stale |= open.card.measure(&mut self.text, theme, across);
         open.stale |= open.card.buttons(appearance.buttons);
         let same = welcome.shown.as_ref().is_some_and(|shown| {
             shown.theme == *theme && shown.scale == scale && shown.within == within

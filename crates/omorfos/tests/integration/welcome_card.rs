@@ -467,3 +467,30 @@ fn under_the_card_of_the_keys_the_welcome_card_takes_neither_keys_nor_the_pointe
     assert_eq!(ringed(&mut session, place), ring, "the ring stayed");
     assert_eq!(over, GREEN, "no hand over the card of the keys");
 }
+
+#[test]
+fn on_a_screen_narrower_than_it_the_card_is_as_wide_as_the_screen_allows() {
+    // Finding 9 of the review of the three cards: on a screen 640 wide, its
+    // right with Next was off the screen.
+    let mut session = Session::with_config(&[("theme.css", MARKED)]);
+    session.resize_screen((640, 960));
+    point(&mut session, (2, 2));
+    session.compositor_mut().perform(&Action::ShowWelcome);
+    session.settle();
+    let screen = session.draw();
+    let across: Vec<i32> = (0..640).filter(|&x| screen.at(x, 480) == MAGENTA).collect();
+    let (left, right) = (across[0], across[across.len() - 1]);
+    // Its ground inside its border of 1, the card within margins of 12.
+    assert_eq!(
+        (left - 1, right + 1),
+        (12, 640 - 12 - 1),
+        "within the margins"
+    );
+    // Next, whole, inside it: a button's ground, not the card's, at its
+    // middle.
+    let down: Vec<i32> = (0..960).filter(|&y| screen.at(320, y) == MAGENTA).collect();
+    let foot = down[down.len() - 1];
+    let (x, y) = next((left, down[0], right, foot));
+    assert_ne!(screen.at(x, y), MAGENTA, "Next drawn");
+    assert_ne!(screen.at(x + 50, y), MAGENTA, "Next whole");
+}

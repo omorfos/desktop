@@ -239,10 +239,12 @@ pub(crate) struct Card {
 
 /// Where the card's parts are, under a theme.
 /// What the card has measured of its words, for its layout to hold them
-/// (finding 2 of the review of the three cards): how wide Skip, Back and
-/// Next are, and how many lines the line at its foot takes.
+/// (finding 2 of the review of the three cards): how wide it is, no wider
+/// than its screen allows (finding 9); how wide Skip, Back and Next are;
+/// and how many lines the line at its foot takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Fit {
+    width: u32,
     skip: u32,
     back: u32,
     next: u32,
@@ -253,6 +255,7 @@ impl Default for Fit {
     /// As wide as they are at the theme's size, on one line.
     fn default() -> Self {
         Self {
+            width: WIDTH,
             skip: SKIP,
             back: BUTTON,
             next: BUTTON,
@@ -320,7 +323,7 @@ impl Layout {
         let card = theme.style(Part::About, States::NONE);
         let line = cards::keys_row(theme).max(cards::about_row(theme));
         let pitch = theme.tall(Part::AboutItem, States::NONE, line);
-        let room = WIDTH.saturating_sub(card.inset().across());
+        let room = fit.width.saturating_sub(card.inset().across());
         let (left, top) = (
             card.inset().left.cast_signed(),
             card.inset().top.cast_signed(),
@@ -332,7 +335,7 @@ impl Layout {
         // Clear of the button that closes it at either end, so that it
         // stays in the middle whichever side that is on (ADR 123).
         let bead = theme.style(Part::AboutClose, States::NONE);
-        let (pressed, _) = omorfos_ui::closing::place(&bead, WIDTH, ButtonSide::Left);
+        let (pressed, _) = omorfos_ui::closing::place(&bead, fit.width, ButtonSide::Left);
         let kept = pressed.2.saturating_sub(card.inset().left);
         let heading = (
             left.saturating_add_unsigned(kept),
@@ -371,7 +374,7 @@ impl Layout {
         let lines = omorfos_ui::legend::tall(theme, 0, fit.lines) - line.inset().down();
         let tall = tall.max(lines);
         let edge = card.border.left.width;
-        let across = WIDTH.saturating_sub(edge + card.border.right.width);
+        let across = fit.width.saturating_sub(edge + card.border.right.width);
         let legend = (
             edge.cast_signed(),
             at(hairline),
@@ -386,7 +389,7 @@ impl Layout {
             .unsigned_abs();
         let height = (foot + tall).saturating_add(card.inset().down());
         Self {
-            whole: (0, 0, WIDTH, height),
+            whole: (0, 0, fit.width, height),
             heading,
             body,
             pitch,
@@ -496,7 +499,7 @@ impl Card {
     /// takes, and its bead.
     fn close(&self, theme: &Theme) -> (Area, Area) {
         let bead = theme.style(Part::AboutClose, States::NONE);
-        omorfos_ui::closing::place(&bead, WIDTH, self.side)
+        omorfos_ui::closing::place(&bead, self.fit.width, self.side)
     }
 
     /// How large the card is under `theme`, in units of layout: the same
@@ -718,13 +721,20 @@ impl Card {
         }
     }
 
-    /// Measures its words under `theme`, for its layout to hold them: its
-    /// buttons first, then the line at its foot in the room they leave;
-    /// whether that changed it.
-    pub(crate) fn measure(&mut self, text: &mut Text, theme: &Theme) -> bool {
+    /// Measures its words under `theme`, for its layout to hold them, on
+    /// a screen `across` wide: as wide as it is, or as the screen allows
+    /// within the margins of `margin`; its buttons, then the line at its
+    /// foot in the room they leave; whether that changed it.
+    pub(crate) fn measure(
+        &mut self,
+        text: &mut Text,
+        theme: &Theme,
+        (across, margin): (u32, u32),
+    ) -> bool {
         let said = &self.said;
         let next = button_wide(text, theme, (&said.next, BUTTON));
         let buttons = Fit {
+            width: WIDTH.min(across.saturating_sub(2 * margin)),
             skip: button_wide(text, theme, (&said.skip, SKIP)),
             back: button_wide(text, theme, (&said.back, BUTTON)),
             next: button_wide(text, theme, (&said.finish, next)),
@@ -1280,8 +1290,11 @@ mod tests {
             (None, SchemeChoice::Dark),
         );
         let mut text = Text::new();
-        assert!(card.measure(&mut text, &large), "measured");
-        assert!(!card.measure(&mut text, &large), "the same again");
+        assert!(card.measure(&mut text, &large, (u32::MAX, 0)), "measured");
+        assert!(
+            !card.measure(&mut text, &large, (u32::MAX, 0)),
+            "the same again"
+        );
         let layout = Layout::fitted(&large, card.fit);
         let (wide, _) = omorfos_ui::button_size(&mut text, &large, &words.say("welcome-skip", &[]));
         assert!(layout.skip.2 >= wide, "{} {wide}", layout.skip.2);
