@@ -376,18 +376,18 @@ mod tests {
 
     /// What the program started writes into the pipe at `mark`: read once
     /// it has written, without waiting by the clock. One that never starts
-    /// leaves nothing said, after a while; and a read waited for no longer
-    /// writes into a later one, as a thread writing "never started" into
-    /// the pipe once did (#207).
+    /// fails the test after a while, saying that nothing was written, where
+    /// it was asked; and a read waited for no longer writes into a later
+    /// one, as a thread writing "never started" into the pipe once did
+    /// (#207).
+    #[track_caller]
     fn told(mark: &Path) -> String {
         let (said, heard) = std::sync::mpsc::channel();
         let read = mark.to_owned();
         std::thread::spawn(move || said.send(fs::read_to_string(read)));
-        let told = heard.recv_timeout(Duration::from_secs(10)).ok();
-        told.and_then(Result::ok)
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
+        let told = heard.recv_timeout(Duration::from_secs(10));
+        let told = told.expect("nothing written within ten seconds");
+        told.unwrap().trim().to_owned()
     }
 
     #[test]
@@ -424,6 +424,12 @@ mod tests {
             scoper: Some(scoper),
             ..places.clone()
         };
+        // Into a pipe of its own: the last read of the one before may still
+        // be open for an instant, copied into a program another test is
+        // starting. What is written while only that copy reads is lost when
+        // it closes, and the read after waits for ever (#293).
+        fs::remove_file(&mark).unwrap();
+        pipe(&mark);
         start(&scoping).unwrap();
         assert_eq!(told(&mark), root.path().display().to_string());
         let asked = fs::read_to_string(root.path().join("scoped")).unwrap();
