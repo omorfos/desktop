@@ -76,15 +76,30 @@ a known gap.
   few lines are left. The card of the keys: what each key does at the
   left, its keys at the right. The welcome card: its dots under each
   step, its foot the put-away line at the left with Skip, Back and Next
-  at the right, its headings bold, Tab going Skip, Back, Next, the bead.
+  at the right, its headings bold.
   Every card's foot line at its left under a hairline. In the launcher:
   the top hit larger, icon 48 and its name bold; keys in one quiet look
   everywhere; faint dots between the foot's things, the count in a font
   of fixed width; Esc as a key at the field's end, which a click
   presses. In the light scheme the box is a little lighter than the card,
   not darker, as dim words on cream are read on no darker a ground: judge
-  whether it still reads as set into the card. The welcome card is 720
-  wide, where it was 600, for its foot's line to be whole.
+  whether it still reads as set into the card.
+
+- **The welcome card the compositor's (#277, ADR 126).** Log in with
+  the state directory's `omorfos/welcomed` taken away: the card in the
+  middle, on the same glass and in the same corners as "About", 740
+  wide. Move over Skip, Back and Next: each lit under the pointer, the
+  pointer a hand, and none left lit once the pointer is off the card.
+  Tab: the bead ringed first, its ring inside the card's corner, then
+  the choices and the buttons; a click takes the ring away, and no ring
+  shows until a key moves it. The keys step: each key drawn as a key at
+  the right of what it does, as on the card of the keys, with the key
+  that shows them all. The wallpapers: each with its name under it,
+  rounded within its ring; Up and Down go a row at a time. Choose Light:
+  the desktop behind changes at once. With text twice the size, the note
+  under the applications wraps rather than being cut. A click beside the
+  card puts it away, reaching no window; log in again: it is not shown,
+  and `show_welcome` shows it all the same. `omorfos-welcome` is gone.
 
 - **The cards drawn anew (#277, ADR 123, step 6).** Open "About" from
   the root menu: the mark in the middle at the top, under it omorfos with
@@ -210,7 +225,7 @@ a known gap.
   is refused, saying why, and the file is left alone.
 
 - **Copying said as it is typed (#254).** With `defaults: ordinary` in
-  `keys.yaml`, start the welcome card (`omorfos-welcome`): it says
+  `keys.yaml`, show the welcome card (`omorfosctl action show_welcome`): it says
   "Ctrl+c, x, v, z" for copying, not Super's. So does the card of the
   keys, from `omorfosctl action show_keys`. With the Mac's way and
   `keyboard: { super_as_ctrl: false }` in `config.yaml`, neither says
@@ -1637,34 +1652,34 @@ the first than on the last.
             Esc pressable at the field's end.
       - [ ] The modes as buttons of their own coming out of the
             launcher, tried apart and decided once seen.
-      - [ ] The welcome card a card of the compositor's again, drawn and
+      - [x] The welcome card a card of the compositor's again, drawn and
             driven as "About" and the card of the keys are, what the three
             draw alike drawn once; and what the review of it found
             ([review of 1 December](reviews/2026-12-01-the-welcome-card.md)):
-            - [ ] Medium: hovering lights only Back ([finding
+            - [x] Medium: hovering lights only Back ([finding
                   1](reviews/2026-12-01-the-welcome-card.md#1-hovering-lights-only-back)).
-            - [ ] Medium: a button stays lit after the pointer leaves the card
+            - [x] Medium: a button stays lit after the pointer leaves the card
                   ([finding
                   2](reviews/2026-12-01-the-welcome-card.md#2-a-button-stays-lit-after-the-pointer-leaves-the-card)).
-            - [ ] Medium: the card has the launcher's corners, not a card's
+            - [x] Medium: the card has the launcher's corners, not a card's
                   ([finding
                   3](reviews/2026-12-01-the-welcome-card.md#3-the-card-has-the-launchers-corners-not-a-cards)).
-            - [ ] Medium: a picture's square corners cover its round ring ([finding
+            - [x] Medium: a picture's square corners cover its round ring ([finding
                   4](reviews/2026-12-01-the-welcome-card.md#4-a-pictures-square-corners-cover-its-round-ring)).
-            - [ ] Medium: at twice the size, the note under the applications and why
+            - [x] Medium: at twice the size, the note under the applications and why
                   a choice was refused are cut ([finding
                   5](reviews/2026-12-01-the-welcome-card.md#5-at-twice-the-size-the-note-under-the-applications-and-why-a-choice-was-refused-are-cut)).
-            - [ ] Low: Tab reaches the bead last, and Up and Down do not go between
+            - [x] Low: Tab reaches the bead last, and Up and Down do not go between
                   rows of wallpapers ([finding
                   6](reviews/2026-12-01-the-welcome-card.md#6-tab-reaches-the-bead-last-and-up-and-down-do-not-go-between-rows-of-wallpapers)).
-            - [ ] Low: the ring follows the pointer ([finding
+            - [x] Low: the ring follows the pointer ([finding
                   7](reviews/2026-12-01-the-welcome-card.md#7-the-ring-follows-the-pointer)).
-            - [ ] Low: the pointer never becomes a hand over its buttons ([finding
+            - [x] Low: the pointer never becomes a hand over its buttons ([finding
                   8](reviews/2026-12-01-the-welcome-card.md#8-the-pointer-never-becomes-a-hand-over-its-buttons)).
-            - [ ] Low: the same keys are said otherwise than on the card of the
+            - [x] Low: the same keys are said otherwise than on the card of the
                   keys, and nothing says which key shows them all ([finding
                   9](reviews/2026-12-01-the-welcome-card.md#9-the-same-keys-are-said-otherwise-than-on-the-card-of-the-keys-and-nothing-says-which-key-shows-them-all)).
-            - [ ] Low: the wallpapers have no names ([finding
+            - [x] Low: the wallpapers have no names ([finding
                   10](reviews/2026-12-01-the-welcome-card.md#10-the-wallpapers-have-no-names)).
 - [ ] A question's button as tall as its words everywhere, as the
       welcome card's is (ADR 123): the boxes that ask, the lock screen

@@ -10,16 +10,22 @@ the applications that open the web, files, mail, pictures, music and
 video, as the system has them (Settings is to change them). A choice is
 saved to `config.yaml` as it is made, the rest of the file kept as it is
 written, so the desktop behind the card changes at once; and the keys it
-shows are as `keys.yaml` binds them, changing as it is saved. Next goes on and
-Back goes back; the arrows, Tab and Enter, or the pointer, choose. Skip,
-its button that closes it in its top corner, on the side `appearance.buttons`
-puts a titlebar's, Escape, or Finish on the last step closes it, keeping what
-was chosen, and it is not shown at a login again. The `show_welcome` action shows it again, from a key or an entry
-of `menu.yaml`. Where `config.yaml` is written in a way it will not change, as a
-section written on one line, it says so and leaves the file alone. It is
-drawn with the launcher's parts of the theme, its buttons as a question's
-(`dialog.question > button`), and its button that closes it as "About"'s
-(`dialog.about > button.close`).
+shows are as `keys.yaml` binds them, said as the card of the keys says
+them, with the key that shows them all. Next goes on and Back goes back;
+the arrows, Tab and Enter, or the pointer, choose, Up and Down a row at a
+time among the wallpapers. Skip, its button that closes it in its top
+corner, on the side `appearance.buttons` puts a titlebar's, Escape, a
+click beside it, or Finish on the last step closes it, keeping what was
+chosen, and it is not shown at a login again: the session's state
+directory marks it closed. The `show_welcome` action shows it again, from
+a key or an entry of `menu.yaml`, at the step it was left on while it is
+still shown. Where `config.yaml` is written in a way it will not change,
+as a section written on one line, it says so and leaves the file alone.
+It is the compositor's own, as "About" and the card of the keys are, and
+drawn as they are: in `dialog.about`'s parts, on the same glass, its keys
+as keys at the right of what each does, its pictures in
+`dialog.welcome > thumbnail` with their names under them, its buttons as a
+question's (`dialog.question > button`).
 
 There is a panel along the bottom of every screen, with its workspaces,
 the windows open and the time; notifications come in at the top right.
