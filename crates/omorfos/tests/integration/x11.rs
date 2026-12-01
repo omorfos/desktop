@@ -1760,16 +1760,85 @@ fn programs_written_for_x11_are_stretched_to_size_unless_asked_to_draw_for_the_s
     );
 }
 
+/// Set in the program the test below starts, which is the test binary
+/// run again to be a program written for X11 that omorfos started.
+const STARTED_FOR_X11: &str = "OMORFOS_TEST_STARTED_FOR_X11";
+
+/// Where the test is run as that program: once the file the variable
+/// names is there, it shows a window, saying nothing of its process, and
+/// keeps it until the X server goes. It goes with the X server too if the
+/// file never comes, as where the test failed first, so as not to hold
+/// what the test's output is read from.
+fn started_for_x11() -> bool {
+    let Some(go) = std::env::var_os(STARTED_FOR_X11) else {
+        return false;
+    };
+    let (program, _) = RustConnection::connect(None).unwrap();
+    while !std::path::Path::new(&go).exists() {
+        if program.poll_for_event().is_err() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let screen = &program.setup().roots[0];
+    let window = program.generate_id().unwrap();
+    let look = CreateWindowAux::new().background_pixel(0x0000_ff00);
+    let (depth, class, visual) = (
+        screen.root_depth,
+        WindowClass::INPUT_OUTPUT,
+        screen.root_visual,
+    );
+    program
+        .create_window(
+            depth,
+            window,
+            screen.root,
+            0,
+            0,
+            200,
+            100,
+            0,
+            class,
+            visual,
+            &look,
+        )
+        .unwrap();
+    program.map_window(window).unwrap();
+    program.flush().unwrap();
+    while program.wait_for_event().is_ok() {}
+    true
+}
+
 #[test]
 fn a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it() {
+    if started_for_x11() {
+        return;
+    }
     let (mut session, program) = session();
     open(&mut session, &program, "player", (200, 100), 0x00ff_0000);
     session.compositor_mut().perform(&Action::Fullscreen);
     session.step();
     let active = |session: &Session| session.compositor().desktop().active_workspace();
-    let said = session.started_saying("$DESKTOP_STARTUP_ID $$");
-    let (token, process) = said.split_once(' ').unwrap();
-    let process: u32 = process.parse().unwrap();
+    // A program started here, which shows its window once told to, and
+    // says which process it is.
+    let directory = tempfile::tempdir().unwrap();
+    let (go, process) = (directory.path().join("go"), directory.path().join("pid"));
+    let tests = std::env::current_exe().unwrap();
+    let name = "x11::a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it";
+    let script = format!(
+        "echo $$ > '{}' && {STARTED_FOR_X11}='{}' exec '{}' --exact {name} --nocapture",
+        process.display(),
+        go.display(),
+        tests.display()
+    );
+    let command = omorfos_config::Command::new("sh", ["-c".to_owned(), script]).unwrap();
+    session
+        .compositor_mut()
+        .perform(&Action::Spawn(command.into()));
+    let said = |_: &Session| std::fs::read_to_string(&process).unwrap_or_default();
+    session.eventually(|session| said(session).ends_with('\n'));
+    let process: u32 = said(&session).trim().parse().unwrap();
+    let token = session.started_saying("$DESKTOP_STARTUP_ID");
     let (startup, utf8) = (
         atom(&mut session, &program, "_NET_STARTUP_ID"),
         atom(&mut session, &program, "UTF8_STRING"),
@@ -1808,9 +1877,10 @@ fn a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it() {
     };
     assert!(shown(&mut session, "named", &named));
 
-    // The first window of the process it started.
+    // Not one that says it is of a process it started: a program writes
+    // what it says, and the X server knows which process it is.
     next(&mut session);
-    let first = |window| {
+    let claimed = |window| {
         program
             .change_property32(
                 PropMode::REPLACE,
@@ -1821,11 +1891,28 @@ fn a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it() {
             )
             .unwrap();
     };
-    assert!(shown(&mut session, "first", &first));
+    assert!(!shown(&mut session, "claimed", &claimed));
 
-    // And neither: nobody asked for it.
+    // But the first window of the process it started, which says nothing.
+    let windows = |session: &Session| session.compositor().desktop().windows().count();
+    let before = windows(&session);
+    std::fs::write(&go, "").unwrap();
+    session.eventually(|session| windows(session) > before);
+    session.step();
+    assert_eq!(active(&session), 0);
+
+    // And not one nobody asked for.
     next(&mut session);
     assert!(!shown(&mut session, "unasked", &|_| ()));
+
+    // The program started goes with the X server, and is waited for, as a
+    // build that counts what runs writes that down as it ends: one cut
+    // short by the tests' end leaves what every test ran unreadable. The
+    // compositor waits for its programs only while it runs.
+    drop(session);
+    let started = rustix::process::Pid::from_raw(process.cast_signed()).unwrap();
+    let options = rustix::process::WaitOptions::empty();
+    rustix::process::waitpid(Some(started), options).unwrap();
 }
 
 #[test]

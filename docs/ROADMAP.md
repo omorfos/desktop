@@ -2884,8 +2884,13 @@ Security:
       ([finding 18](reviews/2026-11-16-the-whole-tree.md#18-a-program-can-put-words-of-its-own-in-the-compositors-notices-by-asking-for-every-key)).
 - [ ] Low to medium: the selector of tests not tested before a push
       ([finding 26](reviews/2026-11-16-the-whole-tree.md#26-the-selector-of-tests-is-not-tested-before-a-push)).
-- [ ] Low: an X11 window that says it is another program
-      ([finding 19](reviews/2026-11-16-the-whole-tree.md#19-a-window-written-for-x11-can-say-it-is-another-program-and-be-activated-in-its-place)).
+- [x] Low: an X11 window that says it is another program
+      ([finding 19](reviews/2026-11-16-the-whole-tree.md#19-a-window-written-for-x11-can-say-it-is-another-program-and-be-activated-in-its-place)):
+      a window is activated as the first of a process omorfos started by
+      the process the X server says it is (X-Resource), not by its
+      `_NET_WM_PID` (#281). The menus of a program with a private window
+      are still known by `_NET_WM_PID` as pictures are drawn, where a
+      question to the X server for each would cost a round trip a frame.
 - [ ] Low: the lock screen's clock after sleep
       ([finding 20](reviews/2026-11-16-the-whole-tree.md#20-the-lock-screen-shows-the-time-the-machine-went-to-sleep-for-up-to-a-minute-after-it-wakes)).
 - [x] Low: the relay takes a version not offered

@@ -905,7 +905,12 @@ impl Compositor {
         let decorated = !x11.is_decorated();
         let at = self.pointer_position();
         let id = self.desktop.add_window(app_id, title, size, at, decorated);
-        let (pid, startup) = (x11.pid(), x11.startup_id());
+        // The process is the X server's to say, not the window's: a
+        // program writes its own `_NET_WM_PID`, and could name one omorfos
+        // has just started to take its activation. One the server cannot
+        // say is of no process omorfos started.
+        let process = x11.get_client_pid().ok().filter(|pid| *pid != 0);
+        let (pid, startup) = (process, x11.startup_id());
         self.windows.push(Mapped {
             id,
             window,
