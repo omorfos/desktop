@@ -601,3 +601,56 @@ fn a_binding_that_opens_something_has_the_card_step_aside_until_it_is_taken_back
     assert!(!keyed(&mut session, &mut client), "shown again");
     drop(window);
 }
+
+#[test]
+fn on_a_screen_shorter_than_it_the_card_moves_to_keep_what_the_keyboard_is_on_in_sight() {
+    // Finding 9 of the review of the three cards: on a screen shorter than
+    // it, its foot, with Next, was off the screen.
+    let large = "dialog.about { background: #ff00ff; backdrop-filter: none; \
+                 box-shadow: none; }\n\
+                 dialog.question > button:focus { outline: 2px solid #00ffff; }\n\
+                 * { font-size: 22pt; }\n";
+    let mut session = Session::with_config(&[("theme.css", large)]);
+    session.resize_screen((1000, 400));
+    point(&mut session, (2, 2));
+    session.compositor_mut().perform(&Action::ShowWelcome);
+    session.settle();
+    let column = |session: &mut Session| {
+        let screen = session.draw();
+        (0..400)
+            .filter(|&y| screen.at(500, y) == MAGENTA)
+            .collect::<Vec<i32>>()
+    };
+    let ring = |session: &mut Session| {
+        let screen = session.draw();
+        let all = (0..400).flat_map(|y| (0..1000).map(move |x| (x, y)));
+        all.filter(|&(x, y)| screen.at(x, y) == 0xff00_ffff).count()
+    };
+    // Its top in sight, within the margin, its foot below the screen.
+    let first = column(&mut session);
+    assert!(first[0] <= 14, "{first:?}");
+    assert_eq!(first[first.len() - 1], 399, "its foot below");
+    // Shift and Tab rings Next, the last, under the screen: the card moves
+    // up, its ring whole in sight.
+    chord(&mut session, key::SHIFT, key::TAB);
+    let moved = column(&mut session);
+    assert!(moved[0] > first[0], "moved up");
+    let whole = ring(&mut session);
+    assert!(whole > 300, "Next's ring in sight: {whole}");
+    // Tab, to the bead at its top: back down, its top in sight.
+    tap(&mut session, key::TAB);
+    let back = column(&mut session);
+    assert!(back[0] <= first[0], "back: {back:?}");
+    // The wheel scrolls it as well, as far as its foot.
+    let input = Input::Scroll {
+        horizontal: 0.0,
+        vertical: 5000.0,
+    };
+    session.compositor_mut().input(input, 0);
+    session.settle();
+    let foot = column(&mut session);
+    assert!(
+        foot[foot.len() - 1] < 400 - 10,
+        "its foot in sight: {foot:?}"
+    );
+}

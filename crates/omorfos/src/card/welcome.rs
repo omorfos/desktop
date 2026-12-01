@@ -691,6 +691,18 @@ impl Card {
         areas
     }
 
+    /// Where on it what the keyboard is on is: a button, a choice, the
+    /// button that closes it or a row cut short.
+    pub(crate) fn ringed(&self, theme: &Theme) -> Option<Area> {
+        let layout = Layout::fitted(theme, self.fit);
+        let mut areas = self.areas(&layout);
+        areas.push((Focus::Close, self.close(theme).1));
+        areas.extend(self.cuts.iter().map(|cut| (cut.on, cut.place)));
+        let on = self.walk.on();
+        let found = areas.into_iter().find(|(focus, _)| Some(*focus) == on);
+        found.map(|(_, area)| area)
+    }
+
     /// Takes in that the pointer is off the card: nothing of it is under
     /// it, and what a press went down on is not pressed while it is off
     /// (finding 2 of the review of 1 December 2026). Says whether that

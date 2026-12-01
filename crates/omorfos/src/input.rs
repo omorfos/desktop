@@ -493,6 +493,13 @@ impl Compositor {
             Placed::Button { button, pressed } => self.button(button, pressed, time),
             // "About" has the pointer while it is shown, and is scrolled
             // by it.
+            // So has the welcome card, scrolled where it is taller than its
+            // screen.
+            Placed::Scroll { vertical, .. }
+                if self.welcome_holds() && self.cards.about.asked.is_none() =>
+            {
+                self.scroll_welcome(vertical);
+            }
             Placed::Scroll { vertical, .. } if self.cards.about.asked.is_some() => {
                 let _ = self
                     .cards

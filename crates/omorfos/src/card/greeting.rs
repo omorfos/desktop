@@ -96,6 +96,12 @@ pub(crate) struct Open {
     /// pointer, until a press on it or `show_welcome` takes it back
     /// (finding 4 of the review of the three cards).
     aside: bool,
+    /// How far it is moved up, where it is taller than its screen, so that
+    /// what is under it is seen (finding 9 of the review of the three
+    /// cards); and whether it is to move as little as keeps what the
+    /// keyboard is on in sight, as a key has moved it.
+    scrolled: f64,
+    follow: bool,
 }
 
 /// The welcome card painted: where it is, and as what.
@@ -185,6 +191,8 @@ impl Compositor {
             offered,
             stale: true,
             aside: false,
+            scrolled: 0.0,
+            follow: false,
         });
     }
 
@@ -259,13 +267,29 @@ impl Compositor {
         open.card.cut(cuts);
         let (across, down) = canvas.units();
         let (wide, high) = (within.size.w.unsigned_abs(), within.size.h.unsigned_abs());
+        // Taller than its screen within the margins, it is moved up as far
+        // as it has been scrolled, or as keeps what a key moved the keyboard
+        // onto in sight, and no further than its foot.
+        let room = high.saturating_sub(2 * NOTICE_MARGIN);
+        let over = f64::from(down.saturating_sub(room));
+        if std::mem::take(&mut open.follow) {
+            open.card
+                .ringed(theme)
+                .into_iter()
+                .for_each(|(_, y, _, tall)| {
+                    let (top, foot) = (f64::from(y) - 8.0, f64::from(y) + f64::from(tall) + 8.0);
+                    open.scrolled = open.scrolled.min(top).max(foot - f64::from(room));
+                });
+        }
+        open.scrolled = open.scrolled.clamp(0.0, over);
         // In the middle, and as far down as keeps its top on the screen.
         let left = wide.saturating_sub(across) / 2;
-        let top = (high.saturating_sub(down) / 2).max(NOTICE_MARGIN.min(high.saturating_sub(down)));
-        let origin = DomainPoint::new(
-            within.loc.x + left.cast_signed(),
-            within.loc.y + top.cast_signed(),
-        );
+        let top = if over > 0.0 {
+            NOTICE_MARGIN.cast_signed() - units(open.scrolled)
+        } else {
+            (high.saturating_sub(down) / 2).cast_signed()
+        };
+        let origin = DomainPoint::new(within.loc.x + left.cast_signed(), within.loc.y + top);
         let area = Rect::new(origin, DomainSize::new(across, down));
         let style = theme.style(Part::About, States::NONE);
         let placed = (origin.x, origin.y, across, down);
@@ -330,9 +354,19 @@ impl Compositor {
         key.is_some_and(|key| {
             self.drive_welcome(&mut |open, _| {
                 open.stale = true;
+                open.follow = true;
                 open.card.key(key)
             })
         })
+    }
+
+    /// Scrolls the welcome card, where it is taller than its screen, `by`
+    /// as far down.
+    pub(crate) fn scroll_welcome(&mut self, by: f64) {
+        self.cards.welcome.open.iter_mut().for_each(|open| {
+            open.scrolled += by;
+            open.stale = true;
+        });
     }
 
     /// The pointer moved, to `position`, while the welcome card is shown.
@@ -487,4 +521,14 @@ impl Compositor {
             self.refused.tell(&said);
         }
     }
+}
+
+/// `scrolled`, clamped to how much taller than its screen a card is, in
+/// whole units.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "no further than a card is taller than its screen"
+)]
+fn units(scrolled: f64) -> i32 {
+    scrolled.round() as i32
 }
