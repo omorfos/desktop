@@ -2074,6 +2074,8 @@ mod tests {
             | Part::AboutDetail
             | Part::AboutButton
             | Part::AboutKey => Written::In(Some(Part::About)),
+            // Its cross, seen on its bead.
+            Part::AboutClose => Written::Mark(Some(Part::About)),
             Part::MovingDetail | Part::MovingKey => Written::In(Some(Part::Moving)),
         }
     }
@@ -2151,6 +2153,65 @@ mod tests {
         )
     }
 
+    /// What says a state without words, on glass over `worst`, the worst
+    /// that can be behind it: what it is, its colour, and what it is seen
+    /// on.
+    fn marks_on_glass(theme: &Theme, worst: Color) -> [(&'static str, Color, Color); 8] {
+        let style = |part, states| theme.style(part, states);
+        let on_glass = |part, states| over(style(part, states).background, worst);
+        [
+            (
+                "the tab shown, without focus",
+                style(Part::Tab, ACTIVE).border.bottom.color,
+                on_glass(Part::Titlebar, States::NONE),
+            ),
+            (
+                "the launcher's top hit",
+                style(Part::LauncherTop, States::NONE).border.top.color,
+                on_glass(Part::Launcher, States::NONE),
+            ),
+            // The ring of the row lit, against the glass beside it and its
+            // own tint inside it (ADR 123), in the list and the grid.
+            (
+                "the launcher's lit row, on the glass",
+                style(Part::LauncherItem, ACTIVE).border.top.color,
+                on_glass(Part::Launcher, States::NONE),
+            ),
+            (
+                "the launcher's lit row, on its tint",
+                style(Part::LauncherItem, ACTIVE).border.top.color,
+                over(
+                    style(Part::LauncherItem, ACTIVE).background,
+                    on_glass(Part::Launcher, States::NONE),
+                ),
+            ),
+            (
+                "the launcher's lit tile, on its tint",
+                style(Part::LauncherTile, ACTIVE).border.top.color,
+                over(
+                    style(Part::LauncherTile, ACTIVE).background,
+                    on_glass(Part::Launcher, States::NONE),
+                ),
+            ),
+            (
+                "a notification the keyboard is on",
+                style(Part::Notification, FOCUSED).border.top.color,
+                on_glass(Part::Notification, FOCUSED),
+            ),
+            (
+                "a critical notification",
+                style(Part::Notification, URGENT).border.top.color,
+                on_glass(Part::Notification, URGENT),
+            ),
+            // The bead that closes a card, on the card's glass (ADR 123).
+            (
+                "the button that closes a card",
+                style(Part::AboutClose, States::NONE).background,
+                on_glass(Part::About, States::NONE),
+            ),
+        ]
+    }
+
     /// Asserts that each text of `theme` is at least 4.5 to 1 against what
     /// it is written on, each sign 3 to 1, and each edge that says a state
     /// 3 to 1.
@@ -2210,53 +2271,7 @@ mod tests {
         // the tab shown in a window without focus, what Enter takes in the
         // launcher, and a notification the keyboard is on or that is
         // critical.
-        let on_glass = |part, states| over(style(part, states).background, worst);
-        let marks = [
-            (
-                "the tab shown, without focus",
-                style(Part::Tab, ACTIVE).border.bottom.color,
-                on_glass(Part::Titlebar, States::NONE),
-            ),
-            (
-                "the launcher's top hit",
-                style(Part::LauncherTop, States::NONE).border.top.color,
-                on_glass(Part::Launcher, States::NONE),
-            ),
-            // The ring of the row lit, against the glass beside it and its
-            // own tint inside it (ADR 123), in the list and the grid.
-            (
-                "the launcher's lit row, on the glass",
-                style(Part::LauncherItem, ACTIVE).border.top.color,
-                on_glass(Part::Launcher, States::NONE),
-            ),
-            (
-                "the launcher's lit row, on its tint",
-                style(Part::LauncherItem, ACTIVE).border.top.color,
-                over(
-                    style(Part::LauncherItem, ACTIVE).background,
-                    on_glass(Part::Launcher, States::NONE),
-                ),
-            ),
-            (
-                "the launcher's lit tile, on its tint",
-                style(Part::LauncherTile, ACTIVE).border.top.color,
-                over(
-                    style(Part::LauncherTile, ACTIVE).background,
-                    on_glass(Part::Launcher, States::NONE),
-                ),
-            ),
-            (
-                "a notification the keyboard is on",
-                style(Part::Notification, FOCUSED).border.top.color,
-                on_glass(Part::Notification, FOCUSED),
-            ),
-            (
-                "a critical notification",
-                style(Part::Notification, URGENT).border.top.color,
-                on_glass(Part::Notification, URGENT),
-            ),
-        ];
-        for (what, mark, under) in marks {
+        for (what, mark, under) in marks_on_glass(theme, worst) {
             // A mark seen through, as a tint is, as it is seen.
             let ratio = over(mark, under).contrast(under);
             assert!(ratio >= 3.0, "{which}: {what}: {ratio:.2} to 1");

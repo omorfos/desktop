@@ -14,6 +14,7 @@
   --border-faint: #efead7;
   --border-strong: #7a8099;
   --danger: #c4303a;
+  --close-on-glass: var(--danger); /* --close on cream is under 3 to 1 */
   --warning: #8a5a00;
   --success: #2f7a35;
   --capture: #c4303a;

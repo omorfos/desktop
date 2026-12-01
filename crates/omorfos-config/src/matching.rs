@@ -415,6 +415,7 @@ mod tests {
                 Part::OverviewAdd,
                 Part::OverviewClose,
                 Part::AboutButton,
+                Part::AboutClose,
             ]
         );
         // Every element but what is behind them over the screen.
@@ -459,9 +460,12 @@ mod tests {
     fn a_class_narrows_a_type() {
         assert_eq!(
             parts("button.close"),
-            [Part::ButtonClose, Part::OverviewClose]
+            [Part::ButtonClose, Part::OverviewClose, Part::AboutClose]
         );
-        assert_eq!(parts(".close"), [Part::ButtonClose, Part::OverviewClose]);
+        assert_eq!(
+            parts(".close"),
+            [Part::ButtonClose, Part::OverviewClose, Part::AboutClose]
+        );
         assert_eq!(parts("day.outside"), [Part::PopoverDayOutside]);
         assert_eq!(parts("day"), [Part::PopoverDay, Part::PopoverDayOutside]);
         assert!(why_not("button.shut").contains("no `button` is of the classes `.shut`"));

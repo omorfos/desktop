@@ -71,6 +71,9 @@ it.
   /* A titlebar's buttons, which are the same colours in the light scheme,
    * where they have an edge to be seen by on cream. */
   --close: #f8616d;
+  /* The bead that closes a card, on its glass: in the light scheme, the
+   * colour of danger, which is seen there. */
+  --close-on-glass: var(--close);
   --minimize: #fde047;
   --maximize: #a3e635;
   --on-button: #0c1226;      /* the sign on one */
@@ -828,6 +831,26 @@ dialog.about > button:state(copied) {
   background: var(--success);
   color: var(--background);
 }
+/* The button that closes a card, in its top corner on the side a
+ * titlebar's buttons are: a titlebar's bead of 16, its cross always shown,
+ * 12 in from the corner, its margin making a box of 32 that a press takes,
+ * mirrored at the right as a titlebar's margin is. It is the colour of
+ * closing on dark glass, and of danger on cream, where that one is not
+ * seen at 3 to 1 (ADR 123). */
+dialog.about > button.close,
+dialog.about > button.close:hover {
+  min-width: 16px;
+  margin: 12px 4px 4px 12px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 11pt;
+  background: var(--close-on-glass);
+  color: var(--background);
+}
+dialog.about > button.close:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 /* What says a window is moved or resized by the keyboard, in the middle of
  * it, on glass as everything that floats is: what is done, where it is or
  * how large, and each key drawn as a key. */
@@ -882,6 +905,7 @@ light:
   --border-faint: #efead7;
   --border-strong: #7a8099;
   --danger: #c4303a;
+  --close-on-glass: var(--danger); /* --close on cream is under 3 to 1 */
   --warning: #8a5a00;
   --success: #2f7a35;
   --capture: #c4303a;
@@ -1050,6 +1074,7 @@ before what is in them.
 | `dialog.about > heading.section` | — |
 | `dialog.about > detail` | — |
 | `dialog.about > button` | `:hover`, `:state(copied)` |
+| `dialog.about > button.close` | `:hover`, `:focus` |
 | `dialog.about > kbd` | — |
 | `dialog.move` | `:state(closing)` |
 | `dialog.move > detail` | — |
