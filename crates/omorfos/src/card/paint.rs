@@ -462,13 +462,15 @@ fn caps_width(text: &mut Text, caps: &[Keycap], (key, font): (&Style, &Font)) ->
     widths.sum::<u32>() + KEYS_BETWEEN * count.saturating_sub(1)
 }
 
-/// How wide `cap` is drawn as a key: its sign or its words in its box; the
-/// room between chords, which is blank, as wide as it is written.
+/// How wide `cap` is drawn as a key: its sign or its words in its box, as
+/// every key is (`omorfos_ui::key`); the room between chords, which is
+/// blank, as wide as it is written.
 fn cap_width(text: &mut Text, cap: &Keycap, (key, font): (&Style, &Font)) -> u32 {
+    let tall = cap_tall(key, font);
     match cap {
-        Keycap::Sign(_) => KEYCAP + key.inset().across(),
+        Keycap::Sign(_) => omorfos_ui::key::width(key, KEYCAP, tall),
         Keycap::Text(said) if said.trim().is_empty() => text.measure(said, font),
-        Keycap::Text(said) => text.measure(said, font) + key.inset().across(),
+        Keycap::Text(said) => omorfos_ui::key::width(key, text.measure(said, font), tall),
     }
 }
 
@@ -488,21 +490,20 @@ fn draw_caps(
     for cap in caps {
         let wide = cap_width(text, cap, (key, font));
         let boxed = (at, down, wide, high);
-        let (left, inner, across, _) = inset(boxed, key.inset());
         match cap {
             Keycap::Text(said) if said.trim().is_empty() => {}
             Keycap::Sign(sign) => {
                 canvas.draw_box(boxed, key);
                 let pixels = icon_pixels(KEYCAP, scale);
                 let drawn = icons.mark(&Mark::Sign(*sign), pixels, key.color);
-                let room = high - key.inset().down();
-                let middle = inner.saturating_add_unsigned((room - KEYCAP) / 2);
+                let (left, inner, _, room) = omorfos_ui::key::inside(boxed, key, KEYCAP);
+                let middle = inner.saturating_add_unsigned(room.saturating_sub(KEYCAP) / 2);
                 let place = (left, middle, KEYCAP, KEYCAP);
                 let _ = drawn.inspect(|image| canvas.draw_image(place, image));
             }
             Keycap::Text(said) => {
                 canvas.draw_box(boxed, key);
-                let line = (left, inner, across, high - key.inset().down());
+                let line = omorfos_ui::key::inside(boxed, key, text.measure(said, font));
                 text.draw(canvas, said, line, key.color, font);
             }
         }
@@ -1240,6 +1241,24 @@ mod tests {
     }
 
     #[test]
+    fn a_key_of_one_letter_digit_or_sign_is_as_wide_as_any_other_and_a_word_wider() {
+        let theme = Theme::default();
+        let key = theme.style(Part::AboutKey, States::NONE);
+        let font = theme.font(Part::AboutKey, States::NONE);
+        let mut text = Text::new();
+        let mut wide = |cap: Keycap| cap_width(&mut text, &cap, (&key, font));
+        let letter = wide(Keycap::Text("I".to_owned()));
+        assert_eq!(wide(Keycap::Text("W".to_owned())), letter, "I and W");
+        assert_eq!(wide(Keycap::Text("1".to_owned())), letter, "a digit");
+        assert_eq!(
+            wide(Keycap::Sign(omorfos_core::Sign::Close)),
+            letter,
+            "a sign"
+        );
+        assert!(wide(Keycap::Text("Return".to_owned())) > letter, "a word");
+    }
+
+    #[test]
     fn a_credits_licence_and_whose_it_is_wrap_and_its_name_stays_whole() {
         // Its name in blue, what is quiet in red: the licence in lines at
         // the right of the whole name, and whose it is in lines under them.
@@ -1551,7 +1570,15 @@ mod tests {
         let ground = argb_of(key.background);
         let caps = bridge::written_caps("Super+J", &naming);
         let left = room - caps_width(&mut text, &caps, (&key, key_font));
-        let sign = left + key.inset().left..left + key.inset().left + KEYCAP;
+        // Each key no narrower than it is tall, what is on it in its middle.
+        let square = omorfos_ui::key::width(&key, KEYCAP, high);
+        let boxed = |from: u32, inside: u32| {
+            let area = (from.cast_signed(), 0, square, high);
+            let (x, ..) = omorfos_ui::key::inside(area, &key, inside);
+            x.unsigned_abs()
+        };
+        let at = boxed(left, KEYCAP);
+        let sign = at..at + KEYCAP;
         // Its box is there, in its padding left of its sign.
         let middle = inner.start.midpoint(inner.end);
         assert_eq!(
@@ -1569,10 +1596,10 @@ mod tests {
             highest.midpoint(lowest).abs_diff(middle) <= 2,
             "{highest}..{lowest} round {middle}"
         );
-        let wide = KEYCAP + key.inset().across() + KEYS_BETWEEN;
         // Inside the box of J alone, as wide as its words.
-        let from = left + wide + key.inset().left;
-        let letter = (inner, from..from + text.measure("J", key_font));
+        let j = text.measure("J", key_font);
+        let from = boxed(left + square + KEYS_BETWEEN, j);
+        let letter = (inner, from..from + j);
         assert!(inked_rows(&keys, ground, letter) + 2 >= rows_alone("J", key_font));
     }
 

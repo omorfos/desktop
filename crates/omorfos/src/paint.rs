@@ -435,7 +435,7 @@ const NOTICE_ROW: u32 = 22;
 /// least; how large the sign of a key is among them; and the room between
 /// each sign or word of them and the next, which stands for the `+`.
 const KEYS_APART: u32 = 16;
-pub(crate) const KEYCAP: u32 = 14;
+pub(crate) const KEYCAP: u32 = omorfos_ui::key::SIGN;
 pub(crate) const KEYS_BETWEEN: u32 = 4;
 
 /// The most problems the notice lists before summarising the rest.

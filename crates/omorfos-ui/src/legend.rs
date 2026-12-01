@@ -92,9 +92,11 @@ fn width(text: &mut Text, theme: &Theme, piece: Piece<'_>) -> u32 {
     match piece {
         Piece::Words(words) => text.measure(words, theme.font(Part::AboutLegend, States::NONE)),
         Piece::Key(cap) => {
+            // As every key is (`crate::key`).
             let key = theme.style(Part::AboutLegendKey, States::NONE);
             let font = theme.font(Part::AboutLegendKey, States::NONE);
-            text.measure(cap, font) + key.inset().across()
+            let tall = font.line() + key.inset().down();
+            crate::key::width(&key, text.measure(cap, font), tall)
         }
     }
 }
@@ -162,7 +164,8 @@ pub fn paint(
                     let y = down.saturating_add_unsigned(high.saturating_sub(boxed) / 2);
                     let area = (x, y, shown, boxed);
                     canvas.draw_box(area, &key);
-                    text.draw(canvas, cap, inset(area, key.inset()), key.color, key_font);
+                    let inside = crate::key::inside(area, &key, text.measure(cap, key_font));
+                    text.draw(canvas, cap, inside, key.color, key_font);
                 }
             }
             at = at.saturating_add_unsigned(wide);

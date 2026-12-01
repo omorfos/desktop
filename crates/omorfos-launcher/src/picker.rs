@@ -458,12 +458,14 @@ fn key_name(key: &Named, words: &Words) -> String {
 fn legend_keys_wide(text: &mut Text, theme: &Theme, keys: &[Named]) -> u32 {
     let key = theme.style(Part::LauncherLegendKey, States::NONE);
     let font = theme.font(Part::LauncherLegendKey, States::NONE);
+    let tall = legend_key_tall(theme);
     let mut inside = |named: &Named| match *named {
         Named::Sign(..) => KEYCAP,
         Named::Printed(short, _) => text.measure(short, font),
     };
+    // As every key is (`omorfos_ui::key`).
     keys.iter()
-        .map(|named| inside(named) + key.inset().across() + LEGEND_KEYS_BETWEEN)
+        .map(|named| omorfos_ui::key::width(&key, inside(named), tall) + LEGEND_KEYS_BETWEEN)
         .sum()
 }
 
@@ -487,9 +489,9 @@ fn paint_legend_keys(
             Named::Sign(..) => KEYCAP,
             Named::Printed(short, _) => text.measure(short, font),
         };
-        let boxed = (at, down, inside + key.inset().across(), tall);
+        let boxed = (at, down, omorfos_ui::key::width(&key, inside, tall), tall);
         canvas.draw_box(boxed, &key);
-        let (x, y, across, room) = inset(boxed, key.inset());
+        let (x, y, across, room) = omorfos_ui::key::inside(boxed, &key, inside);
         match *named {
             Named::Sign(sign, ..) => {
                 let middle = y.saturating_add_unsigned(room.saturating_sub(KEYCAP) / 2);
@@ -1466,10 +1468,8 @@ impl Picker {
         let key = theme.style(Part::LauncherInputKey, States::NONE);
         let font = theme.font(Part::LauncherInputKey, States::NONE);
         let name = self.escape_name();
-        let wide = text
-            .measure(name, font)
-            .saturating_add(key.inset().across());
         let high = font.line().saturating_add(key.inset().down());
+        let wide = omorfos_ui::key::width(&key, text.measure(name, font), high);
         (
             left.saturating_add_unsigned(room.saturating_sub(wide)),
             top.saturating_add_unsigned(tall.saturating_sub(high) / 2),
@@ -1984,11 +1984,11 @@ impl Picker {
         } else {
             KEYCAP
         };
-        let wide = inside.saturating_add(key.inset().across());
+        let high = KEYCAP.max(font.line()).saturating_add(key.inset().down());
+        let wide = omorfos_ui::key::width(&key, inside, high);
         if !drawn {
             return wide;
         }
-        let high = KEYCAP.max(font.line()).saturating_add(key.inset().down());
         let (left, top, width, tall) = room;
         let boxed = (
             left.saturating_add_unsigned(width.saturating_sub(wide)),
@@ -1997,7 +1997,7 @@ impl Picker {
             high,
         );
         canvas.draw_box(boxed, &key);
-        let (x, y, across, down) = inset(boxed, key.inset());
+        let (x, y, across, down) = omorfos_ui::key::inside(boxed, &key, inside);
         if named {
             text.draw(canvas, ENTER, (x, y, across, down), key.color, font);
         } else {
@@ -2086,13 +2086,8 @@ impl Picker {
         let escape = self.escape_place(theme, text);
         canvas.draw_box(escape, &key);
         let name = self.escape_name();
-        text.draw(
-            canvas,
-            name,
-            inset(escape, key.inset()),
-            key.color,
-            key_font,
-        );
+        let inside = omorfos_ui::key::inside(escape, &key, text.measure(name, key_font));
+        text.draw(canvas, name, inside, key.color, key_font);
         let typed = self.typed_area(theme, text);
         if self.field.text().is_empty() {
             let said = theme.style(Part::LauncherDescription, States::NONE);
@@ -2416,6 +2411,17 @@ mod tests {
         let above: u32 = (0..place).map(height).sum();
         let middle = above + height(place) / 2;
         (left + (width / 2).cast_signed(), top + middle.cast_signed())
+    }
+
+    #[test]
+    fn a_key_of_one_letter_in_the_foot_is_as_wide_as_one_of_a_sign() {
+        let theme = Theme::default();
+        let mut text = Text::new();
+        let mut wide = |named: Named| legend_keys_wide(&mut text, &theme, &[named]);
+        let sign = wide(ENTER_KEY);
+        assert_eq!(wide(Named::Printed("A", "A")), sign, "a letter");
+        assert_eq!(wide(Named::Printed("1", "1")), sign, "a digit");
+        assert!(wide(Named::Printed("Esc", "Escape")) > sign, "a word");
     }
 
     #[test]
