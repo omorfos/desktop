@@ -62,6 +62,30 @@ a known gap.
   translated. Press Up from the field: the line says Go to mode, Move
   and Back.
 
+- **The cards and the launcher after the addendum (#277, ADR 123's
+  addendum).** Open "About" on a screen of 1080 or so: This computer
+  stays still, a row for each kind of thing, what it is at the right in
+  a font of fixed width, a hairline over each row; under it the credits
+  in a rounded box a little darker than the card, each licence at the
+  right of its name; the version in a small pill beside omorfos. Scroll
+  the box: a shade grows at its top as it leaves its start, and the one
+  at its foot goes as it reaches its end; a thin bar at its right while
+  the pointer is over it and for a second after it is scrolled, by the
+  wheel or the keys. On a screen of 540 or with text twice the size, the
+  box goes and the whole list scrolls as one, the mark kept as long as a
+  few lines are left. The card of the keys: what each key does at the
+  left, its keys at the right. The welcome card: its dots under each
+  step, its foot the put-away line at the left with Skip, Back and Next
+  at the right, its headings bold, Tab going Skip, Back, Next, the bead.
+  Every card's foot line at its left under a hairline. In the launcher:
+  the top hit larger, icon 48 and its name bold; keys in one quiet look
+  everywhere; faint dots between the foot's things, the count in a font
+  of fixed width; Esc as a key at the field's end, which a click
+  presses. In the light scheme the box is a little lighter than the card,
+  not darker, as dim words on cream are read on no darker a ground: judge
+  whether it still reads as set into the card. The welcome card is 720
+  wide, where it was 600, for its foot's line to be whole.
+
 - **The cards drawn anew (#277, ADR 123, step 6).** Open "About" from
   the root menu: the mark in the middle at the top, under it omorfos with
   its version beside it, and the licence; a red bead with a cross in the
@@ -1602,6 +1626,17 @@ the first than on the last.
       - [x] The cards: their heads centred, the button that closes,
             Copy on its heading, their foot, the welcome card's steps,
             and Tab.
+      - [x] The addendum, from the steps as built: lists set apart and
+            shaded at an edge with more, a thin bar while scrolled or
+            pointed at; "About" with This computer still, a row for each
+            kind, and its credits in a box that scrolls, the version in
+            a pill; the keys card's keys at the right; the welcome
+            card's dots in its body and its foot as the others'; every
+            foot at the left under a hairline; one look for a key; the
+            launcher's top hit larger, its foot's dots and count, and
+            Esc pressable at the field's end.
+      - [ ] The modes as buttons of their own coming out of the
+            launcher, tried apart and decided once seen.
 - [ ] A question's button as tall as its words everywhere, as the
       welcome card's is (ADR 123): the boxes that ask, the lock screen
       and the notifications each size theirs from the theme's `height`
