@@ -1944,6 +1944,24 @@ mod tests {
     }
 
     #[test]
+    fn a_row_of_a_card_the_keyboard_is_on_is_ringed_in_the_accent() {
+        let theme = Theme::default();
+        let row = |states| theme.style(Part::AboutItem, states);
+        assert_eq!(row(States::NONE).outline.width, 0);
+        let ringed = row(FOCUSED).outline;
+        assert_eq!(ringed.width, 2);
+        assert_eq!(
+            ringed.color,
+            theme.style(Part::AboutList, FOCUSED).outline.color
+        );
+        assert_eq!(
+            row(FOCUSED).border,
+            row(States::NONE).border,
+            "its hairline kept"
+        );
+    }
+
+    #[test]
     fn the_bar_of_a_list_answers_the_pointer_and_is_seen_as_a_control_is() {
         let pointed = States::NONE.with(State::Hovered);
         let held = States::NONE.with(State::Pressed);

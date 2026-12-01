@@ -899,10 +899,12 @@ dialog.about > list > scrollbar {
 dialog.about > list > scrollbar:hover { background: var(--scrollbar-hover); }
 dialog.about > list > scrollbar:active { background: var(--text); }
 /* What the keyboard is on, after Tab, has a ring of the accent a little
- * way out from it, as a question's button has: Copy, and what a card
- * lists, which the keys of scrolling then scroll (ADR 123). */
+ * way out from it, as a question's button has: Copy, what a card lists,
+ * which the keys of scrolling then scroll, and a row of it cut short,
+ * which shows all of itself then (ADR 123). */
 dialog.about > button:focus,
-dialog.about > list:focus {
+dialog.about > list:focus,
+dialog.about > item:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

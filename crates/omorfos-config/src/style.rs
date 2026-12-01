@@ -292,7 +292,9 @@ pub enum Part {
     /// the pointer, and held, as it is dragged.
     AboutScrollbar,
     /// A row of what a card lists, which has a line over it (ADR 123): its
-    /// border, and its `height`, the least it is drawn.
+    /// border, and its `height`, the least it is drawn; and its outline
+    /// while the keyboard is on it, as on a row cut short, which shows all
+    /// of itself then (ADR 123's addendum).
     AboutItem,
     /// What a thing is on "About", at the right of its row (ADR 123), in its
     /// colour and font.
@@ -899,7 +901,7 @@ impl Part {
                     ]
                 }
             }
-            Self::AboutList => &const { [own(State::Focused, 1, ":focus")] },
+            Self::AboutList | Self::AboutItem => &const { [own(State::Focused, 1, ":focus")] },
             Self::AboutScrollbar => {
                 &const {
                     [
@@ -948,7 +950,6 @@ impl Part {
             | Self::MovingDetail
             | Self::MovingKey
             | Self::AboutShade
-            | Self::AboutItem
             | Self::AboutValue
             | Self::AboutVersion
             | Self::AboutBox
