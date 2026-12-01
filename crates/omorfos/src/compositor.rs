@@ -3427,6 +3427,7 @@ impl Compositor {
                 let what = (theme, scheme, shows, (side, named));
                 let mut about = About::paint(tools, what, within, scale);
                 about.scroll(scrolled);
+                about.noted = about.scrolled;
                 Some(about)
             }
             (None, false) => None,
@@ -3438,6 +3439,16 @@ impl Compositor {
         let since = since.filter(|since| *since < COPIED_FOR);
         self.cards.about.copied = self.cards.about.copied.filter(|_| since.is_some());
         let tick = since.map(|since| (since.as_secs_f64() / TICK_DRAWN.as_secs_f64()).min(1.0));
+        // The bar that says where in what it lists one is, for a moment
+        // once it is scrolled by any means, and while the pointer is over
+        // it (ADR 123).
+        let moved = self.cards.about.shown.as_mut().is_some_and(About::moved);
+        if moved {
+            self.cards.about.scrolled_at = Some(clock);
+        }
+        let lately = self.cards.about.scrolled_at;
+        let lately = lately.filter(|at| clock.saturating_sub(*at) < SCROLLBAR_FOR);
+        self.cards.about.scrolled_at = lately;
         let keyed = self.cards.about.keyed;
         let states = States::NONE
             .when(State::Hovered, copying)
@@ -3463,6 +3474,9 @@ impl Compositor {
             // What it lists, ringed while the keyboard is on it.
             let states = States::NONE.when(State::Focused, keyed == Some(OnCard::List));
             about.dress_list(theme.style(Part::AboutList, states));
+            let barred = lately.is_some() || about.lists_at(pointer);
+            let bar = barred.then(|| theme.style(Part::AboutScrollbar, States::NONE));
+            about.dress_bar(bar);
         }
         let about = self.cards.about.shown.as_ref();
         let share = about.map(|_| self.animation.motion.presence(theme, Part::About, 0));
@@ -3480,15 +3494,20 @@ impl Compositor {
 
     /// When "About" is to be drawn again of itself: a frame on, while the
     /// tick on its button that copies is being drawn, then when the button
-    /// is to be as it was.
+    /// is to be as it was; and when the bar shown once it was scrolled is
+    /// to go, whichever is sooner.
     fn about_due(&self) -> Option<Instant> {
-        let at = self.cards.about.copied?;
         let clock = self.animation.clock;
-        let next = if clock.saturating_sub(at) < TICK_DRAWN {
-            clock + Motion::FRAME
-        } else {
-            at + COPIED_FOR
-        };
+        let copied = self.cards.about.copied.map(|at| {
+            if clock.saturating_sub(at) < TICK_DRAWN {
+                clock + Motion::FRAME
+            } else {
+                at + COPIED_FOR
+            }
+        });
+        // And when the bar shown once it was scrolled goes.
+        let scrolled = self.cards.about.scrolled_at.map(|at| at + SCROLLBAR_FOR);
+        let next = copied.into_iter().chain(scrolled).min()?;
         self.animation.epoch.map(|epoch| epoch + next)
     }
 
@@ -5910,6 +5929,10 @@ pub(crate) struct AboutCard {
     /// When it last copied, on the clock of what moves, while its button
     /// still says so.
     pub(crate) copied: Option<Duration>,
+    /// When what it lists was last scrolled, by any means, on the clock of
+    /// what moves, while the bar that says where in it one is still shows
+    /// for that (ADR 123).
+    pub(crate) scrolled_at: Option<Duration>,
     /// Whether it shows the keys that matter, in place of "About" (ADR
     /// 120).
     pub(crate) keys: bool,
@@ -5934,6 +5957,14 @@ const TICK_DRAWN: Duration = Duration::from_millis(300);
 /// small it is drawn (DESIGN.md).
 const PRESSED_AT_LEAST: f64 = 24.0;
 const COPIED_FOR: Duration = Duration::from_millis(1500);
+/// How long the bar that says where in what a card lists one is shows once
+/// it is scrolled (ADR 123).
+const SCROLLBAR_FOR: Duration = Duration::from_secs(1);
+/// How far out from the right of what a card lists the bar that says where
+/// in it one is stands, in the padding round it, so that it covers none of
+/// what is listed: less than the padding of the box "About" lists what is
+/// someone else's in, and of the card, less the bar's width.
+const SCROLLBAR_OUT: u32 = 4;
 
 /// "About omorfos", as it is shown.
 #[derive(Debug)]
@@ -5987,8 +6018,14 @@ pub(crate) struct About {
     /// What the computer is, shown still over that box, and where, where it
     /// has one.
     still: Option<(Painted, Rect)>,
-    /// How far down what it lists has been scrolled, in units of layout.
+    /// How far down what it lists has been scrolled, in units of layout,
+    /// and how far it was as that was last looked at.
     scrolled: f64,
+    noted: f64,
+    /// The bar that says where in what it lists one is, while it is shown:
+    /// how it looks, and it painted, as wide as it is and as tall as what
+    /// is shown of the list makes it (ADR 123).
+    bar: Option<(Style, Painted, (u32, u32))>,
 }
 
 impl About {
@@ -6104,6 +6141,8 @@ impl About {
             shown: on(shown),
             still: still.map(|still| (Painted::new(&still), on(still_at))),
             scrolled: 0.0,
+            noted: 0.0,
+            bar: None,
             says,
         }
     }
@@ -6147,6 +6186,37 @@ impl About {
             (style, Painted::new(&canvas))
         });
         self.ring = ring;
+    }
+
+    /// Whether what it lists has been scrolled since this was last asked.
+    fn moved(&mut self) -> bool {
+        let moved = self.noted.to_bits() != self.scrolled.to_bits();
+        self.noted = self.scrolled;
+        moved
+    }
+
+    /// Whether `point` is over what it lists that scrolls.
+    pub(crate) fn lists_at(&self, point: DomainPoint) -> bool {
+        self.shown.contains(point)
+    }
+
+    /// Paints the bar that says where in what it lists one is again if it
+    /// is to look otherwise, as `style` says, while it is to be shown and
+    /// what it lists scrolls; or takes it away.
+    fn dress_bar(&mut self, style: Option<Style>) {
+        let (list, window) = (self.list.height(), self.shown.size.height);
+        let tall = paint::scrollbar(0.0, list, window).map(|(_, tall)| tall);
+        let Some((style, tall)) = style.zip(tall) else {
+            self.bar = None;
+            return;
+        };
+        if self.bar.as_ref().is_some_and(|(was, ..)| *was == style) {
+            return;
+        }
+        let wide = style.min_width.max(1);
+        let mut canvas = omorfos_ui::Canvas::scaled(wide, tall, self.scale);
+        canvas.draw_box((0, 0, wide, tall), &style);
+        self.bar = Some((style, Painted::new(&canvas), (wide, tall)));
     }
 
     /// What of it Tab walks, in order: the button that closes it, its
@@ -6263,6 +6333,18 @@ impl About {
         elements.extend(bead);
         let shown = self.shown;
         let at = Point::<i32, Logical>::from((shown.origin.x, shown.origin.y));
+        // At the right of what it lists, clear of it in the padding round
+        // it, the bar that says where in it one is, while it is shown.
+        let bar = self.bar.as_ref().and_then(|(_, bar, (_, tall))| {
+            let window = shown.size.height;
+            let hidden = self.list.height().saturating_sub(window);
+            let room = window.saturating_sub(*tall);
+            let down = paint::scrollbar_down(self.scrolled, hidden, room);
+            let left = shown.origin.x + (shown.size.width + SCROLLBAR_OUT).cast_signed();
+            let corner = Point::<i32, Logical>::from((left, shown.origin.y + down.cast_signed()));
+            bar.element(renderer, corner.to_f64(), view, opacity)
+        });
+        elements.extend(bar);
         // Over what it lists, the shade at an edge past which there is more,
         // as far as it is scrolled from that edge.
         let (top, foot, depth) = &self.shades;

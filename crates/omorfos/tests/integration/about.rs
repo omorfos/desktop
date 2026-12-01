@@ -633,6 +633,103 @@ fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
     assert_eq!(red(&mut session, foot), bare, "none at the end");
 }
 
+/// Where on the screen the bar that says where in what "About" lists one
+/// is, drawn magenta, is: the rows it is on.
+fn barred(session: &mut Session) -> Vec<i32> {
+    let screen = session.draw();
+    let on = |y: &i32| (0..WIDTH).any(|x| screen.at(x, *y) == 0xffff_00ff);
+    (0..HEIGHT).filter(on).collect()
+}
+
+fn point_at(session: &mut Session, (x, y): (i32, i32)) {
+    let to = Input::Motion {
+        x: f64::from(x),
+        y: f64::from(y),
+    };
+    session.compositor_mut().input(to, 0);
+    session.settle();
+}
+
+#[test]
+fn a_thin_bar_says_where_in_about_one_is_a_moment_once_scrolled_and_while_pointed_at() {
+    let theme = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
+                 dialog.about > list > scrollbar { background: #ff00ff; }\n\
+                 dialog.about > list > shade { color: transparent; }\n";
+    let mut session = Session::with_config(&[
+        ("theme.css", theme),
+        ("config.yaml", "output: { scale: 2 }\n"),
+    ]);
+    // The pointer beside it, in a corner.
+    point_at(&mut session, (2, 2));
+    about(&mut session);
+    assert_eq!(barred(&mut session), Vec::<i32>::new(), "none as it opens");
+    // Scrolled by the wheel: shown, at the list's right, inside the card
+    // and its padding, 12 + 21 units in, at twice the scale. A step on and
+    // no further, as settling would go on to when it goes.
+    let wheel = |session: &mut Session, by| {
+        let input = Input::Scroll {
+            horizontal: 0.0,
+            vertical: by,
+        };
+        session.compositor_mut().input(input, 0);
+        session.step();
+    };
+    wheel(&mut session, 15.0);
+    let screen = session.draw();
+    let at = barred(&mut session);
+    assert!(!at.is_empty(), "shown once scrolled");
+    // In its middle, clear of its round ends.
+    let middle = at[at.len() / 2];
+    let right = (0..WIDTH)
+        .rev()
+        .find(|&x| screen.at(x, middle) == 0xffff_00ff);
+    // Clear of what it lists, in the padding at its right: 4 units out,
+    // and 4 wide.
+    assert_eq!(
+        right,
+        Some(WIDTH - 2 * (12 + 21) + 2 * (4 + 4) - 1),
+        "at the right"
+    );
+    // For a moment: due to go a second on, and gone then.
+    let due = session.compositor().deadline();
+    let soon = session.now + Duration::from_secs(1);
+    assert!(due.is_some_and(|due| due <= soon), "{due:?}");
+    session.advance(Duration::from_millis(1100));
+    assert_eq!(
+        barred(&mut session),
+        Vec::<i32>::new(),
+        "gone a moment later"
+    );
+    assert_eq!(session.compositor().deadline(), None, "and nothing to draw");
+    // While the pointer is over what it lists, and lower as it scrolls.
+    // The middle of the screen, in units, half its pixels.
+    point_at(&mut session, (WIDTH / 4, HEIGHT / 4));
+    let first = barred(&mut session);
+    assert!(!first.is_empty(), "shown while pointed at");
+    wheel(&mut session, 60.0);
+    session.advance(Duration::from_millis(1100));
+    let lower = barred(&mut session);
+    assert!(lower[0] > first[0], "{lower:?} under {first:?}");
+    // Scrolled by the keys as well.
+    point_at(&mut session, (2, 2));
+    assert_eq!(
+        barred(&mut session),
+        Vec::<i32>::new(),
+        "none once the pointer goes"
+    );
+    for pressed in [true, false] {
+        let code = key::UP;
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+    session.step();
+    assert!(
+        !barred(&mut session).is_empty(),
+        "shown once scrolled by a key"
+    );
+}
+
 #[test]
 fn about_on_a_screen_too_short_for_it_keeps_inside_it_and_scrolls_what_it_lists() {
     let mut session = short(&[]);
@@ -935,11 +1032,12 @@ fn about_says_what_the_computer_is_and_its_button_copies_it_for_a_window_to_past
 /// list what is someone else's in a box of its own that scrolls, and short
 /// enough that the box does not show all of it (ADR 123).
 const TALL: (i32, i32) = (WIDTH, 600);
-/// "About" with that box in magenta, and no shade over what it lists, which
-/// would change as it scrolls though what it lists did not.
+/// "About" with that box in magenta, and no shade or bar over what it lists,
+/// which would change as it scrolls though what it lists did not.
 const BOXED: &str = "dialog.about { backdrop-filter: none; box-shadow: none; }\n\
                      dialog.about > box { background: #ff00ff; }\n\
-                     dialog.about > list > shade { color: transparent; }\n";
+                     dialog.about > list > shade { color: transparent; }\n\
+                     dialog.about > list > scrollbar { background: transparent; }\n";
 const MAGENTA: u32 = 0xffff_00ff;
 
 #[test]
