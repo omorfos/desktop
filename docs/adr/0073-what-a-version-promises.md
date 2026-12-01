@@ -64,6 +64,12 @@ versions as one is installed, and keep to their own rule for it, that
 lines are added and never changed (ADR 60), which their tests hold them
 to.
 
+**Nor is a protocol of omorfos's own made while nothing is agreed**, as
+`omorfos-titlebar-v1` ([ADR 128](0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md)): any program may use it, but it
+is there to be given up for what is agreed, and says so in its own
+description and in [STANDARDS.md](../STANDARDS.md). A change to it is
+not breaking.
+
 Before 1.0 a breaking change raises the minor version, as ADR 6 has it;
 the promise is the same, and the version says less.
 

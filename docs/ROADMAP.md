@@ -2145,11 +2145,25 @@ the first than on the last.
       part within another, `windowcontrols:hover button-close`, and the
       built-in theme does, so that it looks as it did.
 - [ ] Titlebars with controls in them, for omorfos's own programs (stage
-      7), as GNOME Files and the Finder have: back and forward, where
-      one is, a field to search in, where a plain window has its title.
-      Each draws its own, in the look of ADR 97 and taller by what a
-      control needs; built with the first of them, and with it what
-      they share to draw it by.
+      7), as GNOME Files and the Finder have: back and forward, a field to
+      search in, a menu, and what is being looked at, where a plain window
+      has its title ([ADR 128](adr/0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md)). Before Settings, in this order:
+      - [ ] The row under the titlebar, in the toolkit, which a program
+            stands its controls in when there is no strip: tabbed, at full
+            screen, shaded, and under KDE or sway.
+      - [ ] `omorfos-titlebar-v1` and the compositor's side of it: the
+            strip told and drawn under, the buttons over, a press beside
+            the controls the titlebar's, 48 of it always free, the frame
+            waiting for the program's acknowledgement.
+      - [ ] The strip in the toolkit, and what does not fit at twice the
+            text gone into the row under.
+      - [ ] A titlebar of its own, where no one draws one, as under GNOME,
+            with the titlebar's buttons drawn by `omorfos-ui`.
+      - [ ] The protocol given up for what wayland-protocols agrees, as
+            soon as anything is (STANDARDS.md, "Controls in a titlebar").
+- [ ] The window's menu where a program that draws its own titlebar asks
+      for it (`show_window_menu`), which the compositor answers nothing
+      to today.
 - [ ] The defaults reviewed together, keys and settings, rather than one
       at a time as each feature came. What has gathered for it: `Super+l`
       to lock; a key for the overview; `Super+c`, `x`, `v` and `z` to copy, cut, paste and undo,
@@ -4478,8 +4492,9 @@ specification already says is not said again in a way of omorfos's own.
   - [ ] a window's picture shown by a program that is not given it, as
         a dock's previews, a taskbar's, a switcher's or an overview's,
         and what chooses a window to share: once the dock is built;
-  - [ ] controls in a titlebar: what became of the 2022 proposal to
-        xdg-specs, read before stage 7;
+  - [ ] controls in a titlebar: merge requests 274 and 354 to
+        wayland-protocols read in a browser, and the one alive joined
+        (ADR 128);
   - [ ] typing without a keyboard and input methods, with the on-screen
         keyboard;
   - [ ] what a protocol for a session that outlives its compositor

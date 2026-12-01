@@ -126,11 +126,21 @@ To wayland-protocols, or to join what is proposed there.
 ### Controls in a titlebar
 
 - **Today:** a program that wants its controls in the titlebar draws
-  the whole of it. A specification for what a compositor's titlebar
-  could hold for a program was proposed to xdg-specs in 2022 (issue 95)
-  and not taken up.
-- **omorfos:** its own programs are to draw their own (ADR 97).
-- **To raise:** read what became of that proposal before stage 7.
+  the whole of it. A program drawing into the titlebar a compositor
+  draws has been proposed to wayland-protocols three times, none merged
+  as of what could be read on 1 December 2026: issue 167; merge request
+  274, a draft, an "overlay" mode of `xdg-decoration`, said to have
+  stalled; and issue 219 with merge request 354, a titlebar with a notch.
+  The other way about, the program describing its controls for the
+  compositor to draw, was proposed to xdg-specs in 2022 (issue 95) and
+  not taken up.
+- **omorfos:** `omorfos-titlebar-v1`, its own and not promised, spoken by
+  its own toolkit ([ADR 128](adr/0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md)). It is to be given up for what is
+  agreed as soon as anything is, and is shaped after the closest
+  proposal so that the move changes no program's code.
+- **To raise:** read 274 and 354 in a browser, as GitLab refuses
+  automated readers, and join the one alive with what omorfos found
+  building its own.
 
 ### Typing without a keyboard, and input methods
 

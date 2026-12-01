@@ -266,7 +266,10 @@ made 24% on 28 November 2026.
 - A titlebar's buttons are at its left: close, minimize, maximize, in
   red, amber and green, the same in both schemes, with a faint edge on
   cream. Programs that draw their own titlebars are told the order.
-  A title alone is in the middle of its titlebar.
+  A title alone is in the middle of its titlebar. A program of omorfos's
+  own puts its controls in the titlebar instead, under the buttons and
+  the glass the compositor draws, and no title (stage 7,
+  [ADR 128](adr/0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md)).
 - Inside a surface, what the keyboard is on has a ring: 2 pixels of the
   accent, 2 pixels out from the thing. It shows when the keyboard is
   being used and not when the pointer is.

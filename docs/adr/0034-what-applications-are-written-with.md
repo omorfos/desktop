@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Amended by: [ADR 128](0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md), for a program's controls in the titlebar
 
 ## Context
 
@@ -60,7 +61,8 @@ What makes this less than it sounds:
 - **Being a Wayland client is already written**, three times, and is
   gathered into `omorfos-shell`.
 - **Decorations, glass and shadows are the compositor's.** An application
-  draws its content. It has the same titlebar as every other window, and
+  draws its content. It has the same titlebar as every other window
+  (amended by ADR 128: with its own controls standing in it), and
   asks for blur behind a sidebar as any program may (ADR 33).
 
 What it is:

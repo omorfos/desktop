@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-18
+- Amended by: [ADR 128](0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md), for the titlebars of the programs of
+  stage 7
 
 ## Context
 
@@ -174,7 +176,9 @@ nearest any desktop says, and makes ours solid.
 
 - Each program that stands alone is a promise beyond omorfos, kept at
   every release, and a package more.
-- The programs of stage 7 draw their own titlebars (ADR 97) and are
+- The programs of stage 7 draw their own titlebars (ADR 97; under
+  omorfos, amended by ADR 128, their controls stand in the one the
+  compositor draws) and are
   solid where the compositor gives them no glass: what they look like
   elsewhere is to be tried before they are said to be beautiful there.
 - `omorfos-lock`, `omorfos-wallpaper` and `omorfos-clipboard` exist and

@@ -64,7 +64,8 @@ what omorfos decided (findings 10, 15 and 16). What needs changing is
 mostly in the mocks and the proposal, not in what is built.
 
 Three findings are high: the apps put their own controls in the
-titlebar, which the frame does not allow and nothing has decided (1);
+titlebar, which the frame does not allow, and which omorfos had
+decided both ways (1), decided since by ADR 128;
 "End task" is a button armed for 4 seconds that a double click fires
 (2); and in Files and Tasks nothing can be chosen from the keyboard (3).
 
@@ -85,7 +86,8 @@ are taken up.
 
 ### 1. The apps put their own search and controls in the titlebar, which the frame does not allow
 
-Rank: high. Shown: by reading.
+Rank: high. Shown: by reading. Decided by
+[ADR 128](../adr/0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md), the same day.
 
 Every app mock draws a header bar as its titlebar: back, forward, a
 search field, a menu of views (`app-suite.html`, Files, Settings and
@@ -93,8 +95,9 @@ Tasks). ADR 34 has every application with the same titlebar as every
 other window; DESIGN.md has a title alone in its middle; and a program
 that draws its own titlebar gets no frame and cannot be a tab (ADR 97).
 Built as drawn, an app either loses the frame and tabs, or needs a way
-to put a program's controls in the compositor's titlebar, which nothing
-has decided. The proposal's window anatomy (§4) and its amendment
+to put a program's controls in the compositor's titlebar. And omorfos
+had decided it both ways: ADR 34 with the compositor's titlebar, ADR 97
+and 98 with each program drawing its own. The proposal's window anatomy (§4) and its amendment
 naming "the centre seat" as the search field's take that for granted.
 
 To change: decide it in an ADR before Settings, the first app with a

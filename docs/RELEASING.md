@@ -55,6 +55,7 @@ the meaning of something written or started by name elsewhere
 | The IPC socket's name and `OMORFOS_SOCKET` | The Wayland socket's name |
 | Where the session's log is kept | What it says |
 | | The defaults: key bindings, looks and settings' values |
+| | A Wayland protocol of omorfos's own made while nothing is agreed, as `omorfos-titlebar-v1` ([ADR 128](adr/0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md)), there to be given up for what is |
 
 A changed default is not breaking, as what the user wrote still means
 what it did, but its commit says what changed, so that the changelog

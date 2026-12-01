@@ -6,6 +6,8 @@
   for how a theme styles the buttons with the pointer among them; and
   [ADR 107](0107-the-side-of-a-titlebars-buttons-is-a-setting.md), for
   the side they stand on
+- Amended by: [ADR 128](0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md), for
+  where omorfos's own programs put their controls
 
 ## Context
 
@@ -167,10 +169,12 @@ running keeps the layout it started with.
 
 **omorfos's own programs will put their controls in the titlebar**, as
 GNOME Files and the Finder do: back and forward, where one is, a field
-to search in, where a plain window has its title. Each will draw its
-own, in this look and taller by what a control needs. That is built
-with the first of them (stage 7), and is why the plain titlebar is as
-tall as it is: a control of 32 has room in it.
+to search in, where a plain window has its title. That is built with
+the first of them (stage 7), and is why the plain titlebar is as tall
+as it is: a control of 32 has room in it. This said each would draw its
+own titlebar, taller by what a control needs; [ADR 128](0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md) has them
+draw their controls into the one the compositor draws instead, which
+stays 48 tall.
 
 ## Alternatives
 
