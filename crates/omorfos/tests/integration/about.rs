@@ -573,8 +573,9 @@ fn seen(session: &mut Session) -> Vec<Vec<u32>> {
 const LEFT_SIDE: i32 = 60;
 
 /// The rows of "About" that do not scroll, in pixels: from its top, 12
-/// units down, past the mark, 20 units below that.
-const HEAD: std::ops::Range<usize> = 24..176;
+/// units down, past its border and padding of 21 and its two lines of 20,
+/// as on a screen this short it goes without its mark (ADR 123).
+const HEAD: std::ops::Range<usize> = 24..146;
 
 #[test]
 fn about_on_a_screen_too_short_for_it_keeps_inside_it_and_scrolls_what_it_lists() {
@@ -592,7 +593,7 @@ fn about_on_a_screen_too_short_for_it_keeps_inside_it_and_scrolls_what_it_lists(
     scroll(&mut session, 15.0);
     let on = seen(&mut session);
     assert_ne!(on, top, "what it lists moves up");
-    assert_eq!(on[HEAD], top[HEAD], "and the mark stays where it is");
+    assert_eq!(on[HEAD], top[HEAD], "and the head stays where it is");
     assert_eq!(on[..24], top[..24], "as does what is above it");
 
     scroll(&mut session, 100_000.0);
@@ -668,16 +669,15 @@ fn what_about_says_at_its_foot_is_in_the_middle() {
 
 #[test]
 fn an_arrow_scrolls_about_by_a_line_as_tall_as_its_words_make_it() {
-    // A line is 20 units at the built-in size, and 36 at 22pt (ADR 123).
-    // At 22pt the head under the mark is as tall as a screen 240 units tall
-    // leaves room for, so that one is at its own size, with room to list.
-    let sizes = [
-        ("", 20.0, "output: { scale: 2 }\n"),
-        ("font-size: 22pt;", 36.0, ""),
-    ];
-    for (font, line, config) in sizes {
+    // A line is 20 units at the built-in size, and 36 at 22pt (ADR 123):
+    // on a screen 240 units tall, where at 22pt "About" goes without its
+    // mark, which would leave no room to list anything.
+    for (font, line) in [("", 20.0), ("font-size: 22pt;", 36.0)] {
         let theme = format!("dialog.about {{ backdrop-filter: none; box-shadow: none; {font} }}\n");
-        let files = [("theme.css", theme.as_str()), ("config.yaml", config)];
+        let files = [
+            ("theme.css", theme.as_str()),
+            ("config.yaml", "output: { scale: 2 }\n"),
+        ];
         let mut session = Session::with_config(&files);
         about(&mut session);
         let top = seen(&mut session);

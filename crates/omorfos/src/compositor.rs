@@ -5954,9 +5954,18 @@ impl About {
             }
         };
         // As much of it as there is room for on the screen, within the
-        // margins, which is all of it on most screens.
+        // margins, which is all of it on most screens. Where that would be
+        // less than a few lines of what it lists, "About" goes without its
+        // mark, so that what it lists is not crowded out (ADR 123).
         let tallest = high.saturating_sub(NOTICE_MARGIN * 2);
-        let room = tallest.saturating_sub(paint::about_head(theme, &head));
+        let fits = |head: &paint::Head<'_>| tallest.saturating_sub(paint::about_head(theme, head));
+        let few = (3 * paint::about_row(theme)).min(list.units().1);
+        let head = if fits(&head) < few {
+            head.without_mark()
+        } else {
+            head
+        };
+        let room = fits(&head);
         let length = list.units().1.min(room);
         let looks = (width, length, scale);
         let (canvas, shown) = paint::about((text, words), (theme, named), &head, looks);

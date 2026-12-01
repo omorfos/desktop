@@ -538,20 +538,32 @@ const ABOUT_GAP: u32 = 12;
 /// What is at the top of "About"'s card, which does not scroll, in the
 /// middle across (ADR 123): "About"'s own, the mark, under it the name
 /// with `version` beside it, and under them the licence; or a heading
-/// alone, as the keys that matter have (ADR 120). `mark` is empty if it
-/// could not be drawn.
+/// alone, as the keys that matter have (ADR 120); or "About"'s without
+/// its mark, its two lines alone, where the screen is too short for the
+/// mark and what it lists. `mark` is empty if it could not be drawn.
 pub(crate) enum Head<'a> {
     About { mark: &'a [Image], version: &'a str },
     Titled(&'a str),
+    Named(&'a str),
 }
 
 impl Head<'_> {
     /// How tall it is under `theme`, in units of layout: "About"'s as its
-    /// mark and its two lines under it, the heading as its line.
+    /// mark and its two lines under it, or as those lines alone; the
+    /// heading as its line.
     fn tall(&self, theme: &Theme) -> u32 {
         match self {
             Self::About { .. } => about_head_tall(theme),
             Self::Titled(_) => about_row(theme),
+            Self::Named(_) => 2 * about_row(theme),
+        }
+    }
+
+    /// It without "About"'s mark: its two lines alone.
+    pub(crate) const fn without_mark(&self) -> Self {
+        match *self {
+            Self::About { version, .. } | Self::Named(version) => Self::Named(version),
+            Self::Titled(heading) => Self::Titled(heading),
         }
     }
 }
@@ -891,7 +903,15 @@ pub(crate) fn about(
     );
     match *head {
         Head::About { mark, version } => {
-            about_titles((&mut canvas, text, words), theme, (mark, version), clear);
+            about_titles(
+                (&mut canvas, text, words),
+                theme,
+                (Some(mark), version),
+                clear,
+            );
+        }
+        Head::Named(version) => {
+            about_titles((&mut canvas, text, words), theme, (None, version), clear);
         }
         Head::Titled(heading) => {
             let line = [(Part::AboutHeading, heading)];
@@ -978,17 +998,18 @@ fn about_foot(
 }
 
 /// Draws "About"'s own head on `canvas`, inside its padding from `left`
-/// and `top`, `room` across, each in the middle: `mark`; under it the name
-/// with `version` beside it; and under them the licence.
+/// and `top`, `room` across, each in the middle: `mark`, where it has the
+/// room for it; under it the name with `version` beside it; and under them
+/// the licence.
 fn about_titles(
     (canvas, text, words): (&mut Canvas, &mut Text, &Words),
     theme: &Theme,
-    (mark, version): (&[Image], &str),
+    (mark, version): (Option<&[Image]>, &str),
     (left, top, room): (i32, i32, u32),
 ) {
     let row = about_row(theme).cast_signed();
     let across = left + (room.saturating_sub(ABOUT_MARK) / 2).cast_signed();
-    for mark in mark {
+    for mark in mark.into_iter().flatten() {
         canvas.draw_image((across, top, ABOUT_MARK, ABOUT_MARK), mark);
     }
     let version = words.say("version", &[("version", Value::Words(version))]);
@@ -996,7 +1017,8 @@ fn about_titles(
         (Part::AboutHeading, "omorfos"),
         (Part::AboutDetail, &version),
     ];
-    let under = top + (ABOUT_MARK + UNDER_MARK).cast_signed();
+    let marked = mark.map_or(0, |_| ABOUT_MARK + UNDER_MARK);
+    let under = top + marked.cast_signed();
     centred(canvas, (text, theme), &named, (left, under, room));
     let licence = words.say("licence", &[]);
     let licence = [(Part::AboutDetail, licence.as_str())];
@@ -2075,6 +2097,39 @@ mod tests {
         // The keys alone larger: their rows grow, the rest stay.
         let keys = Theme::parse("dialog.about > kbd { font-size: 22pt }").unwrap();
         assert_eq!((about_row(&keys), keys_row(&keys)), (20, 44));
+    }
+
+    #[test]
+    fn without_its_mark_abouts_head_is_its_two_lines_at_the_top() {
+        let theme = Theme::default();
+        let head = Head::About {
+            mark: &[],
+            version: "0.1.0",
+        };
+        let named = head.without_mark();
+        assert!(matches!(named, Head::Named("0.1.0")));
+        assert!(matches!(named.without_mark(), Head::Named("0.1.0")));
+        assert!(matches!(
+            Head::Titled("Keys").without_mark(),
+            Head::Titled("Keys")
+        ));
+        assert_eq!(named.tall(&theme), 2 * about_row(&theme));
+        // Its name on its first line, at the top, where the mark would be.
+        let (canvas, ..) = about(
+            (&mut Text::new(), &english()),
+            (&theme, KeyNames::Signs),
+            &named,
+            (480, 0, Scale::ONE),
+        );
+        let style = theme.style(Part::About, States::NONE);
+        let (left, top) = (style.inset().left, style.inset().top);
+        let ground = canvas.at(left, top);
+        let row = about_row(&theme);
+        let first = (top..top + row, left..480 - style.inset().right);
+        assert!(
+            inked_rows(&canvas, ground, first) > 5,
+            "the name at the top"
+        );
     }
 
     #[test]
