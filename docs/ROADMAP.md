@@ -430,12 +430,13 @@ calls for them.
 - [x] The menus of a program written for X11 with a private window left
       out of pictures with it, the program known by the process it says
       each window is of (`_NET_WM_PID`).
-- [ ] A coverage gap that comes by timing, seen once on 15 November 2026
+- [x] A coverage gap that comes by timing, seen once on 15 November 2026
       in the gates without a graphics card and not on the run after: a
       picture PipeWire has taken away while it was held
       (`omorfos-pipewire`'s `Held::drop`, and the portal's `held.gone()`
       in `xdg-desktop-portal-omorfos`), which only some runs reach. The
-      tests are to bring it about for certain.
+      tests are to bring it about for certain. Done: the test waits for
+      PipeWire to take the memory back (#191).
 - [ ] The portal's question is said in English whatever the user's
       language, its words in the code rather than messages, and does not
       light the button under the pointer, as it is not drawn again as the
@@ -475,9 +476,10 @@ calls for them.
 - [x] A pointer an application draws itself, as programs written for X11
       do, given to programs following the pointer as it is drawn, not as
       the ordinary one.
-- [ ] Known gaps in pictures of the screen: a screen that is turned is
+- [x] Known gaps in pictures of the screen: a screen that is turned is
       given as it is stored, not as it is seen. There is no turning a
-      screen yet; it comes with arranging the screens, below.
+      screen yet; it comes with arranging the screens, below. Done with
+      `rotate`: pictures of a turned screen are drawn the right way up.
 - [x] The portals answered by a program of our own,
       `xdg-desktop-portal-omorfos`, started with the session: so far
       the settings that tell applications light from dark and the
@@ -1178,10 +1180,11 @@ what only games and touchpads need last.
       and a test that what is offered is the list; from then on a
       protocol is offered by being added to it with its note, for the
       relay to be built from.
-- [ ] Known gaps in the list of protocols: its notes were written before
+- [x] Known gaps in the list of protocols: its notes were written before
       the relay, from what each protocol says, and are a first word that
       building the relay will correct; nothing reads the list yet but
-      its tests.
+      its tests. Done: the relay reads it, and building it corrected the
+      notes protocol by protocol.
 - [x] The relay, `omorfos-relay` (ADR 60), in the path (ADR 61, step 1):
       started and kept by the holder, handed the socket and joined to
       each compositor by a connection only the holder makes; reading
@@ -2171,7 +2174,7 @@ the first than on the last.
       it draws its own titlebar is left to, and GTK 3 is told to read
       the portal. Settled by the maintainer in a mock and on real
       hardware, on 18 November 2026.
-- [ ] What is left of the redesign of windows, decided on 24 November
+- [x] What is left of the redesign of windows, decided on 24 November
       2026; Google Chrome puts its buttons where it is told, as tried on
       18 November 2026:
       - [x] "About" says how it is put away, in a faint line of help at
@@ -2223,7 +2226,7 @@ the first than on the last.
 - [ ] The window's menu where a program that draws its own titlebar asks
       for it (`show_window_menu`), which the compositor answers nothing
       to today.
-- [ ] The defaults reviewed together, keys and settings, rather than one
+- [x] The defaults reviewed together, keys and settings, rather than one
       at a time as each feature came. What has gathered for it: `Super+l`
       to lock; a key for the overview; `Super+c`, `x`, `v` and `z` to copy, cut, paste and undo,
       and with `Shift` too, which needs an action that gives the program
@@ -2249,7 +2252,7 @@ the first than on the last.
       second fixed, as they are; `Super+Return` and `Super+Ctrl+N` as
       they are. To build, as ADR 101's "As accepted" says, in the next
       item.
-- [ ] Super as the key omorfos is driven by, everywhere, and a way back to
+- [x] Super as the key omorfos is driven by, everywhere, and a way back to
       Ctrl and Alt as Windows, GNOME and KDE have them (asked on
       15 November 2026). ADR 78 gave Super to the desktop, and hands a
       chord with Super that nothing binds to the program as Ctrl, so that
@@ -2320,6 +2323,12 @@ the first than on the last.
             `Ctrl+Alt+Delete` logging out; Super holding only what ADR
             101 names (#153), every other chord with it reaching the
             program as it is.
+- [ ] Super the desktop's alone and Ctrl the programs' (ADR 125, #291),
+      in place of ADRs 78 and 101 as built above: a chord with Super no
+      longer handed to a program as Ctrl, one way rather than two
+      (`defaults: ordinary`, `keyboard.super_as_ctrl` and
+      `keyboard.terminals` gone, a breaking change), `Super+L` locking
+      with `omorfos-lock`, and the shell's fields reading Ctrl.
 
 The review of 26 November 2026, of the design, the brand and the shell
 for accessibility, is written up in
@@ -2918,7 +2927,7 @@ Security:
       carried by the relay in its `sandboxed` hand, which keeps only
       that the program is inside one (ADR 61, 3d).
 - [ ] A safe way to write into a buffer a program shares, so that it
-      need not be found through `/proc` (ADR 61): asked of Smithay on
+      need not be found through `/proc` (ADR 115): asked of Smithay on
       14 November 2026, as Smithay#2288 ([UPSTREAM.md](UPSTREAM.md)).
       Waits on: Smithay's answer.
 - [ ] A safe way to hold a stream's buffer and to give one memory of the
@@ -3192,7 +3201,7 @@ Security:
       ([finding 18](reviews/2026-11-16-the-whole-tree.md#18-a-program-can-put-words-of-its-own-in-the-compositors-notices-by-asking-for-every-key)):
       told once for each connection, the program named by its process as
       a refusal names it, not by its window's app id (#282).
-- [ ] Low to medium: the selector of tests not tested before a push
+- [x] Low to medium: the selector of tests not tested before a push
       ([finding 26](reviews/2026-11-16-the-whole-tree.md#26-the-selector-of-tests-is-not-tested-before-a-push)).
 - [x] Low: an X11 window that says it is another program
       ([finding 19](reviews/2026-11-16-the-whole-tree.md#19-a-window-written-for-x11-can-say-it-is-another-program-and-be-activated-in-its-place)):
@@ -3264,7 +3273,7 @@ Security:
       and what a notification's picture, named by its path, has the
       decoder read, which was any file a drawing names, `/dev/zero`
       among them, and is now none.
-- [ ] What the review did not look at, each a review of its own: the relay
+- [x] What the review did not look at, each a review of its own: the relay
       beyond what it keeps, the portal and the services on D-Bus, buffers
       of the graphics card, the hardware backend and what a graphics
       card's renderer does with what it is handed, and the helpers that
@@ -3507,14 +3516,15 @@ was a pull request of its own, built and tested before it was merged:
 - [x] Low: every start of the X server reads `/proc` ([finding 12](reviews/2026-11-22-the-whole-tree-again.md#12-every-start-of-the-x-server-reads-proc-and-looks-at-tmpx11-unix-though-only-a-start-that-failed-needs-them)):
       only a start that failed (#73).
 - [x] Low: the compositor's count of kinds held by no test ([finding 13](reviews/2026-11-22-the-whole-tree-again.md#13-a-program-that-offers-too-many-short-kinds-is-never-shown-to-be-refused-by-the-compositor)): a copy in 2000 short kinds is refused (#77).
-- [ ] Low: three fixes since 19 November run by the tests and held by none
+- [x] Low: three fixes since 19 November run by the tests and held by none
       ([finding 14](reviews/2026-11-22-the-whole-tree-again.md#14-three-fixes-since-19-november-are-run-by-the-tests-and-held-by-none)):
       the decoration rule for a program that names itself late, the
       keypad's Enter in "About" and the relay's socket that is not one
       are held now (#78); and the manager of an X server kept once its
       connection is cut (`lost`), by a paste from X11 under way as it is
       cut, which without it ends the compositor (#286). Left:
-      `super_as_ctrl` on the welcome card is in a part no test runs.
+      `super_as_ctrl` on the welcome card is in a part no test runs,
+      gone with the welcome program (ADR 126).
 - [x] Low: four documents no longer so ([finding 15](reviews/2026-11-22-the-whole-tree-again.md#15-four-documents-said-what-is-no-longer-so)): the roadmap's items asked
       of Smithay and the PipeWire bindings, ADR 11, `OutputScale::Auto`'s
       comment and the README's launcher put right.
@@ -3586,8 +3596,10 @@ to be put right before a release of any kind, and the first release
       question with buttons, put off to two minutes at most and put back
       at once by Escape; a notification held while pointed at, the user's
       timeout the shortest; `mouse.double_click`; the lock screen's
-      pointer. Left: the volume shown for a second and a half, a
-      tooltip's half second, a full screen's bar.
+      pointer.
+- [ ] What finding 7 left of times that cannot be changed: the volume
+      shown for a second and a half, a tooltip's half second, a full
+      screen's bar.
 - [ ] A history of notifications, to read again one that has gone: what
       finding 7 found missing, a feature of its own (ADR 112).
 - [x] Medium: which program is taking pictures told only to a pointer at
@@ -3776,10 +3788,11 @@ Reports and recovery:
       22 November 2026): for a smartcard it names whose card it is and
       its number, and for a key its owner's name and address. It was
       passed to `omorfos-ask` for the log alone, and is passed no more.
-- [ ] The screen kept lit while the compositor is started again (ADR
+- [x] The screen kept lit while the compositor is started again (ADR
       60): the holder holding the screen's device, so that the last frame
       stays until the next compositor draws over it. The hardware
-      backend's, which no test runs.
+      backend's, which no test runs. Built as the picture kept through a
+      change of compositor, under stage 3.
 
 Programs written for X11:
 
@@ -3985,8 +3998,9 @@ usage; there are no manual pages; the guide is `CONFIGURATION.md` alone):
       option and action with what it does; made from its `About` and the
       schemas by the test that makes the manual pages, kept in
       `completions/`, and installed by `make install`, the `.deb`, the AUR
-      package and the release's tarball. The other programs' are still to
-      be made, from their `About` the same way.
+      package and the release's tarball.
+- [ ] The other programs' completions on Tab, made from their `About` as
+      `omorfosctl`'s are (ADR 124).
 - [x] Super is the desktop's (ADR 78): a chord with it that nothing binds
       reaches the program as Ctrl, as Cmd does on macOS (Ctrl+Shift in a
       terminal, by `keyboard.terminals`), unless `keyboard.super_as_ctrl`
@@ -4017,7 +4031,7 @@ Reviews, and what is still to decide (asked for on 14 November 2026):
       `omorfos-pipewire`, each against the safe ways its dependencies
       offer by then, with the checks of `docs/UPSTREAM.md` run; and each
       that can go, gone. Looked at on 15 November 2026: `omorfos-shm` has
-      none since ADR 61, but reaches a program's memory through `/proc`
+      none since ADR 115, but reaches a program's memory through `/proc`
       for want of a safe write, asked of Smithay as Smithay#2288; the
       sixteen blocks of `omorfos-pipewire` all wait on the PipeWire
       bindings, asked of them as pipewire-rs#124. Open until either
@@ -4462,7 +4476,7 @@ in the order to take it. `main` passes every gate with all of it in:
       ([finding 12](reviews/2026-11-24-the-pull-requests-merged-on-23-november.md#12-documents-and-comments-the-days-changes-left-behind)):
       the three reviews with this write-up, and the rest in #109, #113
       and #114.
-- [ ] Low: a pull request's fix-ups squashed before it is rebased onto
+- [x] Low: a pull request's fix-ups squashed before it is rebased onto
       `main`, and why `committed` passes a subject of 74
       ([finding 13](reviews/2026-11-24-the-pull-requests-merged-on-23-november.md#13-six-commit-messages-do-not-hold-to-agentsmd-or-do-not-stand-alone-on-main)).
 - [x] The gates' `commit` tier building `omorfos-pinentry` where it tests

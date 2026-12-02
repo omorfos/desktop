@@ -343,7 +343,7 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   buffer, checked to lie inside it, or else for the pool's descriptor.
 - **Meanwhile:** `omorfos-shm` finds the file by where it is mapped, in
   `/proc/self/maps`, and opens again the descriptor of it that Smithay
-  keeps (ADR 61). Its pictures fail if Smithay stops keeping one.
+  keeps (ADR 115). Its pictures fail if Smithay stops keeping one.
 - **Check:** `grep -n -A3 'pub fn with_buffer_contents_mut' "$S"/src/wayland/shm/mod.rs`.
   In 0.7 its closure is given `*mut u8`, a pointer; it is fixed when there
   is a safe way to copy bytes into the buffer, or to be given its file.
