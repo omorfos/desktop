@@ -2512,6 +2512,39 @@ What both need first:
       such promise, as the network, the battery or a program's own tray
       icon, is the bar's alone. What goes over the mark meanwhile is
       #235.
+- [ ] The parts the bar's popovers are drawn with, in `omorfos-ui`,
+      each before the first program that uses it, each with a test of
+      its pixels in each state and a part of the theme named in the test
+      of contrast, as [DESIGN.md](DESIGN.md#lists-fields-and-cards)
+      describes them ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md); [finding 18](reviews/2026-12-02-notifications-and-quick-settings.md#18-what-the-popovers-are-drawn-with-is-not-there-yet)):
+  - [ ] A switch: off, its track edged in `--border-strong`; on, the
+        accent, the knob at the right and the row's sign in the accent;
+        off 3 to 1 against the glass and on 3 to 1 against off
+        ([finding 3](reviews/2026-12-02-notifications-and-quick-settings.md#3-a-switch-that-is-off-cannot-be-seen)).
+  - [ ] A slider: track and thumb 3 to 1 on the glass, its value in mono
+        at the right, the arrows a step of 5, Home and End its ends, said
+        as a percentage, "Muted" in words
+        ([finding 15](reviews/2026-12-02-notifications-and-quick-settings.md#15-the-sliders)).
+  - [ ] Chips, to choose one of a few, one stop of Tab walked by the
+        arrows.
+  - [ ] A list's row, the whole of it the button, with a column at the
+        right; the compositor's menu row moved to it
+        ([finding 17 of the review of the mocks](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#17-what-the-dock-and-the-apps-need-is-built-twice-or-held-where-they-cannot-reach-it)),
+        its pixel tests unchanged; and a row that opens for its details.
+  - [ ] Views stacked in a popover (`omorfos_shell::popover`): on a
+        view opened from another, the back sign before the view's own
+        name in the title's place, as the list of networks reads
+        "‹ Wi-Fi", a press on it going back; no ×; Escape taking the top
+        view off before it closes the popover, the keyboard put in as it
+        opens and given back to the bar's item as it closes
+        ([finding 13](reviews/2026-12-02-notifications-and-quick-settings.md#13-escape-focus-the-months-stops-of-tab-and-the-switches-names), [finding 16](reviews/2026-12-02-notifications-and-quick-settings.md#16-popovers-with--and-the-months-date-too-large)).
+- [ ] Every new part of the bar and of the centre takes its colours from
+      the theme in both schemes, never from a mock, and writes nothing
+      that is read in `--text-faint`, each named in `meets_contrast`
+      ([finding 1](reviews/2026-12-02-notifications-and-quick-settings.md#1-the-light-scheme-keeps-the-dark-schemes-accent-red-and-green), [finding 2](reviews/2026-12-02-notifications-and-quick-settings.md#2-much-that-is-read-is-in-the-faint-colour)); each hit in 24 at least however it is drawn
+      ([finding 20](reviews/2026-12-02-notifications-and-quick-settings.md#20-targets-under-24)); and sizes from DESIGN.md's five, popovers as wide as
+      their text, rows that wrap and lists that scroll within the screen
+      ([finding 21](reviews/2026-12-02-notifications-and-quick-settings.md#21-text-under-9pt-and-boxes-of-fixed-size)).
 - [x] Menus and small windows that hang from a bar: a popover with
       content, placed by the compositor, closed by a click elsewhere
       (`omorfos_shell::popover`, an `xdg_popup` on the bar's layer surface,
@@ -2573,20 +2606,112 @@ a setting.
       most of its territory's (`bo_IN`, `rif_MA`, `ug_CN@latin`) is
       taken as its territory; it has no week numbers, and no events; and a theme saved while it is open closes
       it, rather than its being drawn anew as the bar is.
+- [ ] The month redrawn from the mock, without events ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)): its date
+      at the title's size, words in Inter and figures alone in mono, its
+      days one stop of Tab walked by the arrows, today said as today
+      ([finding 13](reviews/2026-12-02-notifications-and-quick-settings.md#13-escape-focus-the-months-stops-of-tab-and-the-switches-names), [finding 16](reviews/2026-12-02-notifications-and-quick-settings.md#16-popovers-with--and-the-months-date-too-large)).
+- [ ] Events in the month: an ADR that chooses where they are read from
+      comes first ([finding 23](reviews/2026-12-02-notifications-and-quick-settings.md#23-the-calendars-events-have-no-source)); then each calendar told by a word or a sign
+      beside its colour, and their titles hidden while a screen is
+      shared ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)).
 - [ ] The system tray (`StatusNotifierItem`), for the programs that put
       an icon there.
 - [ ] The battery, if there is one: how full, and on a click how long to
       empty or to full and what state it is in (UPower).
+- [ ] The warning of a low battery says what to do in words, and offers
+      no button for what the computer cannot do, as "Plug in"
+      ([finding 22](reviews/2026-12-02-notifications-and-quick-settings.md#22-plug-in-is-not-something-the-computer-can-do)).
 - [ ] The network: wired or wireless and how strong; on a click the
       address, the speed, the networks in reach to choose from, and VPNs
       (NetworkManager). Joining a network needs its password asked for,
-      which is the prompt of stage 3.
-- [ ] Sound: the level, the output and the input, on a click.
+      which is the prompt of stage 3. It is built as the items under it
+      have it:
+  - [ ] Connections, a popover of Wi-Fi, Bluetooth and aeroplane mode
+        ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)): aeroplane mode a command of `omorfos-session` that writes
+        `/dev/rfkill`, every radio blocked, and each turned back to how it was before
+        when it is turned off, so that Bluetooth that was off stays off;
+        one held by a switch of the machine said to be held
+        ([finding 19](reviews/2026-12-02-notifications-and-quick-settings.md#19-what-the-popovers-would-drive-is-not-there-yet)).
+  - [ ] A review of security of [ADR 130](adr/0130-wi-fi-connections-of-ones-own.md) and [ADR 131](adr/0131-bluetooth-paired-only-by-the-users-word.md), before either is built.
+  - [ ] Wi-Fi as [ADR 130](adr/0130-wi-fi-connections-of-ones-own.md) has it, once reviewed: connections made for the user
+        alone; `omorfos-ask` NetworkManager's secret agent, the secret kept
+        in the keyring by the Secret Service and asked for in the sealed
+        box; the list's rows as [ADR 129](adr/0129-quick-settings-and-the-notification-centre.md) has them, the lock beside the signal,
+        the state at the right, the connected row opening for its details
+        and Disconnect, a rescan moving no row from under the pointer or
+        the keyboard ([finding 8](reviews/2026-12-02-notifications-and-quick-settings.md#8-the-lists-of-networks-and-devices-break-the-rules-of-lists-and-of-focus)); an open network joined only after a
+        warning, and not again by itself; names with what cannot be
+        printed escaped, and whole where they are cut ([finding 12](reviews/2026-12-02-notifications-and-quick-settings.md#12-an-open-network-would-be-joined-and-kept-by-a-click-and-a-networks-name-is-raw-bytes)).
+  - [ ] Bluetooth as [ADR 131](adr/0131-bluetooth-paired-only-by-the-users-word.md) has it, once reviewed: the bar's list through
+        BlueZ; `omorfos-ask` the pairing agent, a code compared or typed
+        in its sealed box, nothing accepted by itself, nothing while
+        locked, refused when not answered in time; names cleaned, the
+        address shown where two are the same; seen by others only by a
+        switch that turns itself off ([finding 5](reviews/2026-12-02-notifications-and-quick-settings.md#5-a-bluetooth-device-would-be-paired-by-a-click-with-no-code-compared), [finding 8](reviews/2026-12-02-notifications-and-quick-settings.md#8-the-lists-of-networks-and-devices-break-the-rules-of-lists-and-of-focus)).
+  - [ ] Wired networks, as the item they are under has them, in the popover
+        of connections, not left out as the mock leaves them ([finding 24](reviews/2026-12-02-notifications-and-quick-settings.md#24-what-the-mock-leaves-out)).
+  - [ ] VPNs, in the popover of connections, likewise ([finding 24](reviews/2026-12-02-notifications-and-quick-settings.md#24-what-the-mock-leaves-out)).
+- [ ] `omorfos-session volume set N` and `brightness set N`, to a level
+      out of 100, showing no notification; the bar reading the volume by
+      `wpctl` and the brightness from `/sys/class/backlight` only while
+      its popover is open ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md); [finding 19](reviews/2026-12-02-notifications-and-quick-settings.md#19-what-the-popovers-would-drive-is-not-there-yet)).
+- [ ] Sound: the level, the output and the input, on a click, as the
+      items under it have it:
+  - [ ] Sound, a popover ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)): the volume as a slider, mute drawn as the
+        speaker with a slash and said as "Muted" ([finding 17](reviews/2026-12-02-notifications-and-quick-settings.md#17-mute-is-said-by-colour-alone)); the microphone
+        a mute, "Microphone", "On" or "Muted", run by
+        `omorfos-session microphone mute`, promising no permission
+        ([finding 4](reviews/2026-12-02-notifications-and-quick-settings.md#4-the-microphones-switch-promises-a-permission-there-is-none-of)).
+  - [ ] Choosing the output of sound, and its input, each its own item,
+        not left out as the mock leaves them ([finding 24](reviews/2026-12-02-notifications-and-quick-settings.md#24-what-the-mock-leaves-out)).
+  - [ ] A permission for each program to use the microphone: an ADR of its
+        own, with a review of security, later; until then the mark that
+        says what records is the safeguard ([finding 4](reviews/2026-12-02-notifications-and-quick-settings.md#4-the-microphones-switch-promises-a-permission-there-is-none-of)).
+- [ ] Display, a popover ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)): the brightness as a slider, never to
+      nothing; Night light as its state and until when, "On until 07:12",
+      the time in mono, never a key of the configuration, its switch
+      ADR 74's action ([finding 7](reviews/2026-12-02-notifications-and-quick-settings.md#7-night-light-is-labelled-with-a-key-of-the-configuration-and-the-wrong-one)); the scheme, the screen's scale and mirror
+      or extend as chips, by actions added to the compositor's IPC that
+      choose each, written to `config.yaml` as the welcome card's choices
+      are; arranging screens left to Settings.
 - [ ] The notification centre: everything that has been notified since
       the session began, until it is cleared, one at a time or all at
       once. This is the "way to see what has gone" that the
       notifications lacked, and with it come buttons for a
-      notification's actions and pictures that are JPEGs.
+      notification's actions and pictures that are JPEGs. It is built
+      as the items under it have it:
+  - [ ] The centre as [ADR 129](adr/0129-quick-settings-and-the-notification-centre.md) has it: drawn by `omorfos-notifications` as a
+        surface of its own, which keeps the history in memory, and shown
+        when the bar's bell asks the compositor; the bell told the count
+        and Do not disturb through the compositor's state, and never a
+        notification's words; its list one stop of Tab walked by the
+        arrows, an empty centre said in words.
+  - [ ] Do not disturb, kept by `omorfos-notifications` ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)): for 30
+        minutes, an hour or until morning, the scheme's dawn, showing its
+        end, "until 23:58", never a count that ticks ([finding 14](reviews/2026-12-02-notifications-and-quick-settings.md#14-do-not-disturb-counts-down-every-second)); omorfos's
+        own always through it, known by where they come from, what is
+        wrong (ADR 29) among them; another program's critical notification
+        only where the user has let that program; the rest silently to the
+        centre, a critical one marked ([finding 10](reviews/2026-12-02-notifications-and-quick-settings.md#10-a-critical-notification-would-come-through-do-not-disturb-at-no-cost)).
+  - [ ] While a screen is shared or recorded (ADR 114), a pop-up shows its
+        sender and nothing the sender wrote, to the user too, its text
+        waiting in the centre, and the bar hides a network's
+        details, as the maintainer chose; settings, settled with the
+        schema, to show no notifications while sharing, to hide the
+        centre, the calendar's events and the networks, completely or
+        blurred in the picture as a private window is, and, off by
+        default, to show the events and a network's details after all ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)).
+  - [ ] Who sent a notification and when, as a caption over its title: the
+        name kept in `Note`, where `bus.rs` drops `app_name` today, and
+        taken from what the session knows of the sender's connection, not
+        from `app_name` alone; sealed glass for omorfos's own alone
+        ([finding 9](reviews/2026-12-02-notifications-and-quick-settings.md#9-who-sent-a-notification-is-not-shown-and-any-program-can-look-like-the-system)).
+  - [ ] A critical notification told by a sign of warning before its
+        title as well as its red edge ([finding 11](reviews/2026-12-02-notifications-and-quick-settings.md#11-a-critical-notification-is-told-by-colour-alone)).
+  - [ ] A notification reached by the keyboard by default: a key bound to
+        `focus_notifications` that reaches the newest and its buttons; a
+        critical one said at once to a screen reader
+        ([finding 6](reviews/2026-12-02-notifications-and-quick-settings.md#6-no-notification-can-be-reached-by-the-keyboard-by-default-nor-by-a-screen-reader)).
 
 `omorfos-dock`, along the bottom.
 
@@ -3743,7 +3868,9 @@ to be put right before a release of any kind, and the first release
       there to be read, and it is held while the pointer is on it, as
       every notification is.
 - [ ] A history of notifications, to read again one that has gone: what
-      finding 7 found missing, a feature of its own (ADR 112).
+      finding 7 found missing, a feature of its own (ADR 112), to be the
+      notification centre of stage 5
+      ([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)).
 - [x] Medium: which program is taking pictures told only to a pointer at
       rest
       ([finding 6](reviews/2026-11-26-accessibility-design-wcag.md#6-which-program-is-taking-pictures-is-told-only-to-a-pointer-at-rest)).
