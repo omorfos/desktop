@@ -272,6 +272,10 @@ const SHARE_WINDOW_HINT: &str = "Click the window or screen you want to share, o
 /// How often what is being picked is looked at, while it is.
 const PICKING: Duration = Duration::from_millis(50);
 
+/// How often the configuration is looked at, at the least, while it
+/// cannot be watched for changes, and watching it tried again.
+const UNWATCHED: Duration = Duration::from_secs(1);
+
 /// A picture of each screen, to pick a colour from. None, if they could
 /// not be taken.
 fn stills(desk: &Desk) -> Vec<Still> {
@@ -900,8 +904,16 @@ fn watching((config, kept): (&Path, Option<&Path>)) -> Watching {
     // Its own, for the watcher to wake when the scheme may change, if it
     // goes by the time of day: what it looks is read afresh each time.
     let store = Store::open(config).starting_from(kept);
-    let watcher = Watcher::of(&store).ok();
-    (store, watcher, look((config, kept)))
+    // As when the user may have no more watchers, which other programs
+    // can use up: said once, and tried again as the configuration is
+    // looked at instead.
+    let watcher = Watcher::of(&store).map_err(|error| {
+        note(&format!(
+            "{}: looked at each second, as it cannot be watched for changes: {error}",
+            config.display()
+        ));
+    });
+    (store, watcher.ok(), look((config, kept)))
 }
 
 /// Answers what waits on the user, keeps what is shared going, and tells
@@ -941,7 +953,11 @@ fn serve(
         let picking = backend.picking.as_ref().map(|_| PICKING);
         let redraw = backend.desk.due();
         let redraw = redraw.map(|at| at.saturating_duration_since(Instant::now()));
-        let wait = [wait, picking, redraw].into_iter().flatten().min();
+        let unwatched = watcher.is_none().then_some(UNWATCHED);
+        let wait = [wait, picking, redraw, unwatched]
+            .into_iter()
+            .flatten()
+            .min();
         // What was asked of the compositor meanwhile, the next picture
         // above all, is sent before waiting for its answer.
         let _ = backend.desk.connection().flush();
@@ -976,9 +992,22 @@ fn serve(
             backend.heard(asked);
         }
         // What is said to have changed is read, so that it is not said
-        // again. Whether anything did is seen by looking.
-        let changed = watcher.as_mut().map(|watcher| watcher.refresh(&mut store));
-        if changed.is_some_and(|changed| changed.unwrap_or(false)) {
+        // again. Whether anything did is seen by looking; and where it
+        // cannot be watched, by looking each time, watching it tried again
+        // first, so that nothing changed between the two goes unseen.
+        let changed = if let Some(watcher) = watcher.as_mut() {
+            watcher.refresh(&mut store).unwrap_or(false)
+        } else {
+            // Failing again is not said again: it was said as it first
+            // failed, and looking goes on all the same.
+            watcher = Watcher::of(&store).ok();
+            let changed = store.reload();
+            if let Some(watcher) = watcher.as_mut() {
+                watcher.wake_at(store.due());
+            }
+            changed
+        };
+        if changed {
             backend.desk.reread();
         }
         let now = look((config, kept));

@@ -1101,6 +1101,27 @@ fn the_question_takes_the_look_of_the_theme_and_ends_with_the_session() {
     drop(asking);
 }
 
+#[test]
+fn a_theme_written_where_the_portal_could_not_watch_is_taken_all_the_same() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    // Where its configuration is is under a file, so that it cannot be
+    // watched, as when the user may have no more watchers (#308).
+    let above = session.config.path().join(".config");
+    std::fs::write(&above, "").unwrap();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "unwatched");
+    asked(&mut session);
+    std::fs::remove_file(&above).unwrap();
+    let config = above.join("omorfos");
+    std::fs::create_dir_all(&config).unwrap();
+    let theme = "dialog.question { background: #ff0000; }";
+    std::fs::write(config.join("theme.css"), theme).unwrap();
+    session.eventually(|session| session.draw().at(WIDTH / 2, HEIGHT / 2) == RED);
+    press(&mut session, key::ESCAPE);
+    assert_eq!(answered(&mut session, asking).0, 1);
+}
+
 /// The first line of the question, as drawn, from asking it for
 /// `org.example.App` with what `prepare` puts in the program's home first.
 fn first_line(prepare: impl Fn(&Path)) -> Vec<u32> {
