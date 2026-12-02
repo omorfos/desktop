@@ -195,6 +195,14 @@ instant.
   lands on, and a test's own client reads nothing while it waits: a few
   hundred turns fill its socket on a slow machine, and the compositor
   disconnects it, taking its windows with it.
+- The one exception is a box that asks (ADR 111), whose buttons that give
+  answer nothing until it has been seen half a second by its program's
+  own clock, which a test cannot move, and which on a busy machine runs
+  on well past anything the test could wait for. What gives is done again
+  every so many turns of the wait until its effect is seen, and only
+  while the box is on the screen, so that one too soon, or one after it
+  gave, reaches the box and nothing else: `tabbed` and `until_taken` in
+  `portal.rs`.
 - Before making a test more patient, ask whether the compositor could
   lose the same race in a real session. If it could, that is a bug in the
   compositor, and the test should force the race, not wait it out.

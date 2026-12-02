@@ -335,13 +335,7 @@ fn question() -> u32 {
 /// screen would show it, which the portal counts it seen from, and a moment
 /// longer, as its button that gives answers nothing until then (ADR 111).
 fn asked(session: &mut Session) {
-    session.eventually(|session| {
-        let up = session.draw().at(WIDTH / 2, HEIGHT / 2) == question();
-        session.present(None, None);
-        // And the programs told so.
-        session.step();
-        up
-    });
+    session.eventually(question_up);
     // Half a second from when the portal is told it was shown, which on a
     // busy machine is a while after.
     std::thread::sleep(Duration::from_secs(1));
@@ -357,43 +351,76 @@ fn looks(session: &mut Session) -> Vec<u32> {
     all.map(|(x, y)| picture.at(x, y)).collect()
 }
 
-/// Moves the keyboard from Cancel to the button that gives with Tab, and
-/// waits until its ring is seen there. A Tab before the question has been
-/// seen for half a second moves nothing (ADR 111), and how soon the portal
-/// is told it was seen depends on how busy the machine is: one that moved
-/// nothing is pressed again, which the half second waits for at most two
-/// seconds. Each is given well over that half second to show before the
-/// next, as one too soon starts it again, and one taken in after the ring
-/// moved, on a machine slow to draw it, would start the wait for Enter
-/// again.
-fn tabbed(session: &mut Session) {
-    let before = looks(session);
-    for _ in 0..6 {
-        press(session, key::TAB);
-        let until = Instant::now() + Duration::from_millis(1500);
-        while Instant::now() < until {
-            session.step();
-            if looks(session) != before {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-    unreachable!("the keyboard never came to the button that gives");
+/// Whether the question is on the screen, the frame drawn being shown on
+/// it, as a screen would show it: the portal counts the question as seen
+/// from when the compositor says so (ADR 111).
+fn question_up(session: &mut Session) -> bool {
+    let up = drawn_up(session);
+    session.present(None, None);
+    // And the programs told so.
+    session.step();
+    up
 }
 
-/// Cancel where it starts, and Enter.
+/// Whether the question is in a frame drawn now, nothing that programs
+/// asked for meanwhile taken in.
+fn drawn_up(session: &mut Session) -> bool {
+    session.draw().at(WIDTH / 2, HEIGHT / 2) == question()
+}
+
+/// Moves the keyboard from Cancel to the button that gives with Tab, and
+/// waits until its ring is seen there. A Tab before the question has been
+/// seen for half a second moves nothing (ADR 111), and that half second is
+/// the portal's own, from when it takes in that the question was shown,
+/// which on a busy machine is any while after: so Tab is pressed until the
+/// ring moves, the half second waiting for at most two seconds however
+/// many come too soon. Tabs still on their way as the ring moves leave the
+/// keyboard where it is, on the last button, but start its wait there
+/// again, which [`yes`] waits out.
+fn tabbed(session: &mut Session) {
+    let before = looks(session);
+    let mut turns = 0;
+    session.eventually(|session| {
+        let moved = looks(session) != before;
+        if !moved && tried(&mut turns) {
+            press(session, key::TAB);
+        }
+        moved
+    });
+}
+
+/// How many turns of a wait go by from one try to the next: enough that a
+/// program slow to read what it is sent does not have its socket filled,
+/// and few enough that the next try comes soon after one could give.
+const RETRIED: u32 = 20;
+
+/// Whether this turn of a wait is one to try again in, the first being.
+fn tried(turns: &mut u32) -> bool {
+    let now = turns.is_multiple_of(RETRIED);
+    *turns += 1;
+    now
+}
+
+/// Cancel where it starts, and Enter, pressed until the question is taken
+/// down: Enter on the button that gives counts only once the keyboard has
+/// rested there half a second (ADR 111), by the portal's own clock, which
+/// on a busy machine runs on well past anything a test could wait. Each is
+/// pressed only while the question is on the screen, so that it reaches
+/// the question: one too soon gives nothing, and one after it gave reaches
+/// the question taken down, which takes nothing more. Whether it is up is
+/// seen with nothing taken in from programs before the press, which would
+/// otherwise reach what came up in its place, the picture to pick from.
 fn yes(session: &mut Session) {
-    // A button the keyboard comes to gives only a moment after the portal
-    // is told of the move (ADR 111): once the ring is seen to have moved,
-    // which says it was, a moment more, the compositor going on.
     tabbed(session);
-    let until = Instant::now() + Duration::from_secs(1);
-    while Instant::now() < until {
-        session.step();
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    press(session, key::RETURN);
+    let mut turns = 0;
+    session.eventually(|session| {
+        question_up(session);
+        let up = drawn_up(session);
+        if up && tried(&mut turns) {
+            press(session, key::RETURN);
+        }
+        !up
+    });
 }
 
 /// Draws until the question is off the screen. The application is

@@ -277,56 +277,83 @@ fn looks(session: &mut Session) -> Vec<u32> {
 
 /// Moves the keyboard from Cancel to the button that gives with Tab, and
 /// waits until its ring is seen there. A Tab before the question has been
-/// seen for half a second moves nothing (ADR 111), and how soon the portal
-/// is told it was seen depends on how busy the machine is: one that moved
-/// nothing is pressed again, which the half second waits for at most two
-/// seconds. Each is given well over that half second to show before the
-/// next, as one too soon starts it again, and one taken in after the ring
-/// moved, on a machine slow to draw it, would start the wait for Enter
-/// again.
+/// seen for half a second moves nothing (ADR 111), and that half second is
+/// the portal's own, from when it takes in that the question was shown,
+/// which on a busy machine is any while after: so Tab is pressed until the
+/// ring moves, the half second waiting for at most two seconds however
+/// many come too soon. Tabs still on their way as the ring moves leave the
+/// keyboard where it is, on the last button, but start its wait there
+/// again, which [`until_taken`] waits out.
 fn tabbed(session: &mut Session) {
     let before = looks(session);
-    for _ in 0..6 {
-        press(session, key::TAB);
-        let until = Instant::now() + Duration::from_millis(1500);
-        while Instant::now() < until {
-            session.step();
-            if looks(session) != before {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(10));
+    let mut turns = 0;
+    session.eventually(|session| {
+        let moved = looks(session) != before;
+        if !moved && tried(&mut turns) {
+            press(session, key::TAB);
         }
-    }
-    unreachable!("the keyboard never came to the button that gives");
+        moved
+    });
+}
+
+/// How many turns of a wait go by from one try to the next: enough that a
+/// program slow to read what it is sent does not have its socket filled,
+/// and few enough that the next try comes soon after one could give.
+const RETRIED: u32 = 20;
+
+/// Whether this turn of a wait is one to try again in, the first being.
+fn tried(turns: &mut u32) -> bool {
+    let now = turns.is_multiple_of(RETRIED);
+    *turns += 1;
+    now
+}
+
+/// Does `act`, on the question, until it is taken down: what gives counts
+/// only once the question has been seen, or the keyboard has rested, for
+/// half a second (ADR 111), by the portal's own clock, which on a busy
+/// machine runs on well past anything a test could wait. Each is done
+/// only while the question is on the screen, so that it reaches the
+/// question: one too soon gives nothing, and one after it gave reaches the
+/// question taken down, which takes nothing more. Whether it is up is seen
+/// with nothing taken in from programs before `act`, which would otherwise
+/// reach what came up in its place, as what a picture is to be of.
+fn until_taken(session: &mut Session, act: impl Fn(&mut Session)) {
+    let mut turns = 0;
+    session.eventually(|session| {
+        question_up(session);
+        let up = drawn_up(session);
+        if up && tried(&mut turns) {
+            act(session);
+        }
+        !up
+    });
 }
 
 /// Cancel where it starts, and Enter.
 fn yes(session: &mut Session) {
-    // A button the keyboard comes to gives only a moment after the portal
-    // is told of the move (ADR 111): once the ring is seen to have moved,
-    // which says it was, a moment more, the compositor going on.
     tabbed(session);
-    let until = Instant::now() + Duration::from_secs(1);
-    while Instant::now() < until {
-        session.step();
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    press(session, key::RETURN);
+    until_taken(session, |session| press(session, key::RETURN));
 }
 
 /// Whether the question is on the screen, the frame drawn being shown on
 /// it, as a screen would show it: the portal counts the question as seen
 /// from when the compositor says so (ADR 111).
 fn question_up(session: &mut Session) -> bool {
-    let looks = Theme::default()
-        .style(Part::Question, States::NONE)
-        .background;
-    let shown = u32::from_be_bytes([looks.alpha, looks.red, looks.green, looks.blue]);
-    let up = session.draw().at(WIDTH / 2, HEIGHT / 2) == shown;
+    let up = drawn_up(session);
     session.present(None, None);
     // And the programs told so.
     session.step();
     up
+}
+
+/// Whether the question is in a frame drawn now, nothing that programs
+/// asked for meanwhile taken in.
+fn drawn_up(session: &mut Session) -> bool {
+    let looks = Theme::default()
+        .style(Part::Question, States::NONE)
+        .background;
+    let shown = u32::from_be_bytes([looks.alpha, looks.red, looks.green, looks.blue]);
+    session.draw().at(WIDTH / 2, HEIGHT / 2) == shown
 }
 
 /// Draws until the application has been answered, and returns how.
@@ -513,7 +540,7 @@ fn the_buttons_say_yes_and_no_and_the_rest_of_the_box_nothing() {
 
     let asking = ask(&daemon, "d");
     asked(&mut session);
-    click(&mut session, (360, 114));
+    until_taken(&mut session, pressed_on_give);
     // Then every screen, with Enter, once what is picked from is up.
     let picked = acted_until_answered(&mut session, asking, |session: &mut Session| {
         press(session, key::RETURN);
@@ -589,10 +616,23 @@ fn a_colour_is_picked_from_whichever_screen_the_pointer_is_on() {
     let asking = ask_by(&daemon, "first", "PickColor");
     point_at(&mut session, (100, 60));
     loupe_up(&mut session, (100, 60), RED, drawn);
-    // A moment after it is up, as picking gives (ADR 111).
-    std::thread::sleep(Duration::from_millis(600));
-    button_at(&mut session, (100, 60), LEFT);
-    let (response, results) = answered(&mut session, asking);
+    // Picking gives only a moment after it is up (ADR 111), by the
+    // portal's clock, so it is clicked until it gives, every so many turns.
+    // Each click is only while the loupe is in a frame drawn with nothing
+    // taken in from programs since, the pointer already where it clicks:
+    // so it reaches the picture, or, once that has given, the picture
+    // taken down, which takes nothing more; never the window under it.
+    let mut turns = 0;
+    session.eventually(|session| {
+        drawn(session);
+        let up = session.draw().at(100 + 24 + 1, 60 + 24 + 60) != RED;
+        if up && tried(&mut turns) {
+            click_here(session);
+        }
+        drop(shown_frame(session));
+        asking.is_finished()
+    });
+    let (response, results) = asking.join().unwrap();
     assert_eq!((response, picked(&results)), (0, RED));
 }
 
@@ -695,15 +735,18 @@ fn yes_and_picking(session: &mut Session) {
     session.eventually(|session| session.draw().at(WIDTH - 5, HEIGHT - 5) != BACKGROUND);
 }
 
-/// Takes every screen, as one, with Enter, once what is picked from has
-/// been up a moment (ADR 111), the compositor going on meanwhile.
+/// Takes every screen, as one, with Enter, pressed until what is picked
+/// from goes: it takes Enter only once it has been up a moment (ADR 111),
+/// by a clock of its own, each frame shown as a screen would show it.
 fn pick_every_screen(session: &mut Session) {
-    let until = Instant::now() + Duration::from_millis(600);
-    while Instant::now() < until {
-        session.step();
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    press(session, key::RETURN);
+    let mut turns = 0;
+    session.eventually(|session| {
+        let picking = shown_frame(session).at(WIDTH - 5, HEIGHT - 5) != BACKGROUND;
+        if picking && tried(&mut turns) {
+            press(session, key::RETURN);
+        }
+        !picking
+    });
 }
 
 /// Presses the left button at `from`, moves to `to`, and lets go.
@@ -1568,7 +1611,7 @@ fn the_click_that_wakes_the_screens_does_not_answer_a_question_left_up() {
         "the click that woke the screens answered the question"
     );
     // Seen half a second, a click gives.
-    click_here(&mut session);
+    until_taken(&mut session, click_here);
     assert!(given(&mut session, asking), "a click once it was seen");
 }
 
@@ -1761,18 +1804,7 @@ fn a_question_is_seen_only_once_a_frame_it_is_in_is_shown_and_drawn_again_till_o
     // again depends on how busy the machine is, so frames are shown and it
     // is clicked until it gives: a click too soon starts the half second
     // again, for two seconds at most.
-    for _ in 0..20 {
-        let until = Instant::now() + Duration::from_millis(700);
-        while Instant::now() < until {
-            session.step();
-            drop(shown_frame(&mut session));
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        if shown_frame(&mut session).at(WIDTH - 5, HEIGHT - 5) != BACKGROUND {
-            break;
-        }
-        click_here(&mut session);
-    }
+    until_taken(&mut session, click_here);
     assert!(given(&mut session, asking), "seen once a frame is shown");
 }
 
