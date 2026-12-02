@@ -440,6 +440,7 @@ scripts() {
     [ ! -e tools/gate.test.sh ] || step tools/gate.test.sh
     [ ! -e tools/merge-branch.test.sh ] || step tools/merge-branch.test.sh
     [ ! -e tools/mutate.test.sh ] || step tools/mutate.test.sh
+    [ ! -e tools/pre-push.test.sh ] || step tools/pre-push.test.sh
     [ ! -e tools/versions.sh ] || step tools/versions.sh workflows
 }
 

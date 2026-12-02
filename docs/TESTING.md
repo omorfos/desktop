@@ -72,7 +72,10 @@ of it has passed every gate, and each commit before it `commit` or
 `target/gates/passed` the tree each passed on, and `.githooks/pre-push`
 refuses a commit whose tree is not written down. A commit changed after
 it passed, as one amended to put right what the gates found, has another
-tree and is checked again. The coverage gate is the last commit's alone
+tree and is checked again. The one branch it lets go unchecked is
+`mocks`, the maintainer's pictures of parts not yet built, and only while
+it shares no history with `main`: it holds no code, CI does not run on
+it, and it cannot be merged into `main`. The coverage gate is the last commit's alone
 ([ADR 96](adr/0096-the-coverage-gate-is-the-last-commits.md)): each
 commit before it builds and passes the tests of what it reaches, which
 is what a bisect or a revert needs. CI runs every gate again on every

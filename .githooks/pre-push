@@ -9,7 +9,8 @@
 # or `handover` and `rest` both, on its tree; for each other commit,
 # `commit`, which it passed as it was committed, `commits`, or any of
 # those (ADR 96). Only branches are checked; a branch deleted
-# has nothing to check.
+# has nothing to check; nor has `mocks` while it shares no history with
+# main.
 #
 # Git runs it once told where it is: git config core.hooksPath .githooks
 set -eu
@@ -18,6 +19,22 @@ passed=target/gates/passed
 
 has() {
     [ -f "$passed" ] && grep -qx "$1 $2" "$passed"
+}
+
+# Whether a commit shares no history with main, local or the remote's.
+# Fails closed: where neither main is there to ask, or git cannot say,
+# the commit is not taken to be apart from it.
+apart_from_main() {
+    asked=0
+    for main in refs/heads/main "refs/remotes/$remote/main"; do
+        git rev-parse -q --verify "$main^{commit}" >/dev/null || continue
+        asked=1
+        # 0 is a common ancestor, 1 none, anything else git failing.
+        status=0
+        git merge-base "$1" "$main" >/dev/null 2>&1 || status=$?
+        [ "$status" = 1 ] || return 1
+    done
+    [ "$asked" = 1 ]
 }
 
 whole() {
@@ -29,6 +46,13 @@ missing=""
 while read -r _ local_sha remote_ref _; do
     case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
     case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    # The branch of mocks holds the maintainer's pictures of parts not yet
+    # built, and no code, so nothing in it can pass the gates. It goes
+    # only while it shares no history with main, so that it cannot be
+    # merged into main nor carry anything of main's out unchecked.
+    if [ "$remote_ref" = refs/heads/mocks ] && apart_from_main "$local_sha"; then
+        continue
+    fi
     # What the remote does not have yet, the last first.
     for commit in $(git rev-list "$local_sha" --not --remotes="$remote"); do
         tree=$(git rev-parse "$commit^{tree}")
