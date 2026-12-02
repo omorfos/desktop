@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omorfos — lock &amp; login</title>
+<style>
+  :root{
+    --background:#0c1226;
+    --surface:#141c38;
+    --surface-dim:#10172f;
+    --surface-raised:#243364;
+    --text:#e6eaf5;
+    --text-dim:#a2abcc;
+    --text-faint:#727b9c;
+    --border:#2b3a6b;
+    --border-faint:#222e57;
+    --border-strong:#7482b3;
+    --accent:#22d3ee;
+    --on-accent:#0c1226;
+    --danger:#f8616d;
+    --warning:#fde047;
+    --success:#a3e635;
+    --glass:rgba(20,28,56,.72);
+    --glass-strong:rgba(16,23,47,.88);
+    --hairline:rgba(116,130,179,.26);
+    --row-hover:rgba(36,51,100,.55);
+    --chip-bg:rgba(36,51,100,.55);
+    --danger-soft:rgba(248,97,109,.16);
+    --scrim:rgba(12,18,38,.55);
+    --shadow:0 24px 64px rgba(3,7,18,.6);
+  }
+  body.light{
+    --background:#fcf7e3;
+    --surface:#fffdf4;
+    --surface-dim:#f6f0da;
+    --surface-raised:#ffffff;
+    --text:#0c1226;
+    --text-dim:#576382;
+    --text-faint:#8d95a8;
+    --border:#e4ddc4;
+    --border-faint:#efead7;
+    --border-strong:#7a8099;
+    --accent:#0e7490;
+    --on-accent:#fffdf4;
+    --danger:#c4303a;
+    --warning:#8a5a00;
+    --success:#2f7a35;
+    --glass:rgba(255,253,244,.74);
+    --glass-strong:rgba(246,240,218,.92);
+    --hairline:rgba(122,128,153,.32);
+    --row-hover:rgba(116,130,179,.16);
+    --chip-bg:rgba(116,130,179,.14);
+    --danger-soft:rgba(196,48,58,.14);
+    --scrim:rgba(252,247,227,.45);
+    --shadow:0 24px 64px rgba(90,80,40,.45);
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+    background:var(--background);color:var(--text);
+    overflow:hidden;
+  }
+  /* a11y: the settings the desktop already ships */
+  body.rm *{animation:none!important;transition:none!important}
+  body.rt{--glass:var(--surface);--glass-strong:var(--surface);--hairline:var(--border)}
+  body.rt *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  body.bigtext{font-size:19px}
+
+  /* ---- Prism spill: the spectrum, blurred a long way, at about half opacity.
+        BRAND.md reserves it for the mark, the wallpapers and the lock screen's picture. ---- */
+  .prism{
+    position:fixed;inset:-30%;z-index:-2;
+    background:repeating-linear-gradient(115deg,
+      #0c1226 0 110px,#22d3ee 110px 210px,#0c1226 210px 320px,#a3e635 320px 400px,
+      #0c1226 400px 520px,#fde047 520px 590px,#0c1226 590px 720px,#f29b5c 720px 790px,
+      #0c1226 790px 920px,#f27fb0 920px 1000px,#0c1226 1000px 1110px);
+    filter:blur(70px);opacity:.5;
+    animation:spill 90s linear infinite;
+  }
+  @keyframes spill{from{transform:rotate(0deg) scale(1.2)}to{transform:rotate(360deg) scale(1.2)}}
+  body.light .prism{opacity:.38}
+  .scrim{position:fixed;inset:0;z-index:-1;background:var(--scrim)}
+  body.scene-login .prism{opacity:.22;filter:blur(90px)}
+  body.scene-login.light .prism{opacity:.14}
+  body.scene-login .scrim{background:rgba(12,18,38,.72)}
+  body.scene-login.light .scrim{background:rgba(252,247,227,.6)}
+
+  /* ---- demo toolbar ---- */
+  .toolbar{
+    position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:100;
+    display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:12px;flex-wrap:wrap;justify-content:center;
+    background:var(--glass-strong);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border:1px solid var(--hairline);box-shadow:0 8px 24px rgba(3,7,18,.35);
+    max-width:min(94vw,900px);
+  }
+  .toolbar .lbl{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint)}
+  .seg{display:flex;gap:3px;padding:3px;border-radius:9px;background:rgba(116,130,179,.15)}
+  .seg button,.tgl{font:inherit;font-size:12px;font-weight:500;color:var(--text-dim);background:transparent;border:0;border-radius:7px;padding:4px 12px;cursor:pointer;transition:background .12s,color .12s}
+  .seg button[aria-pressed="true"]{background:var(--surface-raised);color:var(--text);font-weight:600}
+  .tgl{border:1px solid var(--hairline);border-radius:9px}
+  .tgl[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600;border-color:transparent}
+
+  /* ---- scenes ---- */
+  .scene{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;transition:opacity .28s ease,visibility .28s}
+  .scene[hidden]{display:none}
+  body.scene-lock #scene-lock{display:flex}
+  body.scene-login #scene-login{display:flex}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .rise{animation:fadeUp .3s cubic-bezier(.2,.8,.3,1)}
+
+  kbd{
+    font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;line-height:1;
+    color:var(--text);background:var(--chip-bg);border:1px solid var(--hairline);
+    border-radius:6px;padding:4px 7px;min-width:24px;text-align:center;display:inline-block;
+  }
+
+  /* ================= LOCK ================= */
+  .clock{font-size:clamp(84px,13vw,160px);font-weight:600;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;text-align:center}
+  .date{font-size:clamp(16px,2vw,22px);color:var(--text);opacity:.9;margin-top:14px;text-align:center;font-weight:500}
+  .lock-hint{
+    position:absolute;bottom:76px;font-size:13px;color:var(--text);opacity:.75;
+    display:flex;align-items:center;gap:8px;
+    animation:breathe 3.2s ease-in-out infinite;
+  }
+  @keyframes breathe{0%,100%{opacity:.45}50%{opacity:.85}}
+  body.rm .lock-hint{animation:none;opacity:.75}
+
+  .corner{position:absolute;bottom:22px;display:flex;align-items:center;gap:8px;z-index:20}
+  .corner.left{left:22px}
+  .corner.right{right:22px}
+  .iconbtn{
+    position:relative;width:38px;height:38px;border-radius:10px;border:0;cursor:pointer;
+    display:grid;place-items:center;color:var(--text);background:var(--chip-bg);
+    border:1px solid var(--hairline);transition:background .12s ease,color .12s ease;
+  }
+  .iconbtn svg{width:17px;height:17px;pointer-events:none}
+  .iconbtn:hover{background:var(--row-hover);color:var(--text)}
+  .iconbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .iconbtn::after{
+    content:attr(data-tip);position:absolute;bottom:calc(100% + 9px);left:50%;translate:-50% 0;
+    white-space:nowrap;font-size:11.5px;font-weight:500;color:var(--text);
+    background:var(--surface-raised);border:1px solid var(--hairline);
+    padding:4px 10px;border-radius:8px;box-shadow:0 8px 20px rgba(3,7,18,.4);
+    opacity:0;pointer-events:none;transition:opacity .12s ease .2s;z-index:5;
+  }
+  .iconbtn:hover::after,.iconbtn:focus-visible::after{opacity:1}
+  body.rm .iconbtn::after{transition:none}
+
+  .status-chip{
+    display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--text);
+    background:var(--chip-bg);border:1px solid var(--hairline);border-radius:99px;padding:6px 13px;
+  }
+  .status-chip svg{width:14px;height:14px}
+  .status-chip.warn svg{color:var(--warning)}
+
+  .notif{
+    position:absolute;top:24px;right:24px;display:flex;gap:12px;align-items:flex-start;
+    background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border:1px solid var(--hairline);border-radius:14px;padding:13px 16px;max-width:300px;
+    box-shadow:var(--shadow);
+  }
+  .notif .t{font-size:13px;font-weight:600}
+  .notif .b{font-size:12px;color:var(--text-dim);margin-top:2px;line-height:1.45}
+  body.rt .notif{background:var(--surface)}
+
+  /* ================= LOGIN ================= */
+  .login-clock{font-size:clamp(40px,5.5vw,64px);font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .login-date{font-size:14px;color:var(--text-dim);margin-top:6px}
+
+  .user-row{display:flex;align-items:center;gap:18px;margin-top:44px}
+  .chev{
+    width:34px;height:34px;border-radius:99px;border:1px solid var(--hairline);background:var(--chip-bg);
+    color:var(--text-dim);cursor:pointer;display:grid;place-items:center;transition:all .12s ease;
+  }
+  .chev svg{width:15px;height:15px}
+  .chev:hover{color:var(--text);background:var(--row-hover)}
+  .chev:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .user{display:flex;flex-direction:column;align-items:center;min-width:170px}
+  .avatar{
+    width:76px;height:76px;border-radius:99px;display:grid;place-items:center;
+    font-size:30px;font-weight:600;letter-spacing:-.01em;
+    background:var(--surface-raised);color:var(--text);
+    border:2px solid var(--border);
+    transition:border-color .15s ease,box-shadow .15s ease;
+  }
+  .avatar.focused{border-color:var(--accent);box-shadow:0 0 0 4px rgba(34,211,238,.14)}
+  body.light .avatar.focused{box-shadow:0 0 0 4px rgba(14,116,144,.12)}
+  .uname{font-size:17px;font-weight:600;margin-top:12px}
+  .urole{font-size:12px;color:var(--text-dim);margin-top:2px}
+
+  .pw-wrap{margin-top:26px;display:flex;flex-direction:column;align-items:center;gap:10px}
+  .pw{
+    display:flex;align-items:center;gap:6px;width:300px;max-width:76vw;
+    background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border:1.5px solid var(--border);border-radius:12px;padding:3px 6px 3px 16px;
+    transition:border-color .15s ease,box-shadow .15s ease;
+  }
+  body.rt .pw{background:var(--surface)}
+  .pw:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,211,238,.16)}
+  body.light .pw:focus-within{box-shadow:0 0 0 3px rgba(14,116,144,.14)}
+  .pw.shake{animation:shake .3s ease}
+  @keyframes shake{0%,100%{translate:0 0}25%{translate:-7px 0}55%{translate:6px 0}80%{translate:-3px 0}}
+  .pw input{
+    flex:1;font:inherit;font-size:15px;color:var(--text);letter-spacing:.12em;
+    background:transparent;border:0;outline:0;padding:10px 0;caret-color:var(--accent);min-width:0;
+  }
+  .pw input::placeholder{letter-spacing:0;color:var(--text-faint)}
+  .pw .eye{border:0;background:transparent;color:var(--text-faint);cursor:pointer;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex-shrink:0}
+  .pw .eye:hover{color:var(--text);background:var(--row-hover)}
+  .pw .eye:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .pw .eye svg{width:16px;height:16px}
+
+  .pw-msg{min-height:19px;font-size:12.5px;text-align:center;max-width:340px}
+  .pw-msg.err{color:var(--danger);font-weight:500}
+  .pw-msg.caps{color:var(--warning);font-weight:500}
+  .pw-msg.ok{color:var(--success);font-weight:500}
+  .pw-hint{font-size:11.5px;color:var(--text-faint)}
+
+  .key-row{display:flex;gap:10px;align-items:center;margin-top:30px;font-size:11.5px;color:var(--text-faint);flex-wrap:wrap;justify-content:center}
+  .key-row .sep{color:var(--border)}
+  .key-row span{display:inline-flex;align-items:center;gap:5px}
+
+  .welcome{
+    position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;
+    background:rgba(12,18,38,.86);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);
+  }
+  body.light .welcome{background:rgba(252,247,227,.88)}
+  .welcome.show{display:flex}
+  .welcome .big{font-size:42px;font-weight:600}
+  .welcome .sub{font-size:14px;color:var(--text-dim)}
+
+  /* ============ the a11y menu ============ */
+  .a11y-pop{
+    position:fixed;left:22px;bottom:70px;z-index:80;width:270px;display:none;
+    background:var(--glass-strong);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
+    border:1px solid var(--hairline);border-radius:14px;box-shadow:var(--shadow);
+    padding:10px;
+  }
+  body.rt .a11y-pop{background:var(--surface)}
+  .a11y-pop.open{display:block}
+  .a11y-pop h4{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);padding:6px 10px 8px}
+  .a11y-item{
+    display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer;
+    border:0;background:transparent;color:var(--text);font:inherit;font-size:13.5px;width:100%;text-align:left;
+  }
+  .a11y-item:hover{background:var(--row-hover)}
+  .a11y-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .a11y-item svg{width:15px;height:15px;color:var(--text-dim);flex-shrink:0}
+  .a11y-item .state{margin-left:auto;font-size:11px;font-weight:600;color:var(--text-faint)}
+  .a11y-item[aria-checked="true"] .state{color:var(--accent)}
+  .a11y-note{font-size:11px;color:var(--text-faint);line-height:1.5;padding:8px 10px 4px}
+
+  /* on-screen keyboard */
+  .osk{
+    position:fixed;left:50%;bottom:18px;translate:-50% 0;z-index:85;display:none;
+    background:var(--glass-strong);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
+    border:1px solid var(--hairline);border-radius:14px;box-shadow:var(--shadow);padding:10px;
+  }
+  .osk.open{display:block}
+  .osk .r{display:flex;gap:5px;justify-content:center;margin-bottom:5px}
+  .osk button{
+    font:inherit;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;
+    width:36px;height:38px;border-radius:8px;border:1px solid var(--hairline);
+    background:var(--chip-bg);color:var(--text);cursor:pointer;
+  }
+  .osk button:hover{background:var(--row-hover)}
+  .osk button.wide{width:104px;font-family:inherit;font-size:12px}
+  .osk button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+  .sr-feed{
+    position:fixed;right:18px;top:74px;z-index:85;width:250px;display:none;
+    background:var(--surface-dim);border:1px solid var(--hairline);border-radius:12px;padding:12px 14px;
+    font-size:11.5px;line-height:1.55;color:var(--text-dim);
+  }
+  .sr-feed.open{display:block}
+  .sr-feed h5{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);margin-bottom:6px}
+  .sr-feed li{list-style:none;padding:4px 0;border-top:1px solid var(--border-faint)}
+  .sr-feed li:first-of-type{border-top:0}
+
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body class="scene-lock">
+<div class="prism" aria-hidden="true"></div>
+<div class="scrim" aria-hidden="true"></div>
+
+<div class="sr-feed" id="srFeed" aria-hidden="true"><h5>Announced to the screen reader</h5><ul id="srList"></ul></div>
+<div class="visually-hidden" role="status" aria-live="polite" id="live"></div>
+
+<div class="toolbar">
+  <span class="lbl">Scene</span>
+  <div class="seg" id="sceneSeg">
+    <button data-scene="lock" aria-pressed="true">Lock</button>
+    <button data-scene="login" aria-pressed="false">Login</button>
+  </div>
+  <span class="lbl">A11y</span>
+  <button class="tgl" data-cls="bigtext" aria-pressed="false">Larger text</button>
+  <button class="tgl" data-cls="rm" aria-pressed="false">Reduce motion</button>
+  <button class="tgl" data-cls="rt" aria-pressed="false">Reduce transparency</button>
+  <button class="tgl" data-cls="sr" aria-pressed="false">Narration feed</button>
+  <button id="themeBtn" class="tgl">◐ Light</button>
+  <button id="resetBtn" class="tgl">↺ Reset</button>
+</div>
+
+<!-- ==================== LOCK ==================== -->
+<section class="scene" id="scene-lock" aria-label="Lock screen">
+  <div class="notif" role="region" aria-label="Notification, 1 unread" id="lockNotif">
+    <div><div class="t">Foot</div><div class="b">Job finished — 214 tests passed.</div></div>
+    <button class="iconbtn x" data-tip="Put it away" aria-label="Dismiss notification" onclick="this.parentElement.remove();announce('Notification put away')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+
+  <time class="clock" id="lockClock" datetime="">19:40</time>
+  <div class="date" id="lockDate">Thursday 26 November</div>
+  <div class="lock-hint"><kbd>any key</kbd>&nbsp;or click, and it wakes</div>
+
+  <div class="corner left">
+    <button class="iconbtn" id="a11yBtn" data-tip="Accessibility" aria-haspopup="true" aria-expanded="false" aria-label="Accessibility settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M4 9h16"/><path d="M9 9v3a10 10 0 0 1-3 7"/><path d="M15 9v3a10 10 0 0 0 3 7"/><path d="M9 12h6"/></svg>
+    </button>
+  </div>
+  <div class="corner right">
+    <span class="status-chip warn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>
+      Home
+    </span>
+    <span class="status-chip warn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="17" height="9" rx="2"/><path d="M22 11v3"/><path d="M5.5 11v3M9 11v3M12.5 11v3"/></svg>
+      21%
+    </span>
+    <button class="iconbtn" id="powerBtn" data-tip="Power" aria-haspopup="true" aria-expanded="false" aria-label="Power options">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.5 6.5a9 9 0 1 1-13 0"/></svg>
+    </button>
+  </div>
+</section>
+
+<!-- ==================== LOGIN ==================== -->
+<section class="scene" id="scene-login" aria-label="Login" hidden>
+  <time class="login-clock" id="loginClock">19:43</time>
+  <div class="login-date" id="loginDate">Thursday 26 November</div>
+
+  <div class="user-row rise">
+    <button class="chev" id="prevUser" aria-label="The user before">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <div class="user">
+      <div class="avatar" id="avatar">R</div>
+      <div class="uname" id="uname">rafal</div>
+      <div class="urole" id="urole">Last used yesterday at 21:14</div>
+    </div>
+    <button class="chev" id="nextUser" aria-label="The next user">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+  </div>
+
+  <div class="pw-wrap rise">
+    <form class="pw" id="pwForm">
+      <input id="pw" type="password" placeholder="Password" autocomplete="current-password"
+             aria-describedby="pwMsg pwHint" aria-label="Password for rafal">
+      <button class="eye" type="button" id="eyeBtn" aria-label="Show the password" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </form>
+    <div class="pw-msg" id="pwMsg" role="status"></div>
+    <div class="pw-hint" id="pwHint">Demo: any password opens the session — typing <strong>wrong</strong> shows the failure, kindly.</div>
+    <div class="key-row">
+      <span><kbd>↵</kbd> continue</span><span class="sep">·</span>
+      <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd> back to the lock</span><span class="sep">·</span>
+      <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F1</kbd> a terminal, if it all goes wrong</span>
+    </div>
+  </div>
+
+  <div class="corner left">
+    <button class="iconbtn" data-tip="Accessibility" id="a11yBtn2" aria-haspopup="true" aria-expanded="false" aria-label="Accessibility settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M4 9h16"/><path d="M9 9v3a10 10 0 0 1-3 7"/><path d="M15 9v3a10 10 0 0 0 3 7"/><path d="M9 12h6"/></svg>
+    </button>
+  </div>
+  <div class="corner right">
+    <span class="status-chip">omorfos · Wayland</span>
+    <button class="iconbtn" id="oskBtn" data-tip="On-screen keyboard" aria-pressed="false" aria-label="On-screen keyboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 17h8"/></svg>
+    </button>
+    <button class="iconbtn" data-tip="Restart" id="rebootBtn" aria-label="Restart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+    </button>
+    <button class="iconbtn" data-tip="Shut down" id="shutBtn" aria-label="Shut down">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.5 6.5a9 9 0 1 1-13 0"/></svg>
+    </button>
+  </div>
+</section>
+
+<!-- a11y popover -->
+<div class="a11y-pop" id="a11yPop" role="dialog" aria-label="Accessibility settings">
+  <h4>Accessibility</h4>
+  <button class="a11y-item" role="menuitemcheckbox" aria-checked="false" data-toggle="bigtext">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20 10 6l6 14M6.2 15h7.6"/><path d="M16 20l3.5-8.5L23 20"/></svg>
+    Larger text <span class="state">off</span>
+  </button>
+  <button class="a11y-item" role="menuitemcheckbox" aria-checked="false" data-toggle="rm">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12Z"/></svg>
+    Reduce motion <span class="state">off</span>
+  </button>
+  <button class="a11y-item" role="menuitemcheckbox" aria-checked="false" data-toggle="rt">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 3v18"/></svg>
+    Reduce transparency <span class="state">off</span>
+  </button>
+  <button class="a11y-item" role="menuitemcheckbox" aria-checked="false" data-toggle="sr">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
+    Screen reader narration <span class="state">off</span>
+  </button>
+  <p class="a11y-note">Same settings as <code>appearance.*</code> in the config — the greeter never hides what the desktop offers.</p>
+</div>
+
+<!-- on-screen keyboard -->
+<div class="osk" id="osk" role="group" aria-label="On-screen keyboard"></div>
+
+<div class="welcome" id="welcome">
+  <div class="big" id="welcomeName">Welcome, rafal</div>
+  <div class="sub" id="welcomeSub">The greeter hands over to the compositor from here.</div>
+</div>
+
+<script>
+  const $=id=>document.getElementById(id);
+  const lockClock=$('lockClock'),loginClock=$('loginClock'),
+        lockDate=$('lockDate'),loginDate=$('loginDate'),
+        avatar=$('avatar'),uname=$('uname'),urole=$('urole'),
+        pw=$('pw'),pwMsg=$('pwMsg'),pwForm=$('pwForm'),
+        pop=$('a11yPop'),osk=$('osk'),srFeed=$('srFeed'),srList=$('srList');
+
+  // ---------- live clock ----------
+  function tick(){
+    const d=new Date();
+    const hm=d.toTimeString().slice(0,5);
+    const ds=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+    lockClock.textContent=hm;lockClock.dateTime=hm;
+    loginClock.textContent=hm;loginClock.dateTime=hm;
+    lockDate.textContent=ds;loginDate.textContent=ds;
+  }
+  setInterval(tick,1000);tick();
+
+  // ---------- scene flow ----------
+  let scene='lock';
+  function toScene(name){
+    scene=name;
+    document.body.classList.remove('scene-lock','scene-login');
+    document.body.classList.add('scene-'+name);
+    $('scene-lock').hidden=name!=='lock';
+    $('scene-login').hidden=name!=='login';
+    document.querySelectorAll('#sceneSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===name));
+    closePop();
+    if(name==='login'){announce(`Login. ${USERS[uIx].name}'s password:`);setTimeout(()=>$('pw').focus(),80);}
+    else announce('Locked. Press any key to wake.');
+  }
+  document.addEventListener('keydown',e=>{
+    if(scene==='lock'&&!pop.classList.contains('open')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+      toScene('login');
+    }
+  });
+  $('scene-lock').addEventListener('click',e=>{
+    if(e.target.closest('.corner')||e.target.closest('.notif'))return;
+    toScene('login');
+  });
+  document.querySelectorAll('#sceneSeg button').forEach(b=>b.addEventListener('click',()=>toScene(b.dataset.scene)));
+
+  // ---------- users ----------
+  const USERS=[
+    {name:'rafal',role:'Last used yesterday at 21:14'},
+    {name:'mira',role:'Administrator'},
+  ];
+  let uIx=0;
+  function renderUser(){
+    const u=USERS[uIx];
+    avatar.textContent=u.name[0].toUpperCase();
+    uname.textContent=u.name;
+    urole.textContent=u.role;
+    pw.setAttribute('aria-label',`Password for ${u.name}`);
+    avatar.classList.add('focused');
+  }
+  function cycle(d){uIx=(uIx+d+USERS.length)%USERS.length;renderUser();announce(`User ${uIx+1} of ${USERS.length}: ${USERS[uIx].name}`);}
+  $('prevUser').addEventListener('click',()=>cycle(-1));
+  $('nextUser').addEventListener('click',()=>cycle(1));
+
+  // ---------- password ----------
+  let capsOn=false,errCount=0;
+  pw.addEventListener('keydown',e=>{
+    if(e.getModifierState) capsOn=e.getModifierState('CapsLock');
+    if(e.key==='Enter'){e.preventDefault();tryLogin();}
+    if(e.key==='ArrowLeft'&&(e.ctrlKey&&e.altKey)){toScene('lock');}
+  });
+  pw.addEventListener('keyup',()=>setCaps());
+  function setCaps(){
+    pwMsg.classList.remove('err','ok');
+    pwMsg.classList.toggle('caps',capsOn);
+    pwMsg.textContent=capsOn?'Caps Lock is on.':(errCount?'':'');
+    if(capsOn)announce('Caps Lock is on');
+  }
+  function tryLogin(){
+    const v=pw.value;
+    if(!v){nudge('Type the password first.');return;}
+    if(v.toLowerCase()==='wrong'){
+      errCount++;
+      pwForm.classList.remove('shake');pwForm.offsetHeight;pwForm.classList.add('shake');
+      nudge(errCount>=3
+        ?'Still not it. Nothing was locked out — take your time.'
+        :'That is not the password.');
+      pw.select();
+      return;
+    }
+    pwMsg.classList.remove('err','caps');pwMsg.classList.add('ok');
+    pwMsg.textContent=`Opening ${USERS[uIx].name}'s session…`;
+    announce(`Welcome, ${USERS[uIx].name}`);
+    $('welcomeName').textContent=`Welcome, ${USERS[uIx].name}`;
+    setTimeout(()=>{
+      $('welcome').classList.add('show');
+      pw.value='';
+    },650);
+  }
+  function nudge(msg){
+    pwMsg.classList.remove('ok','caps');pwMsg.classList.add('err');
+    pwMsg.textContent=msg;announce(msg,'assertive');
+  }
+  pwForm.addEventListener('submit',e=>e.preventDefault());
+
+  $('eyeBtn').addEventListener('click',()=>{
+    const show=pw.type==='password';
+    pw.type=show?'text':'password';
+    $('eyeBtn').setAttribute('aria-pressed',show);
+    $('eyeBtn').setAttribute('aria-label',show?'Hide the password':'Show the password');
+    pw.focus();
+  });
+
+  // ---------- power & session ----------
+  $('rebootBtn').addEventListener('click',()=>flash('Restarting…'));
+  $('shutBtn').addEventListener('click',()=>flash('Shutting down…'));
+  $('powerBtn').addEventListener('click',()=>flash('Suspend, restart, shut down — a popover like the a11y menu.'));
+  function flash(msg){
+    announce(msg);
+    $('welcomeName').textContent=msg;
+    $('welcomeSub').textContent='…but politely, with a confirmation, since it is destructive.';
+    $('welcome').classList.add('show');
+    setTimeout(()=>{
+      $('welcome').classList.remove('show');
+      $('welcomeSub').textContent='The greeter hands over to the compositor from here.';
+    },1900);
+  }
+
+  // ---------- a11y popover ----------
+  const a11yBtns=[$('a11yBtn'),$('a11yBtn2')];
+  a11yBtns.forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    const open=pop.classList.toggle('open');
+    a11yBtns.forEach(x=>x.setAttribute('aria-expanded',open));
+    if(open){pop.querySelector('.a11y-item').focus();announce('Accessibility menu open');}
+  }));
+  document.addEventListener('click',e=>{if(pop.classList.contains('open')&&!e.target.closest('#a11yPop')&&!e.target.closest('.corner'))closePop();});
+  function closePop(){pop.classList.remove('open');a11yBtns.forEach(b=>b.setAttribute('aria-expanded','false'));}
+
+  pop.querySelectorAll('[data-toggle]').forEach(item=>{
+    item.addEventListener('click',()=>{
+      const on=item.getAttribute('aria-checked')!=='true';
+      item.setAttribute('aria-checked',on);
+      item.querySelector('.state').textContent=on?'on':'off';
+      document.body.classList.toggle(item.dataset.toggle,on);
+      if(item.dataset.toggle==='sr'){srFeed.classList.toggle('open',on);if(on)announce('Screen reader narration shown — this is what assistive tech hears');}
+      else announce(`${item.textContent.trim().replace(/(on|off)$/,'').trim()} ${on?'on':'off'}`);
+      document.querySelectorAll(`.toolbar .tgl[data-cls="${item.dataset.toggle}"]`)
+        .forEach(t=>t.setAttribute('aria-pressed',on));
+    });
+  });
+  pop.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){closePop();$('a11yBtn').focus();}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      const items=[...pop.querySelectorAll('.a11y-item')];
+      const ix=items.indexOf(document.activeElement);
+      items[(ix+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+    }
+  });
+
+  // ---------- on-screen keyboard ----------
+  const ROWS=['1234567890','qwertyuiop','asdfghjkl','zxcvbnm'];
+  osk.innerHTML=ROWS.map(r=>`<div class="r">${[...r].map(k=>`<button type="button" data-k="${k}" aria-label="${k}">${k}</button>`).join('')}</div>`).join('')
+    +`<div class="r"><button type="button" class="wide" data-k="BACKSPACE" aria-label="Delete the last letter">⌫ delete</button><button type="button" class="wide" data-k="ENTER" aria-label="Continue">↵ continue</button></div>`;
+  $('oskBtn').addEventListener('click',()=>{
+    const open=osk.classList.toggle('open');
+    $('oskBtn').setAttribute('aria-pressed',open);
+    announce(`On-screen keyboard ${open?'shown':'put away'}`);
+  });
+  osk.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    const k=b.dataset.k;
+    if(k==='BACKSPACE')pw.value=pw.value.slice(0,-1);
+    else if(k==='ENTER')tryLogin();
+    else{pw.value+=k;}
+    pw.focus();
+  });
+
+  // ---------- announcements ----------
+  function announce(msg,how){
+    const live=$('live');
+    live.setAttribute('aria-live',how||'polite');
+    live.textContent='';
+    requestAnimationFrame(()=>live.textContent=msg);
+    if(srFeed.classList.contains('open')){
+      const li=document.createElement('li');li.textContent=msg;
+      srList.prepend(li);
+      while(srList.children.length>6)srList.lastChild.remove();
+    }
+  }
+
+  // ---------- demo toolbar wiring ----------
+  document.querySelectorAll('.toolbar .tgl[data-cls]').forEach(t=>{
+    t.addEventListener('click',()=>{
+      const on=t.getAttribute('aria-pressed')!=='true';
+      t.setAttribute('aria-pressed',on);
+      document.body.classList.toggle(t.dataset.cls,on);
+      if(t.dataset.cls==='sr')srFeed.classList.toggle('open',on);
+      pop.querySelectorAll(`[data-toggle="${t.dataset.cls}"]`).forEach(i=>{
+        i.setAttribute('aria-checked',on);i.querySelector('.state').textContent=on?'on':'off';
+      });
+    });
+  });
+  $('themeBtn').addEventListener('click',()=>{
+    document.body.classList.toggle('light');
+    $('themeBtn').textContent=document.body.classList.contains('light')?'◑ Dark':'◐ Light';
+  });
+  $('resetBtn').addEventListener('click',()=>{
+    $('welcome').classList.remove('show');
+    toScene('lock');
+    errCount=0;pw.value='';pwMsg.textContent='';capsOn=false;
+  });
+
+  renderUser();
+</script>
+</body>
+</html>

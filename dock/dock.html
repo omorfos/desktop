@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omorfos — Dock</title>
+<style>
+  :root{
+    --background:#0c1226;
+    --surface:#141c38;
+    --surface-dim:#10172f;
+    --surface-raised:#243364;
+    --text:#e6eaf5;
+    --text-dim:#a2abcc;
+    --text-faint:#727b9c;
+    --border:#2b3a6b;
+    --border-faint:#222e57;
+    --border-strong:#7482b3;
+    --accent:#22d3ee;
+    --on-accent:#0c1226;
+    --danger:#f8616d;
+    --warning:#fde047;
+    --success:#a3e635;
+    --glass:rgba(20,28,56,.72);
+    --hairline:rgba(116,130,179,.26);
+    --row-hover:rgba(36,51,100,.55);
+    --chip-bg:rgba(36,51,100,.55);
+    --scrim:rgba(3,7,18,.55);
+    --shadow:0 24px 64px rgba(3,7,18,.6);
+  }
+  body.light{
+    --background:#fcf7e3;
+    --surface:#fffdf4;
+    --surface-dim:#f6f0da;
+    --surface-raised:#ffffff;
+    --text:#0c1226;
+    --text-dim:#576382;
+    --text-faint:#8d95a8;
+    --border:#e4ddc4;
+    --border-faint:#efead7;
+    --border-strong:#7a8099;
+    --accent:#0e7490;
+    --on-accent:#fffdf4;
+    --danger:#c4303a;
+    --warning:#8a5a00;
+    --success:#2f7a35;
+    --glass:rgba(255,253,244,.74);
+    --hairline:rgba(122,128,153,.32);
+    --row-hover:rgba(116,130,179,.16);
+    --chip-bg:rgba(116,130,179,.14);
+    --scrim:rgba(90,80,40,.35);
+    --shadow:0 24px 64px rgba(90,80,40,.45);
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+    background:var(--background);color:var(--text);
+    min-height:100vh;overflow-x:hidden;
+  }
+  .wallpaper{
+    position:fixed;inset:-20%;z-index:-1;
+    background:repeating-linear-gradient(115deg,
+      #0c1226 0 90px,#22d3ee 90px 170px,#0c1226 170px 260px,#a3e635 260px 330px,
+      #0c1226 330px 430px,#fde047 430px 490px,#0c1226 490px 590px,#f29b5c 590px 650px,
+      #0c1226 650px 750px,#f27fb0 750px 820px,#0c1226 820px 900px);
+    opacity:.9;
+  }
+  .wallpaper::after{content:'';position:absolute;inset:0;
+    background:radial-gradient(120% 90% at 50% 40%, rgba(12,18,38,.45), rgba(12,18,38,.85));}
+
+  /* ================= CONTROL BAR (demo scaffolding) ================= */
+  .controls{
+    position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:60;
+    display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:12px;flex-wrap:wrap;justify-content:center;
+    background:var(--glass);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%);
+    border:1px solid var(--hairline);box-shadow:0 8px 24px var(--scrim);
+    max-width:min(92vw,860px);
+  }
+  body.pos-top .controls{top:auto;bottom:16px}
+  .seg{display:flex;gap:3px;padding:3px;border-radius:9px;background:rgba(116,130,179,.15)}
+  .seg button{font:inherit;font-size:12px;font-weight:500;color:var(--text-dim);background:transparent;border:0;border-radius:7px;padding:4px 12px;cursor:pointer;transition:background .12s,color .12s}
+  .seg button[aria-pressed="true"]{background:var(--surface-raised);color:var(--text);font-weight:600}
+  .group-label{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);padding:0 2px}
+  #themeBtn{font:inherit;font-size:12px;font-weight:500;color:var(--text-dim);background:transparent;border:1px solid var(--hairline);border-radius:9px;padding:4px 12px;cursor:pointer}
+  #themeBtn:hover{color:var(--text)}
+  .toast{
+    font-size:12px;color:var(--text-dim);border:1px solid var(--hairline);border-radius:9px;
+    padding:4px 12px;min-width:180px;text-align:center;transition:color .15s ease;
+  }
+  .toast.good{color:var(--success);font-weight:600}
+
+  /* ================= DOCK ================= */
+  .dock{
+    position:fixed;z-index:50;
+    display:flex;align-items:center;gap:4px;padding:8px;
+    background:var(--glass);
+    backdrop-filter:blur(32px) saturate(150%);-webkit-backdrop-filter:blur(32px) saturate(150%);
+    border:1px solid var(--hairline);border-radius:18px;
+    box-shadow:var(--shadow);
+    animation:dock-arrive .16s cubic-bezier(.2,.8,.3,1);
+  }
+  @keyframes dock-arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+  body.pos-bottom .dock{bottom:14px;left:50%;translate:-50% 0;flex-direction:row}
+  body.pos-top .dock{top:14px;left:50%;translate:-50% 0;flex-direction:row}
+  body.pos-left .dock{left:14px;top:50%;translate:0 -50%;flex-direction:column}
+
+  .divider{background:var(--border-faint);flex-shrink:0}
+  body.pos-left .divider{width:1px;height:22px;margin:3px 5px}
+  body.pos-bottom .divider,body.pos-top .divider{width:1px;height:36px;margin:0 5px}
+
+  .tile{
+    position:relative;border:0;background:transparent;cursor:pointer;
+    padding:7px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:6px;
+    transition:transform .18s cubic-bezier(.2,.8,.3,1),background .12s ease;
+    will-change:transform;
+  }
+  body.pos-bottom .tile{transform-origin:50% 92%}
+  body.pos-top .tile{transform-origin:50% 8%}
+  body.pos-left .tile{transform-origin:8% 50%}
+  .tile:hover{background:var(--row-hover)}
+  .tile:active .icon-wrap{scale:.94}
+
+  .icon-wrap{width:46px;height:46px;transition:transform .18s cubic-bezier(.2,.8,.3,1)}
+  .icon{
+    width:100%;height:100%;border-radius:26%;display:flex;align-items:center;justify-content:center;
+    font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:700;font-size:19px;
+    border:1px solid var(--hairline);user-select:none;
+    box-shadow:0 4px 14px rgba(3,7,18,.35);
+  }
+  body.pos-left .tile{flex-direction:row;gap:0;padding:7px 9px}
+
+  /* running indicators — accent means focus */
+  .ind{
+    position:absolute;border-radius:99px;pointer-events:none;
+    width:5px;height:5px;background:var(--border-strong);opacity:0;transition:all .15s ease;
+  }
+  body.pos-bottom .ind,body.pos-top .ind{bottom:1px;left:50%;translate:-50% 0}
+  body.pos-left .ind{left:1px;top:50%;translate:0 -50%}
+  .tile.running .ind{opacity:1}
+  .tile.minimized .ind{background:transparent;border:1.5px solid var(--accent);opacity:1}
+  .tile.focused .ind{background:var(--accent);opacity:1;width:16px}
+  body.no-indicators .ind{display:none}
+
+  /* focus halo for the focused window */
+  .tile.focused .icon{border-color:var(--accent)}
+
+  /* tooltips */
+  .tile::after{
+    content:attr(data-name);position:absolute;white-space:nowrap;
+    font-size:11.5px;font-weight:500;color:var(--text);
+    background:var(--surface-raised);border:1px solid var(--hairline);
+    padding:4px 10px;border-radius:8px;box-shadow:0 8px 20px rgba(3,7,18,.4);
+    opacity:0;pointer-events:none;transition:opacity .12s ease .25s;z-index:5;
+  }
+  body.pos-bottom .tile::after{bottom:calc(100% + 10px);left:50%;translate:-50% 0}
+  body.pos-top .tile::after{top:calc(100% + 10px);left:50%;translate:-50% 0}
+  body.pos-left .tile::after{left:calc(100% + 10px);top:50%;translate:0 -50%}
+  .tile:hover::after{opacity:1}
+  body.no-tooltips .tile::after{display:none}
+
+  /* the launcher button at the end of the dock */
+  .tile.launcher-btn .icon{
+    background:transparent;border:1px dashed var(--border-strong);color:var(--text-dim);
+  }
+  .tile.launcher-btn:hover .icon{border-style:solid;border-color:var(--accent);color:var(--accent);background:var(--chip-bg)}
+  .tile.launcher-btn svg{width:18px;height:18px;stroke:currentColor}
+
+  .tile.trash .icon{background:transparent;border:1px dashed var(--border-strong);color:var(--text-dim)}
+  .tile.trash:hover .icon{border-style:solid;color:var(--text)}
+  .tile.trash svg{width:17px;height:17px;stroke:currentColor}
+
+  .bounce{animation:bounce .35s cubic-bezier(.3,1.6,.4,1)}
+  @keyframes bounce{0%{transform:translateY(0)}35%{transform:translateY(-9px)}70%{transform:translateY(2px)}100%{transform:translateY(0)}}
+  body.pos-left .bounce{animation-name:bounce-x}
+  @keyframes bounce-x{0%{transform:translateX(0)}35%{transform:translateX(9px)}70%{transform:translateX(-2px)}100%{transform:translateX(0)}}
+
+  /* ================= MINI LAUNCHER ================= */
+  .launcher-panel{
+    position:fixed;z-index:55;width:400px;max-width:92vw;
+    background:var(--glass);
+    backdrop-filter:blur(32px) saturate(150%);-webkit-backdrop-filter:blur(32px) saturate(150%);
+    border:1px solid var(--hairline);border-radius:16px;box-shadow:var(--shadow);
+    overflow:hidden;display:none;
+    animation:arrive .14s cubic-bezier(.2,.8,.3,1);
+  }
+  @keyframes arrive{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+  .launcher-panel.open{display:block}
+  body.pos-bottom .launcher-panel{bottom:92px;left:50%;translate:-50% 0}
+  body.pos-top .launcher-panel{top:92px;left:50%;translate:-50% 0}
+  body.pos-left .launcher-panel{left:92px;top:50%;translate:0 -50%}
+
+  .lp-field{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--border-faint)}
+  .lp-field svg{width:17px;height:17px;stroke:var(--text-dim);flex-shrink:0}
+  .lp-field input{flex:1;font:inherit;font-size:15px;color:var(--text);background:transparent;border:0;outline:0;caret-color:var(--accent)}
+  .lp-field input::placeholder{color:var(--text-faint)}
+  .lp-list{max-height:264px;overflow-y:auto;padding:8px 10px}
+  .lp-row{
+    display:flex;align-items:center;gap:12px;padding:8px 10px;margin:1px -4px;
+    border-radius:10px;cursor:pointer;border:1px solid transparent;position:relative;
+  }
+  .lp-row:hover,.lp-row.sel{background:var(--row-hover)}
+  .lp-row.sel::after{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;background:var(--accent);border-radius:0 3px 3px 0}
+  .lp-row .icon{width:30px;height:30px;font-size:13px;border-radius:30%}
+  .lp-row .nm{font-size:13.5px;font-weight:500}
+  .lp-row .ds{font-size:11.5px;color:var(--text-dim)}
+  .lp-empty{padding:22px;text-align:center;color:var(--text-faint);font-size:13px}
+  .lp-foot{padding:10px 18px;border-top:1px solid var(--border-faint);font-size:11.5px;color:var(--text-faint)}
+
+  .caption{
+    position:fixed;bottom:88px;left:50%;translate:-50% 0;z-index:40;
+    font-size:12px;color:var(--text-faint);text-align:center;line-height:1.5;max-width:60ch;pointer-events:none;
+  }
+  body.pos-top .caption{bottom:14px}
+  body.pos-left .caption{left:110px;bottom:14px;translate:0 0;text-align:left}
+
+  kbd{
+    font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;
+    color:var(--text);background:var(--chip-bg);border:1px solid var(--hairline);
+    border-radius:5px;padding:2px 5px;
+  }
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="pos-bottom">
+<div class="wallpaper"></div>
+
+<div class="controls">
+  <span class="group-label">Position</span>
+  <div class="seg" id="posSeg">
+    <button data-pos="pos-bottom" aria-pressed="true">Bottom</button>
+    <button data-pos="pos-left" aria-pressed="false">Left</button>
+    <button data-pos="pos-top" aria-pressed="false">Top</button>
+  </div>
+  <span class="group-label">Magnify</span>
+  <div class="seg" id="magSeg">
+    <button data-mag="on" aria-pressed="false">On</button>
+    <button data-mag="off" aria-pressed="true">Off</button>
+  </div>
+  <span class="group-label">Running</span>
+  <div class="seg" id="indSeg">
+    <button data-ind="show" aria-pressed="true">Dots</button>
+    <button data-ind="hide" aria-pressed="false">None</button>
+  </div>
+  <div class="toast" id="toast">Super + / opens the launcher</div>
+  <button id="themeBtn">◐ Light</button>
+</div>
+
+<p class="caption">Firefox holds the focus (accent dash), Foot runs quietly (neutral dot), Neovim is minimised (hollow ring). Click the launcher tile at the end — it opens a working launcher that shares the dock's apps.</p>
+
+<nav class="dock" id="dock" aria-label="Dock"></nav>
+
+<section class="launcher-panel" id="lp" aria-label="Launcher">
+  <div class="lp-field">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+    <input id="lpQ" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search programs">
+  </div>
+  <div class="lp-list" id="lpList"></div>
+  <div class="lp-foot"><kbd>↵</kbd> opens &nbsp;·&nbsp; <kbd>↑</kbd><kbd>↓</kbd> chooses &nbsp;·&nbsp; <kbd>Esc</kbd> puts it away</div>
+</section>
+
+<script>
+  const APPS=[
+    {id:'firefox',name:'Firefox ESR',desc:'Browse the World Wide Web',pinned:true,c1:'#ff9432',c2:'#e8590c',fg:'#fff',m:'f'},
+    {id:'alacritty',name:'Alacritty',desc:'Terminal emulator',pinned:true,c1:'#1b1b1b',c2:'#000',fg:'#ff7138',m:'A'},
+    {id:'foot',name:'Foot',desc:'The Wayland terminal',pinned:true,c1:'#2b3a6b',c2:'#141c38',fg:'#e6eaf5',m:'>_'},
+    {id:'neovim',name:'Neovim',desc:'Edit text files',pinned:true,c1:'#12331a',c2:'#0a1b10',fg:'#a3e635',m:'N'},
+    {id:'obsidian',name:'Obsidian',desc:'Notes and knowledge base',pinned:true,c1:'#7c3aed',c2:'#4c1d95',fg:'#e9d5ff',m:'O'},
+    {id:'vim',name:'Vim',desc:'Edit text files',pinned:true,c1:'#0c1226',c2:'#000',fg:'#a3e635',m:'V'},
+    {id:'ghostty',name:'Ghostty',desc:'Terminal emulator',pinned:false,c1:'#7c8cf8',c2:'#6d4aff',fg:'#fff',m:'G'},
+  ];
+  // window state: focused > minimized > running
+  const wins={firefox:'focused',foot:'running',neovim:'minimized',ghostty:'running'};
+  const $=id=>document.getElementById(id);
+  const dock=$('dock'),toast=$('toast');
+
+  function iconHTML(a){return `<div class="icon-wrap"><div class="icon" style="background:linear-gradient(135deg,${a.c1},${a.c2});color:${a.fg}">${a.m}</div></div>`;}
+
+  function renderDock(){
+    const pinned=APPS.filter(a=>a.pinned);
+    const stray=APPS.filter(a=>!a.pinned&&wins[a.id]);
+    let h=pinned.map(tileHTML).join('');
+    if(stray.length) h+='<span class="divider"></span>'+stray.map(tileHTML).join('');
+    h+='<span class="divider"></span>'
+      +`<button class="tile launcher-btn" data-app="__launcher" data-name="The launcher — ${'\u2318'} or Super + /">
+          <div class="icon-wrap"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div></div>
+          <span class="ind"></span>
+        </button>`
+      +`<button class="tile trash" data-app="__trash" data-name="The wastebasket">
+          <div class="icon-wrap"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div></div>
+          <span class="ind"></span>
+        </button>`;
+    dock.innerHTML=h;
+    dock.querySelectorAll('.tile').forEach(t=>t.addEventListener('click',()=>onTile(t)));
+  }
+  function tileHTML(a){
+    const w=wins[a.id];
+    return `<button class="tile ${w||''}" data-app="${a.id}" data-name="${a.name}">
+      ${iconHTML(a)}<span class="ind"></span></button>`;
+  }
+
+  let toastTimer=null;
+  function say(msg,good){
+    toast.textContent=msg;toast.classList.toggle('good',!!good);
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>{toast.textContent='Super + / opens the launcher';toast.classList.remove('good');},2200);
+  }
+
+  function onTile(t){
+    const id=t.dataset.app;
+    if(id==='__launcher'){openLP();return;}
+    if(id==='__trash'){say('The wastebasket is empty.',false);return;}
+    const a=APPS.find(x=>x.id===id);
+    const wrap=t.querySelector('.icon-wrap');
+    wrap.classList.remove('bounce');wrap.offsetHeight;wrap.classList.add('bounce');
+    if(!wins[id]){
+      wins[id]='focused';focusWin(id);
+      say(`Opening ${a.name}…`,true);
+    }else if(wins[id]==='focused'){
+      wins[id]='minimized';say(`${a.name} minimised to the dock`,false);
+    }else{
+      focusWin(id);say(`${a.name} comes to the front`,true);
+    }
+    renderDock();
+    const nt=dock.querySelector(`[data-app="${id}"] .icon-wrap`);
+    if(nt){nt.classList.add('bounce');}
+  }
+  function focusWin(id){for(const k in wins) if(wins[k]==='focused') wins[k]='running'; wins[id]='focused';}
+
+  // ---------------- magnification ----------------
+  let magOn=false;
+  dock.addEventListener('mousemove',e=>{
+    if(!magOn) return;
+    dock.querySelectorAll('.tile').forEach(t=>{
+      const r=t.getBoundingClientRect();
+      const d=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2));
+      const s=Math.max(0,1-d/130);
+      t.style.transform=`scale(${1+0.32*s*s})`;
+    });
+  });
+  dock.addEventListener('mouseleave',()=>{
+    dock.querySelectorAll('.tile').forEach(t=>t.style.transform='');
+  });
+
+  // ---------------- mini launcher ----------------
+  const lp=$('lp'),lpQ=$('lpQ'),lpList=$('lpList');
+  let lpSel=0,lpItems=[];
+  function openLP(){lp.classList.add('open');lpQ.value='';lpRender();setTimeout(()=>lpQ.focus(),30);}
+  function closeLP(){lp.classList.remove('open');}
+  function lpResults(q){
+    q=q.toLowerCase().trim();
+    if(!q) return APPS;
+    return APPS.filter(a=>(a.name+' '+a.desc).toLowerCase().includes(q));
+  }
+  function lpRender(){
+    const res=lpResults(lpQ.value);
+    lpItems=res;
+    if(lpSel>=res.length) lpSel=Math.max(0,res.length-1);
+    lpList.innerHTML=res.length
+      ?res.map((a,i)=>`<div class="lp-row ${i===lpSel?'sel':''}" data-i="${i}">
+          <div class="icon" style="background:linear-gradient(135deg,${a.c1},${a.c2});color:${a.fg}">${a.m}</div>
+          <div><div class="nm">${a.name}${wins[a.id]?' <span style="color:var(--text-faint);font-weight:400">· running</span>':''}</div>
+          <div class="ds">${a.desc}</div></div></div>`).join('')
+      :'<div class="lp-empty">Nothing matches</div>';
+  }
+  lpQ.addEventListener('input',()=>{lpSel=0;lpRender();});
+  lpList.addEventListener('mouseover',e=>{
+    const r=e.target.closest('.lp-row');if(!r)return;
+    lpSel=+r.dataset.i;lpList.querySelectorAll('.lp-row').forEach(x=>x.classList.toggle('sel',+x.dataset.i===lpSel));
+  });
+  lpList.addEventListener('click',e=>{
+    const r=e.target.closest('.lp-row');if(!r)return;
+    launch(+r.dataset.i);
+  });
+  function launch(i){
+    const a=lpItems[i];if(!a)return;
+    if(!wins[a.id]){wins[a.id]='running';renderDock();}
+    say(`Opening ${a.name}…`,true);
+    closeLP();
+    const nt=dock.querySelector(`[data-app="${a.id}"] .icon-wrap`);
+    if(nt)nt.classList.add('bounce');
+  }
+  lpQ.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){e.preventDefault();if(lpItems.length){lpSel=(lpSel+1)%lpItems.length;lpRender();}}
+    else if(e.key==='ArrowUp'){e.preventDefault();if(lpItems.length){lpSel=(lpSel-1+lpItems.length)%lpItems.length;lpRender();}}
+    else if(e.key==='Enter'){e.preventDefault();launch(lpSel);}
+    else if(e.key==='Escape'){e.preventDefault();closeLP();}
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&lp.classList.contains('open'))closeLP();
+  });
+
+  // ---------------- settings ----------------
+  function segWire(segId,fn){
+    const seg=$(segId);
+    seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+      seg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+      fn(b);
+    }));
+  }
+  segWire('posSeg',b=>{
+    document.body.classList.remove('pos-bottom','pos-left','pos-top');
+    document.body.classList.add(b.dataset.pos);
+    lp.classList.remove('open');
+  });
+  segWire('magSeg',b=>{magOn=b.dataset.mag==='on';dock.querySelectorAll('.tile').forEach(t=>t.style.transform='');});
+  segWire('indSeg',b=>{
+    document.body.classList.toggle('no-indicators',b.dataset.ind==='hide');
+  });
+  $('themeBtn').addEventListener('click',()=>{
+    document.body.classList.toggle('light');
+    $('themeBtn').textContent=document.body.classList.contains('light')?'◑ Dark':'◐ Light';
+  });
+
+  renderDock();
+</script>
+</body>
+</html>
