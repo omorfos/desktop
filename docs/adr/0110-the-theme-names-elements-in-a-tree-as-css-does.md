@@ -462,3 +462,47 @@ states, more than 4,096 looks, fails to build instead.
 Where a part is laid out once and drawn in its states, it is laid out as
 it is tallest in any of them: a place in the switcher by its title, and a
 mode's button by its key, which is in the button's states now.
+
+## Addendum, 2 December 2026: inheritance and a dialog for each, step 3
+
+Settled with the maintainer on 2 December 2026, as the third step was
+planned (#305).
+
+**`::backdrop` inherits from its element.** The record said above that
+it inherits nothing, as in CSS. That is out of date: since 2024 CSS has a
+backdrop inherit from the element it is behind, as Chrome 122, Firefox
+120 and Safari 17.4 do. So
+`launcher { color: … }` reaches `launcher::backdrop`, as it reaches what
+is in the launcher; and `::selection`, an element of its own in this
+step, inherits from the field it is chosen in.
+
+**Each program that draws a dialog draws its own.** The compositor's own
+questions, and the portals', keep `dialog.question`. The boxes that ask
+for a password, `omorfos-ask` and the pinentry, are `dialog.password`,
+with their `detail`, `button`, `input` and `input::selection`. The lock
+screen is `lock`, its ground, with `lock > dialog` in it, and that
+dialog's `button`, `input` and `input::selection`; and its clock is
+`lock > clock`, no longer the panel's. The welcome card's buttons are
+`dialog.welcome > button`. A notification's buttons are its own,
+`notification > button`. Until a theme says otherwise, each looks as
+`dialog.question`'s does today, through rules of the built-in theme that
+list them beside it; unifying them as `dialog > button` is the fourth
+step's.
+
+**`dialog.question > input` goes**, with its `::selection`: what drew it
+draws its own. Naming it is an error that says what to write instead,
+`dialog.password > input` or `lock > dialog > input`, and the commit that
+takes it away is marked breaking (ADR 73).
+
+**What narrows a selector is breaking too.** A commit that moves what a
+program draws from `dialog.question` to an element of its own takes no
+line from `promised.txt`, but a theme that styled that program through
+`dialog.question` no longer reaches it. Such a commit is marked breaking
+as well, with a `BREAKING CHANGE` footer saying what to write instead.
+
+**The record of the built-in looks is kept in two hashes a line**, before
+anything changes: one of the box, and one of the colour and the font,
+over every state a part can be in, what is pressed and a window that
+fills the screen among them, which it left out. Inheritance changes
+colours and fonts and nothing of a box, so the record then shows which,
+part by part.
