@@ -12,6 +12,7 @@
 //! carries: keys in, pictures out, a request back.
 
 mod apps;
+mod blossom;
 mod client;
 mod kept;
 mod pasting;

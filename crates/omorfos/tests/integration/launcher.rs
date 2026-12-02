@@ -963,25 +963,30 @@ fn the_pointer_moving_over_the_launcher_offers_the_modes_over_it_and_a_click_goe
         settle_at(session, &mut launcher, at(20));
         session.draw().at(button.0, button.1) != before
     });
+    // Risen to their place by 300 ms, the second out 70 ms after the
+    // first (ADR 123).
+    settle_at(&mut session, &mut launcher, at(300));
+    assert_eq!(launcher.deadline(), None, "at rest");
     // The launcher no taller for them: its foot as with nothing typed.
     // They stay while the pointer crosses to them, and go 300 ms after it
-    // leaves both.
+    // leaves both, the second, every program's, first.
     motion(&mut session, (2, 2));
-    settle_at(&mut session, &mut launcher, at(100));
+    settle_at(&mut session, &mut launcher, at(400));
     assert_ne!(session.draw().at(button.0, button.1), before, "still there");
-    assert_eq!(launcher.deadline(), Some(at(400)));
+    assert_eq!(launcher.deadline(), Some(at(700)));
     session.eventually(|session| {
-        settle_at(session, &mut launcher, at(400));
+        settle_at(session, &mut launcher, at(700));
         session.draw().at(button.0, button.1) == before
     });
-    // Back over the launcher, moving, and onto the button: a click there
-    // goes to every program, keeping what is typed.
+    // Back over the launcher, moving, and onto the button once it has
+    // risen: a click there goes to every program, keeping what is typed.
     motion(&mut session, (x, y));
     motion(&mut session, (x + 6, y));
-    settle_at(&mut session, &mut launcher, at(500));
+    settle_at(&mut session, &mut launcher, at(800));
+    settle_at(&mut session, &mut launcher, at(1100));
     press(&mut session, F);
     motion(&mut session, button);
-    settle_at(&mut session, &mut launcher, at(510));
+    settle_at(&mut session, &mut launcher, at(1110));
     for pressed in [true, false] {
         let click = Input::Button {
             button: LEFT,
@@ -989,7 +994,7 @@ fn the_pointer_moving_over_the_launcher_offers_the_modes_over_it_and_a_click_goe
         };
         session.compositor_mut().input(click, 0);
     }
-    settle_at(&mut session, &mut launcher, at(520));
+    settle_at(&mut session, &mut launcher, at(1120));
     // Every program whose name has an f, one of them lit by Down, which
     // Enter starts.
     press(&mut session, key::DOWN);
@@ -1066,8 +1071,9 @@ fn a_press_between_the_modes_and_the_launcher_closes_it() {
     let (button, _) = modes_place((WIDTH, HEIGHT));
     let before = session.draw().at(button.0, button.1);
     press(&mut session, UP);
+    // Once they have risen to their place.
     session.eventually(|session| {
-        settle(session, &mut launcher);
+        settle_at(session, &mut launcher, Duration::from_secs(1));
         session.draw().at(button.0, button.1) != before
     });
     // In the room of 8 between them and the launcher's top.
@@ -1099,6 +1105,123 @@ fn glasses(css: &str) -> Vec<(i32, i32, i32, i32)> {
         .map(|place| place.area())
         .map(|(x, y, wide, tall)| (left + x, over + y, wide.cast_signed(), tall.cast_signed()))
         .collect()
+}
+
+/// A theme with the modes' glass solid green and nothing round it, and the
+/// launcher moving, as the built-in theme has it.
+const GREEN_MODES: &str = "launcher { transition: 180ms ease-out; }\n\
+                           launcher > modes { background: #00ff00; border: none; \
+                           box-shadow: none; backdrop-filter: none; }\n\
+                           launcher > modes > button { background: transparent; \
+                           border: none; padding: 6px 12px; }\n";
+
+/// How far down the screen the green of each mode's glass begins, across
+/// the middle of it, if it is drawn, left to right.
+fn green_tops(session: &mut Session) -> Vec<Option<i32>> {
+    let picture = session.draw();
+    let glasses = glasses(GREEN_MODES).into_iter();
+    glasses
+        .map(|(left, _, wide, _)| {
+            (0..HEIGHT).find(|y| picture.at(left + wide / 2, *y) == 0xff00_ff00)
+        })
+        .collect()
+}
+
+#[test]
+fn the_modes_come_out_one_by_one_rising_and_fold_back_by_the_launchers_clock() {
+    let mut session = Session::with_config(&[("theme.css", GREEN_MODES)]);
+    let mut launcher = launcher(&mut session);
+    let at = Duration::from_millis;
+    settle_at(&mut session, &mut launcher, at(0));
+    session.advance(Duration::from_secs(1));
+    let (_, rest, _, _) = glasses(GREEN_MODES)[0];
+    // Up from the field at 1000: the first, read from the left, out at
+    // once 8 under its place, the second not yet (ADR 123).
+    press(&mut session, UP);
+    settle_at(&mut session, &mut launcher, at(1000));
+    assert_eq!(green_tops(&mut session), [Some(rest + 8), None]);
+    assert_eq!(launcher.deadline(), Some(at(1016)), "a frame at a time");
+    // The second 70 ms on, 8 under its place, the first on its way up.
+    settle_at(&mut session, &mut launcher, at(1070));
+    let tops = green_tops(&mut session);
+    assert_eq!(tops[1], Some(rest + 8), "the second out");
+    // The first easing out, more than half way up by half its time.
+    settle_at(&mut session, &mut launcher, at(1090));
+    let half = green_tops(&mut session)[0].unwrap();
+    assert!((rest..rest + 4).contains(&half), "{half} from {rest}");
+    // Both in their place by 250 ms, with nothing more to do for them:
+    // what is waited for next is the cursor's blink, half a second after
+    // Up.
+    settle_at(&mut session, &mut launcher, at(1250));
+    assert_eq!(green_tops(&mut session), [Some(rest), Some(rest)]);
+    assert_eq!(launcher.deadline(), Some(at(1500)));
+    // Nothing between the two: what is behind them.
+    let (first, _, first_wide, _) = glasses(GREEN_MODES)[0];
+    let (left, top, _, tall) = glasses(GREEN_MODES)[1];
+    let gap = first + first_wide + 4;
+    assert_eq!(gap + 4, left, "8 apart");
+    assert_ne!(session.draw().at(gap, top + tall / 2), 0xff00_ff00);
+    // Escape back to the field: they fold back, the last out let go
+    // first, the other 40 ms on, and nothing is left.
+    press(&mut session, key::ESCAPE);
+    settle_at(&mut session, &mut launcher, at(1300));
+    assert_eq!(green_tops(&mut session), [Some(rest), None]);
+    assert_eq!(launcher.deadline(), Some(at(1340)), "the next let go");
+    settle_at(&mut session, &mut launcher, at(1340));
+    assert_eq!(green_tops(&mut session), [None, None], "every one gone");
+    assert_ne!(launcher.deadline(), Some(at(1356)), "no frames for them");
+    // Shown again while they fold back, they come out anew.
+    press(&mut session, UP);
+    settle_at(&mut session, &mut launcher, at(1500));
+    press(&mut session, key::ESCAPE);
+    settle_at(&mut session, &mut launcher, at(1510));
+    assert_eq!(green_tops(&mut session)[1], None, "folding");
+    press(&mut session, UP);
+    settle_at(&mut session, &mut launcher, at(1520));
+    assert_eq!(green_tops(&mut session), [Some(rest + 8), None]);
+}
+
+#[test]
+fn with_reduce_motion_the_modes_come_out_at_once_in_their_place() {
+    let mut session = Session::with_config(&[
+        ("theme.css", GREEN_MODES),
+        ("config.yaml", "appearance: { reduce_motion: true }\n"),
+    ]);
+    let mut launcher = launcher(&mut session);
+    let at = Duration::from_millis;
+    settle_at(&mut session, &mut launcher, at(0));
+    session.advance(Duration::from_secs(1));
+    let (_, rest, _, _) = glasses(GREEN_MODES)[0];
+    press(&mut session, UP);
+    settle_at(&mut session, &mut launcher, at(1000));
+    let (_, second, _, _) = glasses(GREEN_MODES)[1];
+    let tops = green_tops(&mut session);
+    assert_eq!(tops, [Some(rest), Some(second)], "every one in its place");
+    assert_eq!(launcher.deadline(), None, "nothing to move");
+    // And all go at once, in place.
+    press(&mut session, key::ESCAPE);
+    settle_at(&mut session, &mut launcher, at(1100));
+    assert_eq!(green_tops(&mut session), [None, None], "every one gone");
+    assert_eq!(launcher.deadline(), None, "nothing to wait for");
+}
+
+#[test]
+fn a_press_where_a_mode_is_folding_back_falls_behind_it_and_closes_the_launcher() {
+    let mut session = Session::with_config(&[("theme.css", GREEN_MODES)]);
+    let mut launcher = launcher(&mut session);
+    let at = Duration::from_millis;
+    settle_at(&mut session, &mut launcher, at(0));
+    session.advance(Duration::from_secs(1));
+    press(&mut session, UP);
+    settle_at(&mut session, &mut launcher, at(1000));
+    settle_at(&mut session, &mut launcher, at(1300));
+    // Folding back, the first still there for 40 ms, and a press on it.
+    press(&mut session, key::ESCAPE);
+    settle_at(&mut session, &mut launcher, at(1310));
+    let (left, top, wide, tall) = glasses(GREEN_MODES)[0];
+    assert_eq!(green_tops(&mut session)[0], Some(top), "still there");
+    click(&mut session, left + wide / 2, top + tall / 2);
+    assert!(settle(&mut session, &mut launcher), "closed");
 }
 
 #[test]

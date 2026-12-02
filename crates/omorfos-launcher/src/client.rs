@@ -19,7 +19,7 @@ use omorfos_shell::sheet::Sheet;
 use omorfos_shell::typing::{Key as Typed, Typing};
 use omorfos_shell::whole;
 use omorfos_ui::field::{Edit, Way};
-use omorfos_ui::{Blink, Canvas, Glide, Motion, Scale, Text};
+use omorfos_ui::{Area, Blink, Canvas, Glide, Motion, Scale, Text};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use wayland_client::backend::ReadEventsGuard;
 use wayland_client::protocol::{
@@ -33,6 +33,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
+use crate::blossom::{Blossom, Fold};
 use crate::kept;
 use crate::pasting::{self, Pasting};
 use crate::{App, Icons, Key, ModeGlass, Numbers, Outcome, Picker, View};
@@ -275,14 +276,27 @@ impl Launcher {
             .then(|| now.saturating_add(Motion::FRAME));
         // The modes going, once the pointer has had its time to cross.
         let lingers = self.shell.leaving.map(|left| left.saturating_add(LINGERS));
+        // The modes coming out, a frame at a time.
+        let modes = self.shell.modes.as_ref();
+        let blooms = modes.filter(|modes| modes.moving(now));
+        let blooms = blooms.map(|_| now.saturating_add(Motion::FRAME));
+        // And folding back, one let go at a time.
+        let folds = modes.and_then(|modes| modes.next_to_go(now));
         held.into_iter()
             .chain(drawn)
             .chain(blinks)
             .chain(glides)
             .chain(lingers)
+            .chain(blooms)
+            .chain(folds)
             .min()
     }
 }
+
+/// Whether the modes are read from the left, and so come out from the left
+/// and fold back from the right: in every language the desktop speaks so
+/// far. Read from the right, they would come from the right (ADR 123).
+const FROM_THE_LEFT: bool = true;
 
 /// How long the launcher takes to glide from one size to the next.
 const GLIDES: Duration = Duration::from_millis(200);
@@ -515,62 +529,133 @@ enum Which {
 }
 
 impl Modes {
-    /// Takes every surface down.
+    /// Takes every surface down at once.
     fn destroy(self) {
-        for glass in self.each {
-            glass.layer.destroy();
-            glass.sheet.destroy();
-        }
+        self.each.into_iter().for_each(Glass::destroy);
     }
 
-    /// Puts each mode where it stands, drawn with `paint`, once the
-    /// compositor has said every one may be drawn on.
+    /// Whether any mode is yet to come out, or still rising, at `now`,
+    /// while they are not going.
+    fn moving(&self, now: Duration) -> bool {
+        let coming = self.blossom.filter(|_| self.going.is_none());
+        coming.is_some_and(|blossom| blossom.moving(self.count, now))
+    }
+
+    /// Whether a mode that is out at `now` is not where it is to be, while
+    /// they are not going.
+    fn due(&self, now: Duration) -> bool {
+        let coming = self.blossom.filter(|_| self.going.is_none());
+        coming.is_some_and(|blossom| {
+            let row = (blossom, self.at, self.count);
+            let out = blossom.out(self.count, now);
+            let mut each = self.each.iter().filter(|glass| out.contains(&glass.place));
+            each.any(|glass| Some(spot(row, (glass.place, glass.mode.area()), now)) != glass.put)
+        })
+    }
+
+    /// When the next of them is let go as they fold back, if they are going
+    /// and one still stands.
+    fn next_to_go(&self, now: Duration) -> Option<Duration> {
+        self.going.and_then(|fold| fold.next(self.count, now))
+    }
+
+    /// Lets go of each that no longer stands at `now` as they fold back, for
+    /// the compositor to fade it out. Says whether none stands.
+    fn let_go(&mut self, now: Duration) -> bool {
+        if let Some(fold) = self.going {
+            let standing = fold.standing(self.count, now);
+            let gone = self
+                .each
+                .extract_if(.., |glass| !standing.contains(&glass.place));
+            gone.for_each(Glass::destroy);
+        }
+        self.each.is_empty()
+    }
+
+    /// Puts each mode that is out where it is to be at `now`, drawing
+    /// with `paint` one drawn for the first time, or every one if `again`.
     fn place(
         &mut self,
+        (now, again): (Duration, bool),
         paint: &mut dyn FnMut(&ModeGlass) -> Canvas,
         shm: &wl_shm::WlShm,
         handle: &QueueHandle<Shell>,
     ) -> io::Result<()> {
-        if !self.out {
+        // Nothing is out until they have begun to come.
+        let Some(blossom) = self.blossom else {
             return Ok(());
-        }
-        let (left, top) = self.at;
+        };
         let mut put = Ok(());
-        for glass in &mut self.each {
-            let (across, _, wide, tall) = glass.mode.area();
-            let spot = (left.saturating_add_signed(across), top);
-            if glass.put != Some(spot) {
+        let row = (blossom, self.at, self.count);
+        let out = blossom.out(self.count, now);
+        for glass in self
+            .each
+            .iter_mut()
+            .filter(|glass| out.contains(&glass.place))
+        {
+            let (left, top) = spot(row, (glass.place, glass.mode.area()), now);
+            let spot = Some((left, top));
+            if glass.put != spot {
                 glass
                     .layer
-                    .set_margin(top.cast_signed(), 0, 0, spot.0.cast_signed());
+                    .set_margin(top.cast_signed(), 0, 0, left.cast_signed());
             }
-            let canvas = paint(&glass.mode);
-            let shown = glass.sheet.put(shm, &canvas, (wide, tall), handle);
-            // Put up only once its picture is, as the error goes on up.
-            glass.put = shown.is_ok().then_some(spot);
-            put = put.and(shown);
+            let (_, _, wide, tall) = glass.mode.area();
+            if again || glass.put.is_none() {
+                let canvas = paint(&glass.mode);
+                let shown = glass.sheet.put(shm, &canvas, (wide, tall), handle);
+                // Put up only once its picture is: one that could not be is
+                // drawn again with the next, as the error goes on up.
+                glass.put = shown.is_ok().then_some((left, top));
+                put = put.and(shown);
+            } else {
+                // The same picture, where it has got to. One already in its
+                // place while another is still on its way is committed as it
+                // is, which costs the compositor next to nothing.
+                glass.sheet.surface().commit();
+                glass.put = spot;
+            }
         }
         put
     }
 }
 
-/// The modes, each on a surface of its own over the launcher's box (ADR
-/// 123).
+/// Where the mode `place` in a row of modes, whose glass is `area` in it,
+/// is to be put on the screen at `now`, its left and its top, once it is
+/// out: of `count` modes coming out as `blossom` has them, the row standing
+/// `at` once they are all out.
+fn spot(
+    (blossom, at, count): (Blossom, (u32, u32), usize),
+    (place, area): (usize, Area),
+    now: Duration,
+) -> (u32, u32) {
+    let down = blossom.at(place, count, now);
+    let (left, top) = at;
+    (left.saturating_add_signed(area.0), top.saturating_add(down))
+}
+
+/// The modes, each on a surface of its own over the launcher's box, and
+/// how they come out and fold back (ADR 123).
 struct Modes {
+    /// Each that still stands, and how many there were.
     each: Vec<Glass>,
-    /// Where the row of them stands: its left across the screen and its
-    /// top down it.
+    count: usize,
+    /// Where the row of them stands once they are all out: its left across
+    /// the screen and its top down it.
     at: (u32, u32),
     /// How many pixels the screen has to a unit, as the box is drawn.
     scale: Scale,
-    /// Whether the compositor has said every one may be drawn on: until
-    /// then none is put up, so that they come together.
-    out: bool,
+    /// When they began to come out, once the compositor had said each may
+    /// be drawn on; and when they began to fold back, once they are going.
+    blossom: Option<Blossom>,
+    going: Option<Fold>,
 }
 
 /// A mode's own surface, its glass.
 struct Glass {
-    /// The mode on it, and where it is in the row of modes, and how large.
+    /// Its place in the row of modes, from the left; the mode on it, and
+    /// where it is in the row, and how large.
+    place: usize,
     mode: ModeGlass,
     sheet: Sheet,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
@@ -578,6 +663,14 @@ struct Glass {
     put: Option<(u32, u32)>,
     /// Whether the compositor has said it may be drawn on.
     ready: bool,
+}
+
+impl Glass {
+    /// Takes the surface down, for the compositor to fade it out.
+    fn destroy(self) {
+        self.layer.destroy();
+        self.sheet.destroy();
+    }
 }
 
 /// The surface behind the launcher's box, as large as the screen.
@@ -1000,8 +1093,16 @@ impl Shell {
     /// Puts the launcher on the screen if it is not there, and draws it if
     /// it no longer shows what it should.
     fn show(&mut self, handle: &QueueHandle<Self>) -> io::Result<()> {
-        if !std::mem::take(&mut self.stale) {
-            return Ok(());
+        // The modes coming out are put where they have got to, and nothing
+        // else drawn again for them.
+        let changed = std::mem::take(&mut self.stale);
+        let due = self.modes.as_ref().is_some_and(|modes| modes.due(self.now));
+        if !changed {
+            self.fold_back(self.now);
+            return match (due, self.shm.as_ref()) {
+                (true, Some(shm)) => self.rise(&shm.clone(), handle),
+                _ => Ok(()),
+            };
         }
         let globals = self.compositor.as_ref().zip(self.shm.as_ref());
         let globals = globals.zip(self.layers.as_ref());
@@ -1101,17 +1202,64 @@ impl Shell {
         drawn.and(self.show_modes(globals, (top, across, scale), handle))
     }
 
-    /// Puts the modes where they stand, drawing every one, with what is
-    /// shared with the compositor through `shm`.
-    fn place_modes(&mut self, shm: &wl_shm::WlShm, handle: &QueueHandle<Self>) -> io::Result<()> {
+    /// Puts the modes that are out where they have risen to by now, drawing
+    /// any that has only now come out, with what is shared with the
+    /// compositor through `shm`.
+    fn rise(&mut self, shm: &wl_shm::WlShm, handle: &QueueHandle<Self>) -> io::Result<()> {
+        self.place_modes((self.now, false), shm, handle)
+    }
+
+    /// Puts the modes that are out where they are to be at `now`, drawing
+    /// any that has only now come out, or every one if `again`.
+    fn place_modes(
+        &mut self,
+        (now, again): (Duration, bool),
+        shm: &wl_shm::WlShm,
+        handle: &QueueHandle<Self>,
+    ) -> io::Result<()> {
         let (picker, theme) = (&self.picker, &self.theme);
         let (text, icons) = (&mut self.text, &mut self.icons);
         let placed = self.modes.iter_mut().map(|modes| {
             let look = (theme, modes.scale);
             let mut paint = |mode: &ModeGlass| picker.paint_mode(mode, text, look, icons);
-            modes.place(&mut paint, shm, handle)
+            modes.place((now, again), &mut paint, shm, handle)
         });
         placed.fold(Ok(()), io::Result::and)
+    }
+
+    /// Begins folding the modes back, if they are up and not going yet:
+    /// each is let go in turn, and takes no pointer meanwhile, so that a
+    /// press where it was falls on what is behind it, as one beside the
+    /// launcher does.
+    fn begin_folding(
+        &mut self,
+        compositor: &wl_compositor::WlCompositor,
+        handle: &QueueHandle<Self>,
+    ) {
+        let now = self.now;
+        let Some(modes) = self.modes.as_mut().filter(|modes| modes.going.is_none()) else {
+            return;
+        };
+        let nowhere = compositor.create_region(handle, ());
+        for glass in &modes.each {
+            glass.sheet.surface().set_input_region(Some(&nowhere));
+            glass.sheet.surface().commit();
+        }
+        nowhere.destroy();
+        // None is moved again. Before any came out, they all go at once;
+        // one not out yet is let go unseen in its turn.
+        let still = Blossom::new(now, false, FROM_THE_LEFT);
+        modes.going = Some(modes.blossom.unwrap_or(still).fold(now));
+        self.on_glass = None;
+    }
+
+    /// Lets go of each mode that no longer stands at `now` as they fold
+    /// back, and of them all once none does.
+    fn fold_back(&mut self, now: Duration) {
+        let gone = self.modes.as_mut().is_some_and(|modes| modes.let_go(now));
+        if gone {
+            self.modes = None;
+        }
     }
 
     /// Puts the modes up over the box, whose top is `top` down a screen
@@ -1129,9 +1277,19 @@ impl Shell {
         // Until the compositor has said which screen the box is on, they
         // wait, so as not to be put on another.
         let (Some((wide, tall)), Some(output)) = (wanted, self.output.as_ref()) else {
-            self.modes.take().into_iter().for_each(Modes::destroy);
+            self.begin_folding(compositor, handle);
+            self.fold_back(self.now);
             return Ok(());
         };
+        // Shown again while they fold back, those still standing go at once,
+        // and they come out anew.
+        let folding = self
+            .modes
+            .as_ref()
+            .is_some_and(|modes| modes.going.is_some());
+        if folding {
+            self.modes.take().into_iter().for_each(Modes::destroy);
+        }
         // Over the box, with the room the theme keeps under them, in the
         // middle across.
         let room = self
@@ -1145,6 +1303,7 @@ impl Shell {
         );
         if self.modes.is_none() {
             let glasses = self.picker.mode_glasses(&self.theme, &mut self.text);
+            let count = glasses.len();
             let made = glasses.into_iter().enumerate().map(|(place, mode)| {
                 let area = mode.area();
                 let surface = compositor.create_surface(handle, ());
@@ -1169,6 +1328,7 @@ impl Shell {
                 let viewport = viewporter.get_viewport(&surface, handle, ());
                 surface.commit();
                 Glass {
+                    place,
                     mode,
                     sheet: Sheet::new(surface, viewport),
                     layer,
@@ -1178,17 +1338,24 @@ impl Shell {
             });
             self.modes = Some(Modes {
                 each: made.collect(),
+                count,
                 at,
                 scale,
-                out: false,
+                blossom: None,
+                going: None,
             });
         }
-        // Once each may be drawn on, they come out, together.
+        let (now, moves) = (self.now, self.moves);
+        // Once each may be drawn on, they begin to come out, together.
         self.modes.iter_mut().for_each(|modes| {
             (modes.at, modes.scale) = (at, scale);
-            modes.out |= modes.each.iter().all(|glass| glass.ready);
+            let ready = modes.each.iter().all(|glass| glass.ready);
+            let began = modes
+                .blossom
+                .or_else(|| ready.then(|| Blossom::new(now, moves, FROM_THE_LEFT)));
+            modes.blossom = began;
         });
-        self.place_modes(shm, handle)
+        self.place_modes((now, true), shm, handle)
     }
 }
 
@@ -1314,10 +1481,8 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, Which> for Shell {
                 .modes
                 .iter_mut()
                 .flat_map(|modes| modes.each.iter_mut());
-            let mode = each
-                .enumerate()
-                .filter(|(place, _)| *which == Which::Mode(*place));
-            mode.for_each(|(_, glass)| glass.ready = true);
+            let mode = each.filter(|glass| *which == Which::Mode(glass.place));
+            mode.for_each(|glass| glass.ready = true);
             shell.stale = true;
             return;
         }

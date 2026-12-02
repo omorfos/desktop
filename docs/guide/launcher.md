@@ -10,10 +10,11 @@ so. Before the field is the mode's sign, a magnifying glass where the
 launcher finds everything and four squares in the grid of every program,
 and in the field while it is empty, the mode's words, Search or Search
 programs. Once the pointer moves over the launcher, whatever is typed,
-the modes are shown over it, each on glass of its own: All, then each mode
+the modes come out of it one by one, from the left, each a button of
+glass of its own rising to its place over it: All, then each mode
 with the digit that goes to it with Super, the one shown filled with the
-accent. They stay
-while the pointer crosses to them, and go a moment after it leaves both.
+accent. They stay while the pointer crosses to them, and a moment after
+it leaves both they fold back, the last out going first.
 A click on one goes to it. The keyboard reaches them too: Up from the
 field shows them with a ring just inside the edge of the mode shown, and
 the line at the
@@ -24,7 +25,9 @@ are not shown, and Up there does nothing. A click between them, as one
 beside the launcher, closes it. It moves as it changes: it grows and shrinks to what it
 lists, and widens to the grid, rather than jumping; the ground of the lit
 row slides from one row to the next; and as the mode changes, the sign
-turns into the next mode's and what that mode shows fades in. None of it
+turns into the next mode's and what that mode shows fades in; and the
+modes rise as they come and fold back as they go, though not when the
+launcher itself closes, which takes them all at once. None of it
 moves where `appearance.reduce_motion` is set, or where the theme gives
 `launcher` no `transition`. A sum's answer, where what is typed is one, is the best
 of all, and the programs follow it. Up

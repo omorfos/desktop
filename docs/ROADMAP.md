@@ -25,6 +25,22 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **The modes coming out of the launcher (#302, ADR 123).** Open the
+  launcher and press Up: All, then Programs 70 ms on, each a button of
+  glass of its own, 8 apart and 8 over the launcher's top, each fading
+  in, growing a little and rising 8 to its place; no bar behind them.
+  The ring is 2 wide just inside the edge of the mode the keyboard is
+  on, in the accent, and on the mode shown, filled with the accent, in
+  the colour written on it. Left and Right move it; Enter goes to the
+  one ringed. Escape, or the pointer away from them for a moment: they
+  fold back, Programs first, All 40 ms on, each fading and shrinking a
+  little, without sinking. Hover a mode: its tint fills its glass. Click
+  Programs: the grid. Click where a mode is folding back, or between the
+  two: the launcher closes. With `appearance.reduce_motion: true` they
+  appear at once in place and go together, only fading. With
+  `launcher > modes > button { font-size: 22pt; }` in `theme.css`,
+  nothing is cut. In both schemes the glass reads as the launcher's.
+
 - **A state of any element further out (#301, ADR 110, step 2).** With
   no `theme.css`, nothing looks other than it did. Then write, in
   `theme.css`, `window:fullscreen titlebar tab { color: red; }`, and tile
@@ -1608,8 +1624,16 @@ the first than on the last.
             foot at the left under a hairline; one look for a key; the
             launcher's top hit larger, its foot's dots and count, and
             Esc pressable at the field's end.
-      - [ ] The modes as buttons of their own coming out of the
-            launcher, tried apart and decided once seen.
+      - [x] The modes as buttons of their own coming out of the
+            launcher (#302): each a button of glass of its own in place
+            of the bar, coming out one by one in reading order, 70 ms
+            apart and the last by 170 ms, rising 8 as they fade in, and
+            folding back the last out first, 40 ms apart; all at once, in
+            place, with `reduce_motion` (ADR 123, the addenda on them).
+      - [ ] The modes sinking 8 as they fold back, as the maintainer
+            asked (ADR 123, the addendum of 2 December): needs the
+            compositor to move a part in its `:state(closing)`, as it
+            grows and fades one now, which the theme cannot say yet.
       - [x] The welcome card a card of the compositor's again, drawn and
             driven as "About" and the card of the keys are, what the three
             draw alike drawn once; and what the review of it found
