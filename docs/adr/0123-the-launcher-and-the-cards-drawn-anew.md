@@ -384,3 +384,81 @@ planned:
   headings stay small and heavy as they are.
 - Enter, and a click on a row, forget what was typed (ADR 122's
   addendum).
+
+## Addendum: the modes as buttons of their own
+
+Decided by the maintainer on 1 December 2026, from "the modes as
+buttons of their own, coming out of the launcher", which the addendum
+before left to be tried apart:
+
+- **The modes come out of the launcher as buttons of their own, and the
+  bar they stood on goes.** Each mode stands on glass of its own, a
+  surface of its own named for `launcher > modes`, as the bar was, so
+  that the compositor gives each its glass, its shadow and its coming
+  and going as it gave the bar, and is not changed for them. They stand
+  in a line, in the middle across, 8 over the launcher's top, where the
+  bar was, 8 apart, as they are from the launcher. Each keeps its sign, its name, its
+  digit and its looks; what the keyboard and the pointer do to them, Up
+  from the field, the 300 ms for the pointer to cross, and a screen with
+  no room for them, are as the decision has them.
+- **They blossom.** They come out one after another from the middle
+  outward, 40 ms apart, the last coming no more than 120 ms after the
+  first, so that more modes come closer together; each fades in and grows
+  from 96% over 180 ms, as anything coming onto the screen does, and
+  rises 8 to its place as it does. They leave all at once, as anything
+  leaving does. With two modes, the two are as near the middle as each
+  other, and come together, rising side by side.
+- **With `reduce_motion`, they appear all at once, in place**: nothing
+  grows or rises, and they only fade, over no more than 120 ms, as
+  everything does with it (ADR 71).
+- **The launcher moves them by its own clock**, as it moves its size and
+  its lit row, drawing again only while one of them is on its way.
+- **A press in the room between two modes closes the launcher**, as a
+  press beside the launcher, between it and the modes, or beside the
+  modes does: there is nothing there, and the pointer crossing it keeps
+  them shown for 300 ms as crossing to the launcher does.
+
+## Addendum: the modes after trying them
+
+Decided by the maintainer on 2 December 2026, after trying the modes as
+the addendum before had them. This takes the place of its "They
+blossom" and of the modes spreading from the middle, which was tried and
+dropped:
+
+- **They come out one by one, in the order they are read**, as a palm
+  opens a finger at a time: from the left, and from the right where a
+  language is read from the right, 70 ms apart, the gaps shrinking with
+  more modes so that the last starts 170 ms after the first at most.
+  Each fades in, grows from 96% and rises 8 over 180 ms, as before; two
+  take about 250 ms, and any number no more than 350. Every language the
+  desktop speaks today is read from the left, and nothing yet says which
+  way one is read: the order is the launcher's to be told once something
+  does.
+- **Each mode's glass is exactly its button**: nothing of the glass round
+  the button, the same curve, the hairline on the button, so that a mode
+  under the pointer, and the mode shown, fill their glass. A button is 32
+  high, over the 24 every target has at least (DESIGN.md).
+- **The ring round the mode the keyboard is on is 2 wide inside its
+  glass's edge**, as the lit row's is, as nothing outside a surface can
+  be drawn on; on the mode shown, filled with the accent, it is in
+  `--on-accent`, the colour written on it, so that it is seen there too,
+  and Up first lands there. Both are held at 3 to 1 by the theme's tests.
+- **They fold back as they go**: the last out is let go first, and each
+  of the others 40 ms after the one read after it, for the compositor to
+  fade each out over 120 ms, ease-in, to 98%, as it does anything that
+  goes; whether they go for Escape, for the keyboard going back to the
+  field, or for the pointer having left them for 300 ms. A glass folding
+  back takes no pointer, so that a press where it was falls on what is
+  behind, as a press beside the launcher does. With `reduce_motion` they
+  are all let go at once, and only fade.
+- **They do not sink as they fold.** The compositor draws a glass's blur
+  and shadow at its own opacity, so the launcher cannot fade one itself
+  without leaving them behind; and once let go, a surface is the
+  compositor's and cannot be moved. Sinking as it fades needs the
+  compositor to move a part in its `:state(closing)`, which is put on the
+  roadmap; sinking first and fading after would make going slower than
+  coming, which DESIGN.md does not have.
+- **They do not fold back when the launcher itself closes**, at Enter, a
+  click outside it or the last Escape: its surfaces all go at once, and
+  the compositor fades them together. Folding them first would hold up
+  what the launcher was closed to open.
