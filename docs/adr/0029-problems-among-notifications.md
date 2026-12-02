@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-10-12
+- Amended by: [ADR 129](0129-quick-settings-and-the-notification-centre.md), for what is wrong while Do not
+  disturb is on, which is shown as at any other time
 
 ## Context
 

@@ -347,6 +347,46 @@ pieces is to do the same, so that the hand learns them once.
   and its foot, the hint with its keys drawn as keys in `--text-dim`,
   and its buttons. Nothing on it is in `--text-faint`.
 
+The parts the bar's popovers are drawn with are to be built so, in
+`omorfos-ui`, before the first program that uses each
+([ADR 129](adr/0129-quick-settings-and-the-notification-centre.md)).
+Each has a part of the theme, named in the test of contrast, and a test
+of its pixels in each state.
+
+- **A switch**, to be built, is a pill, round at its ends, with a round
+  knob in it. Off, its track is the glass under it edged in
+  `--border-strong`, at least 3.8 to 1, and the knob is at the left in
+  `--text-dim`; on, the track is the accent and the knob, at the right,
+  `--on-accent`, and the sign of the row it is in turns the accent as
+  well, so that where the knob is is never the only sign. Off is 3 to 1
+  against the glass, and on 3 to 1 against off. It is named by its row,
+  hit across the whole row, and turned by a press, Space or Enter.
+- **A slider**, to be built, is a track with a round thumb, each at
+  least 3 to 1 against the glass, the part up to the thumb in the
+  accent; its value at the right in JetBrains Mono, "65", and "Muted" in
+  words where it is. The arrows move it a step of 5, Home and End to its
+  ends; it is said as "65 percent". What it sets keeps its own floor:
+  the brightness never goes to nothing.
+- **Chips**, to be built, choose one of a few, as dark, light or auto:
+  a row of pills of 24 at least, the one chosen in the accent with
+  `--on-accent`, the others edged in `--border-strong`. The row is one
+  stop of Tab, walked by the arrows.
+- **A list's row**, to be built, is a button, the whole of it: its sign,
+  its label and a caption under in `--text-dim`, and a column at the
+  right for its state or its figure, in JetBrains Mono where it is a
+  figure. It holds no button of its own. **A row that opens** for its
+  details, as the network joined, opens a sunken box under it, its
+  details as a list's, and what is done with it, as Disconnect, at the
+  box's right. A list of them changes as
+  [a list that changes as it is looked at](#lists-fields-and-cards)
+  does.
+- **A popover's head**, to be built, is its title, at the title's size.
+  On a view opened from another, the back sign stands before the view's
+  own name, in the title's place, the two one button of 24 at least: the
+  list of networks reads "‹ Wi-Fi", and a press on it goes back to
+  Connections. It has no ×: a popover closes by a press elsewhere and by
+  Escape, which goes back a view first.
+
 ## Movement
 
 | What | How long | Curve |

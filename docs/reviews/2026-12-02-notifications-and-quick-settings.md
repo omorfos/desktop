@@ -30,8 +30,10 @@ is, how it was shown, what to change, and the test to write first where
 there is code to test. Nothing was built, run or heard through a screen
 reader, and nothing in the repository was changed by the review. The
 maintainer decided ten questions it raised the same day, among them one
-it did not, what a screen being shared shows of these parts; the
-findings they settle say so.
+it did not, what a screen being shared shows of these parts;
+[ADR 129](../adr/0129-quick-settings-and-the-notification-centre.md), [ADR 130](../adr/0130-wi-fi-connections-of-ones-own.md) and
+[ADR 131](../adr/0131-bluetooth-paired-only-by-the-users-word.md) record them, and the findings they settle say so.
+The calendar's events were put off until a source is chosen.
 
 ## What was asked, and of whom
 
@@ -143,7 +145,8 @@ and on against off at 3 to 1.
 
 ### 4. The microphone's switch promises a permission there is none of
 
-Rank: high. Shown: by reading. Decided by the maintainer the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 129](../adr/0129-quick-settings-and-the-notification-centre.md), the same day.
 
 The mock's microphone row says "Allowed for every program that asks",
 as if a program had to ask. None does. The portal answers Settings,
@@ -164,7 +167,8 @@ its own decision, with a review of security, later.
 
 ### 5. A Bluetooth device would be paired by a click, with no code compared
 
-Rank: high. Shown: by reading. Decided by the maintainer the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 131](../adr/0131-bluetooth-paired-only-by-the-users-word.md), the same day.
 
 The mock's "Connect" on a device never paired pairs it, with nothing
 asked. With no agent registered, BlueZ pairs by "Just Works": a device
@@ -202,7 +206,8 @@ notification the keyboard, and Tab reaches its first button.
 
 ### 7. Night light is labelled with a key of the configuration, and the wrong one
 
-Rank: high. Shown: by reading. Decided by the maintainer the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 129](../adr/0129-quick-settings-and-the-notification-centre.md), the same day.
 
 The mock's Night light says "Warmer after sundown ·
 appearance.night_light". A key of the configuration is not what a person
@@ -217,7 +222,9 @@ action.
 
 ### 8. The lists of networks and devices break the rules of lists and of focus
 
-Rank: high. Shown: by reading. Decided by the maintainer the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 129](../adr/0129-quick-settings-and-the-notification-centre.md), [ADR 130](../adr/0130-wi-fi-connections-of-ones-own.md) and
+[ADR 131](../adr/0131-bluetooth-paired-only-by-the-users-word.md), the same day.
 
 In the mock a row of the Wi-Fi list holds buttons of its own, puts the
 channel and the strength in decibels on it, and a rescan moves rows; the
@@ -273,8 +280,8 @@ name and the time over its title.
 
 ### 10. A critical notification would come through Do not disturb at no cost
 
-Rank: medium. Shown: by reading. Decided by the maintainer the same
-day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 129](../adr/0129-quick-settings-and-the-notification-centre.md), the same day.
 
 The mock lets anything marked critical through Do not disturb. Any
 program can mark one so, and one that does so to every notification
@@ -300,8 +307,8 @@ without.
 
 ### 12. An open network would be joined and kept by a click, and a network's name is raw bytes
 
-Rank: medium. Shown: by reading. Decided by the maintainer the same day,
-in part.
+Rank: medium. Shown: by reading. Decided by
+[ADR 130](../adr/0130-wi-fi-connections-of-ones-own.md), the same day.
 
 The mock joins an open network at a click and remembers it, so that it
 is joined again wherever a network of that name is in reach, which
@@ -364,8 +371,8 @@ makes it 70 and End 100; the brightness slider at Home is not 0.
 
 ### 16. Popovers with ×, and the month's date too large
 
-Rank: medium. Shown: by reading. Decided by the maintainer the same
-day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 129](../adr/0129-quick-settings-and-the-notification-centre.md), the same day.
 
 The mock closes each popover with a ×. DESIGN.md gives the red bead that
 closes only to a card; a popover closes by a click elsewhere and by

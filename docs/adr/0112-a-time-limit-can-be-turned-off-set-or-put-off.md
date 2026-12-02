@@ -6,6 +6,8 @@
   the question before leaving waits, and
   [ADR 101](0101-super-drives-the-desktop-and-the-ordinary-way-is-a-setting.md),
   which kept that minute fixed
+- Amended by: [ADR 129](0129-quick-settings-and-the-notification-centre.md), for a critical notification under
+  Do not disturb, kept in the centre until it is dismissed
 
 ## Context
 

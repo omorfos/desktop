@@ -2,6 +2,11 @@
 
 - Status: accepted
 - Date: 2026-10-13
+- Amended by: [ADR 129](0129-quick-settings-and-the-notification-centre.md), for the history of notifications
+  and Do not disturb, kept by `omorfos-notifications`, and aeroplane
+  mode, written to `/dev/rfkill` by `omorfos-session`; [ADR 130](0130-wi-fi-connections-of-ones-own.md),
+  for NetworkManager's secrets, kept by `omorfos-ask` in the user's
+  keyring; and [ADR 131](0131-bluetooth-paired-only-by-the-users-word.md), for BlueZ
 
 ## Context
 
@@ -35,12 +40,14 @@ the system, a program of ours tells it, in a protocol it already speaks.
 |---|---|---|
 | logind | `omorfos-session` (new) | Locking when asked and before sleep; sleep, restart and shut down; the brightness of the screen |
 | systemd's user manager | `omorfos-session` | Saying that a graphical session is up, so that services which wait for one start |
-| Notifications | `omorfos-notifications` | As now |
+| Notifications | `omorfos-notifications` | As now; and their history and Do not disturb (ADR 129) |
 | polkit | `omorfos-ask` (new) | Asking for the administrator's password |
 | GnuPG and SSH, which ask through pinentry | `omorfos-ask` | Asking for a passphrase |
 | The portals | `xdg-desktop-portal-omorfos` (new) | Settings told to applications; screenshots and sharing the screen |
 | UPower | the bar | The battery |
-| NetworkManager | the bar; `omorfos-ask` for a network's password | The network |
+| NetworkManager | the bar; `omorfos-ask` for a network's password, as its secret agent (ADR 130) | The network |
+| The Secret Service, a keyring | `omorfos-ask` | Keeping a network's password (ADR 130) |
+| BlueZ | the bar; `omorfos-ask` as its pairing agent (ADR 131) | Bluetooth |
 | The system tray's watcher | the bar | Programs' icons |
 | PAM | `omorfos-lock` (new) | Knowing the user's password is right |
 
@@ -172,7 +179,8 @@ until there is a file manager here to do it.
   session: it starts `omorfos-session`, not the other way about. What
   that ADR left undone, the session target and programs to start, is
   done here.
-- The bar comes to speak to three services. It is the component most
+- The bar comes to speak to three services (four, with BlueZ, since
+  ADR 131). It is the component most
   exposed to the rest of the system and is written to lose any of them
   without stopping.
 - A wrapper for PAM is a dependency with `unsafe` inside it, taken with

@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-10-21
+- Amended by: [ADR 129](0129-quick-settings-and-the-notification-centre.md), for `volume set` and
+  `brightness set`, and how the bar learns of a level
 
 ## Context
 

@@ -4,7 +4,10 @@
 - Date: 2026-10-21
 - Amended by: [ADR 119](0119-what-the-box-that-asks-for-a-secret-says.md), for what the box shows,
   what a picture of the screen shows of it, paste, and how it is told
-  from a fake
+  from a fake; [ADR 130](0130-wi-fi-connections-of-ones-own.md) and
+  [ADR 131](0131-bluetooth-paired-only-by-the-users-word.md), which make
+  it NetworkManager's secret agent, with the user's keyring, and BlueZ's
+  pairing agent
 
 ## Context
 
@@ -38,7 +41,10 @@ else can dim the screen; the blur is added when Glass brings it.
 
 **`omorfos-ask` is polkit's agent.** It registers with polkit for the
 session (`XDG_SESSION_ID`), and is asked by polkit alone: a call from any
-other program is refused, so that no other program can put the prompt up.
+other program is refused, so that no other program can put the prompt up
+(amended by ADRs 130 and 131: NetworkManager and BlueZ ask it too, each
+alone for its own questions, and it keeps a network's secret in the
+user's keyring).
 Of those polkit says may say yes, users and the members of groups, it
 asks the user at the keyboard if they are one, and the first otherwise
 (amended by ADR 119: and offers a choice among the others).
