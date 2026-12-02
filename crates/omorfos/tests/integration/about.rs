@@ -472,6 +472,22 @@ fn tab_walks_the_bead_copy_a_row_cut_short_and_the_list_round_and_shift_tab_back
     drop(window);
 }
 
+/// A terminal, the first of the keys that matter, bound to a chain of
+/// chords wider than any row of the card of the keys holds, whatever the
+/// font: each key a sign, drawn as wide in any, so that what the row says
+/// is cut short on any screen, as [`LONG_NAME`] is on "About". Its built-in
+/// key, with Super, is unbound, as the card would show that instead.
+const LONG_KEYS: (&str, &str) = (
+    "keys.yaml",
+    "unbind: [Super+Return]\n\
+     bindings:\n  \
+     - keys: Super+Shift+Ctrl+Alt+Up Super+Shift+Ctrl+Alt+Down \
+     Super+Shift+Ctrl+Alt+Left Super+Shift+Ctrl+Alt+Right \
+     Super+Shift+Ctrl+Alt+Up Super+Shift+Ctrl+Alt+Down \
+     Super+Shift+Ctrl+Alt+Left Super+Shift+Ctrl+Alt+Right\n    \
+     action: { open: terminal }\n",
+);
+
 #[test]
 fn space_and_enter_press_what_tab_is_on_and_the_keys_card_has_no_copy() {
     // Space on Copy copies, where space would scroll.
@@ -495,10 +511,10 @@ fn space_and_enter_press_what_tab_is_on_and_the_keys_card_has_no_copy() {
         BACKGROUND,
         "put away"
     );
-    // On the card of the keys, the bead, then a row cut short, as on a
-    // screen this narrow it has, then its list, and round: there is nothing
-    // to copy. From nothing, Shift+Tab goes back to the last.
-    let mut session = Session::with_config(&[("theme.css", RINGED)]);
+    // On the card of the keys, the bead, then a row cut short, as its first
+    // is, its keys being wider than any row, then its list, and round: there
+    // is nothing to copy. From nothing, Shift+Tab goes back to the last.
+    let mut session = Session::with_config(&[("theme.css", RINGED), LONG_KEYS]);
     session.compositor_mut().perform(&Action::ShowKeys);
     session.settle();
     shift_tab(&mut session);
