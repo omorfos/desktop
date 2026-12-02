@@ -281,9 +281,13 @@ fn up(session: &mut Session) -> bool {
     session.draw().at(left + 12, top + 12) == question()
 }
 
-/// Waits for the prompt to be up and to have been given the keyboard.
+/// Waits for the prompt to be up, taking what is typed in its field, and
+/// to have been given the keyboard. polkit's is up from when its helper is
+/// started, and takes no key, Escape among them, until the helper asks for
+/// the password: which comes after the helper writes down whom it was
+/// asked for, and on a busy machine any while after (#310).
 fn wait_up(session: &mut Session) {
-    session.eventually(up);
+    session.eventually(|session| up(session) && typing(session));
     for _ in 0..10 {
         session.step();
     }
@@ -317,6 +321,26 @@ fn helped(cookie: &Path) -> String {
     std::fs::read_to_string(cookie).unwrap_or_default()
 }
 
+/// Lets the helper of `cookie`, one ending `-slow`, ask for the password,
+/// once polkit's box is seen up and not yet taking keys, and waits for it
+/// to take them; then holds back the next helper of the same cookie, as
+/// for a wrong password, until it is let ask in its turn.
+///
+/// What is on the screen may be from before what the asker is doing now,
+/// on a busy machine: a box taking keys, from before polkit's was put up in
+/// its place or asked again, though the asker is now checking and takes
+/// none, Escape among them (#310). Held back from asking, it shows its box
+/// not taking them, which has to be seen first; a box seen taking keys
+/// after that is the one asking now.
+fn released(session: &mut Session, cookie: &Path) {
+    session.eventually(|session| up(session) && !typing(session));
+    let mut go = cookie.as_os_str().to_owned();
+    go.push(".go");
+    std::fs::write(&go, "").unwrap();
+    wait_up(session);
+    std::fs::remove_file(&go).unwrap();
+}
+
 #[test]
 fn the_password_typed_in_the_sealed_prompt_is_checked_by_polkits_helper() {
     let mut session = Session::new();
@@ -324,7 +348,7 @@ fn the_password_typed_in_the_sealed_prompt_is_checked_by_polkits_helper() {
     let registered = asker.polkit.registered.lock().unwrap().clone();
     assert_eq!(registered[0].1, "7", "for this session");
     assert_eq!(registered[0].2, "en_GB.UTF-8");
-    let cookie = asker.directory.path().join("asked");
+    let cookie = asker.directory.path().join("asked-slow");
     let me = rustix::process::getuid().as_raw();
     let answer = begin(
         &asker.polkit.connection,
@@ -332,7 +356,7 @@ fn the_password_typed_in_the_sealed_prompt_is_checked_by_polkits_helper() {
         &cookie,
         (&[0, me], &[]),
     );
-    wait_up(&mut session);
+    released(&mut session, &cookie);
     assert!(
         helped(&cookie).starts_with("user me\n"),
         "the user's own password"
@@ -344,17 +368,26 @@ fn the_password_typed_in_the_sealed_prompt_is_checked_by_polkits_helper() {
     session.eventually(|_| helped(&cookie).matches("user me").count() == 2);
     assert!(helped(&cookie).contains("typed a\n"));
     assert!(!answer.is_finished());
-    wait_up(&mut session);
+    released(&mut session, &cookie);
     for code in [key::A, key::T, key::X] {
         tap(&mut session, code);
     }
     // Shown and hidden again by the button, which types nothing.
     click(&mut session, on_prompt(EYE));
     click(&mut session, on_prompt(EYE));
-    // Authenticate answers once the box has been up a moment (ADR 111).
-    std::thread::sleep(std::time::Duration::from_millis(600));
-    click(&mut session, on_prompt(GO));
-    session.eventually(|_| answer.is_finished());
+    // Authenticate answers only once the box has been up a moment (ADR
+    // 111), by the asker's clock, which on a busy machine runs on past
+    // anything the test could wait: so it is clicked, every so many turns,
+    // until it answers. One too soon does nothing; one after it answered
+    // reaches a box checking what was typed, which takes nothing, or none.
+    let mut turns = 0_u32;
+    session.eventually(|session| {
+        if turns.is_multiple_of(20) {
+            click(session, on_prompt(GO));
+        }
+        turns += 1;
+        answer.is_finished()
+    });
     assert_eq!(answer.join().unwrap(), Ok(()));
     assert!(helped(&cookie).ends_with("typed atx\n"));
     session.eventually(|session| !up(session));
@@ -624,7 +657,10 @@ fn keys_pressed_while_it_is_not_yet_asked_are_not_taken() {
         &cookie,
         (&[me], &[]),
     );
-    wait_up(&mut session);
+    session.eventually(up);
+    for _ in 0..10 {
+        session.step();
+    }
     assert!(!typing(&mut session), "up, and not yet asking");
     tap(&mut session, key::X);
     // The prompt is given time to have heard the key, and the helper only
@@ -1745,7 +1781,7 @@ fn polkit_waits_its_turn_behind_gnupg() {
 
     // Asked meanwhile, polkit waits for GnuPG's to be answered.
     let me = rustix::process::getuid().as_raw();
-    let cookie = asker.directory.path().join("asked");
+    let cookie = asker.directory.path().join("asked-slow");
     let answer = begin(
         &asker.polkit.connection,
         &asker.agent,
@@ -1761,7 +1797,8 @@ fn polkit_waits_its_turn_behind_gnupg() {
     finished(&mut session, &signed);
     assert!(signed.join().unwrap());
     session.eventually(|_| !helped(&cookie).is_empty());
-    wait_up(&mut session);
+    // GnuPG's box, taking keys, may still be what is seen.
+    released(&mut session, &cookie);
     tap(&mut session, key::ESCAPE);
     session.eventually(|_| answer.is_finished());
 }
