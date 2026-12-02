@@ -41,7 +41,9 @@ on the lock screen answers the lock screen only, though a box is under
 it. A key still down as the box goes, as the last of a password
 rolled into Enter, holds the keyboard back until it is let go, and the
 window is not told it is held; Ctrl+Alt and a function key still switch
-to another console meanwhile. The dim is the theme's `sealed` part, blurred as
+to another console meanwhile. A key held down for five seconds, as when something lies
+on it, is let go of then, and the keyboard is handed back; a click while
+a key is still down waits for it to come up. The dim is the theme's `sealed` part, blurred as
 far as its `backdrop-filter` says, and the box
 is drawn as `dialog.password`, its field as `dialog.password > input`, and what
 is chosen in it as `dialog.password > input::selection`; until your theme says

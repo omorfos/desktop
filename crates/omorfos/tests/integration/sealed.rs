@@ -785,3 +785,191 @@ fn an_answer_counts_for_the_prompt_it_was_given_to_and_not_the_next() {
          key={key} entered={entered}"
     );
 }
+
+#[test]
+fn a_press_of_the_pointer_with_a_key_of_the_secret_still_down_does_not_say_it_is_held() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    // A key of the secret is down as the prompt is withdrawn, and the
+    // pointer is pressed, as a click gives the keyboard back at once.
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    click(&mut session);
+    session.step();
+    session.roundtrip(&mut app);
+    assert!(
+        app.state
+            .held_on_enter
+            .iter()
+            .all(|held| !held.contains(&A)),
+        "a click handed the keyboard back with the secret's key said to be held: {:?}",
+        app.state.held_on_enter
+    );
+    // Let go, the window has the keyboard at once, the press having ended
+    // the half second, and is told of no key.
+    key_going(&mut session, key::A, false);
+    session.step();
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert_eq!((key, entered), (false, true));
+    assert!(app.state.held_on_enter.iter().all(Vec::is_empty));
+}
+
+#[test]
+fn a_prompt_put_up_in_place_of_another_is_not_told_of_a_key_typed_into_that_one() {
+    let (mut session, _app) = busy();
+    let (mut first, surface, role) = ask(&mut session, Roles::ASK);
+    // A key of the first's secret is down as the next is put up in its
+    // place, in the same turn.
+    key_going(&mut session, key::A, true);
+    session.step();
+    role.destroy();
+    surface.destroy();
+    let (mut second, _surface, _role) = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut first);
+    session.step();
+    session.roundtrip(&mut second);
+    second.state.held_on_enter.clear();
+    second.take_events();
+    key_going(&mut session, key::A, false);
+    session.step();
+    session.roundtrip(&mut second);
+    let told = second.take_events();
+    assert!(
+        !told.iter().any(|event| matches!(event, Event::Key { .. })),
+        "the first's key let go reached the second: {told:?}"
+    );
+    assert!(
+        told.contains(&Event::KeyboardEnter),
+        "it has the keyboard: {told:?}"
+    );
+    assert!(
+        second.state.held_on_enter.iter().all(Vec::is_empty),
+        "the second is told the first's key is held: {:?}",
+        second.state.held_on_enter
+    );
+}
+
+#[test]
+fn keys_held_down_five_seconds_after_a_prompt_are_let_go_and_the_keyboard_handed_back() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    // Something lies on the key.
+    session.advance(Duration::from_millis(4999));
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "not yet");
+    assert_eq!(
+        session.compositor().deadline(),
+        Some(session.now + Duration::from_millis(1)),
+        "it wakes to let it go"
+    );
+    session.advance(Duration::from_millis(1));
+    assert_eq!(keyed(&mut session, &mut app), (false, true), "handed back");
+    assert!(
+        app.state.held_on_enter.iter().all(Vec::is_empty),
+        "told the key is held: {:?}",
+        app.state.held_on_enter
+    );
+    // It repeats, as a nested backend may say it does, and is let go at
+    // last: nothing is told of either, so no key is left down in the
+    // window; typed again, it is the window's.
+    key_going(&mut session, key::A, true);
+    session.step();
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "its repeat");
+    key_going(&mut session, key::A, false);
+    session.step();
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "its going up"
+    );
+    tap(&mut session, key::A);
+    assert!(keyed(&mut session, &mut app).0);
+}
+
+#[test]
+fn a_key_repeating_while_held_down_does_not_put_off_letting_it_go_but_another_key_does() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    session.roundtrip(&mut app);
+    app.take_events();
+    // The key repeats, as a nested backend may say it does, every quarter
+    // of a second: it is the same key down, and changes nothing.
+    for _ in 0..19 {
+        session.advance(Duration::from_millis(250));
+        key_going(&mut session, key::A, true);
+        session.step();
+    }
+    session.advance(Duration::from_millis(249));
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "not yet");
+    session.advance(Duration::from_millis(1));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, true),
+        "handed back five seconds after the hold began, repeats or not"
+    );
+
+    // Another key going down is a change, and counts from then.
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    session.advance(Duration::from_secs(2));
+    key_going(&mut session, key::X, true);
+    session.step();
+    session.advance(Duration::from_millis(4999));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "from the new key"
+    );
+    session.advance(Duration::from_millis(1));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+}
+
+#[test]
+fn shift_held_at_the_lock_screen_is_not_let_go_of_for_a_prompt_withdrawn_under_it() {
+    let (mut session, _app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    tap(&mut session, key::A);
+    let (mut locker, _lock, _surface) = crate::lock::lock(&mut session);
+    // The prompt is withdrawn behind the lock; Shift goes down at the lock
+    // screen and is held, as one may be while thinking of a password.
+    answered(&mut session, asking);
+    key_going(&mut session, key::SHIFT, true);
+    session.step();
+    session.advance(Duration::from_secs(5));
+    let due = session.compositor().deadline();
+    assert!(
+        due.is_none_or(|due| due > session.now),
+        "nothing is due in the past while the lock screen has the keyboard: {due:?}"
+    );
+    session.roundtrip(&mut locker);
+    locker.take_events();
+    locker.state.chords.clear();
+    // Shift still down, a letter is typed: a capital.
+    key_going(&mut session, key::A, true);
+    key_going(&mut session, key::A, false);
+    session.roundtrip(&mut locker);
+    let capital = locker
+        .state
+        .chords
+        .iter()
+        .any(|(code, pressed, held)| *code == A && *pressed && held & 1 != 0);
+    assert!(
+        capital,
+        "Shift, held at the lock screen, was let go of for it, and the letter came without it"
+    );
+}

@@ -188,3 +188,29 @@ relay says it is ready, so the half second counts from the turn the
 session is first shown, however late that comes. And input is now timed
 by when it came (ADR 111, addendum of the same day), not by the last
 turn.
+
+## Addendum, 2 December 2026: keys down across prompts, and keys that stay down
+
+A verification and a security re-audit of the work above found three
+more ways a key reached past the prompt it was typed into, or held the
+keyboard for good.
+
+- **A prompt put up in place of another**, in the same turn, with a key
+  of the first's secret still down, was given the keyboard at once, told
+  that key was held and then of its going up. Now the keyboard is held
+  back from everything, the new prompt too, until every key is up; then
+  the new prompt has it, told of no key.
+- **A press of the pointer during the hold, with a key still down,**
+  handed the keyboard back with that key said to be held. A press ends
+  the half second only; with a key down, the keyboard is held back until
+  every key is up.
+- **A key that never goes up**, something lying on it, held the keyboard
+  back for good. Decided by the maintainer: once the same keys have been
+  down for five seconds while the keyboard is held back, they are let go
+  of, to nothing, no program told they are held, and the keyboard is
+  handed back; their going up, when it comes, is nobody's. A key that
+  repeats, as a nested backend may say it does, is no change in which
+  keys are down, and puts nothing off; another key going down is. The
+  five seconds count only while the keyboard is held back from
+  everything: behind a lock the keys are the lock screen's, and Shift
+  held there is not let go of for it.

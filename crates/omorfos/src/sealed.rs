@@ -18,6 +18,7 @@ use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
 use smithay::backend::renderer::{ImportAll, ImportMem, Renderer, Texture};
 use smithay::desktop::{LayerSurface, WindowSurfaceType, layer_map_for_output};
+use smithay::input::keyboard::Keycode;
 use smithay::output::Output;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -52,6 +53,11 @@ pub(crate) const HELD_BACK: Duration = Duration::from_millis(500);
 /// unanswered. A prompt asked again after a wrong password stays up, and
 /// what asked may give up while the next is being typed (ADR 48).
 pub(crate) const ANSWER_LASTS: Duration = Duration::from_secs(1);
+
+/// How long the same keys may be down while the keyboard is held back
+/// before they are let go of, to nothing, and the keyboard handed back:
+/// something lying on a key is not to hold it back for good (#180).
+pub(crate) const STUCK: Duration = Duration::from_secs(5);
 
 /// The last thing done to a prompt that asks for a secret.
 #[derive(Debug, Default, Clone, Copy)]
@@ -92,6 +98,9 @@ pub(crate) struct Withholding {
     /// Whether it is to be held back from the compositor's next turn: a key
     /// went down or up since the last, whose clock may be long before.
     stirred: bool,
+    /// The keys let go of, to nothing, while still down, as they had been
+    /// down too long: their going up is nobody's.
+    forgotten: Vec<Keycode>,
 }
 
 impl Withholding {
@@ -115,10 +124,17 @@ impl Withholding {
             self.lasts = if answered { Duration::ZERO } else { HELD_BACK };
         }
         // A prompt put up anew, or another in its place, has the keyboard,
-        // and what became of the last no longer counts.
+        // and what became of the last no longer counts; but one in place of
+        // another not before every key typed into that one is up, as it
+        // would be told they are held, and of their going up.
         if changed && prompt.is_some() {
             self.answered = Answer::None;
-            self.release();
+            if down && self.prompt.is_some() {
+                self.since = Some(now);
+                self.lasts = Duration::ZERO;
+            } else {
+                self.release();
+            }
         }
         self.prompt = prompt.cloned();
     }
@@ -131,6 +147,12 @@ impl Withholding {
     /// Whether the keyboard is held back from everything.
     pub(crate) const fn holding(&self) -> bool {
         self.since.is_some()
+    }
+
+    /// Whether it is held back only until every key is up, and then from a
+    /// prompt that asks for a secret too: the keys down are another's.
+    pub(crate) const fn holding_everything(&self) -> bool {
+        self.since.is_some() && self.lasts.is_zero()
     }
 
     /// Holds the keyboard back from the compositor's next turn: as a key
@@ -150,8 +172,19 @@ impl Withholding {
         self.stirred = true;
     }
 
-    /// Lets the keyboard go to whoever would have it, as a press of the
-    /// pointer does.
+    /// Takes in a press of the pointer, with a key `down` or not, which is
+    /// where the user means to type next: the half second is over, but a
+    /// key still down holds the keyboard back until it is up, as whatever
+    /// had the keyboard next would be told it is held.
+    pub(crate) const fn pressed(&mut self, down: bool) {
+        if down {
+            self.lasts = Duration::ZERO;
+        } else {
+            self.release();
+        }
+    }
+
+    /// Lets the keyboard go to whoever would have it.
     pub(crate) const fn release(&mut self) {
         self.since = None;
         self.stirred = false;
@@ -159,23 +192,47 @@ impl Withholding {
 
     /// Takes in the compositor's turn at `now`: held back from now, if it
     /// was stirred since the last; let go if no key is `down` and it has
-    /// been held back long enough.
-    pub(crate) fn settle(&mut self, down: bool, now: Duration) {
+    /// been held back long enough, or if the same keys have been down for
+    /// [`STUCK`] while it was `held` from everything, which says whether
+    /// they are to be let go of, to nothing. Not so behind a lock, where
+    /// the keys are the lock screen's, Shift held there among them.
+    pub(crate) fn settle(&mut self, (down, held): (bool, bool), now: Duration) -> bool {
         if std::mem::take(&mut self.stirred) {
             self.since = Some(now);
         }
+        let stuck = held && down && self.since.is_some_and(|since| now >= since + STUCK);
         let long = self.since.is_some_and(|since| now >= since + self.lasts);
-        if long && !down {
-            self.since = None;
+        if stuck || (long && !down) {
+            self.release();
         }
+        stuck
     }
 
     /// When the keyboard is next to be looked at again, by the compositor's
-    /// clock, while it is held back: nothing while a key is `down`, as
-    /// nothing is to be done until it is let go, which is a turn of its own.
-    pub(crate) fn due(&self, down: bool) -> Option<Duration> {
-        let since = self.since.filter(|_| !down);
-        since.map(|since| since + self.lasts)
+    /// clock, while it is held back: once it has been long enough, or with
+    /// a key `down`, once that has been down too long, if it is `held` from
+    /// everything meanwhile; otherwise not until a key goes up.
+    pub(crate) fn due(&self, (down, held): (bool, bool)) -> Option<Duration> {
+        let after = if down { STUCK } else { self.lasts };
+        let since = self.since.filter(|_| held || !down);
+        since.map(|since| since + after)
+    }
+
+    /// Takes in that `key`, down, was let go of, to nothing.
+    pub(crate) fn forget(&mut self, key: Keycode) {
+        self.forgotten.push(key);
+    }
+
+    /// Whether `key`, going down or up, was let go of already, and is
+    /// nobody's: going down, it is repeating, and is kept; going up, it is
+    /// the last of it, and is then no longer kept.
+    pub(crate) fn forgets(&mut self, key: Keycode, pressed: bool) -> bool {
+        let at = self.forgotten.iter().position(|kept| *kept == key);
+        if pressed {
+            at.is_some()
+        } else {
+            at.map(|at| self.forgotten.swap_remove(at)).is_some()
+        }
     }
 }
 

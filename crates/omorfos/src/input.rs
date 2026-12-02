@@ -453,16 +453,35 @@ impl Compositor {
         // (ADR 112): only a machine walked away from goes on by itself.
         self.cards.leave.stirred();
         self.interim.stirred();
-        if self.withholding.holding() && !self.is_locked() && self.sealed().is_none() {
+        // A key let go of while it was down, as it was down too long, is
+        // nobody's until it goes up, its repeats and its going up alike: a
+        // repeat handed on would leave it down in whatever had it (#180).
+        if let Input::Key { code, pressed } = event
+            && self.withholding.forgets(code, pressed)
+        {
+            return;
+        }
+        let held = self.sealed().is_none() || self.withholding.holding_everything();
+        if self.withholding.holding() && !self.is_locked() && held {
             // Held back after a prompt that went unanswered: a key reaches
             // nothing, and a press lets the keyboard go where it would.
             match event {
                 Input::Key { code, pressed } => {
-                    self.withholding.touched();
+                    // A press of a key already down is it repeating, which
+                    // changes nothing: only a change in which keys are down
+                    // holds the keyboard back longer, so that a key lying on
+                    // the keyboard is still let go of in time.
+                    let repeat = pressed && self.keyboard.pressed_keys().contains(&code);
+                    if !repeat {
+                        self.withholding.touched();
+                    }
                     self.withheld_key(code, pressed, time);
                     return;
                 }
-                Input::Button { pressed: true, .. } => self.withholding.release(),
+                Input::Button { pressed: true, .. } => {
+                    let down = !self.keyboard.pressed_keys().is_empty();
+                    self.withholding.pressed(down);
+                }
                 _ => {}
             }
         }
@@ -587,6 +606,16 @@ impl Compositor {
         match self.keyboard.current_focus() {
             Some(Focus::Surface(surface)) => Some(surface),
             _ => None,
+        }
+    }
+
+    /// Lets go of every key that is down, to nothing, as they have been down
+    /// too long while the keyboard was held back: nothing is told they are
+    /// held, nor, later, of their going up (#180).
+    pub(crate) fn let_go_of_keys(&mut self) {
+        for code in self.keyboard.pressed_keys() {
+            self.withheld_key(code, false, 0);
+            self.withholding.forget(code);
         }
     }
 

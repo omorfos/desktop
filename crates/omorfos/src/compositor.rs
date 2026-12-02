@@ -1081,6 +1081,14 @@ impl Compositor {
         }
     }
 
+    /// Whether the keyboard is held back from everything now: not behind a
+    /// lock, whose screen has it, nor while a prompt that asks for a secret
+    /// has it, unless it is held back from that too.
+    fn held_from_everything(&self) -> bool {
+        let prompt = self.sealed().is_some() && !self.withholding.holding_everything();
+        self.withholding.holding() && !self.is_locked() && !prompt
+    }
+
     /// Takes in that it is `now`, as input is about to be handled, so that
     /// what the input does is timed by when it came, and not by when the
     /// compositor last took its turn, which on a quiet desktop may be long
@@ -1405,10 +1413,10 @@ impl Compositor {
             self.interim.deadline(),
             self.animation
                 .epoch
-                .zip(
-                    self.withholding
-                        .due(!self.keyboard.pressed_keys().is_empty()),
-                )
+                .zip(self.withholding.due((
+                    !self.keyboard.pressed_keys().is_empty(),
+                    self.held_from_everything(),
+                )))
                 .map(|(epoch, due)| epoch + due),
             self.cards.leave.deadline(),
             match self.on_demand.ending {
@@ -1445,7 +1453,10 @@ impl Compositor {
         self.animation.clock = now.saturating_duration_since(epoch);
         self.hold_until_shown();
         let down = !self.keyboard.pressed_keys().is_empty();
-        self.withholding.settle(down, self.animation.clock);
+        let held = (down, self.held_from_everything());
+        if self.withholding.settle(held, self.animation.clock) {
+            self.let_go_of_keys();
+        }
         if self
             .watcher
             .as_mut()
@@ -3568,7 +3579,8 @@ impl Compositor {
         let down = !self.keyboard.pressed_keys().is_empty();
         self.withholding
             .seen(sealed.as_ref(), down, self.animation.clock);
-        if self.withholding.holding() && sealed.is_none() && !self.is_locked() {
+        let held = sealed.is_none() || self.withholding.holding_everything();
+        if self.withholding.holding() && held && !self.is_locked() {
             // A prompt that asked for a secret has gone unanswered, or with
             // a key down: what is typed now is the rest of it, and goes to
             // nothing.
