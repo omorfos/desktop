@@ -62,7 +62,13 @@ a known gap.
   Cancel too, and Enter refuses; Tab, Shift alone, and Enter a moment
   after takes the picture. The question before leaving (`shut_down`) and
   the screens' question (the display key) do the same with a letter,
-  the letter still reaching the window.
+  the letter still reaching the window. Tab through the question at once as it comes
+  up: nothing moves for half a second; Tab four times quickly and Enter:
+  nothing is given. Lock the screen, have a browser ask for a picture
+  meanwhile, unlock and click Take picture at once: nothing is given
+  until it has been seen half a second. Type a passphrase into
+  `gpg --sign`'s box with the last letter still down as Enter goes down,
+  then let go: the window under it is not told of the letter.
 
 - **The modes coming out of the launcher (#302, ADR 123).** Open the
   launcher and press Up: All, then Programs 70 ms on, each a button of
@@ -3616,7 +3622,17 @@ to be put right before a release of any kind, and the first release
       button that gives whatever was typed after, so Tab, letters and
       Enter meant for a form said yes. Shift+Tab now goes back, and any
       other key but a modifier takes the keyboard back to what refuses,
-      in every box that asks (ADR 111, addendum of 2 December).
+      in every box that asks (ADR 111, addendum of 2 December). A
+      security audit of that work the same day found more, put right
+      too: a run of Tabs and Enter said yes, Shift+Tab went forward in
+      the compositor's own questions, and the portal counted its half
+      second from before the box could be seen, as behind a lock (ADR
+      111, second addendum).
+- [ ] Whether the press or key that wakes the screens is handed on: a
+      question already up as the screens went off has been waited for,
+      and the press that wakes them, on the button that gives, says yes
+      to what the user cannot yet see. The maintainer's to decide (ADR
+      111, second addendum of 2 December 2026).
 - [x] **High: a box for a secret that is withdrawn hands the keyboard
       straight back**
       ([finding 26](reviews/2026-11-26-accessibility-design-wcag.md#26-a-box-for-a-secret-that-is-withdrawn-hands-the-keyboard-straight-back)):
@@ -3631,7 +3647,12 @@ to be put right before a release of any kind, and the first release
       second, and a lock screen's keys answer nothing under it. And a
       compositor that takes a session over, after a crash or a restart,
       holds the keyboard back as it comes up (ADR 48, addenda of 2
-      December). Left, as
+      December). The security audit of that work found more, put right
+      too: the hold timed by a clock that could be long stale, a key down
+      as a prompt went said to be held to the next window, the last key
+      of a passphrase rolled into Enter handed over with it, an answer
+      carried to the next request, and Ctrl+Alt and a function key
+      swallowed meanwhile (ADR 48, addenda of 2 December). Left, as
       [#307](https://github.com/omorfos/desktop/issues/307): a finger or
       a security key that unlocks the lock screen while a password is
       being typed hands the rest to the window.
