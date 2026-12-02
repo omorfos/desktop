@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omorfos — notifications and quick settings</title>
+<style>
+:root{--background:#0c1226;--surface:#141c38;--surface-dim:#10172f;--surface-raised:#243364;--text:#e6eaf5;--text-dim:#a2abcc;--text-faint:#727b9c;--border:#2b3a6b;--border-faint:#222e57;--border-strong:#7482b3;--accent:#22d3ee;--on-accent:#0c1226;--danger:#f8616d;--warning:#fde047;--success:#a3e635;--glass:rgba(20,28,56,.84);--sealed:rgba(18,26,54,.95);--edge:rgba(116,130,179,.26);--row-hover:rgba(36,51,100,.55);--chip:rgba(36,51,100,.55);--shadow-window:0 8px 24px rgba(3,7,18,.28);--shadow-float:0 12px 32px rgba(3,7,18,.24);--ease:cubic-bezier(.2,.8,.3,1)}
+body.light{--background:#fcf7e3;--surface:#fffdf4;--surface-dim:#f6f0da;--surface-raised:#ffffff;--text:#0c1226;--text-dim:#576382;--text-faint:#8d95a8;--border:#e4ddc4;--border-faint:#efead7;--border-strong:#7a8099;--on-accent:#fffdf4;--glass:rgba(255,253,244,.89);--sealed:rgba(255,253,244,.95);--edge:rgba(122,128,153,.32);--row-hover:rgba(116,130,179,.16);--chip:rgba(116,130,179,.14);--shadow-window:0 8px 24px rgba(90,80,40,.28);--shadow-float:0 12px 32px rgba(90,80,40,.24)}
+body.rm *{animation:none!important;transition:none!important}
+body.rt{--glass:rgba(20,28,56,.97);--sealed:rgba(18,26,54,.99)}
+body.light.rt{--glass:rgba(255,253,244,.98);--sealed:rgba(255,253,244,.99)}
+body.rt *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:var(--background);color:var(--text);min-height:100vh;overflow-x:hidden}
+.wp{position:fixed;inset:0;z-index:0;background:#0c1226}
+body.light .wp{background:#fcf7e3}
+.wp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 240px,#22d3ee 240px 420px,transparent 420px 700px,#a3e635 700px 860px,transparent 860px 1120px,#fde047 1120px 1240px,transparent 1240px 1480px,#f29b5c 1480px 1660px,transparent 1660px 1900px,#f27fb0 1900px 2080px,transparent 2080px 2320px);filter:blur(90px);opacity:.5;animation:drift 40s linear infinite}
+body.light .wp::before{opacity:.35}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-2320px)}}
+body.rm .wp::before{animation:none}
+.dim{position:fixed;inset:0;z-index:1;background:#000;opacity:0;pointer-events:none;transition:opacity .2s var(--ease)}
+/* ---------- top bar: 28 tall, square, thick glass ---------- */
+.topbar{position:fixed;top:0;left:0;right:0;height:28px;z-index:20;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--glass);backdrop-filter:blur(32px);border-bottom:1px solid var(--edge)}
+.tb-btn{height:22px;border:0;background:transparent;border-radius:6px;color:var(--text-dim);cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:0 8px;font:inherit;font-size:11.5px}
+.tb-btn:hover{background:var(--chip);color:var(--text)}
+.tb-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tb-btn .badge{width:7px;height:7px;border-radius:99px;background:var(--accent);margin-left:2px;display:none}
+.tb-btn.unread .badge{display:block}
+.spacer{flex:1}
+.clock{font-family:JetBrains Mono,monospace;font-size:11px;letter-spacing:.02em}
+/* ---------- flyouts: right-aligned under the tray ---------- */
+.fly{position:fixed;top:38px;right:12px;z-index:25;width:340px;background:var(--glass);backdrop-filter:blur(32px);border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow-float);display:none;animation:arrive .14s var(--ease)}
+.fly.on{display:block}
+@keyframes arrive{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
+.fly-head{display:flex;align-items:center;gap:8px;padding:12px 14px 8px}
+.fly-head h2{font-size:13px;font-weight:600;flex:1}
+.x{width:26px;height:26px;border:0;background:transparent;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:var(--text-faint);flex-shrink:0}
+.x:hover{background:var(--row-hover);color:var(--text)}
+.x svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fly-body{padding:0 14px 14px}
+hr.sep{border:0;border-top:1px solid var(--border-faint);margin:4px 0 10px}
+/* rows and toggles */
+.qrow{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 6px;border-radius:8px}
+.qrow.clickable{cursor:pointer;border:1px solid transparent}
+.qrow.clickable:hover{background:var(--row-hover)}
+.qrow.clickable:focus-visible{border-color:var(--accent)}
+.qrow svg{width:15px;height:15px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.qrow .qi{width:28px;height:28px;border-radius:7px;background:var(--chip);display:grid;place-items:center;flex-shrink:0}
+.qrow.on .qi{background:var(--accent)}
+.qrow.on .qi svg{stroke:var(--on-accent)}
+.qrow .qt{flex:1;font-size:12.5px}
+.qrow .qs{font-size:10.5px;color:var(--text-faint)}
+.chev{color:var(--text-faint);flex-shrink:0}
+.sw{width:38px;height:22px;border-radius:99px;border:1px solid var(--edge);background:var(--chip);position:relative;cursor:pointer;flex-shrink:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:var(--text-dim);transition:left .15s var(--ease)}
+.sw[aria-pressed="true"]{background:var(--accent)}
+.sw[aria-pressed="true"]::after{left:18px;background:var(--on-accent)}
+.sw:disabled{opacity:.45;cursor:default}
+/* sliders */
+.sld{display:flex;align-items:center;gap:10px;padding:6px 6px}
+.sld svg{width:15px;height:15px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.sld input{flex:1;accent-color:var(--accent)}
+.sld .sv{font-family:JetBrains Mono,monospace;font-size:11px;color:var(--text-dim);width:38px;text-align:right}
+.mute{width:26px;height:26px;border:0;border-radius:6px;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--text-dim)}
+.mute:hover{background:var(--row-hover);color:var(--text)}
+.mute[aria-pressed="true"]{color:var(--danger)}
+.devlab{font-size:10.5px;color:var(--text-faint);padding:0 6px 2px}
+/* DND pills */
+.pills{display:flex;gap:4px;padding:4px 6px 8px;flex-wrap:wrap}
+.pill{font:inherit;font-size:11px;color:var(--text-dim);background:var(--chip);border:1px solid transparent;border-radius:7px;padding:4px 10px;cursor:pointer}
+.pill:hover{color:var(--text)}
+.pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.count{font-family:JetBrains Mono,monospace;font-size:11px;color:var(--text-dim)}
+.dnd-line{display:flex;align-items:center;gap:8px;padding:6px 6px 2px;font-size:12px}
+/* notification centre */
+.nc-empty{padding:22px 6px;text-align:center;font-size:12px;color:var(--text-faint)}
+.nc-item{display:flex;gap:10px;padding:10px 8px;border-radius:8px;position:relative}
+.nc-item:hover{background:var(--row-hover)}
+.nc-item .ni{width:30px;height:30px;border-radius:8px;background:var(--chip);display:grid;place-items:center;flex-shrink:0}
+.nc-item .ni svg{width:14px;height:14px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nc-item .nt{font-size:12px;font-weight:600}
+.nc-item .nb{font-size:11.5px;color:var(--text-dim);line-height:1.5;margin-top:2px}
+.nc-item .nm{font-size:10px;color:var(--text-faint);margin-top:4px}
+.nc-item .nx{position:absolute;top:8px;right:8px;width:22px;height:22px;border:0;background:transparent;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:var(--text-faint);opacity:0}
+.nc-item:hover .nx,.nc-item:focus-within .nx{opacity:1}
+.nc-item .nx:hover{background:var(--chip);color:var(--text)}
+.nc-item.crit{background:var(--sealed);border:1px solid var(--edge)}
+.nc-item.crit .nt{color:var(--danger)}
+.nc-item.crit .ni svg{stroke:var(--danger)}
+.nc-item.crit .nb{color:var(--text)}
+.clear-all{font:inherit;font-size:11px;color:var(--text-dim);background:transparent;border:0;cursor:pointer;padding:4px 8px;border-radius:6px}
+.clear-all:hover{background:var(--row-hover);color:var(--text)}
+/* calendar */
+.cal-title{display:flex;align-items:baseline;gap:10px;padding:4px 6px 2px}
+.cal-title .big{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.cal-title .sub{font-size:11.5px;color:var(--text-dim)}
+.cal-nav{display:flex;align-items:center;gap:2px;margin-top:6px}
+.cal-nav .mo{font-size:12.5px;font-weight:600;flex:1;padding-left:6px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:8px 6px 6px}
+.dow{font-size:10px;color:var(--text-faint);text-align:center;padding:3px 0}
+.day{height:26px;border:0;background:transparent;border-radius:7px;font:inherit;font-size:11.5px;color:var(--text);cursor:pointer}
+.day:hover{background:var(--row-hover)}
+.day.out{color:var(--text-faint);opacity:.55}
+.day.today{background:var(--accent);color:var(--on-accent);font-weight:600}
+.ev{display:flex;gap:10px;padding:8px 6px;border-top:1px solid var(--border-faint)}
+.ev .rail{width:3px;border-radius:2px;background:var(--accent);flex-shrink:0}
+.ev.et2 .rail{background:var(--success)}
+.ev .et{font-size:12px;font-weight:500}
+.ev .ew{font-size:10.5px;color:var(--text-faint);margin-top:1px}
+.ev .em{font-family:JetBrains Mono,monospace;font-size:10.5px;color:var(--text-dim);margin-left:auto;white-space:nowrap}
+/* toasts */
+.toasts{position:fixed;top:38px;right:12px;z-index:30;display:flex;flex-direction:column;gap:8px;width:340px;pointer-events:none}
+.toast{pointer-events:auto;display:flex;gap:10px;background:var(--glass);backdrop-filter:blur(32px);border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow-float);padding:12px;animation:arrive .14s var(--ease)}
+.toast.leaving{animation:leave .11s ease-out forwards}
+@keyframes leave{to{opacity:0;transform:translateY(4px) scale(.99)}}
+.toast.sealed{background:var(--sealed)}
+.toast .ti{width:30px;height:30px;border-radius:8px;background:var(--chip);display:grid;place-items:center;flex-shrink:0}
+.toast .ti svg{width:14px;height:14px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toast.crit .ti svg{stroke:var(--danger)}
+.toast .tc{flex:1;min-width:0}
+.toast .tt{font-size:12px;font-weight:600}
+.toast.crit .tt{color:var(--danger)}
+.toast .tb{font-size:11.5px;color:var(--text-dim);line-height:1.45;margin-top:2px}
+.toast .tn{font-size:10px;color:var(--text-faint);margin-top:4px}
+.toast .tx{width:22px;height:22px;border:0;background:transparent;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:var(--text-faint);flex-shrink:0}
+.toast .tx:hover{background:var(--chip);color:var(--text)}
+.toast .acts{display:flex;gap:6px;margin-top:8px}
+/* buttons */
+.btn{font:inherit;font-size:11.5px;font-weight:600;border:0;border-radius:6px;padding:6px 14px;height:28px;cursor:pointer}
+.btn.go{background:var(--accent);color:var(--on-accent)}
+.btn.go:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent;color:var(--text-dim);border:1px solid var(--edge);font-weight:500}
+.btn.ghost:hover{background:var(--row-hover);color:var(--text)}
+.btn.sm{font-size:11px;padding:4px 12px;height:24px}
+.btn:disabled{opacity:.5;cursor:default}
+/* network sub-views */
+.nv-head{display:flex;align-items:center;gap:6px;padding:2px 0 8px}
+.nv-head .bk{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:11.5px;color:var(--text-dim);background:transparent;border:0;border-radius:6px;padding:4px 8px;cursor:pointer}
+.nv-head .bk:hover{background:var(--row-hover);color:var(--text)}
+.nv-head .bk svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nv-head .ttl{font-size:11px;color:var(--text-faint);margin-left:auto}
+.nv-row{display:flex;align-items:center;gap:10px;padding:4px 6px}
+.nv-row .lab{flex:1;font-size:12.5px}
+.nlist{max-height:300px;overflow-y:auto}
+.net{padding:8px 6px;border-radius:8px}
+.net:hover{background:var(--row-hover)}
+.net .top{display:flex;align-items:center;gap:10px}
+.net .sig{display:flex;align-items:flex-end;gap:2px;height:14px;flex-shrink:0}
+.net .sig i{display:block;width:3px;border-radius:1px;background:var(--border-strong)}
+.net .sig i:nth-child(1){height:5px}
+.net .sig i:nth-child(2){height:9px}
+.net .sig i:nth-child(3){height:14px}
+.net .sig i.off{background:var(--border-faint)}
+.net .nm{flex:1;min-width:0;font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.net .nm .connlab{font-size:10px;color:var(--accent);font-weight:600;margin-left:6px}
+.net .meta{font-size:10.5px;color:var(--text-faint);margin-top:3px}
+.net .lock{width:12px;height:12px;stroke:var(--text-faint);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.net .acts{display:flex;gap:6px;align-items:center;margin-top:2px}
+.facts{margin:6px 0 2px;padding:8px 10px;border-radius:8px;background:var(--chip)}
+.facts .fr{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:11px}
+.facts .fk{color:var(--text-faint)}
+.facts .fv{font-family:JetBrains Mono,monospace;color:var(--text);text-align:right}
+.spinner{width:11px;height:11px;border-radius:99px;border:2px solid var(--border-strong);border-top-color:var(--accent);animation:spin .7s linear infinite;flex-shrink:0}
+body.rm .spinner{animation:none;border-top-color:var(--border-strong)}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* demo strip */
+.demo{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:25;display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--edge);box-shadow:var(--shadow-float);flex-wrap:wrap;justify-content:center}
+.demo button{font:inherit;font-size:11.5px;color:var(--text-dim);background:transparent;border:0;border-radius:7px;padding:6px 12px;cursor:pointer}
+.demo button:hover{color:var(--text);background:var(--row-hover)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wp"></div>
+<div class="dim" id="dim"></div>
+
+<header class="topbar">
+<button class="tb-btn" id="tbBell" aria-haspopup="true" aria-expanded="false" aria-label="Notifications, 0 unread">
+<svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge"></span>
+</button>
+<button class="tb-btn" id="tbVol" aria-haspopup="true" aria-expanded="false" aria-label="Volume">
+<svg id="volIcoHi" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/></svg>
+<svg id="volIcoLo" viewBox="0 0 24 24" style="display:none"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+<svg id="volIcoMut" viewBox="0 0 24 24" style="display:none"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>
+</button>
+<button class="tb-btn" id="tbBri" aria-haspopup="true" aria-expanded="false" aria-label="Brightness">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+</button>
+<button class="tb-btn" id="tbNet" aria-haspopup="true" aria-expanded="false" aria-label="Network and connections">
+<svg id="netIcoOn" viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M2 9.5a15 15 0 0 1 20 0"/><circle cx="12" cy="20" r="1"/></svg>
+<svg id="netIcoOff" viewBox="0 0 24 24" style="display:none"><path d="M2 9.5a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0"/><path d="m3 3 18 18"/></svg>
+</button>
+<span class="spacer"></span>
+<button class="tb-btn" id="tbCal" aria-haspopup="true" aria-expanded="false" aria-label="Clock and calendar">
+<span id="clockTime">00:00</span>
+</button>
+</header>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- ============ notification centre ============ -->
+<section class="fly" id="flyNC" role="dialog" aria-label="Notification centre">
+<div class="fly-head"><h2>Notifications</h2><button class="clear-all" id="clearAll">Clear all</button><button class="x" data-close="flyNC" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<div class="fly-body">
+<div class="dnd-line"><span style="flex:1">Do not disturb</span><span class="count" id="dndCount"></span><button class="sw" id="swDnd" aria-pressed="false" aria-label="Do not disturb"></button></div>
+<div class="pills" id="dndPills">
+<button class="pill" aria-pressed="false" data-min="30">30 minutes</button>
+<button class="pill" aria-pressed="false" data-min="60">1 hour</button>
+<button class="pill" aria-pressed="false" data-min="480">Until morning</button>
+</div>
+<hr class="sep">
+<div id="ncList"></div>
+</div>
+</section>
+
+<!-- ============ volume ============ -->
+<section class="fly" id="flyVol" role="dialog" aria-label="Volume">
+<div class="fly-head"><h2>Sound</h2><button class="x" data-close="flyVol" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<div class="fly-body">
+<div class="devlab">Output · Built-in speakers</div>
+<div class="sld">
+<button class="mute" id="muteBtn" aria-pressed="false" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+<input type="range" id="volRange" min="0" max="100" value="65" aria-label="Volume level">
+<span class="sv" id="volVal">65</span>
+</div>
+<hr class="sep">
+<div class="qrow"><div class="qi"><svg viewBox="0 0 24 24"><path d="M12 2a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></div><div><div class="qt">Microphone</div><div class="qs" id="micHintLine">Allowed for every program that asks</div></div><button class="sw" id="swMic" aria-pressed="true"></button></div>
+</div>
+</section>
+
+<!-- ============ brightness ============ -->
+<section class="fly" id="flyBri" role="dialog" aria-label="Brightness">
+<div class="fly-head"><h2>Display</h2><button class="x" data-close="flyBri" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<div class="fly-body">
+<div class="sld">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+<input type="range" id="briRange" min="10" max="100" value="85" aria-label="Brightness">
+<span class="sv" id="briVal">85</span>
+</div>
+<div class="qrow"><div class="qi"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></div><div><div class="qt">Night light</div><div class="qs">Warmer after sundown · appearance.night_light</div></div><button class="sw" aria-pressed="false"></button></div>
+</div>
+</section>
+
+<!-- ============ connections: home / wifi / bluetooth ============ -->
+<section class="fly" id="flyNet" role="dialog" aria-label="Connections">
+<div class="fly-head"><h2 id="netTitle">Connections</h2><button class="x" data-close="flyNet" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<div class="fly-body">
+<div id="netHome">
+<div class="qrow clickable" id="rowWifi" role="button" tabindex="0"><div class="qi"><svg viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M2 9.5a15 15 0 0 1 20 0"/><circle cx="12" cy="20" r="1"/></svg></div><div style="flex:1;min-width:0"><div class="qt">Wi-Fi</div><div class="qs" id="wifiSub">Connected · Prism-5G</div></div><span class="chev"><svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="m9 18 6-6-6-6"/></svg></span></div>
+<div class="qrow clickable" id="rowBt" role="button" tabindex="0"><div class="qi"><svg viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div><div style="flex:1;min-width:0"><div class="qt">Bluetooth</div><div class="qs" id="btSub">Two devices connected</div></div><span class="chev"><svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="m9 18 6-6-6-6"/></svg></span></div>
+<div class="qrow" id="rowAir"><div class="qi"><svg viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2Z"/></svg></div><div><div class="qt">Aeroplane mode</div><div class="qs" id="airSub">Every radio off</div></div><button class="sw" id="swAir" aria-pressed="false"></button></div>
+<hr class="sep">
+<div class="qrow" id="rowMic2"><div class="qi"><svg viewBox="0 0 24 24"><path d="M12 2a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></div><div><div class="qt">Microphone</div><div class="qs" id="micSub">On · allowed for programs that ask</div></div><button class="sw" id="swMic2" aria-pressed="true"></button></div>
+</div>
+<div id="netWifi" style="display:none">
+<div class="nv-row"><div class="qi"><svg viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M2 9.5a15 15 0 0 1 20 0"/><circle cx="12" cy="20" r="1"/></svg></div><span class="lab">Wi-Fi</span><button class="sw" id="swWifi2" aria-pressed="true"></button></div>
+<hr class="sep">
+<div class="nv-head"><button class="bk" id="wifiBack"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Connections</button><span class="ttl" id="wifiScanLab"></span></div>
+<div class="nlist" id="wifiList"></div>
+</div>
+<div id="netBt" style="display:none">
+<div class="nv-row"><div class="qi"><svg viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div><span class="lab">Bluetooth</span><button class="sw" id="swBt2" aria-pressed="true"></button></div>
+<hr class="sep">
+<div class="nv-head"><button class="bk" id="btBack"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Connections</button><span class="ttl" id="btScanLab"></span></div>
+<div class="nlist" id="btList"></div>
+</div>
+</div>
+</section>
+
+<!-- ============ calendar ============ -->
+<section class="fly" id="flyCal" role="dialog" aria-label="Calendar">
+<div class="fly-head"><h2>Calendar</h2><button class="x" data-close="flyCal" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<div class="fly-body">
+<div class="cal-title"><span class="big" id="calBig">—</span><span class="sub" id="calSub">—</span></div>
+<div class="cal-nav"><span class="mo" id="calMonth">—</span><button class="x" id="calPrev" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><button class="x" id="calNext" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button></div>
+<div class="cal-grid" id="calGrid"></div>
+<hr class="sep">
+<div id="calEvents"></div>
+</div>
+</section>
+
+<nav class="demo" aria-label="Demo controls">
+<button id="dNorm">A normal notification</button>
+<button id="dCrit">A critical one</button>
+<button id="dBurst">Three at once</button>
+<span style="width:8px"></span>
+<button id="dDark" aria-pressed="true">Dark</button>
+<button id="dLight" aria-pressed="false">Light</button>
+<button id="dRm" aria-pressed="false">Reduce motion</button>
+<button id="dRt" aria-pressed="false">Reduce transparency</button>
+</nav>
+
+<script>
+var $=function(s){return document.querySelector(s)};
+var OPEN=null;
+function closeAll(){
+  if(!OPEN)return;
+  $("#"+OPEN).classList.remove("on");
+  var btns={flyNC:"#tbBell",flyVol:"#tbVol",flyBri:"#tbBri",flyNet:"#tbNet",flyCal:"#tbCal"};
+  if(btns[OPEN])$(btns[OPEN]).setAttribute("aria-expanded","false");
+  OPEN=null;
+}
+function toggle(id,btn){
+  if(OPEN===id){closeAll();return;}
+  closeAll();
+  OPEN=id;
+  $("#"+id).classList.add("on");
+  $(btn).setAttribute("aria-expanded","true");
+}
+$("#tbBell").addEventListener("click",function(){toggle("flyNC","#tbBell")});
+$("#tbVol").addEventListener("click",function(){toggle("flyVol","#tbVol")});
+$("#tbBri").addEventListener("click",function(){toggle("flyBri","#tbBri")});
+$("#tbNet").addEventListener("click",function(){toggle("flyNet","#tbNet")});
+$("#tbCal").addEventListener("click",function(){toggle("flyCal","#tbCal");renderCal();});
+document.addEventListener("click",function(e){
+  if(OPEN&&!e.target.closest(".fly")&&!e.target.closest(".topbar"))closeAll();
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"&&OPEN){closeAll();e.preventDefault();}
+});
+Array.prototype.forEach.call(document.querySelectorAll("[data-close]"),function(x){
+  x.addEventListener("click",closeAll);
+});
+function two(n){return (n<10?"0":"")+n}
+function tickClock(){var d=new Date();$("#clockTime").textContent=two(d.getHours())+":"+two(d.getMinutes());}
+setInterval(tickClock,1000);tickClock();
+
+/* ===== DND ===== */
+var dnd=false,dndUntil=0,dndTimer=null;
+$("#swDnd").addEventListener("click",function(){setDnd(!dnd,0);});
+function setDnd(on,mins){
+  dnd=on;
+  $("#swDnd").setAttribute("aria-pressed",on?"true":"false");
+  Array.prototype.forEach.call($("#dndPills").children,function(p){p.setAttribute("aria-pressed","false")});
+  clearInterval(dndTimer);
+  if(on&&mins>0){
+    dndUntil=Date.now()+mins*60000;
+    dndTimer=setInterval(function(){
+      var left=Math.max(0,Math.round((dndUntil-Date.now())/1000));
+      $("#dndCount").textContent=Math.floor(left/60)+":"+two(left%60);
+      if(left<=0){setDnd(false,0);toastCenter();}
+    },1000);
+  }else if(on){$("#dndCount").textContent="until turned off";}
+  else{$("#dndCount").textContent="";}
+}
+Array.prototype.forEach.call($("#dndPills").children,function(p){
+  p.addEventListener("click",function(){
+    var mins=+p.getAttribute("data-min");
+    setDnd(true,mins);
+    p.setAttribute("aria-pressed","true");
+    $("#dndCount").textContent=(mins===480)?"until morning":mins+" minutes";
+  });
+});
+function toastCenter(){
+  $("#toasts").innerHTML="";
+  var t=document.createElement("div");
+  t.className="toast";
+  t.innerHTML="<div class=\"ti\"><svg viewBox=\"0 0 24 24\"><path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\"/></svg></div><div class=\"tc\"><div class=\"tt\">Do not disturb</div><div class=\"tb\">It has ended. Notifications arrive as usual.</div></div>";
+  $("#toasts").appendChild(t);
+  setTimeout(function(){t.classList.add("leaving");setTimeout(function(){t.remove()},110)},4000);
+}
+
+/* ===== notifications ===== */
+var notifs=[];var nid=0;
+function renderNC(){
+  var el=$("#ncList");
+  if(notifs.length===0){el.innerHTML="<div class=\"nc-empty\">Nothing here. Quiet is good.</div>";}
+  else{
+    el.innerHTML=notifs.map(function(n){
+      return "<div class=\"nc-item"+(n.crit?" crit":"")+"\" tabindex=\"0\">"+
+        "<div class=\"ni\"><svg viewBox=\"0 0 24 24\">"+n.icon+"</svg></div>"+
+        "<div style=\"flex:1;min-width:0\"><div class=\"nt\">"+n.title+"</div><div class=\"nb\">"+n.body+"</div><div class=\"nm\">"+n.src+" · "+n.time+"</div></div>"+
+        "<button class=\"nx\" data-del=\""+n.id+"\" aria-label=\"Dismiss "+n.title+"\"><svg viewBox=\"0 0 24 24\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg></button></div>";
+    }).join("");
+  }
+  $("#tbBell").classList.toggle("unread",notifs.length>0);
+  $("#tbBell").setAttribute("aria-label","Notifications, "+notifs.length+" unread");
+}
+$("#ncList").addEventListener("click",function(e){
+  var b=e.target.closest("[data-del]");if(!b)return;
+  notifs=notifs.filter(function(n){return n.id!==+b.getAttribute("data-del")});
+  renderNC();
+});
+$("#clearAll").addEventListener("click",function(){notifs=[];renderNC();});
+var ICONS={
+  down:"<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3\"/>",
+  msg:"<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z\"/>",
+  bat:"<rect x=\"2\" y=\"7\" width=\"16\" height=\"10\" rx=\"2\"/><path d=\"M22 11v2\"/>",
+  warn:"<path d=\"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z\"/><path d=\"M12 9v4M12 17h.01\"/>"
+};
+function nowT(){var d=new Date();return two(d.getHours())+":"+two(d.getMinutes());}
+function toastEl(n){
+  var stack=$("#toasts");
+  var t=document.createElement("div");
+  t.className="toast"+(n.crit?" crit sealed":"");
+  t.innerHTML="<div class=\"ti\"><svg viewBox=\"0 0 24 24\">"+ICONS[n.icon]+"</svg></div>"+
+    "<div class=\"tc\"><div class=\"tt\">"+n.title+"</div><div class=\"tb\">"+n.body+"</div><div class=\"tn\">"+n.src+" · "+nowT()+"</div>"+
+    (n.crit?"<div class=\"acts\"><button class=\"btn go\">"+n.action+"</button><button class=\"btn ghost\" data-tx>Dismiss</button></div>":"")+
+    "</div>"+
+    (n.crit?"":"<button class=\"tx\" data-tx aria-label=\"Dismiss\"><svg viewBox=\"0 0 24 24\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg></button>");
+  stack.appendChild(t);
+  function kill(){clearTimeout(auto);t.classList.add("leaving");setTimeout(function(){t.remove()},110);}
+  var auto=null;
+  if(!n.crit){
+    auto=setTimeout(kill,5000);
+    t.addEventListener("mouseenter",function(){clearTimeout(auto)});
+    t.addEventListener("mouseleave",function(){auto=setTimeout(kill,2000)});
+  }
+  t.addEventListener("click",function(e){
+    if(e.target.closest("[data-tx]")||(e.target.closest(".btn")&&!e.target.closest(".go"))){kill();}
+  });
+}
+function notify(title,body,src,icon,crit,action){
+  var n={id:nid++,title:title,body:body,src:src,icon:icon,crit:!!crit,action:action||"",time:nowT()};
+  notifs.unshift(n);
+  renderNC();
+  if(crit||!dnd){toastEl(n);}
+}
+$("#dNorm").addEventListener("click",function(){notify("Download complete","omorfos-0.1.1.tar.gz is in Downloads.","Files","down");});
+$("#dCrit").addEventListener("click",function(){notify("Battery critically low","4 percent remain. The machine will suspend soon unless it is plugged in.","Power","bat",true,"Plug in");});
+$("#dBurst").addEventListener("click",function(){
+  notify("Message from Ari","Shall we still walk at six?","Messages","msg");
+  notify("Screenshot saved","The picture is in Pictures.","Screen recorder","down");
+  notify("Backup finished","One thousand and twelve files, no failures.","Backups","down");
+});
+
+/* ===== volume ===== */
+var vol=65,volPrev=65,muted=false;
+function volPaint(){
+  $("#volRange").value=muted?0:vol;
+  $("#volVal").textContent=muted?"—":""+vol;
+  $("#volIcoHi").style.display=(!muted&&vol>50)?"":"none";
+  $("#volIcoLo").style.display=(!muted&&vol>0&&vol<=50)?"":"none";
+  $("#volIcoMut").style.display=(muted||vol===0)?"":"none";
+  $("#muteBtn").setAttribute("aria-pressed",muted?"true":"false");
+}
+$("#volRange").addEventListener("input",function(){vol=+this.value;muted=(vol===0);volPaint();});
+$("#muteBtn").addEventListener("click",function(){
+  if(muted&&vol===0){vol=volPrev||40;muted=false;}
+  else if(!muted){volPrev=vol;muted=true;}
+  volPaint();
+});
+volPaint();
+
+/* ===== brightness ===== */
+$("#briRange").addEventListener("input",function(){
+  var b=+this.value;
+  $("#briVal").textContent=""+b;
+  $("#dim").style.opacity=String((100-b)/220);
+});
+
+/* ===== toggles ===== */
+function wireSw(id,fn){
+  $(id).addEventListener("click",function(e){
+    e.stopPropagation();
+    var on=this.getAttribute("aria-pressed")!=="true";
+    this.setAttribute("aria-pressed",on?"true":"false");
+    fn(on,this);
+  });
+}
+var wifi=true,bt=true,air=false,mic=true;
+var wifiConnected="Prism-5G";
+function btCount(){var c=0;BT.forEach(function(d){if(d.conn)c++;});return c;}
+function paintNet(){
+  $("#netIcoOn").style.display=(wifi&&!air)?"":"none";
+  $("#netIcoOff").style.display=(air||!wifi)?"":"none";
+  $("#wifiSub").textContent=air?"Off — aeroplane mode":(wifi?(wifiConnected?"Connected · "+wifiConnected:"On · not joined to a network"):"Off");
+  $("#btSub").textContent=air?"Off — aeroplane mode":(bt?btCount()+" of "+BT.length+" connected":"Off");
+  $("#airSub").textContent=air?"Every radio off":"Radios as set below";
+  $("#rowWifi").classList.toggle("on",wifi&&!air);
+  $("#rowBt").classList.toggle("on",bt&&!air);
+  $("#rowAir").classList.toggle("on",air);
+  $("#rowMic2").classList.toggle("on",mic);
+  $("#swAir").setAttribute("aria-pressed",air?"true":"false");
+  $("#swMic").setAttribute("aria-pressed",mic?"true":"false");
+  $("#swMic2").setAttribute("aria-pressed",mic?"true":"false");
+  $("#swWifi2").setAttribute("aria-pressed",wifi?"true":"false");
+  $("#swBt2").setAttribute("aria-pressed",bt?"true":"false");
+  $("#micSub").textContent=mic?"On · allowed for programs that ask":"Off · programs are refused";
+  $("#micHintLine").textContent=mic?"Allowed for every program that asks":"Refused until it is turned on";
+}
+wireSw("#swAir",function(on){
+  air=on;
+  if(air){notify("Aeroplane mode on","Wi-Fi and Bluetooth are off until it is lifted.","Network","warn");}
+  else{notify("Aeroplane mode off","Wi-Fi and Bluetooth come back as they were.","Network","down");}
+  paintNet();
+});
+wireSw("#swMic",function(on){mic=on;paintNet();});
+wireSw("#swMic2",function(on){mic=on;paintNet();});
+wireSw("#swWifi2",function(on){
+  wifi=on;
+  if(!on){wifiConnected=null;}
+  paintNet();
+  if(OPEN==="flyNet"&&$("#netWifi").style.display==="block")renderWifi();
+});
+wireSw("#swBt2",function(on){bt=on;paintNet();});
+
+/* ===== wi-fi sub-view ===== */
+var NETWORKS=[
+{name:"Prism-5G",sig:3,sec:"WPA3",band:"5 GHz · channel 36",dbm:-48,known:true,
+ ip:"192.168.1.42",gw:"192.168.1.1",dns:"192.168.1.1",rate:"866 Mb/s"},
+{name:"Prism",sig:2,sec:"WPA2",band:"2.4 GHz · channel 6",dbm:-61,known:true},
+{name:"Coffee shop",sig:2,sec:"Open",band:"2.4 GHz · channel 11",dbm:-67},
+{name:"Neighbour-2G",sig:1,sec:"WPA2",band:"2.4 GHz · channel 1",dbm:-82},
+{name:"Guest house",sig:1,sec:"Open",band:"2.4 GHz · channel 13",dbm:-79}];
+var ipCounter=42;
+function sigBars(s){var o="";for(var i=1;i<=3;i++)o+='<i'+(i<=s?"":' class="off"')+'></i>';return o;}
+function lockIcon(sec){return sec==="Open"?"":'<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function renderWifi(){
+  $("#wifiScanLab").textContent=air?"Off":(wifi?NETWORKS.length+" networks in reach":"Radio off");
+  var html=NETWORKS.map(function(n,i){
+    var isConn=wifi&&wifiConnected===n.name;
+    var row="<div class=\"net\">"+
+      "<div class=\"top\"><span class=\"sig\">"+sigBars(n.sig)+"</span>"+
+      "<span class=\"nm\">"+esc(n.name)+(isConn?'<span class="connlab">Connected</span>':"")+"</span>"+lockIcon(n.sec)+"</div>"+
+      "<div class=\"meta\">"+n.sec+" · "+n.band+" · "+n.dbm+" dBm"+(isConn?" · "+n.ip:"")+"</div>";
+    if(isConn){
+      row+="<div class=\"facts\">"+
+        "<div class=\"fr\"><span class=\"fk\">Local address</span><span class=\"fv\">"+n.ip+"</span></div>"+
+        "<div class=\"fr\"><span class=\"fk\">Gateway</span><span class=\"fv\">"+n.gw+"</span></div>"+
+        "<div class=\"fr\"><span class=\"fk\">DNS</span><span class=\"fv\">"+n.dns+"</span></div>"+
+        "<div class=\"fr\"><span class=\"fk\">Link rate</span><span class=\"fv\">"+n.rate+"</span></div>"+
+        "<div class=\"fr\"><span class=\"fk\">Security</span><span class=\"fv\">"+n.sec+"</span></div>"+
+        "</div>"+
+        "<div class=\"acts\"><button class=\"btn sm ghost\" data-dis>Disconnect</button></div>";
+    }else if(n.connecting){
+      row+="<div class=\"acts\"><span class=\"spinner\"></span><span style=\"font-size:11px;color:var(--text-dim)\">Joining…</span></div>";
+    }else{
+      row+="<div class=\"acts\"><button class=\"btn sm go\" data-conn=\""+i+"\">Connect</button>"+(n.known?'<span style="font-size:10.5px;color:var(--text-faint)">remembered</span>':"")+"</div>";
+    }
+    return row+"</div>";
+  }).join("");
+  $("#wifiList").innerHTML=html;
+}
+$("#wifiList").addEventListener("click",function(e){
+  var c=e.target.closest("[data-conn]");
+  var d=e.target.closest("[data-dis]");
+  if(c){
+    var n=NETWORKS[+c.getAttribute("data-conn")];
+    n.connecting=true;
+    if(wifiConnected){wifiConnected=null;}
+    renderWifi();
+    setTimeout(function(){
+      delete n.connecting;
+      ipCounter++;if(ipCounter>50)ipCounter=42;
+      n.ip="192.168.1."+ipCounter;n.gw="192.168.1.1";n.dns="192.168.1.1";n.rate="300 Mb/s";
+      n.known=true;
+      wifiConnected=n.name;
+      wifi=true;
+      paintNet();
+      renderWifi();
+      notify("Wi-Fi","Joined "+n.name+". The address "+n.ip+" was given to this machine.","Network","down");
+    },900);
+  }
+  if(d){
+    var old=null;
+    NETWORKS.forEach(function(n){if(n.name===wifiConnected)old=n;});
+    wifiConnected=null;
+    paintNet();
+    renderWifi();
+    if(old){notify("Wi-Fi","Disconnected from "+old.name+".","Network","warn");}
+  }
+});
+$("#rowWifi").addEventListener("click",function(e){
+  if(air){notify("Wi-Fi","Aeroplane mode holds the radio off. Lift it first.","Network","warn");return;}
+  $("#netHome").style.display="none";
+  $("#netBt").style.display="none";
+  $("#netWifi").style.display="block";
+  $("#netTitle").textContent="Wi-Fi";
+  renderWifi();
+});
+$("#rowWifi").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();this.click();}});
+$("#rowBt").addEventListener("click",function(e){
+  if(air){notify("Bluetooth","Aeroplane mode holds the radio off. Lift it first.","Network","warn");return;}
+  $("#netHome").style.display="none";
+  $("#netWifi").style.display="none";
+  $("#netBt").style.display="block";
+  $("#netTitle").textContent="Bluetooth";
+  renderBt();
+});
+$("#rowBt").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();this.click();}});
+function netHome(){
+  $("#netHome").style.display="block";
+  $("#netWifi").style.display="none";
+  $("#netBt").style.display="none";
+  $("#netTitle").textContent="Connections";
+}
+$("#wifiBack").addEventListener("click",netHome);
+$("#btBack").addEventListener("click",netHome);
+
+/* ===== bluetooth sub-view ===== */
+var BT=[
+{name:"WH-1000XM5",kind:"Headphones",battery:62,conn:true},
+{name:"Keychron V5",kind:"Keyboard",battery:80,conn:true},
+{name:"Pixel 9",kind:"Telephone",battery:null,conn:false},
+{name:"Living room speaker",kind:"Speaker",battery:null,conn:false,newdev:true}];
+function btKindIcon(k){
+  if(k==="Headphones")return '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="6" rx="2"/><rect x="17" y="14" width="4" height="6" rx="2"/>';
+  if(k==="Keyboard")return '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/>';
+  if(k==="Telephone")return '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/>';
+  return '<path d="M4 4l16 16"/>';
+}
+function renderBt(){
+  var conns=0;BT.forEach(function(d){if(d.conn)conns++;});
+  $("#btScanLab").textContent=air?"Off":(bt?BT.length+" devices, "+conns+" connected":"Radio off");
+  var html=BT.map(function(d,i){
+    var row="<div class=\"net\">"+
+      "<div class=\"top\"><span style=\"width:14px;height:14px;flex-shrink:0;display:grid;place-items:center\"><svg viewBox=\"0 0 24 24\" style=\"width:14px;height:14px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round\">"+btKindIcon(d.kind)+"</svg></span>"+
+      "<span class=\"nm\">"+esc(d.name)+(d.conn?'<span class="connlab">Connected</span>':"")+"</span>"+
+      (d.battery!==null?'<span style="font-family:JetBrains Mono,monospace;font-size:10px;color:'+(d.battery<20?"var(--danger)":"var(--text-faint)")+'">'+d.battery+"%</span>":"")+
+      "</div>"+
+      "<div class=\"meta\">"+d.kind+(d.newdev?" · new":"")+"</div>";
+    if(d.connecting){
+      row+="<div class=\"acts\"><span class=\"spinner\"></span><span style=\"font-size:11px;color:var(--text-dim)\">Pairing…</span></div>";
+    }else if(d.conn){
+      row+="<div class=\"acts\"><button class=\"btn sm ghost\" data-btdis=\""+i+"\">Disconnect</button></div>";
+    }else{
+      row+="<div class=\"acts\"><button class=\"btn sm go\" data-btconn=\""+i+"\">Connect</button></div>";
+    }
+    return row+"</div>";
+  }).join("");
+  $("#btList").innerHTML=html;
+}
+$("#btList").addEventListener("click",function(e){
+  var c=e.target.closest("[data-btconn]");
+  var d=e.target.closest("[data-btdis]");
+  if(c){
+    var dev=BT[+c.getAttribute("data-btconn")];
+    dev.connecting=true;
+    renderBt();
+    setTimeout(function(){
+      delete dev.connecting;
+      dev.conn=true;
+      paintNet();
+      renderBt();
+      notify("Bluetooth","Connected to "+dev.name+".","Bluetooth","down");
+    },800);
+  }
+  if(d){
+    var dev2=BT[+d.getAttribute("data-btdis")];
+    dev2.conn=false;
+    paintNet();
+    renderBt();
+    notify("Bluetooth","Disconnected from "+dev2.name+".","Bluetooth","warn");
+  }
+});
+paintNet();
+
+/* ===== calendar ===== */
+var MO=["January","February","March","April","May","June","July","August","September","October","November","December"];
+var DW=["M","T","W","T","F","S","S"];
+var WDAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+var calCur=new Date();
+function renderCal(){
+  var t=new Date();
+  var y=calCur.getFullYear(),m=calCur.getMonth();
+  $("#calMonth").textContent=MO[m]+" "+y;
+  $("#calBig").textContent=t.getDate()+" "+MO[t.getMonth()].slice(0,3);
+  $("#calSub").textContent=WDAYS[t.getDay()]+", "+MO[t.getMonth()]+" "+t.getFullYear();
+  var grid=$("#calGrid");
+  var html=DW.map(function(d){return "<div class=\"dow\">"+d+"</div>"}).join("");
+  var first=new Date(y,m,1);
+  var shift=(first.getDay()+6)%7;
+  var cur=new Date(first);
+  cur.setDate(cur.getDate()-shift);
+  for(var i=0;i<42;i++){
+    var out=cur.getMonth()!==m;
+    var today=cur.toDateString()===t.toDateString();
+    html+="<button class=\"day"+(out?" out":"")+(today?" today":"")+"\" aria-label=\""+cur.getDate()+" "+MO[cur.getMonth()]+"\">"+cur.getDate()+"</button>";
+    cur.setDate(cur.getDate()+1);
+  }
+  grid.innerHTML=html;
+  $("#calEvents").innerHTML=
+    "<div class=\"ev\"><div class=\"rail\"></div><div style=\"flex:1\"><div class=\"et\">Weekly sync</div><div class=\"ew\">Calendar · video call</div></div><span class=\"em\">14:00</span></div>"+
+    "<div class=\"ev et2\"><div class=\"rail\"></div><div style=\"flex:1\"><div class=\"et\">Walk with Ari</div><div class=\"ew\">Private</div></div><span class=\"em\">18:00</span></div>"+
+    "<div class=\"ev\"><div class=\"rail\"></div><div style=\"flex:1\"><div class=\"et\">Renew the passport</div><div class=\"ew\">Reminder</div></div><span class=\"em\">tomorrow</span></div>";
+}
+$("#calPrev").addEventListener("click",function(){calCur.setMonth(calCur.getMonth()-1);renderCal();});
+$("#calNext").addEventListener("click",function(){calCur.setMonth(calCur.getMonth()+1);renderCal();});
+renderNC();
+</script>
+</body>
+</html>

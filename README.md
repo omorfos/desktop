@@ -17,7 +17,11 @@ for how it behaves, and load nothing from elsewhere.
 | `lock-and-login/` | The lock screen and a login greeter, stages 3 and 8 | the same |
 | `apps/` | Files, Settings, Tasks and the on-screen keyboard, stage 7 | the same; the titlebar in ADR 128 |
 | `components/` | The COMPONENTS.md proposal | the same |
-| `password-prompt/` | The box that asks for a password | its review of 2 December 2026, to be written up |
+| `password-prompt/` | The box that asks for a password | `docs/reviews/2026-12-02-the-box-that-asks-for-a-password.md`; ADR 119 |
+| `notifications/` | Notifications, their centre, and quick settings: the calendar, sound, display, connections, Wi-Fi and Bluetooth, stage 5 | `docs/reviews/2026-12-02-notifications-and-quick-settings.md` |
+
+The pictures in `notifications/` were made from its HTML by Firefox with no window, each
+panel opened by its own buttons and with nothing moving; the others are the maintainer's own.
 
 The signs in the mocks are drawn after Lucide, under the ISC licence, as
 omorfos's own are ([CREDITS.md](https://github.com/omorfos/desktop/blob/main/docs/CREDITS.md)).
