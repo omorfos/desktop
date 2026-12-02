@@ -245,7 +245,27 @@ impl Session {
         timeout: Option<Duration>,
         now: Instant,
     ) -> Result<(), Box<dyn Error>> {
-        self.dispatch_told(timeout, || now)
+        self.dispatch_told(timeout, || now, |_| ())
+    }
+
+    /// Takes one turn as [`Session::dispatch`] does, and before clients
+    /// are sent what they are owed, has `then` act on the compositor, as a
+    /// backend's input would in the same turn: what it produces is sent
+    /// with the rest, in the order it came, so that a program takes both in
+    /// together, however busy the machine is. A test gives input so that it
+    /// arrives with what the turn changed, as a press as a question comes
+    /// back.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::dispatch`].
+    pub fn dispatch_then(
+        &mut self,
+        timeout: Option<Duration>,
+        now: Instant,
+        then: impl FnOnce(&mut Compositor),
+    ) -> Result<(), Box<dyn Error>> {
+        self.dispatch_told(timeout, || now, then)
     }
 
     /// Runs one turn as [`Session::dispatch`] does, the compositor told the
@@ -256,15 +276,17 @@ impl Session {
     ///
     /// As [`Session::dispatch`].
     pub fn dispatch_now(&mut self, timeout: Option<Duration>) -> Result<(), Box<dyn Error>> {
-        self.dispatch_told(timeout, Instant::now)
+        self.dispatch_told(timeout, Instant::now, |_| ())
     }
 
     /// Runs one turn, the compositor told the time `now` says after the
-    /// wait and what came in it.
+    /// wait and what came in it, and `then` acting on it before clients
+    /// are sent what they are owed.
     fn dispatch_told(
         &mut self,
         timeout: Option<Duration>,
         now: impl FnOnce() -> Instant,
+        then: impl FnOnce(&mut Compositor),
     ) -> Result<(), Box<dyn Error>> {
         self.event_loop
             .dispatch(timeout, &mut self.compositor)
@@ -275,6 +297,7 @@ impl Session {
             })
             .and_then(|_| {
                 self.compositor.refresh(now());
+                then(&mut self.compositor);
                 self.compositor.display.flush_clients().map_err(Box::from)
             })
     }

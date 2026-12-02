@@ -15,7 +15,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use omorfos::{Input, Roles};
+use omorfos::{Compositor, Input, Roles};
 use omorfos_config::{Part, States, Theme};
 use smithay::reexports::wayland_server::ListeningSocket;
 use xdg_desktop_portal_omorfos::{NAME, PATH, REQUEST, SCREENSHOT};
@@ -1554,6 +1554,18 @@ fn click_here(session: &mut Session) {
     }
 }
 
+/// Presses and lets go of the left button where the pointer is, as a
+/// backend gives it to the compositor, within a turn.
+fn clicked(compositor: &mut Compositor) {
+    for pressed in [true, false] {
+        let button = Input::Button {
+            button: LEFT,
+            pressed,
+        };
+        compositor.input(button, 0);
+    }
+}
+
 /// Puts the pointer where the button that gives will be.
 fn over_take_picture(session: &mut Session) {
     let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
@@ -1579,9 +1591,19 @@ fn a_question_is_seen_from_the_first_frame_it_is_drawn_in_not_from_when_it_is_pu
         session.step();
         std::thread::sleep(Duration::from_millis(10));
     }
-    // Then drawn and shown, and clicked in the same instant.
-    session.eventually(question_up);
-    click_here(&mut session);
+    // Then drawn and shown, and clicked in the same instant: in the turn
+    // that tells the portal it was shown, so that the click reaches it
+    // with that, however long the test takes to come to it.
+    session.eventually(|session| {
+        let up = drawn_up(session);
+        if !up {
+            session.present(None, None);
+            session.step();
+        }
+        up
+    });
+    session.present(None, None);
+    session.step_then(clicked);
     assert!(
         !given(&mut session, asking),
         "a press as the question was first drawn said yes"
@@ -1597,12 +1619,14 @@ fn a_question_that_has_the_keyboard_again_waits_half_a_second_again() {
     let asking = ask(&daemon, "relocked");
     asked(&mut session);
     // Seen and waited for, and then the session is locked over it.
-    let (mut locker, lock, _surface) = crate::lock::lock(&mut session);
+    let (locker, lock, _surface) = crate::lock::lock(&mut session);
     for_real(&mut session, Duration::from_millis(1000));
+    // Unlocked, and clicked in the turn the question has the keyboard
+    // back in, so that the click reaches the portal with its having it,
+    // however long the test takes to come to it.
     lock.unlock_and_destroy();
-    session.roundtrip(&mut locker);
-    session.eventually(question_up);
-    click_here(&mut session);
+    locker.flush();
+    session.step_then(clicked);
     assert!(
         !given(&mut session, asking),
         "a press as the question came back from under the lock said yes"

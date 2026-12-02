@@ -628,6 +628,30 @@ impl Session {
         }
     }
 
+    /// Runs the compositor's side once, as [`Session::step`] does, with
+    /// `then` acting on the compositor before programs are sent what the
+    /// turn produced: what it does, input as a backend gives it, reaches
+    /// them together with what the turn changed, in one message, so that
+    /// how soon a program takes in one after the other does not depend on
+    /// how busy the machine is.
+    pub(crate) fn step_then(&mut self, then: impl FnOnce(&mut Compositor)) {
+        for stepped in &mut self.stepped {
+            stepped();
+        }
+        let now = self.now;
+        let turned = self
+            .inner
+            .dispatch_then(Some(Duration::ZERO), now, |compositor| {
+                // It is the session's time, as a backend tells it as input comes.
+                compositor.time_is(now);
+                then(compositor);
+            });
+        turned.unwrap();
+        for stepped in &mut self.stepped {
+            stepped();
+        }
+    }
+
     /// Exchanges messages until the compositor has handled everything the
     /// client has sent and the client has seen every reply.
     #[track_caller]

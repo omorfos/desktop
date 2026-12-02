@@ -203,6 +203,11 @@ instant.
   while the box is on the screen, so that one too soon, or one after it
   gave, reaches the box and nothing else: `tabbed` and `until_taken` in
   `portal.rs`.
+- A press that a test means to come too soon after what a turn changes
+  (the question shown, or given the keyboard back) is given in that turn,
+  with `step_then`, so that the program takes both in together: given
+  after the turn, it reaches the program as late as the test is slow, and
+  may rightly count.
 - Before making a test more patient, ask whether the compositor could
   lose the same race in a real session. If it could, that is a bug in the
   compositor, and the test should force the race, not wait it out.
