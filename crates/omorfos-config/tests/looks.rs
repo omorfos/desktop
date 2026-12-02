@@ -2,7 +2,9 @@
 //! syntax changes under it (ADR 110): it may gain a line for a part added,
 //! and changes one only where a look is changed on purpose, as ADR 123's
 //! steps change some, by a commit that says which parts' lines changed and
-//! why. Written again with
+//! why. Each line has two hashes: of the box, and of the colour and the
+//! font, so that what changes only what is inherited (ADR 110, addendum of
+//! 2 December) shows as the second alone. Written again with
 //! `OMORFOS_BLESS=1 cargo test -p omorfos-config --test looks`.
 #![expect(
     clippy::unwrap_used,
@@ -11,7 +13,7 @@
 
 use std::fmt::Write as _;
 
-use omorfos_config::{Accent, Color, Part, Scheme, State, States, Theme};
+use omorfos_config::{Accent, Color, Part, Scheme, State, States, Style, Theme};
 
 /// FNV-1a over `text`: a hash whose value does not change from one build
 /// to the next, as the standard library's may.
@@ -31,8 +33,9 @@ fn combination(of: &[State], combination: usize) -> States {
 }
 
 /// Every look of the built-in theme, a line for each part in each scheme
-/// with each accent: its looks in every state, and in every state of the
-/// part it is in, its fonts, and how it arrives, hashed.
+/// with each accent: its box, and its colour and font, in every state, and
+/// in every state of the part it is in, each hashed, and how it arrives
+/// with its box.
 fn looks_of_the_built_in_theme() -> String {
     let accents = [
         Accent::Cyan,
@@ -43,14 +46,7 @@ fn looks_of_the_built_in_theme() -> String {
         Accent::Orange,
         Accent::Own(Color::rgb(0x12, 0x34, 0x56)),
     ];
-    // The states there were when the record was made: what is pressed
-    // (ADR 113) and a window that fills the screen or a part of it (#276)
-    // are drawn so part by part, and what was is kept the same.
-    let kept: Vec<State> = State::ALL
-        .into_iter()
-        .filter(|state| !matches!(state, State::Pressed | State::Fullscreen))
-        .collect();
-    let every = 1 << kept.len();
+    let every = 1 << State::ALL.len();
     let holders = 1 << Part::HOLDER_STATES.len();
     let mut lines = String::new();
     for scheme in [Scheme::Dark, Scheme::Light] {
@@ -64,17 +60,27 @@ fn looks_of_the_built_in_theme() -> String {
                 } else {
                     vec![States::NONE]
                 };
-                let mut text = format!("{:?}", theme.starting(part));
+                let mut boxed = format!("{:?}", theme.starting(part));
+                let mut inked = String::new();
                 for n in 0..every {
-                    let states = combination(&kept, n);
+                    let states = combination(&State::ALL, n);
                     for holder in &held {
                         let style = theme.style_in(part, states, *holder);
-                        write!(text, "{style:?}").unwrap();
+                        let uncoloured = Style {
+                            color: Color::rgba(0, 0, 0, 0),
+                            ..style
+                        };
+                        write!(boxed, "{uncoloured:?}").unwrap();
+                        let font = theme.font(part, states);
+                        write!(inked, "{:?}{font:?}", style.color).unwrap();
                     }
-                    write!(text, "{:?}", theme.font(part, states)).unwrap();
                 }
-                let hash = fnv(&text);
-                writeln!(lines, "{scheme:?}-{accent:?} {part:?} {hash:016x}").unwrap();
+                let (boxed, inked) = (fnv(&boxed), fnv(&inked));
+                writeln!(
+                    lines,
+                    "{scheme:?}-{accent:?} {part:?} {boxed:016x} {inked:016x}"
+                )
+                .unwrap();
             }
         }
     }
