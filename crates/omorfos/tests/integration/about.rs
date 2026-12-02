@@ -654,10 +654,22 @@ const LEFT_SIDE: i32 = 60;
 /// as on a screen this short it goes without its mark (ADR 123).
 const HEAD: std::ops::Range<usize> = 24..146;
 
-/// How tall the line at "About"'s foot is on a short screen, in units: on a
-/// card 296 wide it takes two lines of 20, under its hairline and padding
-/// of 21 (finding 2 of the review of the three cards).
-const FOOT: i32 = 61;
+/// The last row of pixels of what "About" lists on a short screen, just
+/// over the hairline over the line at its foot, as it is drawn: how tall
+/// that line is depends on the font, as on a card 296 units wide it takes
+/// two lines with some and one with others (finding 2 of the review of the
+/// three cards). Found up the padding at "About"'s left, 8 units in from
+/// its edge, which is 12 from the screen's, where nothing is drawn but the
+/// hairline, from the foot of that line, inside its border and padding of
+/// 21: past the ground, then past the hairline. None if it is not there,
+/// which the tests find wanting.
+fn above_the_foot(session: &mut Session) -> Option<i32> {
+    let screen = session.draw();
+    let x = 2 * (12 + 8);
+    let mut up = (0..2 * (HEIGHT / 2 - 12 - 21)).rev();
+    up.find(|&y| screen.at(x, y) != BARE)?;
+    up.find(|&y| screen.at(x, y) == BARE)
+}
 
 #[test]
 fn what_about_lists_is_set_apart_from_its_head_and_runs_to_its_foot_as_it_scrolls() {
@@ -692,13 +704,14 @@ fn what_about_lists_is_shaded_at_an_edge_past_which_there_is_more() {
     session.settle();
     about(&mut session);
     // In pixels, at twice the scale: the window of what it lists from 12 +
-    // 21 + 40 + 16 units down to the hairline 12 + 21 + FOOT up from the
-    // screen's foot, which it runs down to (as the maintainer asked), its first row and its last, in the middle across, where the
-    // shade is whole, a glow round the middle of its edge.
+    // 21 + 40 + 16 units down to the hairline over the line at its foot,
+    // which it runs down to (as the maintainer asked), its first row and
+    // its last, in the middle across, where the shade is whole, a glow
+    // round the middle of its edge.
     let x = WIDTH / 2;
     let (top, foot) = (
         2 * (12 + 21 + 40 + 16),
-        2 * (HEIGHT / 2 - 12 - 21 - FOOT) - 1,
+        above_the_foot(&mut session).unwrap(),
     );
     let red = |session: &mut Session, y| (session.draw().at(x, y) >> 16) & 0xff;
     let bare = (BARE >> 16) & 0xff;
@@ -739,7 +752,7 @@ fn the_shade_and_the_bar_of_what_about_lists_are_drawn_as_it_has_the_keyboard_or
     about(&mut session);
     // The shade at the foot of what it lists, in the middle across, as in
     // the test of the shades.
-    let (x, foot) = (WIDTH / 2, 2 * (HEIGHT / 2 - 12 - 21 - FOOT) - 1);
+    let (x, foot) = (WIDTH / 2, above_the_foot(&mut session).unwrap());
     let channel = |pixel: u32, shift: u32| pixel >> shift & 0xff;
     let shade = session.draw().at(x, foot);
     assert!(
