@@ -142,6 +142,23 @@ To wayland-protocols, or to join what is proposed there.
   automated readers, and join the one alive with what omorfos found
   building its own.
 
+### Asking a program to copy, paste, undo or save
+
+- **Today:** nothing a program supports. Wayland's desktop actions,
+  wayland-protocols!478, `xx-desktop-actions-v1`, names some 45, cut,
+  copy, paste, undo, save and reload among them, but is a draft not
+  changed since December 2025, whose XML does not parse and whose
+  actions all have the value 0, and no program speaks it. GTK's actions
+  over D-Bus are GTK's alone, under names each program chooses;
+  AT-SPI's editable text copies, cuts and pastes in a field and nothing
+  else.
+- **omorfos:** asks no program to do anything by name. Super is the
+  desktop's alone, and Ctrl the programs', which copy with it as they
+  choose (ADR 125).
+- **To raise:** once omorfos is released, say on wayland-protocols!478
+  that omorfos would speak it, and what it needs to be built; speak it
+  once it can be, its own fields first.
+
 ### Typing without a keyboard, and input methods
 
 - **Today:** `input-method-unstable-v2` and

@@ -1,6 +1,9 @@
 # 101. Super drives the desktop, and the ordinary way is a setting
 
-- Status: accepted, as changed below, on 24 November 2026
+- Status: accepted, as changed below, on 24 November 2026; its keys, the
+  ordinary way and Super handed on as Ctrl taken over by [125. Super is
+  the desktop's alone, and Ctrl the programs'](0125-super-is-the-desktops-alone.md),
+  its gestures, the aside and the rest standing
 - Date: 2026-11-20
 - Takes up: [ADR 78](0078-super-belongs-to-the-desktop.md)
 

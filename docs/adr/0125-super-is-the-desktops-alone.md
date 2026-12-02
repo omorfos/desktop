@@ -77,10 +77,12 @@ of the keyboard's own, as the lock key, Print, the Display key or
 Mission Control, is not counted a second chord, as not every keyboard
 has it.
 
-- **Switching: Alt+Tab** switches windows and Alt+Shift+Tab goes back;
-  **Alt+\`** goes to the next window of the program in front, and
-  Alt+Shift+\` to the one before. Super+Tab and Super+\` are no longer
-  bound.
+- **Switching: Alt+Tab** switches programs, as Super+Tab did, and
+  Alt+Shift+Tab goes back; **Alt+\`** goes to the next window of the
+  program in front, and Alt+Shift+\` to the one before, so that between
+  them every window is reached. Super+Tab and Super+\` are no longer
+  bound. (This said "switches windows" when it was accepted; settled as
+  programs by the maintainer on 2 December 2026, as it was built.)
 - **Closing: Super+W** closes the window, as `close` does, and **Super+Q**
   asks every window of the program to close, `close_program`, as now.
   Alt+F4 is no longer bound.
@@ -116,17 +118,17 @@ What goes, and with it the code that reads it:
 - `defaults: ordinary` in `keys.yaml`: there is one way.
 - Super read as Command in the shell's fields, but for the arrows.
 
-As ADR 101 said for `super_as_ctrl`, a setting taken away is read and
-passed over with a notice that it is no longer read, never refused with
-its file: a refused `config.yaml`, and the kept copy that says the same,
-would put the session on the defaults as the new version is taken up.
-`defaults: ordinary` is read as `true`, with the same notice. This is
-what is left of them: their names, in a list of what is no longer read.
+They are taken away outright, not read and passed over with a notice
+as ADR 101 said for `super_as_ctrl`: omorfos has not been released, so
+there is no file written for a version before this one to keep loading,
+and the code and tests that would read them for nothing are spared. A
+`config.yaml` or `keys.yaml` that still names one is a mistake, said as
+any other is.
 
 Lines go from `schemas/promised.txt`, so this is a breaking change
-(ADR 73), and the release that makes it says so, with what to write in
-`keys.yaml` to have Super+C, V and the rest back as a binding of one's
-own.
+(ADR 73), and the release that makes it says so. As built, nothing hands
+a key on to a program as another, so Super+C and the rest cannot be had
+back by a binding; the release says to copy with Ctrl, as programs do.
 
 ## Not decided here
 

@@ -5,8 +5,8 @@ worked top to bottom and one at a time; within a stage the order is a
 suggestion. Tick items as they land and keep the "Next" pointer current.
 
 **Next:** what closes stage 4. What was decided on 24 November 2026 is
-built: the keys and gestures of ADR 101 as accepted, and the redesign of
-windows (ADR 97, ADR 107). Left of it are the theme's elements in a tree
+built: the gestures of ADR 101 as accepted, its keys as ADR 125 has them
+since, and the redesign of windows (ADR 97, ADR 107). Left of it are the theme's elements in a tree
 (ADR 110, its later steps), the findings of the review of 26 November
 2026 that are of the look (#180). Stage 5, the bar and the dock,
 follows, wearing that look.
@@ -43,7 +43,7 @@ a known gap.
   launcher's rows, notifications and the cards are written in it, but
   what is meant to differ, as what a program in the launcher says of
   itself, dim, and the button that goes on, on the accent, keeps its
-  own colour. `::selection { background: red; }`, and Ctrl+A (Super+A)
+  own colour. `::selection { background: red; }`, and Ctrl+A
   in the launcher, the password box and the lock screen: what is
   chosen is on red in each. `notification > button { background: red;
   }`, and `notify-send -A ok=OK hello`: its button red, and a portal's
@@ -84,6 +84,25 @@ a known gap.
   across. Run `(sleep 5; pkill -x pkexec) & pkexec true`, type into the
   box and keep a key held down as it goes: the window under it has the
   keyboard back five seconds later, and the key typed nothing into it.
+
+- **Super the desktop's alone, Ctrl the programs' (#291, ADR 125).** In
+  a terminal, `Ctrl+C` stops a command and `Ctrl+Shift+C` copies, as the
+  terminal has it; `Super+C` does nothing anywhere, in `xterm` too
+  (#290). `Alt+Tab` switches programs, held to choose; `Alt+\`` goes
+  through the windows of the program in front; `Super+Tab` does nothing.
+  `Super+W` closes the window, `Super+Q` the program. With no `locker`
+  written in `config.yaml`, `Super+L` locks with `omorfos-lock`; with
+  `locker: null`, it says there is nothing to lock with. In a text
+  field of a program, `Super+Left` and `Right` go to the ends of the
+  line and `Super+Up` and `Down` to those of the text, with Shift
+  choosing; the same in the launcher's field. In the launcher, the lock
+  screen and the box that asks for a password, `Ctrl+A`, `C`, `X`, `V`
+  and `Z` choose all, copy, cut, paste and undo, and `Super+A` does
+  nothing; `Super+1` still goes to the launcher's first mode. A
+  `config.yaml` with `keyboard: { super_as_ctrl: true }`, or a `keys.yaml`
+  with `defaults: ordinary`, is refused as a mistake, and said to be.
+  The card of the keys and the welcome card say
+  `Ctrl+C, X, V, Z` for copying, and `Alt+Tab` for switching.
 
 - **The modes coming out of the launcher (#302, ADR 123).** Open the
   launcher and press Up: All, then Programs 70 ms on, each a button of
@@ -165,7 +184,7 @@ a known gap.
   strip and let go, or press Escape while dragging: it glides back.
   Close the overview and press `Super+Ctrl+Shift+Left` and `Right`: the
   workspace shown changes places with its neighbour and stays shown;
-  at either end nothing; the same with `keys.yaml` `defaults: ordinary`.
+  at either end nothing.
   With `appearance: { reduce_motion: true }` nothing glides. Then
   `omorfosctl action restart_compositor`: the order and each window are
   as they were. Log out and in: the order is `config.yaml`'s again.
@@ -205,13 +224,6 @@ a known gap.
   of it as it was. `omorfosctl config set appearance.reduce_motion often`
   is refused, saying why, and the file is left alone.
 
-- **Copying said as it is typed (#254).** With `defaults: ordinary` in
-  `keys.yaml`, show the welcome card (`omorfosctl action show_welcome`): it says
-  "Ctrl+c, x, v, z" for copying, not Super's. So does the card of the
-  keys, from `omorfosctl action show_keys`. With the Mac's way and
-  `keyboard: { super_as_ctrl: false }` in `config.yaml`, neither says
-  either.
-
 - **Keys as signs or as words (#272).** Open the root menu: Terminal ends
   with the signs of Super and Enter, Run… with Super and the space
   bar's sign. `omorfosctl action show_keys`: Enter, Tab, Backspace and
@@ -223,9 +235,7 @@ a known gap.
   same.
 
 - **`Super+?` shows the keys.** Press Super, Shift and `/` together: the
-  card of the keys comes up; again, or Escape, and it goes. With
-  `defaults: ordinary` in `keys.yaml` the chord reaches the program
-  instead.
+  card of the keys comes up; again, or Escape, and it goes.
 
 ## Where this is going
 
@@ -2397,12 +2407,14 @@ the first than on the last.
             `Ctrl+Alt+Delete` logging out; Super holding only what ADR
             101 names (#153), every other chord with it reaching the
             program as it is.
-- [ ] Super the desktop's alone and Ctrl the programs' (ADR 125, #291),
+- [x] Super the desktop's alone and Ctrl the programs' (ADR 125, #291),
       in place of ADRs 78 and 101 as built above: a chord with Super no
       longer handed to a program as Ctrl, one way rather than two
       (`defaults: ordinary`, `keyboard.super_as_ctrl` and
       `keyboard.terminals` gone, a breaking change), `Super+L` locking
-      with `omorfos-lock`, and the shell's fields reading Ctrl.
+      with `omorfos-lock`, and the shell's fields reading Ctrl; Alt+Tab
+      switching programs and Alt+\` a program's windows, as the
+      maintainer settled on 2 December 2026.
 
 The review of 26 November 2026, of the design, the brand and the shell
 for accessibility, is written up in

@@ -1,6 +1,6 @@
 # 78. Super belongs to the desktop
 
-- Status: accepted
+- Status: taken over by [125. Super is the desktop's alone, and Ctrl the programs'](0125-super-is-the-desktops-alone.md)
 - Date: 2026-11-13
 
 ## Context
