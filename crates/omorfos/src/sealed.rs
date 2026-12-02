@@ -43,7 +43,7 @@ pub(crate) struct Seal {
 
 /// How long the keyboard is held back from everything once a prompt that
 /// asked for a secret has gone without being answered, after the last key
-/// went down or up: as long as browsers keep a question from being
+/// went down or up, with none down: as long as browsers keep a question from being
 /// answered by what was meant for something else.
 pub(crate) const HELD_BACK: Duration = Duration::from_millis(500);
 
@@ -77,40 +77,50 @@ enum Answer {
 /// reaches nothing.
 #[derive(Debug, Default)]
 pub(crate) struct Withholding {
-    /// Whether a prompt was up as the keyboard was last given out.
-    up: bool,
+    /// The prompt that was up as the keyboard was last given out, if one
+    /// was.
+    prompt: Option<WlSurface>,
     /// Whether the last thing done to it was an answer, Enter or Escape
     /// or a press of the pointer, and when.
     answered: Answer,
     /// While the keyboard is held back: when a key last went down or up,
     /// or the prompt went, by the compositor's clock.
     since: Option<Duration>,
+    /// How long after that, with no key down, it is let go: [`HELD_BACK`],
+    /// or nothing for a prompt that was answered with a key still down.
+    lasts: Duration,
     /// Whether it is to be held back from the compositor's next turn: a key
     /// went down or up since the last, whose clock may be long before.
     stirred: bool,
 }
 
 impl Withholding {
-    /// Takes in that a prompt is `up` or not, at `now`, the compositor's
-    /// turn: one that has gone unanswered holds the keyboard back. An
-    /// answer given since the last turn was given now, the clock being
-    /// that of the last turn until this one, which may have been long
-    /// before; and it counts for [`ANSWER_LASTS`] only.
-    pub(crate) fn seen(&mut self, up: bool, now: Duration) {
+    /// Takes in that `prompt` is up, or none is, at `now`, the compositor's
+    /// turn, with a key `down` or not: one that has gone unanswered holds
+    /// the keyboard back, and one answered with a key still down, as the
+    /// last of a secret rolled into Enter, holds it back until every key
+    /// is up, so that whatever has the keyboard next is not told the key
+    /// is held. An answer given since the last turn was given now, the
+    /// clock being that of the last turn until this one, which may have
+    /// been long before; and it counts for [`ANSWER_LASTS`] only, and for
+    /// the prompt it was given to.
+    pub(crate) fn seen(&mut self, prompt: Option<&WlSurface>, down: bool, now: Duration) {
         if let Answer::Just = self.answered {
             self.answered = Answer::At(now);
         }
         let answered = matches!(self.answered, Answer::At(at) if now <= at + ANSWER_LASTS);
-        if self.up && !up && !answered {
+        let changed = self.prompt.as_ref() != prompt;
+        if changed && self.prompt.is_some() && (!answered || down) {
             self.since = Some(now);
+            self.lasts = if answered { Duration::ZERO } else { HELD_BACK };
         }
-        // A prompt put up anew has the keyboard, and what became of the
-        // last no longer counts.
-        if up && !self.up {
+        // A prompt put up anew, or another in its place, has the keyboard,
+        // and what became of the last no longer counts.
+        if changed && prompt.is_some() {
             self.answered = Answer::None;
             self.release();
         }
-        self.up = up;
+        self.prompt = prompt.cloned();
     }
 
     /// Takes in a key pressed in the prompt, `answer` if it answers it.
@@ -130,6 +140,13 @@ impl Withholding {
     /// clock until then is that of the last, which may be long before.
     pub(crate) fn hold(&mut self) {
         self.since.get_or_insert(Duration::ZERO);
+        self.lasts = HELD_BACK;
+        self.touched();
+    }
+
+    /// Takes in a key going down or up while the keyboard is held back: it
+    /// is held back from the compositor's next turn, for as long as it was.
+    pub(crate) const fn touched(&mut self) {
         self.stirred = true;
     }
 
@@ -147,7 +164,7 @@ impl Withholding {
         if std::mem::take(&mut self.stirred) {
             self.since = Some(now);
         }
-        let long = self.since.is_some_and(|since| now >= since + HELD_BACK);
+        let long = self.since.is_some_and(|since| now >= since + self.lasts);
         if long && !down {
             self.since = None;
         }
@@ -158,7 +175,7 @@ impl Withholding {
     /// nothing is to be done until it is let go, which is a turn of its own.
     pub(crate) fn due(&self, down: bool) -> Option<Duration> {
         let since = self.since.filter(|_| !down);
-        since.map(|since| since + HELD_BACK)
+        since.map(|since| since + self.lasts)
     }
 }
 

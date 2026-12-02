@@ -452,7 +452,7 @@ impl Compositor {
             // nothing, and a press lets the keyboard go where it would.
             match event {
                 Input::Key { code, pressed } => {
-                    self.withholding.hold();
+                    self.withholding.touched();
                     self.withheld_key(code, pressed, time);
                     return;
                 }
@@ -620,18 +620,32 @@ impl Compositor {
         aside
     }
 
-    /// Takes a key while the keyboard is held back: the keyboard is told
-    /// it went down or up, so that no key is taken to be held once a window
-    /// has it again, and nothing sees it, no binding and no program.
+    /// Takes a key while the keyboard is held back, which nothing has:
+    /// nothing sees it, no binding and no program. A key let go is handed
+    /// on, to nothing, so that the keyboard forgets it was held: one that
+    /// went down in the prompt would otherwise be said to be held to
+    /// whatever has the keyboard next. Switching virtual terminal is still
+    /// done, as behind a lock, as it leads to a login prompt and not into
+    /// the session.
     fn withheld_key(&mut self, code: Keycode, pressed: bool, time: u32) {
         let keyboard = self.keyboard.clone();
+        // An input method's grab would be handed what is let go.
+        if keyboard.is_grabbed() {
+            keyboard.unset_grab(self);
+        }
         let state = if pressed {
             KeyState::Pressed
         } else {
             KeyState::Released
         };
         let serial = SERIAL_COUNTER.next_serial();
-        keyboard.input(self, code, state, serial, time, |_, _, _| {
+        keyboard.input(self, code, state, serial, time, |compositor, _, key| {
+            if !pressed {
+                return FilterResult::Forward;
+            }
+            if let Some(terminal) = virtual_terminal(key.modified_sym()) {
+                compositor.terminal_wanted = Some(terminal);
+            }
             FilterResult::Intercept(())
         });
     }

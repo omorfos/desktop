@@ -632,3 +632,156 @@ fn a_key_held_down_while_the_keyboard_is_held_back_leaves_nothing_due_in_the_pas
         session.now
     );
 }
+
+/// The evdev code of A, as a client is told it.
+const A: u32 = key::A.raw() - 8;
+
+#[test]
+fn a_key_down_as_a_prompt_is_withdrawn_is_not_said_to_be_held_to_the_window_after() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    // A key of the secret goes down in the prompt, and is still down as
+    // what asked gives up.
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    // It is let go while the keyboard is held back.
+    key_going(&mut session, key::A, false);
+    session.step();
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "held back");
+    session.advance(Duration::from_millis(500));
+    session.roundtrip(&mut app);
+    let told = app.take_events();
+    assert!(
+        told.contains(&Event::KeyboardEnter),
+        "handed back: {told:?}"
+    );
+    assert!(
+        app.state
+            .held_on_enter
+            .iter()
+            .all(|held| !held.contains(&A)),
+        "the window is told the secret's key is held: {:?}",
+        app.state.held_on_enter
+    );
+    // Nor is a program that has the keyboard later.
+    session.advance(Duration::from_secs(30));
+    let mut other = session.connect_plain();
+    session.open(&mut other, "other", (200, 100), GREEN);
+    session.roundtrip(&mut other);
+    assert!(!other.state.held_on_enter.is_empty(), "it has the keyboard");
+    assert!(
+        other
+            .state
+            .held_on_enter
+            .iter()
+            .all(|held| !held.contains(&A)),
+        "a program that had the keyboard 30 s later is told the key too: {:?}",
+        other.state.held_on_enter
+    );
+}
+
+#[test]
+fn the_last_key_of_a_secret_still_down_at_enter_reaches_nothing_after() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    // Rolled over: the last character is still down as Enter goes down,
+    // and the prompt goes at once, as a passphrase's does.
+    key_going(&mut session, key::A, true);
+    key_going(&mut session, key::RETURN, true);
+    session.step();
+    answered(&mut session, asking);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "nothing has the keyboard while a key of the secret is down"
+    );
+    // Both let go: the window has it at once, answered, and is told of
+    // neither.
+    key_going(&mut session, key::A, false);
+    key_going(&mut session, key::RETURN, false);
+    session.step();
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+    assert!(
+        app.state.held_on_enter.iter().all(Vec::is_empty),
+        "the window is told the last key of the secret: {:?}",
+        app.state.held_on_enter
+    );
+}
+
+#[test]
+fn a_key_let_go_while_the_keyboard_is_held_back_reaches_no_input_method() {
+    let (mut session, _app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    // An input method takes the keyboard meanwhile.
+    let mut typist = session.connect_as(Roles::INPUT);
+    let method = typist.input_method();
+    session.roundtrip(&mut typist);
+    let _grab = typist.grab_keyboard(&method);
+    session.roundtrip(&mut typist);
+    typist.take_events();
+    key_going(&mut session, key::A, false);
+    session.step();
+    session.roundtrip(&mut typist);
+    let seen = typist.take_events();
+    assert!(
+        !seen
+            .iter()
+            .any(|event| matches!(event, Event::GrabbedKey { .. })),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn switching_virtual_terminal_still_works_while_the_keyboard_is_held_back() {
+    let (mut session, _app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    tap(&mut session, key::A);
+    answered(&mut session, asking);
+    for (code, pressed) in [
+        (key::CONTROL, true),
+        (key::ALT, true),
+        (key::F2, true),
+        (key::F2, false),
+        (key::ALT, false),
+        (key::CONTROL, false),
+    ] {
+        key_going(&mut session, code, pressed);
+    }
+    assert_eq!(session.compositor_mut().take_terminal_switch(), Some(2));
+}
+
+#[test]
+fn an_answer_counts_for_the_prompt_it_was_given_to_and_not_the_next() {
+    let (mut session, mut app) = busy();
+    let first = ask(&mut session, Roles::ASK);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.step();
+    // The next request's prompt is put up in the turn the first goes.
+    let (mut asker, surface, role) = first;
+    role.destroy();
+    surface.destroy();
+    let second = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut asker);
+    session.step();
+    // Nothing is typed into the second, which is withdrawn half a second on.
+    session.advance(Duration::from_millis(500));
+    answered(&mut session, second);
+    tap(&mut session, key::A);
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert!(
+        !key && !entered,
+        "the second prompt, never answered, handed the keyboard back at once: \
+         key={key} entered={entered}"
+    );
+}

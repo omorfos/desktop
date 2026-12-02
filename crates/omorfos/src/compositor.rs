@@ -3550,11 +3550,13 @@ impl Compositor {
         let keyed = self.keyed.take();
         self.keyed = keyed.filter(|keyed| Some(keyed.window()) == focused && !locked);
         let sealed = self.sealed().map(|(_, surface, _)| surface);
+        let down = !self.keyboard.pressed_keys().is_empty();
         self.withholding
-            .seen(sealed.is_some(), self.animation.clock);
+            .seen(sealed.as_ref(), down, self.animation.clock);
         if self.withholding.holding() && sealed.is_none() && !self.is_locked() {
-            // A prompt that asked for a secret has gone unanswered: what is
-            // typed now is the rest of it, and goes to nothing.
+            // A prompt that asked for a secret has gone unanswered, or with
+            // a key down: what is typed now is the rest of it, and goes to
+            // nothing.
             let keyboard = self.keyboard.clone();
             if keyboard.current_focus().is_some() {
                 keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());

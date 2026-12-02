@@ -1043,6 +1043,8 @@ pub(crate) struct ClientState {
     /// Each key it was sent, its evdev code and `true` for a press, with
     /// the modifiers it had been told were held when it came.
     pub(crate) chords: Vec<(u32, bool, u32)>,
+    /// The keys each `wl_keyboard.enter` said were held, by evdev code.
+    pub(crate) held_on_enter: Vec<Vec<u32>>,
     sandboxes: Option<wp_security_context_manager_v1::WpSecurityContextManagerV1>,
     capture_sources: Option<capture_sources::ExtOutputImageCaptureSourceManagerV1>,
     capturers: Option<capture_manager::ExtImageCopyCaptureManagerV1>,
@@ -3056,8 +3058,15 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for ClientState {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_keyboard::Event::Enter { serial, .. } => {
+            wl_keyboard::Event::Enter { serial, keys, .. } => {
                 state.serial = serial;
+                let held = keys
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|key| u32::from_ne_bytes(*key))
+                    .collect();
+                state.held_on_enter.push(held);
                 state.events.push(Event::KeyboardEnter);
             }
             wl_keyboard::Event::Leave { .. } => state.events.push(Event::KeyboardLeave),

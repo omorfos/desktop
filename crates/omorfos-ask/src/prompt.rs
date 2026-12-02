@@ -950,6 +950,11 @@ impl Desk {
 
     /// Takes the box down, and forgets what was typed.
     pub fn dismiss(&mut self) {
+        // The box goes at once, and the next request, which may be asked
+        // in the same turn, has one of its own: an answer the compositor
+        // saw given to this box is not taken for one to the next (ADR 48).
+        self.shell.face.take().into_iter().for_each(Face::close);
+        self.shell.over = None;
         self.shell.asked = None;
         self.shell.answer = None;
         self.shell.open = false;

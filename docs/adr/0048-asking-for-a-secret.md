@@ -157,3 +157,26 @@ already past, over and over.
 answer is (above): a key, and the session being taken over, mark it, and
 the turn after takes the time. While a key is down nothing is due: its
 going up is a turn of its own.
+
+## Addendum, 2 December 2026: no key of a secret outlives the prompt
+
+The same audit found four ways a key of a secret reached past the prompt.
+
+- **A key down as a prompt went was said to be held** to the window that
+  had the keyboard after it, in `wl_keyboard.enter`, and to every one
+  that had it later: the keyboard never heard the key go up, as nothing
+  was handed it while it was held back. A key let go while it is held
+  back is now handed on, to nothing, and forgotten, and an input
+  method's grab let go of first, as it would be handed it.
+- **A prompt answered with a key still down**, the last of a passphrase
+  rolled into Enter, handed the keyboard back with it held. A prompt
+  that goes with any key down, answered or not, now leaves the keyboard
+  to nothing until every key is up; answered, it needs no half second
+  after.
+- **An answer was taken for the next request's**, where the program that
+  asks put the next up on the same surface: the compositor saw one prompt
+  throughout. An answer now counts for the surface it was given to, and
+  `omorfos-ask` puts each request up on a surface of its own.
+- **Switching virtual terminal** was swallowed while the keyboard was
+  held back; it is done, as behind a lock, as it leads to a login prompt
+  and not into the session.

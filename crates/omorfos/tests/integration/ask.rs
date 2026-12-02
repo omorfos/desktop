@@ -1889,3 +1889,154 @@ fn a_box_that_cannot_be_drawn_ends_the_agent_and_says_why() {
     let failure = asker.running.join().unwrap();
     assert!(failure.contains("os error 24"), "{failure}");
 }
+
+/// The prompt's box as it is drawn.
+fn boxed(session: &mut Session) -> Vec<u32> {
+    let (left, top) = (
+        (WIDTH - SIZE.0.cast_signed()) / 2,
+        (HEIGHT - SIZE.1.cast_signed()) / 2,
+    );
+    let picture = session.draw();
+    let rows = (top..top + SIZE.1.cast_signed()).step_by(2);
+    let places = rows.flat_map(|y| {
+        let across = (left..left + SIZE.0.cast_signed()).step_by(2);
+        across.map(move |x| (x, y))
+    });
+    places.map(|(x, y)| picture.at(x, y)).collect()
+}
+
+/// What a box asks, saying `message`.
+fn asking(message: &str) -> omorfos_ask::Asking {
+    omorfos_ask::Asking {
+        heading: "Authenticate".to_owned(),
+        go: "Authenticate".to_owned(),
+        message: message.to_owned(),
+        user: "alice".to_owned(),
+        question: "Password: ".to_owned(),
+        open: false,
+        said: String::new(),
+        checking: false,
+        labels: Box::new(omorfos_ask::Labels {
+            password: "Password".to_owned(),
+            show: "Show".to_owned(),
+            hide: "Hide".to_owned(),
+            cancel: "Cancel".to_owned(),
+        }),
+    }
+}
+
+/// What the box's own thread is told to do.
+enum Told {
+    /// Ask this.
+    Ask(String),
+    /// Take the box down, as an answered or withdrawn request is, and ask
+    /// this at once, as the agent asks what waits.
+    Next(String),
+    /// Take the box down.
+    Dismiss,
+    /// End.
+    End,
+}
+
+/// Runs a box that asks, as the agent does, on a thread of its own over
+/// `stream`, doing what it is told and saying what it is answered.
+fn desk_on_its_own(
+    stream: UnixStream,
+    config: PathBuf,
+) -> (
+    std::sync::mpsc::Sender<Told>,
+    std::sync::mpsc::Receiver<omorfos_ask::Answer>,
+) {
+    let (tell, told) = std::sync::mpsc::channel();
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let store = omorfos_config::Store::open(config).starting_from(None);
+        let mut desk = omorfos_ask::Desk::new(stream, store).unwrap();
+        loop {
+            match told.try_recv() {
+                Ok(Told::Ask(message)) => {
+                    desk.ask(asking(&message), true);
+                }
+                Ok(Told::Next(message)) => {
+                    desk.dismiss();
+                    desk.ask(asking(&message), true);
+                }
+                Ok(Told::Dismiss) => desk.dismiss(),
+                Ok(Told::End) | Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+            let Ok(turn) = desk.turn(std::time::Instant::now()) else {
+                break;
+            };
+            if let Some(given) = turn {
+                answer.send(given).unwrap();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    });
+    (tell, answered)
+}
+
+/// Takes the compositor's turns, its clock standing still, until
+/// `condition` holds: what the box does in the meantime is done in no time
+/// by the compositor's clock.
+fn without_time(session: &mut Session, mut condition: impl FnMut(&mut Session) -> bool) {
+    for _ in 0..2000 {
+        if condition(session) {
+            return;
+        }
+        session.step();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    unreachable!("the expected state was never reached");
+}
+
+#[test]
+fn the_next_secret_is_asked_in_a_box_of_its_own() {
+    let mut session = Session::new();
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), crate::windows::RED);
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    session
+        .compositor_mut()
+        .insert_client(ours, Roles::ASK)
+        .unwrap();
+    let (tell, answered) = desk_on_its_own(theirs, session.config.path().to_owned());
+    tell.send(Told::Ask(
+        "Authentication is needed to install software".to_owned(),
+    ))
+    .unwrap();
+    without_time(&mut session, up);
+    let first = boxed(&mut session);
+    // The first is given up on with Escape, the user's own answer to it,
+    // and the next is asked at once.
+    tap(&mut session, key::ESCAPE);
+    let mut answer = None;
+    without_time(&mut session, |_| {
+        answer = answered.try_recv().ok();
+        answer.is_some()
+    });
+    assert_eq!(answer, Some(omorfos_ask::Answer::Cancel));
+    tell.send(Told::Next(
+        "Authentication is needed to change the time".to_owned(),
+    ))
+    .unwrap();
+    without_time(&mut session, |session| {
+        up(session) && boxed(session) != first
+    });
+    // What asked gives up on the next straight after, unanswered: the
+    // answer to the first is not its answer.
+    tell.send(Told::Dismiss).unwrap();
+    without_time(&mut session, |session| !up(session));
+    tap(&mut session, key::A);
+    session.step();
+    session.roundtrip(&mut app);
+    let told = app.take_events();
+    tell.send(Told::End).unwrap();
+    assert!(
+        !told
+            .iter()
+            .any(|event| matches!(event, crate::common::Event::Key { .. })),
+        "typed into the window: {told:?}"
+    );
+}
