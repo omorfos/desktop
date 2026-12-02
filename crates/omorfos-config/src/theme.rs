@@ -1897,21 +1897,23 @@ mod tests {
         let top = theme.style(Part::LauncherTop, States::NONE);
         assert_eq!((top.height, top.radius), (64, 32));
         assert_eq!(top.height - top.inset().down(), 48, "room for its icon");
-        // The modes, on glass of their own over it (ADR 123), keep each
-        // mode as far in from their corners as its curve is from theirs, so
-        // the two run evenly, with room inside them for the ring round one
-        // the keyboard is on, which their surface would cut off.
+        // Each mode's glass over it is exactly its button (ADR 123, the
+        // addendum of 2 December 2026): nothing round the button, the same
+        // curve, so that its fill under the pointer or as the mode shown
+        // fills the whole glass.
         let modes = theme.style(Part::LauncherModes, States::NONE);
         let mode = theme.style(Part::LauncherMode, States::NONE);
-        for (inner, side) in [
-            (modes.inset().left, "left"),
-            (modes.inset().top, "top"),
-            (modes.inset().bottom, "bottom"),
-        ] {
-            assert_eq!(modes.radius, inner + mode.radius, "{side}");
+        assert_eq!(modes.inset(), Edges::default(), "nothing round it");
+        assert_eq!(modes.radius, mode.radius);
+        // The ring round the one the keyboard is on is inside its edge, 2
+        // wide, as the lit row's is, there being nothing outside a surface
+        // to draw on; and what is in it does not move for it.
+        for states in [FOCUSED, FOCUSED.with(State::Active)] {
+            let ring = theme.style(Part::LauncherMode, states);
+            assert_eq!(ring.outline.width, 0, "{states:?}");
+            assert_eq!(ring.border.top.width, 2, "{states:?}");
+            assert_eq!(ring.inset(), mode.inset(), "{states:?}");
         }
-        let ring = theme.style(Part::LauncherMode, States::NONE.with(State::Focused));
-        assert!(ring.outline.width + ring.outline_offset <= modes.inset().left);
     }
 
     #[test]
@@ -2322,7 +2324,7 @@ mod tests {
     /// What says a state without words, on glass over `worst`, the worst
     /// that can be behind it: what it is, its colour, and what it is seen
     /// on.
-    fn marks_on_glass(theme: &Theme, worst: Color) -> [(&'static str, Color, Color); 8] {
+    fn marks_on_glass(theme: &Theme, worst: Color) -> [(&'static str, Color, Color); 10] {
         let style = |part, states| theme.style(part, states);
         let on_glass = |part, states| over(style(part, states).background, worst);
         [
@@ -2368,6 +2370,27 @@ mod tests {
                 "a critical notification",
                 style(Part::Notification, URGENT).border.top.color,
                 on_glass(Part::Notification, URGENT),
+            ),
+            // The ring round the mode the keyboard is on, inside its glass,
+            // and on the fill of the mode shown (ADR 123).
+            (
+                "the ring of the mode the keyboard is on",
+                style(Part::LauncherMode, FOCUSED).border.top.color,
+                over(
+                    style(Part::LauncherMode, FOCUSED).background,
+                    on_glass(Part::LauncherModes, States::NONE),
+                ),
+            ),
+            (
+                "the ring of the mode shown, the keyboard on it",
+                style(Part::LauncherMode, FOCUSED.with(State::Active))
+                    .border
+                    .top
+                    .color,
+                over(
+                    style(Part::LauncherMode, FOCUSED.with(State::Active)).background,
+                    on_glass(Part::LauncherModes, States::NONE),
+                ),
             ),
             // The bead that closes a card, on the card's glass (ADR 123).
             (

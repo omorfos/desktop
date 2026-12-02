@@ -30,11 +30,12 @@ const GAP: u32 = 10;
 /// drawn by their signs, as it is printed on the key.
 const ENTER: &str = "Enter";
 
-/// The room between a mode's sign, its name and its digit, in the row of
-/// modes, and between one mode and the next: enough for the ring round
-/// the mode the keyboard is on to stand clear of its neighbour.
+/// The room between a mode's sign, its name and its digit.
 const BESIDE: u32 = 7;
-const APART: u32 = 12;
+
+/// The room between one mode's glass and the next's, as much as there is
+/// between them and the launcher (ADR 123).
+const APART: u32 = 8;
 
 /// How large the sign of the key held for a mode is drawn after its name,
 /// and the room between it and the digit, which stands for the `+`: as a
@@ -357,9 +358,34 @@ struct Above {
     room: bool,
 }
 
-/// The room inside the modes' border and padding, from their own top
-/// left, as tall as a mode's button; and how large a mode's sign is drawn
-/// in it.
+/// A mode in the row of modes over the launcher, standing on glass of its
+/// own (ADR 123): which mode it is, its number, as Super and a digit reach
+/// it, its glass, and its button on that, in the units of the row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModeGlass {
+    view: View,
+    number: usize,
+    glass: Area,
+    button: Area,
+}
+
+impl ModeGlass {
+    /// Which mode it is.
+    #[must_use]
+    pub const fn view(&self) -> View {
+        self.view
+    }
+
+    /// Where its glass is in the row of modes, and how large.
+    #[must_use]
+    pub const fn area(&self) -> Area {
+        self.glass
+    }
+}
+
+/// Where a mode's button is on its glass, inside the glass's border and
+/// padding, from the glass's top left, as tall as a button; and how large
+/// a mode's sign is drawn in it.
 fn modes_row(theme: &Theme) -> (Area, u32) {
     let modes = theme.style(Part::LauncherModes, States::NONE);
     let style = theme.style(Part::LauncherMode, States::NONE);
@@ -909,39 +935,44 @@ impl Picker {
         was != self.pointed
     }
 
-    /// The mode whose button in the row of modes a point is on, if the
-    /// row is shown and the point is on one.
+    /// The mode whose button a point of the row of modes is on, if the
+    /// modes are shown and the point is on one.
     fn mode_at(&self, x: i32, y: i32, theme: &Theme, text: &mut Text) -> Option<View> {
         let on = |(left, top, wide, tall): Area| {
             let across = x.checked_sub(left).and_then(|x| u32::try_from(x).ok());
             let down = y.checked_sub(top).and_then(|y| u32::try_from(y).ok());
             across.is_some_and(|x| x < wide) && down.is_some_and(|y| y < tall)
         };
-        let mut buttons = self.mode_areas(theme, text).into_iter();
-        buttons.find(|(_, area)| on(*area)).map(|(view, _)| view)
+        let mut places = self.mode_glasses(theme, text).into_iter();
+        places
+            .find(|place| on(place.button))
+            .map(|place| place.view)
     }
 
-    /// Where the button for `view` is in the row of modes, while the row
-    /// is shown. `text` measures the modes' names.
+    /// Where the button for `view` is in the row of modes, while they are
+    /// shown. `text` measures the modes' names.
     pub fn mode_area(&self, view: View, theme: &Theme, text: &mut Text) -> Option<Area> {
-        let mut buttons = self.mode_areas(theme, text).into_iter();
-        buttons
-            .find(|(each, _)| *each == view)
-            .map(|(_, area)| area)
+        let mut places = self.mode_glasses(theme, text).into_iter();
+        places
+            .find(|place| place.view == view)
+            .map(|place| place.button)
     }
 
-    /// Each mode's button in the row of modes, left to right, as wide as
-    /// its sign, its name and its digit side by side; none while the row
-    /// is not shown.
-    fn mode_areas(&self, theme: &Theme, text: &mut Text) -> Vec<(View, Area)> {
+    /// Each mode in the row of modes, left to right, on glass of its own 8
+    /// from the next's, each on a surface of its own (ADR 123),
+    /// its button as wide as its sign, its name and its digit side by side;
+    /// none while they are not shown. `text` measures the modes' names.
+    #[must_use]
+    pub fn mode_glasses(&self, theme: &Theme, text: &mut Text) -> Vec<ModeGlass> {
         if !self.modes_shown() {
             return Vec::new();
         }
         let ((left, top, _, tall), side) = modes_row(theme);
+        let around = theme.style(Part::LauncherModes, States::NONE).inset();
         let style = theme.style(Part::LauncherMode, States::NONE);
         let font = theme.font(Part::LauncherMode, States::NONE);
-        let mut across = left;
-        let mut areas = Vec::new();
+        let mut across = 0_i32;
+        let mut places = Vec::new();
         for (number, view) in self.views().enumerate() {
             let name = text.measure(self.name_of(view), font);
             let wide = style.inset().across().saturating_add(side);
@@ -953,29 +984,33 @@ impl Picker {
             let chip = key.inset().across().saturating_add(KEYCAP + KEYS_BETWEEN);
             let keys = CHIP_APART.saturating_add(chip).saturating_add(digit);
             let wide = wide.saturating_add(if key.displayed { keys } else { 0 });
-            areas.push((view, (across, top, wide, tall)));
-            across = across.saturating_add_unsigned(wide.saturating_add(APART));
+            let glass = (
+                across,
+                0,
+                wide.saturating_add(around.across()),
+                tall.saturating_add(around.down()),
+            );
+            let button = (across.saturating_add(left), top, wide, tall);
+            places.push(ModeGlass {
+                view,
+                number,
+                glass,
+                button,
+            });
+            across = across.saturating_add_unsigned(glass.2.saturating_add(APART));
         }
-        areas
+        places
     }
 
-    /// The room inside the row of modes, at the bottom, under what is
-    /// listed, and how large each mode's sign is in it.
-    /// How large the modes are drawn over the launcher, in units of
-    /// layout, if they are shown: as wide as their buttons with the room
-    /// between them, and as tall as their row, inside their border and
-    /// padding.
+    /// How large the row of modes is over the launcher, in units of
+    /// layout, if they are shown: as wide as their glasses with the room
+    /// between them, and as tall as one.
     #[must_use]
     pub fn modes_size(&self, theme: &Theme, text: &mut Text) -> Option<(u32, u32)> {
-        let buttons = self.mode_areas(theme, text);
-        let (_, last) = buttons.last()?;
-        let modes = theme.style(Part::LauncherModes, States::NONE);
+        let places = self.mode_glasses(theme, text);
+        let last = places.last()?.glass;
         let wide = last.0.saturating_add_unsigned(last.2).unsigned_abs();
-        let wide = wide.saturating_add(modes.inset().right);
-        Some((
-            wide,
-            mode_button(theme).saturating_add(modes.inset().down()),
-        ))
+        Some((wide, last.3))
     }
 
     /// Lists as many rows as fit in half of a screen `height` units tall,
@@ -1819,79 +1854,80 @@ impl Picker {
         places
     }
 
-    /// Draws the modes, if they are shown, for the surface of their own
-    /// over the launcher: their glass, and each mode's sign, name and
-    /// digit, the one shown lit, the one under the pointer marked and the
-    /// one the keyboard is on ringed (ADR 123).
+    /// Draws the mode on `place`, one of [`Picker::mode_glasses`], for the
+    /// surface of its own over the launcher: its glass, and on it its sign,
+    /// its name and its digit, lit if it is the one shown, marked if the
+    /// pointer is on it and ringed if the keyboard is (ADR 123).
     #[must_use]
-    pub fn paint_modes(
+    pub fn paint_mode(
         &self,
+        place: &ModeGlass,
         text: &mut Text,
         (theme, scale): (&Theme, Scale),
         icons: &mut Icons,
-    ) -> Option<Canvas> {
-        let (width, height) = self.modes_size(theme, text)?;
+    ) -> Canvas {
+        let view = place.view;
+        let (left, top, width, height) = place.glass;
         let mut canvas = Canvas::scaled(width, height, scale);
         let modes = theme.style(Part::LauncherModes, States::NONE);
         canvas.draw_box((0, 0, width, height), &modes);
+        let (x, y, wide, tall) = place.button;
+        let area = (x.saturating_sub(left), y.saturating_sub(top), wide, tall);
+        let shown = view == self.view;
+        let states = States::NONE
+            .when(State::Active, shown)
+            .when(State::Hovered, self.pointed == Some(view))
+            .when(State::Focused, self.on_modes == Some(view));
+        let style = theme.style(Part::LauncherMode, states);
+        let font = theme.font(Part::LauncherMode, states);
+        canvas.draw_box(area, &style);
+        let (x, y, wide, tall) = inset(area, style.inset());
         let (_, side) = modes_row(theme);
-        let buttons = self.mode_areas(theme, text);
-        for (number, (view, area)) in buttons.into_iter().enumerate() {
-            let shown = view == self.view;
-            let states = States::NONE
-                .when(State::Active, shown)
-                .when(State::Hovered, self.pointed == Some(view))
-                .when(State::Focused, self.on_modes == Some(view));
-            let style = theme.style(Part::LauncherMode, states);
-            let font = theme.font(Part::LauncherMode, states);
-            canvas.draw_box(area, &style);
-            let (x, y, wide, tall) = inset(area, style.inset());
-            let down = y.saturating_add_unsigned(tall.saturating_sub(side) / 2);
-            let pixels = scale.pixels(side.cast_signed()).unsigned_abs();
-            let drawn = icons.sign(sign_of(view), pixels, style.color).into_iter();
-            drawn.for_each(|image| canvas.draw_image((x, down, side, side), image));
-            let after = side.saturating_add(BESIDE);
-            let name = self.name_of(view);
-            let at = (
-                x.saturating_add_unsigned(after),
-                y,
-                wide.saturating_sub(after),
-                tall,
-            );
-            text.draw(&mut canvas, name, at, style.color, font);
-            // The key that goes to it in a chip, in its states, dim but on
-            // the mode shown: the sign of the key held, and the digit;
-            // unless the theme leaves it out.
-            let key_states = states;
-            let key = theme.style(Part::LauncherModeKey, key_states);
-            if !key.displayed {
-                continue;
-            }
-            let key_font = theme.font(Part::LauncherModeKey, key_states);
-            let digit = number.to_string();
-            let beyond = after.saturating_add(text.measure(name, font));
-            let inner = KEYCAP + KEYS_BETWEEN + text.measure(&digit, key_font);
-            let chip_wide = inner.saturating_add(key.inset().across());
-            let chip_tall = chip_tall(theme, key_states);
-            let chip = (
-                x.saturating_add_unsigned(beyond.saturating_add(CHIP_APART)),
-                y.saturating_add_unsigned(tall.saturating_sub(chip_tall) / 2),
-                chip_wide,
-                chip_tall,
-            );
-            canvas.draw_box(chip, &key);
-            let (left, top, _, high) = inset(chip, key.inset());
-            // The sign in the middle of the chip, which is as tall as a
-            // line of the digit where that is taller than the sign.
-            let sign_top = top.saturating_add_unsigned(high.saturating_sub(KEYCAP) / 2);
-            let pixels = scale.pixels(KEYCAP.cast_signed()).unsigned_abs();
-            let drawn = icons.sign(self.held, pixels, key.color).into_iter();
-            drawn.for_each(|image| canvas.draw_image((left, sign_top, KEYCAP, KEYCAP), image));
-            let after_sign = left.saturating_add_unsigned(KEYCAP + KEYS_BETWEEN);
-            let at = (after_sign, top, inner, high);
-            text.draw(&mut canvas, &digit, at, key.color, key_font);
+        let down = y.saturating_add_unsigned(tall.saturating_sub(side) / 2);
+        let pixels = scale.pixels(side.cast_signed()).unsigned_abs();
+        let drawn = icons.sign(sign_of(view), pixels, style.color).into_iter();
+        drawn.for_each(|image| canvas.draw_image((x, down, side, side), image));
+        let after = side.saturating_add(BESIDE);
+        let name = self.name_of(view);
+        let at = (
+            x.saturating_add_unsigned(after),
+            y,
+            wide.saturating_sub(after),
+            tall,
+        );
+        text.draw(&mut canvas, name, at, style.color, font);
+        // The key that goes to it in a chip, in its states, dim but on the
+        // mode shown: the sign of the key held, and the digit; unless the
+        // theme leaves it out.
+        let key_states = states;
+        let key = theme.style(Part::LauncherModeKey, key_states);
+        if !key.displayed {
+            return canvas;
         }
-        Some(canvas)
+        let key_font = theme.font(Part::LauncherModeKey, key_states);
+        let digit = place.number.to_string();
+        let beyond = after.saturating_add(text.measure(name, font));
+        let inner = KEYCAP + KEYS_BETWEEN + text.measure(&digit, key_font);
+        let chip_wide = inner.saturating_add(key.inset().across());
+        let chip_tall = chip_tall(theme, key_states);
+        let chip = (
+            x.saturating_add_unsigned(beyond.saturating_add(CHIP_APART)),
+            y.saturating_add_unsigned(tall.saturating_sub(chip_tall) / 2),
+            chip_wide,
+            chip_tall,
+        );
+        canvas.draw_box(chip, &key);
+        let (left, top, _, high) = inset(chip, key.inset());
+        // The sign in the middle of the chip, which is as tall as a line of
+        // the digit where that is taller than the sign.
+        let sign_top = top.saturating_add_unsigned(high.saturating_sub(KEYCAP) / 2);
+        let pixels = scale.pixels(KEYCAP.cast_signed()).unsigned_abs();
+        let drawn = icons.sign(self.held, pixels, key.color).into_iter();
+        drawn.for_each(|image| canvas.draw_image((left, sign_top, KEYCAP, KEYCAP), image));
+        let after_sign = left.saturating_add_unsigned(KEYCAP + KEYS_BETWEEN);
+        let at = (after_sign, top, inner, high);
+        text.draw(&mut canvas, &digit, at, key.color, key_font);
+        canvas
     }
 
     /// Draws a row of the list at `place`: `name`, what it `says` under
@@ -4388,13 +4424,13 @@ mod tests {
             (normal.input.3, normal.heading, normal.first_heading),
             (56, 35, 23)
         );
-        // The modes on their own glass: a button of 30, its key a line of
-        // 9pt and a hairline over and under it, with 6 over and under that,
-        // in the modes' border and padding of 8 each side, and the room of 8
-        // under them (ADR 123).
+        // The modes each on glass that is its button: a button of 30, its
+        // key a line of 9pt and a hairline over and under it, with 6 over
+        // and under that, in its own hairline, and the room of 8 under them
+        // (ADR 123).
         assert_eq!(
             (normal.pitch, normal.top, normal.modes),
-            (56, 64, 30 + 16 + 8)
+            (56, 64, 30 + 2 + 8)
         );
         let large = Theme::parse(
             "launcher > input { font-size: 40pt }\n\
@@ -4409,19 +4445,21 @@ mod tests {
         // 22pt is a line of 36: a heading's alone with its padding of 4
         // over and under and its margin of 12 above, a row's two with its
         // padding of 8 over and under, the top hit's with its padding of 7
-        // and its border, and the row of modes with its padding and its
-        // hairline.
+        // and its border, and a mode's button with its padding and its
+        // hairline, and the room under it.
         assert_eq!(layout.heading, 36 + 8 + 12);
         assert_eq!(layout.pitch, 36 + 36 + 16);
         assert_eq!(layout.top, 36 + 36 + 14 + 2);
-        assert_eq!(layout.modes, 36 + 12 + 24);
+        assert_eq!(layout.modes, 36 + 12 + 2 + 8);
         // The top hit by its own font, and a mode's button with its own
-        // padding as well as the row's.
+        // padding.
         let top = Theme::parse("launcher > list > item.top { font-size: 22pt }").unwrap();
         assert_eq!(Layout::new(&top).top, 36 + 18 + 14 + 2);
         let modes = "launcher > modes > button { font-size: 22pt; padding: 8px 0 }";
         let modes = Theme::parse(modes).unwrap();
-        assert_eq!(Layout::new(&modes).modes, 36 + 16 + 24);
+        // Its padding the theme's in every state, the ring of 2 inside the
+        // edge of the one the keyboard is on makes that one the tallest.
+        assert_eq!(Layout::new(&modes).modes, 36 + 16 + 4 + 8);
         // The row lit written larger than the rest: every row as tall as
         // it, so that neither of its lines is cut.
         let lit = "launcher > list > item:checked { font-size: 22pt }";
@@ -4436,7 +4474,7 @@ mod tests {
             .down();
         assert_eq!(chip_tall(&key, States::NONE), 30 + chip);
         let mode = key.style(Part::LauncherMode, States::NONE).inset().down();
-        assert_eq!(Layout::new(&key).modes, 30 + chip + mode + 24);
+        assert_eq!(Layout::new(&key).modes, 30 + chip + mode + 8);
         // A mode's button written larger only under the pointer, or only
         // while it is shown, and its key only on the mode shown: the row
         // as tall as the largest, a line of 40pt being 66.
@@ -4447,7 +4485,7 @@ mod tests {
         ] {
             let theme = Theme::parse(rule).unwrap();
             let mode = theme.style(Part::LauncherMode, States::NONE).inset().down();
-            assert_eq!(Layout::new(&theme).modes, 66 + mode + 24, "{rule}");
+            assert_eq!(Layout::new(&theme).modes, 66 + mode + 8, "{rule}");
         }
         // The row lit, or a tile lit, given more room round it: every row,
         // or line of tiles, has as much, so that its text keeps all its own.
@@ -4471,7 +4509,7 @@ mod tests {
             .inset()
             .down();
         let mode = key.style(Part::LauncherMode, States::NONE).inset().down();
-        assert_eq!(Layout::new(&key).modes, 66 + chip + mode + 24);
+        assert_eq!(Layout::new(&key).modes, 66 + chip + mode + 8);
         // A name larger than what is said under it has the more room: all
         // a line of it needs, where halves would cut it.
         assert_eq!(name_room(54, (36, 18)), 36);
@@ -4486,7 +4524,7 @@ mod tests {
     /// How many of `rows` of `canvas` have anything but `ground` on them,
     /// across `columns`.
     fn inked_rows(
-        canvas: &Canvas,
+        canvas: &impl Pixels,
         ground: u32,
         (rows, columns): (std::ops::Range<u32>, std::ops::Range<u32>),
     ) -> usize {
@@ -4618,11 +4656,101 @@ mod tests {
         }
     }
 
+    /// What has a colour at each point: a picture, or the modes' row.
+    trait Pixels {
+        /// The colour at a point.
+        fn at(&self, x: u32, y: u32) -> u32;
+    }
+
+    impl Pixels for Canvas {
+        fn at(&self, x: u32, y: u32) -> u32 {
+            Self::at(self, x, y)
+        }
+    }
+
+    /// The modes as they are drawn over the launcher, each on its own
+    /// glass, where that stands in their row.
+    struct Row(Vec<(Area, Canvas)>);
+
+    impl Pixels for Row {
+        /// The colour at a point of the row: the glass's it is on, or
+        /// nothing at all between them.
+        fn at(&self, x: u32, y: u32) -> u32 {
+            let (x, y) = (x.cast_signed(), y.cast_signed());
+            let on = self.0.iter().find(|((left, top, wide, tall), _)| {
+                (*left..left.saturating_add_unsigned(*wide)).contains(&x)
+                    && (*top..top.saturating_add_unsigned(*tall)).contains(&y)
+            });
+            on.map_or(0, |((left, top, ..), canvas)| {
+                canvas.at((x - left).unsigned_abs(), (y - top).unsigned_abs())
+            })
+        }
+    }
+
+    impl Row {
+        /// How wide the row is, from the first glass's left to the last's
+        /// right.
+        fn width(&self) -> u32 {
+            let last = self.0.last().map(|(area, _)| *area).unwrap_or_default();
+            last.0.saturating_add_unsigned(last.2).unsigned_abs()
+        }
+    }
+
     /// The modes as they are drawn over the launcher, under `theme`.
-    fn modes_painted(picker: &Picker, theme: &Theme) -> Canvas {
-        let drawn =
-            picker.paint_modes(&mut Text::new(), (theme, Scale::ONE), &mut Icons::default());
-        drawn.expect("the modes are shown")
+    fn modes_painted(picker: &Picker, theme: &Theme) -> Row {
+        let text = &mut Text::new();
+        let glasses = picker.mode_glasses(theme, text);
+        assert!(!glasses.is_empty(), "the modes are shown");
+        let look = (theme, Scale::ONE);
+        let painted = glasses.into_iter().map(|place| {
+            let drawn = picker.paint_mode(&place, text, look, &mut Icons::default());
+            (place.area(), drawn)
+        });
+        Row(painted.collect())
+    }
+
+    #[test]
+    fn each_mode_stands_on_glass_of_its_own_beside_the_next() {
+        let theme = Theme::default();
+        let text = &mut Text::new();
+        let mut picker = several();
+        picker.hover(true);
+        let glasses = picker.mode_glasses(&theme, text);
+        let views: Vec<View> = glasses.iter().map(ModeGlass::view).collect();
+        assert_eq!(views, [View::Generic, View::Mode(Mode::Programs)]);
+        // Side by side, 8 apart, the row from the first's left to the
+        // last's right, as tall as one.
+        let (first, second) = (glasses[0].area(), glasses[1].area());
+        assert_eq!(first.0, 0);
+        assert_eq!(second.0, first.0 + first.2.cast_signed() + 8);
+        assert_eq!((first.1, second.1, first.3), (0, 0, second.3));
+        let row = picker.modes_size(&theme, text);
+        assert_eq!(row, Some((second.0.unsigned_abs() + second.2, first.3)));
+        // Each button on its glass, in its border and padding.
+        let around = theme.style(Part::LauncherModes, States::NONE).inset();
+        for place in glasses {
+            let (view, (left, top, wide, tall)) = (place.view(), place.area());
+            let button = picker.mode_area(view, &theme, text).unwrap_or_default();
+            let inside = (
+                left + around.left.cast_signed(),
+                top + around.top.cast_signed(),
+                wide - around.across(),
+                tall - around.down(),
+            );
+            assert_eq!(button, inside, "{view:?}");
+            // Drawn as large as its glass; the mode shown, everything's,
+            // filled to just inside its hairline, nothing of the glass round
+            // it (ADR 123).
+            let look = (&theme, Scale::ONE);
+            let drawn = picker.paint_mode(&place, text, look, &mut Icons::default());
+            assert_eq!((drawn.width(), drawn.height()), (wide, tall));
+            let filled = theme.style(Part::LauncherMode, States::NONE.with(State::Active));
+            let fill = drawn.at(wide / 2, 1) == argb(filled.background);
+            assert_eq!(fill, view == View::Generic, "{view:?}");
+        }
+        // None while they are not shown.
+        picker.hover(false);
+        assert_eq!(picker.mode_glasses(&theme, text), Vec::new());
     }
 
     /// A click at a point of the modes, in their own units: pressed and
@@ -4652,9 +4780,7 @@ mod tests {
         picker.fit(&theme, 1080);
         let (_, alone) = picker.size(&theme);
         assert_eq!(picker.modes_size(&theme, text), None, "not until hovered");
-        let look = (&theme, Scale::ONE);
-        let drawn = picker.paint_modes(text, look, &mut Icons::default());
-        assert!(drawn.is_none(), "nor drawn");
+        assert_eq!(picker.mode_glasses(&theme, text), Vec::new(), "nor drawn");
         // The pointer over the launcher: the modes on their own, as tall as
         // a mode's button in their border and padding, and the launcher no
         // taller for them (ADR 123).
@@ -4678,8 +4804,8 @@ mod tests {
         // On a screen with no room above the launcher for them, never: and
         // Up does nothing.
         let mut short = several();
-        short.fit(&theme, 240);
-        assert!(short.top(&theme, 240) < Layout::new(&theme).modes);
+        short.fit(&theme, 200);
+        assert!(short.top(&theme, 200) < Layout::new(&theme).modes);
         short.hover(true);
         assert_eq!(short.modes_size(&theme, text), None);
         short.key(Key::Up);
@@ -5192,30 +5318,29 @@ mod tests {
     }
 
     #[test]
-    fn the_mode_the_keyboard_is_on_has_a_ring_round_it() {
+    fn the_mode_the_keyboard_is_on_has_a_ring_inside_its_edge() {
         let theme = Theme::default();
         let mut picker = several();
         let programs = View::Mode(Mode::Programs);
         picker.key(Key::Up);
-        // Just outside each button, half-way down its outer side: the
-        // first's left, the last's right, clear of the other's ring.
-        let beside = |picker: &Picker, view| {
+        // Just inside each glass's edge, half-way down its left: there is
+        // nothing outside a surface to draw on (ADR 123).
+        let inside = |picker: &Picker, view| {
             let area = picker.mode_area(view, &theme, &mut Text::new());
-            let (left, top, wide, tall) = area.unwrap_or_default();
-            let x = match view {
-                View::Generic => left - 3,
-                View::Mode(_) => left.saturating_add_unsigned(wide) + 2,
-            };
+            let (left, top, _, tall) = area.unwrap_or_default();
             let y = top.saturating_add_unsigned(tall / 2);
-            modes_painted(picker, &theme).at(x.unsigned_abs(), y.unsigned_abs())
+            modes_painted(picker, &theme).at(left.unsigned_abs() + 1, y.unsigned_abs())
         };
         let focused = States::NONE.with(State::Focused);
-        let ring = argb(theme.style(Part::LauncherMode, focused).outline.color);
-        assert_eq!(beside(&picker, View::Generic), ring, "on the one shown");
-        assert_ne!(beside(&picker, programs), ring);
+        let ring = |states| argb(theme.style(Part::LauncherMode, states).border.left.color);
+        let (on_glass, on_shown) = (ring(focused), ring(focused.with(State::Active)));
+        assert_ne!(on_glass, on_shown, "seen on the fill of the mode shown");
+        // On everything's, the mode shown, as Up lands on it.
+        assert_eq!(inside(&picker, View::Generic), on_shown, "on the one shown");
+        assert_ne!(inside(&picker, programs), on_glass);
         picker.key(across(Way::On));
-        assert_ne!(beside(&picker, View::Generic), ring);
-        assert_eq!(beside(&picker, programs), ring);
+        assert_ne!(inside(&picker, View::Generic), on_shown);
+        assert_eq!(inside(&picker, programs), on_glass);
     }
 
     #[test]

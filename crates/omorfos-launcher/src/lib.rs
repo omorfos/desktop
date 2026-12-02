@@ -26,7 +26,7 @@ pub use client::{Failure, Launcher};
 pub use omorfos_icons::Icons;
 use omorfos_ipc::help::About;
 pub use omorfos_sums::Numbers;
-pub use picker::{Key, Outcome, Picker, View};
+pub use picker::{Key, ModeGlass, Outcome, Picker, View};
 
 /// What it says of itself, when asked and in its manual page.
 pub const ABOUT: About = About {

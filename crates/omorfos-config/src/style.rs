@@ -151,15 +151,16 @@ pub enum Part {
     /// The heading over each section of what the launcher found: its
     /// colour, font and padding.
     LauncherHeading,
-    /// The row of the launcher's modes at its bottom, shown while the
-    /// pointer is over an empty launcher, and while the keyboard is on
-    /// it: its border, padding and height.
+    /// The glass each of the launcher's modes stands on, over it, shown
+    /// while the pointer is over the launcher or them, and while the
+    /// keyboard is on them: its ground, curve and shadow; in the built-in
+    /// theme it has no border or padding, and is exactly its mode.
     LauncherModes,
-    /// A mode in that row, its sign beside its name and its digit:
+    /// A mode on its glass, its sign beside its name and its digit:
     /// [`State::Active`] for the one shown, [`State::Hovered`] under the
     /// pointer, and [`State::Focused`] for the one the keyboard is on.
     LauncherMode,
-    /// The key that goes to a mode, after its name in that row: the sign of
+    /// The key that goes to a mode, after its name on its glass: the sign of
     /// the key held and the digit, in its colour, and its font for the
     /// digit; [`State::Active`], [`State::Hovered`] and [`State::Focused`]
     /// with its mode. `display: none` leaves

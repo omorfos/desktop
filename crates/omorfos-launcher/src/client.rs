@@ -35,7 +35,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::kept;
 use crate::pasting::{self, Pasting};
-use crate::{App, Icons, Key, Numbers, Outcome, Picker, View};
+use crate::{App, Icons, Key, ModeGlass, Numbers, Outcome, Picker, View};
 
 /// Why the launcher could not go on.
 pub type Failure = Box<dyn Error + Send + Sync>;
@@ -436,8 +436,8 @@ struct Shell {
     backdrop: Option<Backdrop>,
     /// The launcher's box, once there is everything needed to make it.
     face: Option<Face>,
-    /// The modes, on a surface of their own over the box, while they are
-    /// shown (ADR 123).
+    /// The modes, each on a surface of its own over the box, while they
+    /// are shown (ADR 123).
     modes: Option<Modes>,
     /// The screen the box is on, once the compositor has said, which the
     /// modes are put on too.
@@ -459,9 +459,11 @@ struct Shell {
     held: Option<(u32, Duration)>,
     /// Where on the launcher the pointer is, while it is on it.
     over: Option<(i32, i32)>,
-    /// Where on the modes the pointer is, while it is on them rather than
-    /// on the box.
+    /// Where in the row of modes the pointer is, while it is on one of
+    /// them rather than on the box; and where in the row the glass it is on
+    /// is.
     over_modes: Option<(i32, i32)>,
+    on_glass: Option<(i32, i32)>,
     /// When the pointer left the box or the modes, while the modes stay
     /// for it to cross between them.
     leaving: Option<Duration>,
@@ -508,26 +510,73 @@ enum Done {
 enum Which {
     Backdrop,
     Box,
-    Modes,
+    /// A mode's glass, by its place in the row of modes.
+    Mode(usize),
 }
 
 impl Modes {
-    /// Takes the surface down.
+    /// Takes every surface down.
     fn destroy(self) {
-        self.layer.destroy();
-        self.sheet.destroy();
+        for glass in self.each {
+            glass.layer.destroy();
+            glass.sheet.destroy();
+        }
+    }
+
+    /// Puts each mode where it stands, drawn with `paint`, once the
+    /// compositor has said every one may be drawn on.
+    fn place(
+        &mut self,
+        paint: &mut dyn FnMut(&ModeGlass) -> Canvas,
+        shm: &wl_shm::WlShm,
+        handle: &QueueHandle<Shell>,
+    ) -> io::Result<()> {
+        if !self.out {
+            return Ok(());
+        }
+        let (left, top) = self.at;
+        let mut put = Ok(());
+        for glass in &mut self.each {
+            let (across, _, wide, tall) = glass.mode.area();
+            let spot = (left.saturating_add_signed(across), top);
+            if glass.put != Some(spot) {
+                glass
+                    .layer
+                    .set_margin(top.cast_signed(), 0, 0, spot.0.cast_signed());
+            }
+            let canvas = paint(&glass.mode);
+            let shown = glass.sheet.put(shm, &canvas, (wide, tall), handle);
+            // Put up only once its picture is, as the error goes on up.
+            glass.put = shown.is_ok().then_some(spot);
+            put = put.and(shown);
+        }
+        put
     }
 }
 
-/// The modes, on a surface of their own over the launcher's box.
+/// The modes, each on a surface of its own over the launcher's box (ADR
+/// 123).
 struct Modes {
+    each: Vec<Glass>,
+    /// Where the row of them stands: its left across the screen and its
+    /// top down it.
+    at: (u32, u32),
+    /// How many pixels the screen has to a unit, as the box is drawn.
+    scale: Scale,
+    /// Whether the compositor has said every one may be drawn on: until
+    /// then none is put up, so that they come together.
+    out: bool,
+}
+
+/// A mode's own surface, its glass.
+struct Glass {
+    /// The mode on it, and where it is in the row of modes, and how large.
+    mode: ModeGlass,
     sheet: Sheet,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-    /// How large it was last asked to be, and how far from the top of the
-    /// screen.
-    size: (u32, u32),
-    top: u32,
-    /// Whether the compositor has said the surface may be drawn on.
+    /// Where it was last put on the screen, once it has been drawn.
+    put: Option<(u32, u32)>,
+    /// Whether the compositor has said it may be drawn on.
     ready: bool,
 }
 
@@ -641,6 +690,7 @@ impl Shell {
             held: None,
             over: None,
             over_modes: None,
+            on_glass: None,
             leaving: None,
             rest: Rest::Moved,
             scrolled: 0.0,
@@ -737,16 +787,18 @@ impl Shell {
     fn left(&mut self) {
         self.over = None;
         self.over_modes = None;
+        self.on_glass = None;
         let (theme, text) = (&self.theme, &mut self.text);
         self.stale |= self.picker.point_modes(None, theme, text);
         self.picker.pressed_over_modes(None, theme, text);
         self.leaving = Some(self.now);
     }
 
-    /// Takes in the pointer moving to a point of the modes, in their own
-    /// units: it marks the mode it is over, and keeps them shown.
-    fn moved_on_modes(&mut self, x: f64, y: f64) {
-        let at = (whole(x), whole(y));
+    /// Takes in the pointer moving to a point of a mode's glass, `glass`
+    /// being where that is in the row of modes: it marks the mode it is
+    /// over, and keeps them shown.
+    fn moved_on_modes(&mut self, (x, y): (f64, f64), glass: (i32, i32)) {
+        let at = (whole(x) + glass.0, whole(y) + glass.1);
         self.over_modes = Some(at);
         let (theme, text) = (&self.theme, &mut self.text);
         self.stale |= self.picker.point_modes(Some(at), theme, text);
@@ -766,20 +818,23 @@ impl Shell {
         }
     }
 
-    /// Whether `surface` is the modes'. The backdrop takes no pointer, so
-    /// what the pointer is on that is not the modes is the box.
-    fn is_modes(&self, surface: &wl_surface::WlSurface) -> bool {
-        let modes = self.modes.as_ref().map(|modes| modes.sheet.surface());
-        modes == Some(surface)
+    /// Where in the row of modes the glass that `surface` is is, if it is
+    /// a mode's. The backdrop takes no pointer, so what the pointer is on
+    /// that is not a mode's is the box.
+    fn glass_of(&self, surface: &wl_surface::WlSurface) -> Option<(i32, i32)> {
+        let each = self.modes.iter().flat_map(|modes| modes.each.iter());
+        let mut glasses = each.filter(|glass| glass.sheet.surface() == surface);
+        glasses
+            .next()
+            .map(|glass| (glass.mode.area().0, glass.mode.area().1))
     }
 
-    /// Takes in the pointer moving to a point of the box or of the modes,
-    /// whichever it is on, in that one's own units.
+    /// Takes in the pointer moving to a point of the box or of a mode's
+    /// glass, whichever it is on, in that one's own units.
     fn moved_on(&mut self, x: f64, y: f64) {
-        if self.over_modes.is_some() {
-            self.moved_on_modes(x, y);
-        } else {
-            self.moved(x, y);
+        match self.on_glass {
+            Some(glass) => self.moved_on_modes((x, y), glass),
+            None => self.moved(x, y),
         }
     }
 
@@ -985,11 +1040,11 @@ impl Shell {
             }
         });
         let behind = self.backdrop.insert(backdrop);
-        let screen = behind.size.map(|(_, height)| height);
+        let screen = behind.size;
         let behind = behind.draw(shm, &self.theme, handle);
-        // Until the backdrop is told how tall the screen is, the box cannot
+        // Until the backdrop is told how large the screen is, the box cannot
         // be told where to stand, nor how many rows it has room for.
-        let Some(screen) = screen else {
+        let Some((across, screen)) = screen else {
             return behind;
         };
         self.picker.fit(&self.theme, screen);
@@ -1043,72 +1098,97 @@ impl Shell {
             (layers.clone(), viewporter.clone()),
         );
         let globals = ((&made.0.0, &made.0.1), (&made.1.0, &made.1.1));
-        drawn.and(self.show_modes(globals, (top, scale), handle))
+        drawn.and(self.show_modes(globals, (top, across, scale), handle))
     }
 
-    /// Puts the modes up over the box, whose top is `top` down the screen
-    /// and which is drawn at `scale`, on the screen the box is on, while
-    /// they are shown, and takes them down when they are not (ADR 123).
+    /// Puts the modes where they stand, drawing every one, with what is
+    /// shared with the compositor through `shm`.
+    fn place_modes(&mut self, shm: &wl_shm::WlShm, handle: &QueueHandle<Self>) -> io::Result<()> {
+        let (picker, theme) = (&self.picker, &self.theme);
+        let (text, icons) = (&mut self.text, &mut self.icons);
+        let placed = self.modes.iter_mut().map(|modes| {
+            let look = (theme, modes.scale);
+            let mut paint = |mode: &ModeGlass| picker.paint_mode(mode, text, look, icons);
+            modes.place(&mut paint, shm, handle)
+        });
+        placed.fold(Ok(()), io::Result::and)
+    }
+
+    /// Puts the modes up over the box, whose top is `top` down a screen
+    /// `across` wide and which is drawn at `scale`, on the screen the box
+    /// is on, while they are shown, each on a surface of its own, coming
+    /// out once the compositor has said each may be drawn on; and takes
+    /// them down when they are not (ADR 123).
     fn show_modes(
         &mut self,
         ((compositor, shm), (layers, viewporter)): Globals<'_>,
-        (top, scale): (u32, Scale),
+        (top, across, scale): (u32, u32, Scale),
         handle: &QueueHandle<Self>,
     ) -> io::Result<()> {
         let wanted = self.picker.modes_size(&self.theme, &mut self.text);
         // Until the compositor has said which screen the box is on, they
         // wait, so as not to be put on another.
-        let (Some(size), Some(output)) = (wanted, self.output.as_ref()) else {
+        let (Some((wide, tall)), Some(output)) = (wanted, self.output.as_ref()) else {
             self.modes.take().into_iter().for_each(Modes::destroy);
             return Ok(());
         };
-        // Over the box, with the room the theme keeps under them.
+        // Over the box, with the room the theme keeps under them, in the
+        // middle across.
         let room = self
             .theme
             .style(Part::LauncherModes, States::NONE)
             .margin
             .bottom;
-        let over = top.saturating_sub(size.1.saturating_add(room));
-        let modes = self.modes.get_or_insert_with(|| {
-            let surface = compositor.create_surface(handle, ());
-            let layer = layers.get_layer_surface(
-                &surface,
-                Some(output),
-                zwlr_layer_shell_v1::Layer::Overlay,
-                "launcher-modes".to_owned(),
-                handle,
-                Which::Modes,
-            );
-            // Put from the very top of the screen, panels and all, as the
-            // box is, and never given the keyboard, which the box keeps.
-            layer.set_anchor(zwlr_layer_surface_v1::Anchor::Top);
-            layer.set_exclusive_zone(-1);
-            layer.set_keyboard_interactivity(zwlr_layer_surface_v1::KeyboardInteractivity::None);
-            layer.set_margin(over.cast_signed(), 0, 0, 0);
-            layer.set_size(size.0, size.1);
-            let viewport = viewporter.get_viewport(&surface, handle, ());
-            surface.commit();
-            Modes {
-                sheet: Sheet::new(surface, viewport),
-                layer,
-                size,
-                top: over,
-                ready: false,
-            }
+        let at = (
+            across.saturating_sub(wide) / 2,
+            top.saturating_sub(tall.saturating_add(room)),
+        );
+        if self.modes.is_none() {
+            let glasses = self.picker.mode_glasses(&self.theme, &mut self.text);
+            let made = glasses.into_iter().enumerate().map(|(place, mode)| {
+                let area = mode.area();
+                let surface = compositor.create_surface(handle, ());
+                let layer = layers.get_layer_surface(
+                    &surface,
+                    Some(output),
+                    zwlr_layer_shell_v1::Layer::Overlay,
+                    "launcher-modes".to_owned(),
+                    handle,
+                    Which::Mode(place),
+                );
+                // Put from the very top left of the screen, panels and all,
+                // as the box is, and never given the keyboard, which the box
+                // keeps.
+                let corner =
+                    zwlr_layer_surface_v1::Anchor::Top | zwlr_layer_surface_v1::Anchor::Left;
+                layer.set_anchor(corner);
+                layer.set_exclusive_zone(-1);
+                let none = zwlr_layer_surface_v1::KeyboardInteractivity::None;
+                layer.set_keyboard_interactivity(none);
+                layer.set_size(area.2, area.3);
+                let viewport = viewporter.get_viewport(&surface, handle, ());
+                surface.commit();
+                Glass {
+                    mode,
+                    sheet: Sheet::new(surface, viewport),
+                    layer,
+                    put: None,
+                    ready: false,
+                }
+            });
+            self.modes = Some(Modes {
+                each: made.collect(),
+                at,
+                scale,
+                out: false,
+            });
+        }
+        // Once each may be drawn on, they come out, together.
+        self.modes.iter_mut().for_each(|modes| {
+            (modes.at, modes.scale) = (at, scale);
+            modes.out |= modes.each.iter().all(|glass| glass.ready);
         });
-        if (modes.size, modes.top) != (size, over) {
-            modes.layer.set_size(size.0, size.1);
-            modes.layer.set_margin(over.cast_signed(), 0, 0, 0);
-            (modes.size, modes.top) = (size, over);
-        }
-        if !modes.ready {
-            return Ok(());
-        }
-        let look = (&self.theme, scale);
-        let canvas = self
-            .picker
-            .paint_modes(&mut self.text, look, &mut self.icons);
-        canvas.map_or(Ok(()), |canvas| modes.sheet.put(shm, &canvas, size, handle))
+        self.place_modes(shm, handle)
     }
 }
 
@@ -1230,15 +1310,21 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, Which> for Shell {
             backdrop.for_each(|backdrop| backdrop.size = Some((width, height)));
             let face = shell.face.iter_mut().filter(|_| *which == Which::Box);
             face.for_each(|face| face.ready = true);
-            let modes = shell.modes.iter_mut().filter(|_| *which == Which::Modes);
-            modes.for_each(|modes| modes.ready = true);
+            let each = shell
+                .modes
+                .iter_mut()
+                .flat_map(|modes| modes.each.iter_mut());
+            let mode = each
+                .enumerate()
+                .filter(|(place, _)| *which == Which::Mode(*place));
+            mode.for_each(|(_, glass)| glass.ready = true);
             shell.stale = true;
             return;
         }
         // The only other thing each says is that the compositor closed it:
         // the box or the backdrop closes the launcher; the modes are made
         // again as they are shown.
-        if *which == Which::Modes {
+        if matches!(which, Which::Mode(_)) {
             shell.modes.take().into_iter().for_each(Modes::destroy);
             shell.stale = true;
             return;
@@ -1358,7 +1444,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
         // told where it is; the backdrop takes no pointer, so it is on the
         // box or on the modes.
         let (x, y) = shell.over.unwrap_or((-1, -1));
-        let modes = shell.over_modes.is_some();
+        let modes = shell.on_glass.is_some();
         match event {
             wl_pointer::Event::Enter {
                 surface,
@@ -1368,8 +1454,8 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
             } => {
                 // Back on either, the modes stay.
                 shell.leaving = None;
-                let at = (whole(surface_x), whole(surface_y));
-                shell.over_modes = shell.is_modes(&surface).then_some(at);
+                shell.on_glass = shell.glass_of(&surface);
+                shell.over_modes = None;
                 shell.moved_on(surface_x, surface_y);
             }
             wl_pointer::Event::Motion {

@@ -1076,16 +1076,88 @@ fn a_press_between_the_modes_and_the_launcher_closes_it() {
     assert!(settle(&mut session, &mut launcher));
 }
 
+/// Where each mode's glass is on the screen, while the modes are shown on
+/// a screen as large as the session's under the theme `css`, once they are
+/// at rest, as the launcher's own drawing has them.
+fn glasses(css: &str) -> Vec<(i32, i32, i32, i32)> {
+    let theme = Theme::parse(css).unwrap();
+    let mut picker = Picker::new(
+        Vec::new(),
+        omorfos_config::Launcher::default(),
+        Numbers::Point,
+    );
+    picker.speak(&omorfos_i18n::Words::of(&omorfos_i18n::LAUNCHER));
+    picker.fit(&theme, HEIGHT.unsigned_abs());
+    picker.hover(true);
+    let text = &mut Text::new();
+    let (wide, tall) = picker.modes_size(&theme, text).unwrap();
+    let left = (WIDTH - wide.cast_signed()) / 2;
+    let top = picker.top(&theme, HEIGHT.unsigned_abs()).cast_signed();
+    let over = top - 8 - tall.cast_signed();
+    let glasses = picker.mode_glasses(&theme, text).into_iter();
+    glasses
+        .map(|place| place.area())
+        .map(|(x, y, wide, tall)| (left + x, over + y, wide.cast_signed(), tall.cast_signed()))
+        .collect()
+}
+
 #[test]
-fn no_modes_are_shown_on_a_screen_with_no_room_for_them_over_the_launcher() {
-    // Half as large in units of layout, its scale being 2.
-    let mut session = Session::with_config(&[("config.yaml", "output: { scale: 2 }\n")]);
+fn a_click_on_the_second_mode_s_glass_goes_to_that_mode() {
+    let css = "launcher > modes > button:checked { background: #ff00ff; }\n";
+    let mut session = Session::with_config(&[("theme.css", css)]);
     let mut launcher = launcher(&mut session);
     settle(&mut session, &mut launcher);
-    let (_, top) = corner_at(HEIGHT / 2);
+    press(&mut session, UP);
+    settle(&mut session, &mut launcher);
+    // Near the left of each button, half-way down, clear of its sign: lit
+    // on the mode shown, which is everything's.
+    let theme = Theme::parse(css).unwrap();
+    let around = theme.style(Part::LauncherModes, States::NONE).inset();
+    let near = |(left, top, _, tall): (i32, i32, i32, i32)| {
+        (left + around.left.cast_signed() + 3, top + tall / 2)
+    };
+    let (all, programs) = (near(glasses(css)[0]), near(glasses(css)[1]));
+    let magenta = 0xffff_00ff;
+    assert_eq!(session.draw().at(all.0, all.1), magenta);
+    assert_ne!(session.draw().at(programs.0, programs.1), magenta);
+    click(&mut session, programs.0, programs.1);
+    session.eventually(|session| {
+        settle(session, &mut launcher);
+        session.draw().at(programs.0, programs.1) == magenta
+    });
+    assert_ne!(session.draw().at(all.0, all.1), magenta);
+}
+
+#[test]
+fn a_press_between_two_modes_closes_the_launcher_as_one_beside_it_does() {
+    let mut session = Session::new();
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    let (button, _) = modes_place((WIDTH, HEIGHT));
+    let before = session.draw().at(button.0, button.1);
+    press(&mut session, UP);
+    session.eventually(|session| {
+        settle_at(session, &mut launcher, Duration::from_secs(1));
+        session.draw().at(button.0, button.1) != before
+    });
+    // In the room of 8 between the first's glass and the second's.
+    let (left, top, wide, tall) = glasses("")[0];
+    click(&mut session, left + wide + 4, top + tall / 2);
+    assert!(settle(&mut session, &mut launcher));
+}
+
+#[test]
+fn no_modes_are_shown_on_a_screen_with_no_room_for_them_over_the_launcher() {
+    // A third as large in units of layout, its scale being 3: too short
+    // for a mode's 32 and the room of 8 under the modes over the launcher.
+    let mut session = Session::with_config(&[("config.yaml", "output: { scale: 3 }\n")]);
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    let (_, top) = corner_at(HEIGHT / 3);
+    assert!(top < 32 + 8, "{top}");
     let above = |session: &mut Session| {
         let picture = session.draw();
-        let rows = 0..(2 * top).unsigned_abs();
+        let rows = 0..(3 * top).unsigned_abs();
         rows.map(|y| picture.at(WIDTH / 2, y.cast_signed()))
             .collect::<Vec<_>>()
     };

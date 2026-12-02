@@ -10,15 +10,18 @@ so. Before the field is the mode's sign, a magnifying glass where the
 launcher finds everything and four squares in the grid of every program,
 and in the field while it is empty, the mode's words, Search or Search
 programs. Once the pointer moves over the launcher, whatever is typed,
-the modes are shown over it, on glass of their own: All, then each mode
-with the digit that goes to it with Super, the one shown lit. They stay
+the modes are shown over it, each on glass of its own: All, then each mode
+with the digit that goes to it with Super, the one shown filled with the
+accent. They stay
 while the pointer crosses to them, and go a moment after it leaves both.
 A click on one goes to it. The keyboard reaches them too: Up from the
-field shows them with a ring round the mode shown, and the line at the
+field shows them with a ring just inside the edge of the mode shown, and
+the line at the
 foot says what the keys do there; Left and Right move the ring, Enter
 goes to the mode it is round, keeping what is typed, and Down, Escape or
 typing go back. On a screen too short for room over the launcher they
-are not shown, and Up there does nothing. It moves as it changes: it grows and shrinks to what it
+are not shown, and Up there does nothing. A click between them, as one
+beside the launcher, closes it. It moves as it changes: it grows and shrinks to what it
 lists, and widens to the grid, rather than jumping; the ground of the lit
 row slides from one row to the next; and as the mode changes, the sign
 turns into the next mode's and what that mode shows fades in. None of it
@@ -190,7 +193,7 @@ How it looks is in `theme.css`, under `launcher`, `launcher > input`,
 `launcher > list > item`, `launcher > list > item > description`, `launcher > grid > item`, a program in
 the grid, as wide as its `min-width`, `launcher > list > item.top`, the best of all,
 `launcher > list > heading`, a section's heading, `launcher > modes` and
-`launcher > modes > button`, the row of modes and one in it, `launcher > modes > button:focus`
+`launcher > modes > button`, the glass a mode stands on and the mode, which fills it, `launcher > modes > button:focus`
 the one the keyboard is on, and `launcher > modes > button > kbd`,
 the key after a mode's name, which `launcher-mode-key { display: none; }`
 leaves out; `launcher > input::selection` is
