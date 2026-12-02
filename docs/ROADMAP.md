@@ -923,7 +923,13 @@ what only games and touchpads need last.
       components draw themselves, so each has to say what is on it and
       what it does; AccessKit, which speaks AT-SPI over D-Bus with zbus,
       is the likely way. Until then the eye's tooltip says what it does to
-      those who can see it, and nothing tells one who cannot.
+      those who can see it, and nothing tells one who cannot. A field for
+      a secret is told with no value, the eye open or not, as any program
+      on the session's bus can read the tree; the box described by what is
+      asked, who is asked and the note; the eye pressed or relabelled, not
+      both ([ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md); [review of the box that
+      asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#8-what-a-screen-reader-would-be-told-and-that-the-field-must-never-tell-it-the-secret),
+      finding 8).
 - [x] Wallpaper (wish 6, ADR 49): `omorfos-wallpaper`, a colour or a
       picture per screen, filled, fitted, stretched, centred or tiled; a
       directory shown in turn, by name or shuffled, at an interval. PNG
@@ -3743,6 +3749,11 @@ to be put right before a release of any kind, and the first release
 - [ ] Medium: a passphrase that cannot be pasted, nor anything looked up
       while it is asked
       ([finding 8](reviews/2026-11-26-accessibility-design-wcag.md#8-a-passphrase-cannot-be-pasted-nor-anything-looked-up-while-it-is-asked)).
+      Decided by [ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md): a paste taken, its first line only, in
+      the box that asks and on the lock screen; nothing copied or cut out
+      ([review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#9-paste), finding 9). Test first:
+      two lines on the clipboard, the box up, a paste: the field holds as
+      many dots as the first line has characters.
 - [ ] Medium: the lock screen not saying why a password failed
       ([finding 9](reviews/2026-11-26-accessibility-design-wcag.md#9-the-lock-screen-does-not-say-why-a-password-failed)).
       Done: "Caps Lock is on" under the lock screen's field while it is.
@@ -3750,9 +3761,60 @@ to be put right before a release of any kind, and the first release
       field and its key while locked; the first key typed as well as
       waking, ADR 52's decision; the eye on the lock screen; "The two
       were not the same" in the box; and what went wrong in `--danger`
-      after a sign.
+      after a sign. In the boxes, as the
+      [review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#6-an-error-and-caps-lock-cannot-both-be-said-and-the-mock-invents-a-lockout)
+      found (finding 6): the error and Caps Lock under the field at once,
+      each after its sign; what PAM says shown and not written over by
+      omorfos's own words; no lockout of omorfos's own, nor a word on
+      whether anything is locked; and two new passphrases that differ
+      asked again, GnuPG not told it was cancelled. Tests first: Caps
+      Lock on, then a wrong password: both are drawn; two different new
+      passphrases: the box asks again and says so.
 - [ ] Medium: larger text cut, and a larger scale running off the screen
       ([finding 10](reviews/2026-11-26-accessibility-design-wcag.md#10-larger-text-is-cut-and-a-larger-scale-runs-off-the-screen)).
+      In the box that asks, with finding 5 of its
+      [review](reviews/2026-12-02-the-box-that-asks-for-a-password.md#5-the-box-is-too-tall-for-a-small-screen-and-the-mock-taller-still):
+      its layout taken up as ADR 92 left it, its field in the band, every
+      row as tall as its text; on a short screen the note first, then the
+      box scrolling as one; what is asked and the command never cut
+      ([ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md)). Test first: at 22pt on a screen 384 tall, the box
+      is wholly on the screen and no line of what is asked is cut.
+- [ ] What the [review of the box that asks for a password](reviews/2026-12-02-the-box-that-asks-for-a-password.md)
+      found, beyond findings 8, 9 and 10 above, each decided by
+      [ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md):
+      - [ ] High, security: a screen being shared shows the box, and with
+            the eye open the password ([finding
+            3](reviews/2026-12-02-the-box-that-asks-for-a-password.md#3-a-screen-being-shared-shows-the-box-and-with-the-eye-open-the-password)).
+            Captures show the dim where the sealed box is, as a private
+            window is blank; the share carries on, the mark still shows.
+            Test first: a capture client given the screen, the box up and
+            its eye open: the captured frame has none of the box's pixels.
+      - [ ] High, security: what polkit says shown uncleaned and cut, and
+            the command not shown ([finding
+            1](reviews/2026-12-02-the-box-that-asks-for-a-password.md#1-the-box-names-who-asked-by-what-cannot-be-known-and-shows-what-polkit-says-uncleaned-and-cut)).
+            polkit's message and the `program` detail in JetBrains Mono,
+            broken anywhere, never cut; Cc and Cf taken out of all polkit,
+            PAM and GnuPG supply; never a name or version. Test first: a
+            message with U+202E and a path of 600 characters: every
+            character of the path drawn, no format character.
+      - [ ] High, security: a fake at full screen can be given Super, and
+            the box has no note the user can check ([finding
+            2](reviews/2026-12-02-the-box-that-asks-for-a-password.md#2-the-note-that-says-the-box-is-real-can-be-copied-and-a-fake-can-be-given-super)).
+            Super never taken by a shortcuts inhibitor (ADR 125 amended);
+            a note in `--text-dim` naming what can be checked. Test first:
+            a client holding a shortcuts inhibitor, at full screen,
+            presses Super: the launcher opens.
+      - [ ] Low: several who may answer, and no choice among them ([finding
+            14](reviews/2026-12-02-the-box-that-asks-for-a-password.md#14-who-is-asked-and-when-there-are-several)): a choice
+            among those polkit lists, the one at the keyboard first; the
+            name unmistakably someone else's when it is not the user's.
+      - [ ] Low: the field only turns its border the accent ([finding
+            10](reviews/2026-12-02-the-box-that-asks-for-a-password.md#10-the-fields-ring)): ringed 2 px out, as DESIGN.md
+            rings what the keyboard is on.
+      - [ ] Low: the foot's hint ([finding
+            12](reviews/2026-12-02-the-box-that-asks-for-a-password.md#12-the-foots-hint-is-an-instruction-and-its-flash-goes-by-itself)):
+            Esc cancels, the key drawn as a key, in `--text-dim`; no
+            flash.
 - [ ] Low: four things smaller than 24 by 24
       ([finding 18](reviews/2026-11-26-accessibility-design-wcag.md#18-four-things-are-smaller-than-24-by-24)).
 - [x] Low: reduced motion leaving two things moving
