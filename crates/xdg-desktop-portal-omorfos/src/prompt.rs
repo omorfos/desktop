@@ -463,6 +463,15 @@ impl Shell {
         self.typing = keymap.as_ref().map(xkb::State::new);
     }
 
+    /// Takes in the modifiers the compositor says are held, latched and
+    /// locked, and the layout typed with: Shift with Tab goes back (ADR 111).
+    fn modifiers(&mut self, (depressed, latched, locked, group): (u32, u32, u32, u32)) {
+        // The layout is always said first. What changed is not needed: the
+        // next key is looked up in the state as it is.
+        let typing = self.typing.as_mut();
+        let _ = typing.map(|typing| typing.update_mask(depressed, latched, locked, 0, 0, group));
+    }
+
     /// Takes in a key going down or up, by its `code` (ADR 111): Tab and
     /// the arrows move the keyboard between the buttons, Enter and space
     /// press the one it is on, and Escape keeps; picking a colour, Enter
@@ -1056,6 +1065,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
             wl_keyboard::Event::Keymap { fd, size, .. } => shell.learn_layout(fd, size),
             wl_keyboard::Event::Enter { surface, .. } => shell.keyboard = Some(surface),
             wl_keyboard::Event::Leave { .. } => shell.keyboard = None,
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => shell.modifiers((mods_depressed, mods_latched, mods_locked, group)),
             wl_keyboard::Event::Key {
                 key,
                 state: WEnum::Value(state),

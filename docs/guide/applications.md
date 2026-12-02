@@ -18,7 +18,7 @@ Right, to **Take picture** and, a moment after, Enter, or a click on it,
 takes a picture of every screen, but not until the question has been up
 for half a second, and a click counts as it is let go on the button it went down
 on: so that a key or a click meant for the window you were in cannot
-answer it (ADR 111). Then you pick what of it the
+answer it (ADR 111). Shift+Tab, or Left, goes back to **Cancel**. Then you pick what of it the
 application is given, as `Shift+Print` picks: drag to draw a region,
 click a window to take it whole or anywhere else to take that screen,
 Enter to take every screen, as one, and Escape or another button to give

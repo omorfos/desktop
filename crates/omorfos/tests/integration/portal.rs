@@ -1317,3 +1317,32 @@ fn left_takes_the_keyboard_back_to_cancel_where_enter_refuses() {
     press(&mut session, key::RETURN);
     assert_eq!(answered(&mut session, asking).0, 1);
 }
+
+/// Presses Tab with Shift held.
+fn back_tab(session: &mut Session) {
+    let shift = |session: &mut Session, pressed| {
+        let code = key::SHIFT;
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    };
+    shift(session, true);
+    press(session, key::TAB);
+    shift(session, false);
+}
+
+#[test]
+fn shift_and_tab_take_the_keyboard_back_to_cancel_where_enter_refuses() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "shifted");
+    asked(&mut session);
+    let on_cancel = looks(&mut session);
+    press(&mut session, key::TAB);
+    session.eventually(|session| looks(session) != on_cancel);
+    back_tab(&mut session);
+    session.eventually(|session| looks(session) == on_cancel);
+    press(&mut session, key::RETURN);
+    assert_eq!(answered(&mut session, asking).0, 1);
+}
