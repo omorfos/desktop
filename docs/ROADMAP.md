@@ -25,6 +25,29 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Colour and font inherited, and a dialog for each (#305, ADR 110,
+  step 3).** With no `theme.css`, nothing looks other than it did; look
+  at five: a portal's question (share the screen from a browser), the
+  box that asks for a password (`pkexec true`), the lock screen
+  (`omorfosctl action lock`, then a key), the welcome card
+  (`omorfosctl action show_welcome`) and a notification with buttons
+  (`notify-send -A ok=OK hello`). Then write, in `theme.css`:
+  `:root { color: #e0af68; font-family: serif; }`: menus, the panel, the
+  launcher's rows, notifications and the cards are written in it, but
+  what is meant to differ, as what a program in the launcher says of
+  itself, dim, and the button that goes on, on the accent, keeps its
+  own colour. `::selection { background: red; }`, and Ctrl+A (Super+A)
+  in the launcher, the password box and the lock screen: what is
+  chosen is on red in each. `notification > button { background: red;
+  }`, and `notify-send -A ok=OK hello`: its button red, and a portal's
+  question's buttons as they were. `lock { background: #301010; } lock
+  > dialog > button { border-radius: 18px; }`, and the lock screen: its
+  ground dark red and its buttons, with a power button offered, rounder,
+  the desktop and every other question as they were. `dialog.question
+  > input { color: red; }` is refused, saying to write `dialog.password
+  > input` or `lock > dialog > input`, and the session goes on with the
+  theme before.
+
 - **The modes coming out of the launcher (#302, ADR 123).** Open the
   launcher and press Up: All, then Programs 70 ms on, each a button of
   glass of its own, 8 apart and 8 over the launcher's top, each fading
@@ -1589,10 +1612,18 @@ the first than on the last.
             state of an element further out that what is in it is drawn
             in, but going and `::selection`, the cap held as the tree is
             built (ADR 110, addendum of 1 December, #301).
-      - [ ] `color` and the font inherited, `:root` an element above
+      - [x] `color` and the font inherited, `:root` an element above
             every surface, a `dialog` for each program that draws one,
             a notification's own `button`, and `::selection` an element
-            of its own rather than a state of its field.
+            of its own rather than a state of its field (ADR 110,
+            addendum of 2 December, #305): the built-in theme says its
+            colour and font once, on `:root`, and `dialog.question >
+            input` is taken away.
+- [ ] The key of Escape at the end of the launcher's field, `launcher >
+      input > kbd`, left out by `display: none`, as a mode's key is, so
+      that a theme can do without it; it is drawn whatever a theme says
+      today, and the maintainer set aside leaving it out by default on
+      2 December 2026 (#306).
 - [ ] Known gaps in states further out, found in step 2 (#301): the
       launcher's modes are laid out as wide as each button and its key
       are in no state, so a theme that writes either wider while it is
