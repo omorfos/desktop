@@ -9,7 +9,7 @@ omorfos\-theme \- theme.css, how the omorfos desktop looks
 \fB$XDG_CONFIG_HOME/omorfos/theme.css\fR, usually \fB~/.config/omorfos/theme.css\fR
 .SH DESCRIPTION
 .PP
-The theme is a stylesheet, in a part of CSS. Everything the desktop draws is an element in a tree, and a rule names elements as CSS does, by type, class, state and where they are, perhaps nested in another rule, and gives them properties. Yours is laid over the built\-in theme, so you only write what you want changed. A rule of yours always wins over a built\-in one; among your own, the more specific wins, as in CSS, and then the later one. A selector that reaches no element is a mistake. It is read again as soon as it is saved, and kept as it was before if it has a mistake.
+The theme is a stylesheet, in a part of CSS. Everything the desktop draws is an element in a tree, and a rule names elements as CSS does, by type, class, state and where they are, perhaps nested in another rule, and gives them properties. Yours is laid over the built\-in theme, so you only write what you want changed. A rule of yours always wins over a built\-in one; among your own, the more specific wins, as in CSS, and then the later one. A selector that reaches no element is a mistake. What no rule gives a colour or a font, \fBcolor\fR, \fBfont\-family\fR, \fBfont\-size\fR, \fBfont\-weight\fR and \fBfont\-style\fR, takes them from the element it is in, in the states that element is in, as in CSS. It is read again as soon as it is saved, and kept as it was before if it has a mistake.
 .SH ELEMENTS
 .PP
 Each element, at its place in the tree, and the states it can be in, each written on the element it is of:

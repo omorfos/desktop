@@ -1236,6 +1236,20 @@ before what is in them.
 
 Of two rules for one element, the one naming more classes and states
 wins, then the one naming more types, then the later, as CSS counts them.
+
+**What an element is written in is inherited**, as in CSS: `color`,
+`font-family`, `font-size`, `font-weight` and `font-style`. An element no
+rule gives one of them has it from the element it is in, in the states
+that element is in, so `window:focus-within > titlebar { color: … }`
+reaches the titlebar's controls too; what is behind an element,
+`::backdrop`, has them from the element. A value given to an element,
+by the built-in theme or by yours, wins over one it would inherit: the
+built-in theme dims what a program in the launcher says of itself, so
+`launcher { color: red; }` leaves it dim, and `launcher > list > item >
+description { color: red; }` makes it red. Nothing else is inherited,
+`opacity` among it: what is in a faint element is as faint as it says
+itself. Where an element is in one that is only there to be named, as an
+`item` in the launcher's `list`, it inherits from the one that holds that.
 A selector that reaches no element is an error, which says why and names
 the nearest there are; one that reaches some elements and not others is
 not: `button:checked` is the launcher's mode shown, and no other button.

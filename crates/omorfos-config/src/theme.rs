@@ -411,6 +411,24 @@ fn index_in(part: Part, states: States, holder: States) -> Option<usize> {
     Some(held + combination * every + states.index())
 }
 
+/// The states of `parent`, the part `part` inherits from, that `part` is
+/// drawn in while it is in `states` and the part it is in is in `holder`:
+/// each that `part` spells on the same element by the same name (ADR 110).
+/// What `part` does not spell is not passed, as going, which what is in
+/// something is not drawn in.
+fn passed(part: Part, parent: Part, (states, holder): (States, States)) -> States {
+    let mine = part.spellings();
+    parent.spellings().iter().fold(States::NONE, |passed, one| {
+        let spelled = mine
+            .iter()
+            .find(|mine| mine.node == one.node && mine.name == one.name);
+        let on = spelled.is_some_and(|mine| mine.slot.is_in(states, holder));
+        // What is inherited from is in no other part (`Part::parent`), so
+        // each of its states is its own.
+        passed.when(one.slot.state(), on)
+    })
+}
+
 /// Each combination of [`Part::HOLDER_STATES`], in the order `index_in`
 /// finds them.
 fn holder_combinations() -> impl Iterator<Item = States> {
@@ -560,11 +578,28 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
     let every = States::COMBINATIONS;
     let held = Part::HELD.len() * HOLDER_COMBINATIONS;
     let mut looks = Vec::with_capacity((Part::ALL.len() + held) * every);
+    // The colour of each look before it is faded, which is what is
+    // inherited from it, as opacity is not.
+    let mut inks = Vec::with_capacity(looks.capacity());
     let mut starting = Vec::with_capacity(Part::ALL.len());
-    let look = |part, states, holder| {
+    let root = Look {
+        style: Style::NONE,
+        font: Font::default(),
+    };
+    let look = |part: Part, (states, holder), (looks, inks): (&[Look], &[Color])| {
+        // What it is in, in those of its states that are that one's, has
+        // been worked out already (`Part::parent`), or it is in the root.
+        let parent = part.parent().map(|parent| {
+            let at = index(parent, passed(part, parent, (states, holder)));
+            (inks[at], &looks[at].font)
+        });
+        let (ink, font) = parent.unwrap_or((root.style.color, &root.font));
         let mut look = Look {
-            style: Style::NONE,
-            font: Font::default(),
+            style: Style {
+                color: ink,
+                ..Style::NONE
+            },
+            font: font.clone(),
         };
         let mut opacity = u8::MAX;
         look.apply(
@@ -572,23 +607,29 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
             (part, states, holder),
             &mut opacity,
         );
+        let ink = look.style.color;
         look.fade(opacity);
-        look
+        (look, ink)
     };
     for part in Part::ALL {
         for states in States::every() {
-            let look = look(part, states, States::NONE);
+            let (look, ink) = look(part, (states, States::NONE), (&looks, &inks));
             if states == States::NONE {
                 starting.push(look.arriving(&arriving[part as usize], part));
             }
             looks.push(look);
+            inks.push(ink);
         }
     }
     // Then each part that is in another, as that one is in each of the
     // states it can be in, in the order `index_in` finds them.
     for part in Part::HELD {
         for holder in holder_combinations() {
-            looks.extend(States::every().map(|states| look(part, states, holder)));
+            for states in States::every() {
+                let (look, ink) = look(part, (states, holder), (&looks, &inks));
+                looks.push(look);
+                inks.push(ink);
+            }
         }
     }
     Ok(Table {
@@ -1466,6 +1507,68 @@ mod tests {
         let shade = |states| theme.style(Part::AboutShade, states).height;
         assert_eq!(shade(States::NONE.with(State::Focused)), 20);
         assert_ne!(shade(States::NONE), 20);
+    }
+
+    #[test]
+    fn what_no_rule_gives_a_colour_or_a_font_takes_them_from_what_it_is_in() {
+        let theme = Theme::parse(
+            "launcher { color: #f00 }\n\
+             notification { font-weight: 700; font-style: italic }",
+        )
+        .unwrap();
+        // The glass of the modes and what is behind the launcher have no
+        // colour of their own, and take the launcher's.
+        assert_eq!(theme.style(Part::LauncherModes, States::NONE).color, RED);
+        assert_eq!(theme.style(Part::LauncherBackdrop, States::NONE).color, RED);
+        // A colour given, by either stylesheet, wins over one inherited: a
+        // description stays dim (ADR 110).
+        let description = theme.style(Part::LauncherDescription, States::NONE);
+        assert_eq!(description.color, TEXT_DIM);
+        // What a notification says takes its weight and slant, but for its
+        // title, which the built-in theme makes heavier.
+        let body = theme.font(Part::NotificationBody, States::NONE);
+        assert_eq!((body.weight, body.italic), (700, true));
+        let title = theme.font(Part::NotificationTitle, States::NONE);
+        assert_eq!((title.weight, title.italic), (600, true));
+        // Nothing is inherited by what is not in it.
+        assert_eq!(theme.font(Part::Panel, States::NONE).weight, 400);
+        assert_ne!(theme.style(Part::Menu, States::NONE).color, RED);
+    }
+
+    #[test]
+    fn what_is_inherited_is_what_is_in_it_is_in_the_states_of_it_it_is_drawn_in() {
+        // The titlebar's controls are in the window's focus with it.
+        let theme = Theme::default();
+        let controls = |states| theme.style(Part::WindowControls, states).color;
+        assert_eq!(controls(FOCUSED), TEXT);
+        assert_eq!(controls(States::NONE), TEXT_DIM);
+        // A button's pointer is its own, and its controls' are theirs.
+        let close = (Part::ButtonClose, Part::WindowControls);
+        assert_eq!(passed(close.0, close.1, (States::NONE, HOVERED)), HOVERED);
+        assert_eq!(
+            passed(close.0, close.1, (HOVERED, States::NONE)),
+            States::NONE
+        );
+        assert_eq!(passed(close.0, close.1, (FOCUSED, States::NONE)), FOCUSED);
+        // Going is not passed to what is in something, which is not drawn
+        // again as it goes; but what is behind it goes with it.
+        let closing = States::NONE.with(State::Closing);
+        let row = (Part::MenuItem, Part::Menu);
+        assert_eq!(passed(row.0, row.1, (closing, States::NONE)), States::NONE);
+        let behind = (Part::LauncherBackdrop, Part::Launcher);
+        assert_eq!(passed(behind.0, behind.1, (closing, States::NONE)), closing);
+        // A state of an element further out comes with what is in it.
+        let urgent = (Part::NotificationTitle, Part::Notification);
+        assert_eq!(passed(urgent.0, urgent.1, (URGENT, States::NONE)), URGENT);
+    }
+
+    #[test]
+    fn a_colour_is_inherited_as_it_was_given_not_as_faded_with_what_it_is_in() {
+        // Opacity is not inherited, as in CSS: what is in a faint part is
+        // faded by its own.
+        let theme = Theme::parse("launcher { color: #f00; opacity: 0.5 }").unwrap();
+        assert_eq!(theme.style(Part::Launcher, States::NONE).color.alpha, 128);
+        assert_eq!(theme.style(Part::LauncherModes, States::NONE).color, RED);
     }
 
     #[test]

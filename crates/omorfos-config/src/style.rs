@@ -552,6 +552,95 @@ impl Part {
     /// be in: [`Part::WindowControls`] is focused with its frame, and
     /// hovered with the pointer on any of its buttons, and nothing else.
     pub const HOLDER_STATES: [State; 2] = [State::Focused, State::Hovered];
+
+    /// The part whose colour and font this one inherits where no rule
+    /// gives it its own (ADR 110): the one at the longest path its own
+    /// begins with, what is there to be named and draws nothing, as a
+    /// `list`, passed over; for what is behind an element or chosen in
+    /// it, `::backdrop` or `::selection`, that element. Nothing, for a
+    /// part that inherits from `:root`.
+    pub(crate) const fn parent(self) -> Option<Self> {
+        match self {
+            Self::TileLine | Self::Offer => Some(Self::Desktop),
+            Self::Titlebar => Some(Self::Window),
+            Self::Tab | Self::WindowControls => Some(Self::Titlebar),
+            Self::ButtonClose | Self::ButtonMaximize | Self::ButtonMinimize => {
+                Some(Self::WindowControls)
+            }
+            Self::MenuItem | Self::MenuSeparator => Some(Self::Menu),
+            Self::MenuSign | Self::MenuKeys => Some(Self::MenuItem),
+            Self::NoticeHeading => Some(Self::Notice),
+            Self::Workspace | Self::Task | Self::Clock => Some(Self::Panel),
+            Self::PopoverItem | Self::PopoverDay | Self::PopoverDayOutside => Some(Self::Popover),
+            Self::LauncherInput
+            | Self::LauncherItem
+            | Self::LauncherTile
+            | Self::LauncherTop
+            | Self::LauncherHeading
+            | Self::LauncherModes
+            | Self::LauncherLegend
+            | Self::LauncherBackdrop => Some(Self::Launcher),
+            Self::LauncherInputKey => Some(Self::LauncherInput),
+            Self::LauncherDescription | Self::LauncherItemKey => Some(Self::LauncherItem),
+            Self::LauncherMode => Some(Self::LauncherModes),
+            Self::LauncherModeKey => Some(Self::LauncherMode),
+            Self::LauncherLegendKey | Self::LauncherLegendSeparator | Self::LauncherLegendCount => {
+                Some(Self::LauncherLegend)
+            }
+            Self::NotificationTitle | Self::NotificationBody | Self::NotificationLevel => {
+                Some(Self::Notification)
+            }
+            Self::QuestionDetail | Self::QuestionButton | Self::QuestionInput => {
+                Some(Self::Question)
+            }
+            Self::SwitcherItem | Self::SwitcherWindow | Self::SwitcherBackdrop => {
+                Some(Self::Switcher)
+            }
+            Self::SwitcherTitle => Some(Self::SwitcherItem),
+            Self::OverviewClose => Some(Self::OverviewWindow),
+            Self::AboutHeading
+            | Self::AboutSection
+            | Self::AboutDetail
+            | Self::AboutButton
+            | Self::AboutClose
+            | Self::AboutLegend
+            | Self::AboutList
+            | Self::AboutItem
+            | Self::AboutValue
+            | Self::AboutVersion
+            | Self::AboutBox
+            | Self::AboutKey => Some(Self::About),
+            Self::AboutLegendKey => Some(Self::AboutLegend),
+            Self::AboutShade | Self::AboutScrollbar => Some(Self::AboutList),
+            Self::MovingDetail | Self::MovingKey => Some(Self::Moving),
+            // At the root, or in what is there to be named and draws
+            // nothing, as the overview and the welcome card are.
+            Self::Desktop
+            | Self::Window
+            | Self::Menu
+            | Self::Notice
+            | Self::Capture
+            | Self::CaptureBorder
+            | Self::Tooltip
+            | Self::Panel
+            | Self::Popover
+            | Self::Launcher
+            | Self::Notification
+            | Self::Question
+            | Self::Switcher
+            | Self::OverviewWindow
+            | Self::OverviewTitle
+            | Self::OverviewWorkspace
+            | Self::OverviewAdd
+            | Self::OverviewBackdrop
+            | Self::Picker
+            | Self::Sealed
+            | Self::About
+            | Self::Moving
+            | Self::WelcomeHeading
+            | Self::WelcomeThumbnail => None,
+        }
+    }
 }
 
 /// One element of a part's path in the tree of elements (ADR 110): its
@@ -576,6 +665,24 @@ pub enum Slot {
     Own(State),
     /// One of the states of the part it is in.
     Holder(State),
+}
+
+impl Slot {
+    /// The state it is, whoever's.
+    pub(crate) const fn state(self) -> State {
+        match self {
+            Self::Own(state) | Self::Holder(state) => state,
+        }
+    }
+
+    /// Whether a part is in it, while it is in `states` and the part it
+    /// is in is in `holder`.
+    pub(crate) const fn is_in(self, states: States, holder: States) -> bool {
+        match self {
+            Self::Own(state) => states.has(state),
+            Self::Holder(state) => holder.has(state),
+        }
+    }
 }
 
 /// How a state of a part is written in a stylesheet, and on which element
@@ -1870,6 +1977,54 @@ mod tests {
     }
 
     #[test]
+    fn a_part_inherits_from_the_element_its_path_is_in_that_is_drawn() {
+        // The element without its `::backdrop` or `::selection`, or the
+        // longest path its own begins with that is a part's.
+        let at = |path: &[Node]| Part::ALL.into_iter().find(|part| part.path() == path);
+        for part in Part::ALL {
+            let path = part.path();
+            let last = path[path.len() - 1];
+            let originating = Node {
+                pseudo: None,
+                ..last
+            };
+            let mut element = path.to_vec();
+            element.pop();
+            element.push(originating);
+            let expected = if last.pseudo.is_some() {
+                at(&element)
+            } else {
+                (1..path.len()).rev().find_map(|length| at(&path[..length]))
+            };
+            assert_eq!(part.parent(), expected, "{part:?}");
+        }
+        assert_eq!(Part::LauncherBackdrop.parent(), Some(Part::Launcher));
+        assert_eq!(
+            Part::LauncherItem.parent(),
+            Some(Part::Launcher),
+            "past `list`"
+        );
+        assert_eq!(
+            Part::OverviewBackdrop.parent(),
+            None,
+            "`overview` is not drawn"
+        );
+        assert_eq!(Part::Desktop.parent(), None);
+    }
+
+    #[test]
+    fn a_part_comes_after_what_it_inherits_from_which_is_in_no_other() {
+        // So that looks worked out in the order of the parts find what they
+        // inherit worked out already, and in no state of what holds it.
+        for (index, part) in Part::ALL.into_iter().enumerate() {
+            if let Some(parent) = part.parent() {
+                assert!((parent as usize) < index, "{part:?} before {parent:?}");
+                assert_eq!(parent.holder(), None, "{part:?} in {parent:?}");
+            }
+        }
+    }
+
+    #[test]
     fn no_two_parts_are_at_one_path() {
         let mut paths: Vec<String> = Part::ALL.iter().map(|part| part.selector()).collect();
         paths.sort();
@@ -1892,6 +2047,17 @@ mod tests {
             (spelled.slot, spelled.node, spelled.name),
             (Slot::Own(State::Hovered), 2, ":hover")
         );
+    }
+
+    #[test]
+    fn a_slot_is_its_state_whoever_it_is_of_and_is_in_it_as_its_owner_is() {
+        assert_eq!(Slot::Own(State::Active).state(), State::Active);
+        assert_eq!(Slot::Holder(State::Hovered).state(), State::Hovered);
+        let hovered = States::NONE.with(State::Hovered);
+        assert!(Slot::Own(State::Hovered).is_in(hovered, States::NONE));
+        assert!(!Slot::Own(State::Hovered).is_in(States::NONE, hovered));
+        assert!(Slot::Holder(State::Hovered).is_in(States::NONE, hovered));
+        assert!(!Slot::Holder(State::Hovered).is_in(hovered, States::NONE));
     }
 
     #[test]

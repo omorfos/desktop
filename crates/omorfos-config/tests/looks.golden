@@ -4,7 +4,7 @@ Dark-Cyan TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Cyan Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Cyan Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
 Dark-Cyan Tab e61f1884a39b0c60 0d5372b015e2d025
-Dark-Cyan WindowControls 75cb334360f7db60 04482c4447474325
+Dark-Cyan WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Cyan ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Cyan ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Cyan ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
@@ -35,14 +35,14 @@ Dark-Cyan LauncherItemKey 70cb7a44812d8060 8783539edf333f25
 Dark-Cyan LauncherTile 6e0be0a2648a5560 c8a304596331af25
 Dark-Cyan LauncherTop 6f0ea681937a6d60 20f33ebc5b848325
 Dark-Cyan LauncherHeading 0f07af3d3cc11e60 dcc1f27943e6bb25
-Dark-Cyan LauncherModes 4c4ccfbc8af67f8c 04482c4447474325
+Dark-Cyan LauncherModes 4c4ccfbc8af67f8c 679c324a58a9a225
 Dark-Cyan LauncherMode ecb64db3570df260 263ebc9389c86b25
 Dark-Cyan LauncherModeKey b302a2cc7e53f060 91556eeb7d14de25
 Dark-Cyan LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Cyan LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
 Dark-Cyan LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
 Dark-Cyan LauncherLegendCount 75cb334360f7db60 e623d22361240a25
-Dark-Cyan LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Dark-Cyan LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Cyan Notification b71a0ff46cd8feac 679c324a58a9a225
 Dark-Cyan NotificationTitle 75cb334360f7db60 20f33ebc5b848325
 Dark-Cyan NotificationBody 75cb334360f7db60 dc54450369127725
@@ -72,13 +72,13 @@ Dark-Cyan AboutButton a20dcd8ff0995240 a0fb36c8daf675e5
 Dark-Cyan AboutClose fe36c7b632dec060 57ed82dbb2197b25
 Dark-Cyan AboutLegend 45c27676fbf6ca60 dc54450369127725
 Dark-Cyan AboutLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Cyan AboutList 7b456392f433ef60 04482c4447474325
+Dark-Cyan AboutList 7b456392f433ef60 c8a304596331af25
 Dark-Cyan AboutShade 64a5e5077f2c7260 a188c5b359a08525
-Dark-Cyan AboutScrollbar e0df9d542c90c1e0 04482c4447474325
-Dark-Cyan AboutItem 4618394b4866b860 04482c4447474325
+Dark-Cyan AboutScrollbar e0df9d542c90c1e0 c8a304596331af25
+Dark-Cyan AboutItem 4618394b4866b860 c8a304596331af25
 Dark-Cyan AboutValue 75cb334360f7db60 21181eee9bc41b25
 Dark-Cyan AboutVersion 6d06baef99858b60 dc54450369127725
-Dark-Cyan AboutBox 075a920b90000b60 04482c4447474325
+Dark-Cyan AboutBox 075a920b90000b60 c8a304596331af25
 Dark-Cyan AboutKey 70cb7a44812d8060 8783539edf333f25
 Dark-Cyan Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Cyan MovingDetail 75cb334360f7db60 dc54450369127725
@@ -91,7 +91,7 @@ Dark-Blue TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Blue Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Blue Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
 Dark-Blue Tab a4577729d5113f20 0d5372b015e2d025
-Dark-Blue WindowControls 75cb334360f7db60 04482c4447474325
+Dark-Blue WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Blue ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Blue ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Blue ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
@@ -122,14 +122,14 @@ Dark-Blue LauncherItemKey 70cb7a44812d8060 8783539edf333f25
 Dark-Blue LauncherTile 04a8d874a7411f60 c8a304596331af25
 Dark-Blue LauncherTop c6e37526879dfde0 20f33ebc5b848325
 Dark-Blue LauncherHeading 0f07af3d3cc11e60 dcc1f27943e6bb25
-Dark-Blue LauncherModes 4c4ccfbc8af67f8c 04482c4447474325
+Dark-Blue LauncherModes 4c4ccfbc8af67f8c 679c324a58a9a225
 Dark-Blue LauncherMode c1dfcfe30955f360 263ebc9389c86b25
 Dark-Blue LauncherModeKey b302a2cc7e53f060 b3d1a88a0f23d325
 Dark-Blue LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Blue LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
 Dark-Blue LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
 Dark-Blue LauncherLegendCount 75cb334360f7db60 e623d22361240a25
-Dark-Blue LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Dark-Blue LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Blue Notification c556fc27c12e58ac 679c324a58a9a225
 Dark-Blue NotificationTitle 75cb334360f7db60 20f33ebc5b848325
 Dark-Blue NotificationBody 75cb334360f7db60 dc54450369127725
@@ -159,13 +159,13 @@ Dark-Blue AboutButton 1011662c660c4040 a0fb36c8daf675e5
 Dark-Blue AboutClose 890d80d3e7908b60 57ed82dbb2197b25
 Dark-Blue AboutLegend 45c27676fbf6ca60 dc54450369127725
 Dark-Blue AboutLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Blue AboutList 99140f781dafd5e0 04482c4447474325
+Dark-Blue AboutList 99140f781dafd5e0 c8a304596331af25
 Dark-Blue AboutShade 64a5e5077f2c7260 a188c5b359a08525
-Dark-Blue AboutScrollbar e0df9d542c90c1e0 04482c4447474325
-Dark-Blue AboutItem fe32f4ab383ebfe0 04482c4447474325
+Dark-Blue AboutScrollbar e0df9d542c90c1e0 c8a304596331af25
+Dark-Blue AboutItem fe32f4ab383ebfe0 c8a304596331af25
 Dark-Blue AboutValue 75cb334360f7db60 21181eee9bc41b25
 Dark-Blue AboutVersion 6d06baef99858b60 dc54450369127725
-Dark-Blue AboutBox 075a920b90000b60 04482c4447474325
+Dark-Blue AboutBox 075a920b90000b60 c8a304596331af25
 Dark-Blue AboutKey 70cb7a44812d8060 8783539edf333f25
 Dark-Blue Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Blue MovingDetail 75cb334360f7db60 dc54450369127725
@@ -178,7 +178,7 @@ Dark-Teal TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Teal Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Teal Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
 Dark-Teal Tab 110b79e1018500a0 0d5372b015e2d025
-Dark-Teal WindowControls 75cb334360f7db60 04482c4447474325
+Dark-Teal WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Teal ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Teal ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Teal ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
@@ -209,14 +209,14 @@ Dark-Teal LauncherItemKey 70cb7a44812d8060 8783539edf333f25
 Dark-Teal LauncherTile 51c6e09af63a0460 c8a304596331af25
 Dark-Teal LauncherTop 75a334566720f8e0 20f33ebc5b848325
 Dark-Teal LauncherHeading 0f07af3d3cc11e60 dcc1f27943e6bb25
-Dark-Teal LauncherModes 4c4ccfbc8af67f8c 04482c4447474325
+Dark-Teal LauncherModes 4c4ccfbc8af67f8c 679c324a58a9a225
 Dark-Teal LauncherMode 03c10424d1d3f4e0 263ebc9389c86b25
 Dark-Teal LauncherModeKey b302a2cc7e53f060 e1fedaecba1ab325
 Dark-Teal LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Teal LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
 Dark-Teal LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
 Dark-Teal LauncherLegendCount 75cb334360f7db60 e623d22361240a25
-Dark-Teal LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Dark-Teal LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Teal Notification 51679f7f318c61ac 679c324a58a9a225
 Dark-Teal NotificationTitle 75cb334360f7db60 20f33ebc5b848325
 Dark-Teal NotificationBody 75cb334360f7db60 dc54450369127725
@@ -246,13 +246,13 @@ Dark-Teal AboutButton 5a5054d574809240 a0fb36c8daf675e5
 Dark-Teal AboutClose 9cafd07f81cff760 57ed82dbb2197b25
 Dark-Teal AboutLegend 45c27676fbf6ca60 dc54450369127725
 Dark-Teal AboutLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Teal AboutList 0cba251ff5e064e0 04482c4447474325
+Dark-Teal AboutList 0cba251ff5e064e0 c8a304596331af25
 Dark-Teal AboutShade 64a5e5077f2c7260 a188c5b359a08525
-Dark-Teal AboutScrollbar e0df9d542c90c1e0 04482c4447474325
-Dark-Teal AboutItem 47a6f5aee9c520e0 04482c4447474325
+Dark-Teal AboutScrollbar e0df9d542c90c1e0 c8a304596331af25
+Dark-Teal AboutItem 47a6f5aee9c520e0 c8a304596331af25
 Dark-Teal AboutValue 75cb334360f7db60 21181eee9bc41b25
 Dark-Teal AboutVersion 6d06baef99858b60 dc54450369127725
-Dark-Teal AboutBox 075a920b90000b60 04482c4447474325
+Dark-Teal AboutBox 075a920b90000b60 c8a304596331af25
 Dark-Teal AboutKey 70cb7a44812d8060 8783539edf333f25
 Dark-Teal Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Teal MovingDetail 75cb334360f7db60 dc54450369127725
@@ -265,7 +265,7 @@ Dark-Purple TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Purple Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Purple Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
 Dark-Purple Tab c76bd3ae7a089260 0d5372b015e2d025
-Dark-Purple WindowControls 75cb334360f7db60 04482c4447474325
+Dark-Purple WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Purple ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Purple ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Purple ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
@@ -296,14 +296,14 @@ Dark-Purple LauncherItemKey 70cb7a44812d8060 8783539edf333f25
 Dark-Purple LauncherTile e26083881bb81560 c8a304596331af25
 Dark-Purple LauncherTop 4056d8771b1cb560 20f33ebc5b848325
 Dark-Purple LauncherHeading 0f07af3d3cc11e60 dcc1f27943e6bb25
-Dark-Purple LauncherModes 4c4ccfbc8af67f8c 04482c4447474325
+Dark-Purple LauncherModes 4c4ccfbc8af67f8c 679c324a58a9a225
 Dark-Purple LauncherMode f2b1c57f8bdae860 263ebc9389c86b25
 Dark-Purple LauncherModeKey b302a2cc7e53f060 2297a1e3633d42a5
 Dark-Purple LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Purple LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
 Dark-Purple LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
 Dark-Purple LauncherLegendCount 75cb334360f7db60 e623d22361240a25
-Dark-Purple LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Dark-Purple LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Purple Notification e3cc6b1c31d04fac 679c324a58a9a225
 Dark-Purple NotificationTitle 75cb334360f7db60 20f33ebc5b848325
 Dark-Purple NotificationBody 75cb334360f7db60 dc54450369127725
@@ -333,13 +333,13 @@ Dark-Purple AboutButton 22a41553ddc9bfc0 a0fb36c8daf675e5
 Dark-Purple AboutClose ba47b93041c16c60 57ed82dbb2197b25
 Dark-Purple AboutLegend 45c27676fbf6ca60 dc54450369127725
 Dark-Purple AboutLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Purple AboutList bd1f0c893a0b1660 04482c4447474325
+Dark-Purple AboutList bd1f0c893a0b1660 c8a304596331af25
 Dark-Purple AboutShade 64a5e5077f2c7260 a188c5b359a08525
-Dark-Purple AboutScrollbar e0df9d542c90c1e0 04482c4447474325
-Dark-Purple AboutItem fcf90de3813fd460 04482c4447474325
+Dark-Purple AboutScrollbar e0df9d542c90c1e0 c8a304596331af25
+Dark-Purple AboutItem fcf90de3813fd460 c8a304596331af25
 Dark-Purple AboutValue 75cb334360f7db60 21181eee9bc41b25
 Dark-Purple AboutVersion 6d06baef99858b60 dc54450369127725
-Dark-Purple AboutBox 075a920b90000b60 04482c4447474325
+Dark-Purple AboutBox 075a920b90000b60 c8a304596331af25
 Dark-Purple AboutKey 70cb7a44812d8060 8783539edf333f25
 Dark-Purple Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Purple MovingDetail 75cb334360f7db60 dc54450369127725
@@ -352,7 +352,7 @@ Dark-Pink TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Pink Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Pink Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
 Dark-Pink Tab 15b980e3004fbe60 0d5372b015e2d025
-Dark-Pink WindowControls 75cb334360f7db60 04482c4447474325
+Dark-Pink WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Pink ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Pink ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Pink ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
@@ -383,14 +383,14 @@ Dark-Pink LauncherItemKey 70cb7a44812d8060 8783539edf333f25
 Dark-Pink LauncherTile 3dd8aaa153677960 c8a304596331af25
 Dark-Pink LauncherTop 6571b426200b8d60 20f33ebc5b848325
 Dark-Pink LauncherHeading 0f07af3d3cc11e60 dcc1f27943e6bb25
-Dark-Pink LauncherModes 4c4ccfbc8af67f8c 04482c4447474325
+Dark-Pink LauncherModes 4c4ccfbc8af67f8c 679c324a58a9a225
 Dark-Pink LauncherMode 11e75795790e1860 263ebc9389c86b25
 Dark-Pink LauncherModeKey b302a2cc7e53f060 ba37f2d0b1f4dea5
 Dark-Pink LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Pink LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
 Dark-Pink LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
 Dark-Pink LauncherLegendCount 75cb334360f7db60 e623d22361240a25
-Dark-Pink LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Dark-Pink LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Pink Notification 92881ed431d8b96c 679c324a58a9a225
 Dark-Pink NotificationTitle 75cb334360f7db60 20f33ebc5b848325
 Dark-Pink NotificationBody 75cb334360f7db60 dc54450369127725
@@ -420,13 +420,13 @@ Dark-Pink AboutButton 7594059d201951c0 a0fb36c8daf675e5
 Dark-Pink AboutClose 2bb86eaa9fc65160 57ed82dbb2197b25
 Dark-Pink AboutLegend 45c27676fbf6ca60 dc54450369127725
 Dark-Pink AboutLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Pink AboutList 345cb54559705660 04482c4447474325
+Dark-Pink AboutList 345cb54559705660 c8a304596331af25
 Dark-Pink AboutShade 64a5e5077f2c7260 a188c5b359a08525
-Dark-Pink AboutScrollbar e0df9d542c90c1e0 04482c4447474325
-Dark-Pink AboutItem a9d82aa6d5fb8460 04482c4447474325
+Dark-Pink AboutScrollbar e0df9d542c90c1e0 c8a304596331af25
+Dark-Pink AboutItem a9d82aa6d5fb8460 c8a304596331af25
 Dark-Pink AboutValue 75cb334360f7db60 21181eee9bc41b25
 Dark-Pink AboutVersion 6d06baef99858b60 dc54450369127725
-Dark-Pink AboutBox 075a920b90000b60 04482c4447474325
+Dark-Pink AboutBox 075a920b90000b60 c8a304596331af25
 Dark-Pink AboutKey 70cb7a44812d8060 8783539edf333f25
 Dark-Pink Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Pink MovingDetail 75cb334360f7db60 dc54450369127725
@@ -439,7 +439,7 @@ Dark-Orange TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Orange Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Orange Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
 Dark-Orange Tab 3cc2e90560477860 0d5372b015e2d025
-Dark-Orange WindowControls 75cb334360f7db60 04482c4447474325
+Dark-Orange WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Orange ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Orange ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Orange ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
@@ -470,14 +470,14 @@ Dark-Orange LauncherItemKey 70cb7a44812d8060 8783539edf333f25
 Dark-Orange LauncherTile c8238b12bc2a1260 c8a304596331af25
 Dark-Orange LauncherTop aa24bedc90915f60 20f33ebc5b848325
 Dark-Orange LauncherHeading 0f07af3d3cc11e60 dcc1f27943e6bb25
-Dark-Orange LauncherModes 4c4ccfbc8af67f8c 04482c4447474325
+Dark-Orange LauncherModes 4c4ccfbc8af67f8c 679c324a58a9a225
 Dark-Orange LauncherMode 7aa0a16504fd67e0 263ebc9389c86b25
 Dark-Orange LauncherModeKey b302a2cc7e53f060 b1d949afc76d3325
 Dark-Orange LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Orange LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
 Dark-Orange LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
 Dark-Orange LauncherLegendCount 75cb334360f7db60 e623d22361240a25
-Dark-Orange LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Dark-Orange LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Orange Notification dae379b2e2ef4c2c 679c324a58a9a225
 Dark-Orange NotificationTitle 75cb334360f7db60 20f33ebc5b848325
 Dark-Orange NotificationBody 75cb334360f7db60 dc54450369127725
@@ -507,13 +507,13 @@ Dark-Orange AboutButton 204f7312b9b3b0c0 a0fb36c8daf675e5
 Dark-Orange AboutClose 5625b972b88e7960 57ed82dbb2197b25
 Dark-Orange AboutLegend 45c27676fbf6ca60 dc54450369127725
 Dark-Orange AboutLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Orange AboutList 6c48950a54b04460 04482c4447474325
+Dark-Orange AboutList 6c48950a54b04460 c8a304596331af25
 Dark-Orange AboutShade 64a5e5077f2c7260 a188c5b359a08525
-Dark-Orange AboutScrollbar e0df9d542c90c1e0 04482c4447474325
-Dark-Orange AboutItem f1335fc8bc6b4e60 04482c4447474325
+Dark-Orange AboutScrollbar e0df9d542c90c1e0 c8a304596331af25
+Dark-Orange AboutItem f1335fc8bc6b4e60 c8a304596331af25
 Dark-Orange AboutValue 75cb334360f7db60 21181eee9bc41b25
 Dark-Orange AboutVersion 6d06baef99858b60 dc54450369127725
-Dark-Orange AboutBox 075a920b90000b60 04482c4447474325
+Dark-Orange AboutBox 075a920b90000b60 c8a304596331af25
 Dark-Orange AboutKey 70cb7a44812d8060 8783539edf333f25
 Dark-Orange Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Orange MovingDetail 75cb334360f7db60 dc54450369127725
@@ -526,7 +526,7 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 75cb334360
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab bf216de127916360 0d5372b015e2d025
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 75cb334360f7db60 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
@@ -557,14 +557,14 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItemKey 70c
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTile ea6a63a9b19f1b60 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 456d5d3596b51f60 20f33ebc5b848325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 0f07af3d3cc11e60 dcc1f27943e6bb25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 4c4ccfbc8af67f8c 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 4c4ccfbc8af67f8c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 920e81aa2ed99560 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey 4b3c584208f7cc60 59984e89f2dc1d25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendCount 75cb334360f7db60 e623d22361240a25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification 9304c54a37819bec 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationTitle 75cb334360f7db60 20f33ebc5b848325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationBody 75cb334360f7db60 dc54450369127725
@@ -594,13 +594,13 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutButton 90e0c1d
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutClose b5e8227106321860 57ed82dbb2197b25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegend 45c27676fbf6ca60 dc54450369127725
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutList 6a27f402bb98f260 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutList 6a27f402bb98f260 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutShade 64a5e5077f2c7260 a188c5b359a08525
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutScrollbar e0df9d542c90c1e0 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutItem ec905ea091e71960 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutScrollbar e0df9d542c90c1e0 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutItem ec905ea091e71960 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutValue 75cb334360f7db60 21181eee9bc41b25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutVersion 6d06baef99858b60 dc54450369127725
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutBox 075a920b90000b60 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutBox 075a920b90000b60 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutKey 70cb7a44812d8060 8783539edf333f25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 75cb334360f7db60 dc54450369127725
@@ -613,7 +613,7 @@ Light-Cyan TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Cyan Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Cyan Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
 Light-Cyan Tab 334541a4dbd9faa0 71de7db392844225
-Light-Cyan WindowControls 75cb334360f7db60 04482c4447474325
+Light-Cyan WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Cyan ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Cyan ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Cyan ButtonMinimize ab502d605b247860 bc5362cb09962b25
@@ -644,14 +644,14 @@ Light-Cyan LauncherItemKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Cyan LauncherTile 59d3328ca3873260 2f799004883c9f25
 Light-Cyan LauncherTop 76223c596e81b960 85ee27cb6c754525
 Light-Cyan LauncherHeading 0f07af3d3cc11e60 aa5a77bb70bccc25
-Light-Cyan LauncherModes 4be2bde6cfe8210c 04482c4447474325
+Light-Cyan LauncherModes 4be2bde6cfe8210c 76c433dba613c325
 Light-Cyan LauncherMode 901a1498e4ee17e0 616fda714b05d125
 Light-Cyan LauncherModeKey 2dde989abfe743e0 e2c94f673605ee25
 Light-Cyan LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Cyan LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Cyan LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
 Light-Cyan LauncherLegendCount 75cb334360f7db60 10f34a822709e125
-Light-Cyan LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Light-Cyan LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Cyan Notification 86d71424f391ba2c 76c433dba613c325
 Light-Cyan NotificationTitle 75cb334360f7db60 85ee27cb6c754525
 Light-Cyan NotificationBody 75cb334360f7db60 31143def183d4925
@@ -681,13 +681,13 @@ Light-Cyan AboutButton 4a413590907f6c00 c41f09d89fa4fbe5
 Light-Cyan AboutClose e5ce5aa721436a60 ae5b8eaed53ede25
 Light-Cyan AboutLegend e843fbcc5a085260 31143def183d4925
 Light-Cyan AboutLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Cyan AboutList 47fed1bc84b8ec60 04482c4447474325
+Light-Cyan AboutList 47fed1bc84b8ec60 2f799004883c9f25
 Light-Cyan AboutShade 64a5e5077f2c7260 cda1d5bf71e64125
-Light-Cyan AboutScrollbar 2152566d6a2db6e0 04482c4447474325
-Light-Cyan AboutItem ff96d486ed0f4e60 04482c4447474325
+Light-Cyan AboutScrollbar 2152566d6a2db6e0 2f799004883c9f25
+Light-Cyan AboutItem ff96d486ed0f4e60 2f799004883c9f25
 Light-Cyan AboutValue 75cb334360f7db60 05defd986157be25
 Light-Cyan AboutVersion e311040afbd06c60 31143def183d4925
-Light-Cyan AboutBox 7b6880ea9a2ae260 04482c4447474325
+Light-Cyan AboutBox 7b6880ea9a2ae260 2f799004883c9f25
 Light-Cyan AboutKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Cyan Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Cyan MovingDetail 75cb334360f7db60 31143def183d4925
@@ -700,7 +700,7 @@ Light-Blue TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Blue Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Blue Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
 Light-Blue Tab 97d3ef8c06991a60 71de7db392844225
-Light-Blue WindowControls 75cb334360f7db60 04482c4447474325
+Light-Blue WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Blue ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Blue ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Blue ButtonMinimize ab502d605b247860 bc5362cb09962b25
@@ -731,14 +731,14 @@ Light-Blue LauncherItemKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Blue LauncherTile d1157f85e610f460 2f799004883c9f25
 Light-Blue LauncherTop 1b4a875ae3d1dc60 85ee27cb6c754525
 Light-Blue LauncherHeading 0f07af3d3cc11e60 aa5a77bb70bccc25
-Light-Blue LauncherModes 4be2bde6cfe8210c 04482c4447474325
+Light-Blue LauncherModes 4be2bde6cfe8210c 76c433dba613c325
 Light-Blue LauncherMode 33977fa460212560 616fda714b05d125
 Light-Blue LauncherModeKey 2dde989abfe743e0 6877cf2f07cfc6a5
 Light-Blue LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Blue LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Blue LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
 Light-Blue LauncherLegendCount 75cb334360f7db60 10f34a822709e125
-Light-Blue LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Light-Blue LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Blue Notification 2be7944a260887ec 76c433dba613c325
 Light-Blue NotificationTitle 75cb334360f7db60 85ee27cb6c754525
 Light-Blue NotificationBody 75cb334360f7db60 31143def183d4925
@@ -768,13 +768,13 @@ Light-Blue AboutButton f0ae75e96c60c180 c41f09d89fa4fbe5
 Light-Blue AboutClose 7561045105062c60 ae5b8eaed53ede25
 Light-Blue AboutLegend e843fbcc5a085260 31143def183d4925
 Light-Blue AboutLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Blue AboutList c15ec2730785de60 04482c4447474325
+Light-Blue AboutList c15ec2730785de60 2f799004883c9f25
 Light-Blue AboutShade 64a5e5077f2c7260 cda1d5bf71e64125
-Light-Blue AboutScrollbar 2152566d6a2db6e0 04482c4447474325
-Light-Blue AboutItem d287bcc9086ed460 04482c4447474325
+Light-Blue AboutScrollbar 2152566d6a2db6e0 2f799004883c9f25
+Light-Blue AboutItem d287bcc9086ed460 2f799004883c9f25
 Light-Blue AboutValue 75cb334360f7db60 05defd986157be25
 Light-Blue AboutVersion e311040afbd06c60 31143def183d4925
-Light-Blue AboutBox 7b6880ea9a2ae260 04482c4447474325
+Light-Blue AboutBox 7b6880ea9a2ae260 2f799004883c9f25
 Light-Blue AboutKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Blue Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Blue MovingDetail 75cb334360f7db60 31143def183d4925
@@ -787,7 +787,7 @@ Light-Teal TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Teal Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Teal Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
 Light-Teal Tab 9901074fc189c6a0 71de7db392844225
-Light-Teal WindowControls 75cb334360f7db60 04482c4447474325
+Light-Teal WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Teal ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Teal ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Teal ButtonMinimize ab502d605b247860 bc5362cb09962b25
@@ -818,14 +818,14 @@ Light-Teal LauncherItemKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Teal LauncherTile d192bc5b3e81a760 2f799004883c9f25
 Light-Teal LauncherTop 4a356149287e6d60 85ee27cb6c754525
 Light-Teal LauncherHeading 0f07af3d3cc11e60 aa5a77bb70bccc25
-Light-Teal LauncherModes 4be2bde6cfe8210c 04482c4447474325
+Light-Teal LauncherModes 4be2bde6cfe8210c 76c433dba613c325
 Light-Teal LauncherMode c1c1851ac89a47e0 616fda714b05d125
 Light-Teal LauncherModeKey 2dde989abfe743e0 615362c2c165a125
 Light-Teal LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Teal LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Teal LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
 Light-Teal LauncherLegendCount 75cb334360f7db60 10f34a822709e125
-Light-Teal LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Light-Teal LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Teal Notification 27145ffad5b250ec 76c433dba613c325
 Light-Teal NotificationTitle 75cb334360f7db60 85ee27cb6c754525
 Light-Teal NotificationBody 75cb334360f7db60 31143def183d4925
@@ -855,13 +855,13 @@ Light-Teal AboutButton c0de6f4ff1047a00 c41f09d89fa4fbe5
 Light-Teal AboutClose e8413e6f72c2ae60 ae5b8eaed53ede25
 Light-Teal AboutLegend e843fbcc5a085260 31143def183d4925
 Light-Teal AboutLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Teal AboutList efa148a44ae80260 04482c4447474325
+Light-Teal AboutList efa148a44ae80260 2f799004883c9f25
 Light-Teal AboutShade 64a5e5077f2c7260 cda1d5bf71e64125
-Light-Teal AboutScrollbar 2152566d6a2db6e0 04482c4447474325
-Light-Teal AboutItem 54dc72c261eb9d60 04482c4447474325
+Light-Teal AboutScrollbar 2152566d6a2db6e0 2f799004883c9f25
+Light-Teal AboutItem 54dc72c261eb9d60 2f799004883c9f25
 Light-Teal AboutValue 75cb334360f7db60 05defd986157be25
 Light-Teal AboutVersion e311040afbd06c60 31143def183d4925
-Light-Teal AboutBox 7b6880ea9a2ae260 04482c4447474325
+Light-Teal AboutBox 7b6880ea9a2ae260 2f799004883c9f25
 Light-Teal AboutKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Teal Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Teal MovingDetail 75cb334360f7db60 31143def183d4925
@@ -874,7 +874,7 @@ Light-Purple TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Purple Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Purple Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
 Light-Purple Tab f991878dfbe0b820 71de7db392844225
-Light-Purple WindowControls 75cb334360f7db60 04482c4447474325
+Light-Purple WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Purple ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Purple ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Purple ButtonMinimize ab502d605b247860 bc5362cb09962b25
@@ -905,14 +905,14 @@ Light-Purple LauncherItemKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Purple LauncherTile ebff13413261e360 2f799004883c9f25
 Light-Purple LauncherTop c541879130a58d60 85ee27cb6c754525
 Light-Purple LauncherHeading 0f07af3d3cc11e60 aa5a77bb70bccc25
-Light-Purple LauncherModes 4be2bde6cfe8210c 04482c4447474325
+Light-Purple LauncherModes 4be2bde6cfe8210c 76c433dba613c325
 Light-Purple LauncherMode 21660421e78b96e0 616fda714b05d125
 Light-Purple LauncherModeKey 2dde989abfe743e0 89dca25784d0ee25
 Light-Purple LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Purple LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Purple LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
 Light-Purple LauncherLegendCount 75cb334360f7db60 10f34a822709e125
-Light-Purple LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Light-Purple LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Purple Notification f8aaf2863e40a82c 76c433dba613c325
 Light-Purple NotificationTitle 75cb334360f7db60 85ee27cb6c754525
 Light-Purple NotificationBody 75cb334360f7db60 31143def183d4925
@@ -942,13 +942,13 @@ Light-Purple AboutButton 7364682a517d6500 c41f09d89fa4fbe5
 Light-Purple AboutClose c9a06ec4aff9d060 ae5b8eaed53ede25
 Light-Purple AboutLegend e843fbcc5a085260 31143def183d4925
 Light-Purple AboutLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Purple AboutList 0210dc68081afe60 04482c4447474325
+Light-Purple AboutList 0210dc68081afe60 2f799004883c9f25
 Light-Purple AboutShade 64a5e5077f2c7260 cda1d5bf71e64125
-Light-Purple AboutScrollbar 2152566d6a2db6e0 04482c4447474325
-Light-Purple AboutItem 48ee3bb5c5aa3760 04482c4447474325
+Light-Purple AboutScrollbar 2152566d6a2db6e0 2f799004883c9f25
+Light-Purple AboutItem 48ee3bb5c5aa3760 2f799004883c9f25
 Light-Purple AboutValue 75cb334360f7db60 05defd986157be25
 Light-Purple AboutVersion e311040afbd06c60 31143def183d4925
-Light-Purple AboutBox 7b6880ea9a2ae260 04482c4447474325
+Light-Purple AboutBox 7b6880ea9a2ae260 2f799004883c9f25
 Light-Purple AboutKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Purple Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Purple MovingDetail 75cb334360f7db60 31143def183d4925
@@ -961,7 +961,7 @@ Light-Pink TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Pink Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Pink Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
 Light-Pink Tab 79d47dfc2dfc7320 71de7db392844225
-Light-Pink WindowControls 75cb334360f7db60 04482c4447474325
+Light-Pink WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Pink ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Pink ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Pink ButtonMinimize ab502d605b247860 bc5362cb09962b25
@@ -992,14 +992,14 @@ Light-Pink LauncherItemKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Pink LauncherTile e848da1e6f927f60 2f799004883c9f25
 Light-Pink LauncherTop 281a03b796443f60 85ee27cb6c754525
 Light-Pink LauncherHeading 0f07af3d3cc11e60 aa5a77bb70bccc25
-Light-Pink LauncherModes 4be2bde6cfe8210c 04482c4447474325
+Light-Pink LauncherModes 4be2bde6cfe8210c 76c433dba613c325
 Light-Pink LauncherMode fa2d8b0ec2be6ce0 616fda714b05d125
 Light-Pink LauncherModeKey 2dde989abfe743e0 4e50cce4de158c25
 Light-Pink LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Pink LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Pink LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
 Light-Pink LauncherLegendCount 75cb334360f7db60 10f34a822709e125
-Light-Pink LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Light-Pink LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Pink Notification cd3e0ef83906dd2c 76c433dba613c325
 Light-Pink NotificationTitle 75cb334360f7db60 85ee27cb6c754525
 Light-Pink NotificationBody 75cb334360f7db60 31143def183d4925
@@ -1029,13 +1029,13 @@ Light-Pink AboutButton 2e249834740db880 c41f09d89fa4fbe5
 Light-Pink AboutClose 4f6dbc41a1077260 ae5b8eaed53ede25
 Light-Pink AboutLegend e843fbcc5a085260 31143def183d4925
 Light-Pink AboutLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Pink AboutList 7d43bcfb5217ba60 04482c4447474325
+Light-Pink AboutList 7d43bcfb5217ba60 2f799004883c9f25
 Light-Pink AboutShade 64a5e5077f2c7260 cda1d5bf71e64125
-Light-Pink AboutScrollbar 2152566d6a2db6e0 04482c4447474325
-Light-Pink AboutItem 6b6777ef4d9fb160 04482c4447474325
+Light-Pink AboutScrollbar 2152566d6a2db6e0 2f799004883c9f25
+Light-Pink AboutItem 6b6777ef4d9fb160 2f799004883c9f25
 Light-Pink AboutValue 75cb334360f7db60 05defd986157be25
 Light-Pink AboutVersion e311040afbd06c60 31143def183d4925
-Light-Pink AboutBox 7b6880ea9a2ae260 04482c4447474325
+Light-Pink AboutBox 7b6880ea9a2ae260 2f799004883c9f25
 Light-Pink AboutKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Pink Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Pink MovingDetail 75cb334360f7db60 31143def183d4925
@@ -1048,7 +1048,7 @@ Light-Orange TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Orange Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Orange Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
 Light-Orange Tab eb33a1e43d515660 71de7db392844225
-Light-Orange WindowControls 75cb334360f7db60 04482c4447474325
+Light-Orange WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Orange ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Orange ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Orange ButtonMinimize ab502d605b247860 bc5362cb09962b25
@@ -1079,14 +1079,14 @@ Light-Orange LauncherItemKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Orange LauncherTile eba624a8839edee0 2f799004883c9f25
 Light-Orange LauncherTop caa8bf6a019ec860 85ee27cb6c754525
 Light-Orange LauncherHeading 0f07af3d3cc11e60 aa5a77bb70bccc25
-Light-Orange LauncherModes 4be2bde6cfe8210c 04482c4447474325
+Light-Orange LauncherModes 4be2bde6cfe8210c 76c433dba613c325
 Light-Orange LauncherMode 21504b136d5c5da0 616fda714b05d125
 Light-Orange LauncherModeKey 2dde989abfe743e0 d823991af2240b25
 Light-Orange LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Orange LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Orange LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
 Light-Orange LauncherLegendCount 75cb334360f7db60 10f34a822709e125
-Light-Orange LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Light-Orange LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Orange Notification de43d38a63ad4c6c 76c433dba613c325
 Light-Orange NotificationTitle 75cb334360f7db60 85ee27cb6c754525
 Light-Orange NotificationBody 75cb334360f7db60 31143def183d4925
@@ -1116,13 +1116,13 @@ Light-Orange AboutButton 865a03d8c0e56380 c41f09d89fa4fbe5
 Light-Orange AboutClose 85d664f24d8a2160 ae5b8eaed53ede25
 Light-Orange AboutLegend e843fbcc5a085260 31143def183d4925
 Light-Orange AboutLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Orange AboutList cbabad3f73325e60 04482c4447474325
+Light-Orange AboutList cbabad3f73325e60 2f799004883c9f25
 Light-Orange AboutShade 64a5e5077f2c7260 cda1d5bf71e64125
-Light-Orange AboutScrollbar 2152566d6a2db6e0 04482c4447474325
-Light-Orange AboutItem 55ab65a477385260 04482c4447474325
+Light-Orange AboutScrollbar 2152566d6a2db6e0 2f799004883c9f25
+Light-Orange AboutItem 55ab65a477385260 2f799004883c9f25
 Light-Orange AboutValue 75cb334360f7db60 05defd986157be25
 Light-Orange AboutVersion e311040afbd06c60 31143def183d4925
-Light-Orange AboutBox 7b6880ea9a2ae260 04482c4447474325
+Light-Orange AboutBox 7b6880ea9a2ae260 2f799004883c9f25
 Light-Orange AboutKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Orange Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Orange MovingDetail 75cb334360f7db60 31143def183d4925
@@ -1135,7 +1135,7 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 75cb33436
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab 47c5a9dfa449eba0 71de7db392844225
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 75cb334360f7db60 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMinimize ab502d605b247860 bc5362cb09962b25
@@ -1166,14 +1166,14 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItemKey 5f
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTile ea6a63a9b19f1b60 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherTop 456d5d3596b51f60 85ee27cb6c754525
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherHeading 0f07af3d3cc11e60 aa5a77bb70bccc25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 4be2bde6cfe8210c 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModes 4be2bde6cfe8210c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 80093882959a11e0 616fda714b05d125
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey 2dde989abfe743e0 eab513ace3b9bb25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendCount 75cb334360f7db60 10f34a822709e125
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop e1c4e5f27074ea18 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification c24919067225342c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationTitle 75cb334360f7db60 85ee27cb6c754525
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationBody 75cb334360f7db60 31143def183d4925
@@ -1203,13 +1203,13 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutButton a303a1
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutClose e9cfca81248c1a60 ae5b8eaed53ede25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegend e843fbcc5a085260 31143def183d4925
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutList 6a27f402bb98f260 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutList 6a27f402bb98f260 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutShade 64a5e5077f2c7260 cda1d5bf71e64125
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutScrollbar 2152566d6a2db6e0 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutItem 733b856731f14760 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutScrollbar 2152566d6a2db6e0 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutItem 733b856731f14760 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutValue 75cb334360f7db60 05defd986157be25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutVersion e311040afbd06c60 31143def183d4925
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutBox 7b6880ea9a2ae260 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutBox 7b6880ea9a2ae260 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 75cb334360f7db60 31143def183d4925

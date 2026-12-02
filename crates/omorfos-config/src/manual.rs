@@ -307,8 +307,11 @@ fn theme(built_in: &str) -> String {
          where they are, perhaps nested in another rule, and gives them properties. Yours is \
          laid over the built-in theme, so you only write what you want changed. A rule of \
          yours always wins over a built-in one; among your own, the more specific wins, as in \
-         CSS, and then the later one. A selector that reaches no element is a mistake. It is \
-         read again as soon as it is saved, and kept as it was before if it has a mistake.",
+         CSS, and then the later one. A selector that reaches no element is a mistake. What \
+         no rule gives a colour or a font, `color`, `font-family`, `font-size`, `font-weight` \
+         and `font-style`, takes them from the element it is in, in the states that element \
+         is in, as in CSS. It is read again as soon as it is saved, and kept as it was before \
+         if it has a mistake.",
     );
     page.section("Elements");
     page.paragraph(
