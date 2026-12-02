@@ -68,7 +68,7 @@ types nothing, so start typing your password after it. Backspace held
 down goes on taking out, at the pace of `keyboard.repeat_rate` and
 `repeat_delay`, and Super+A, as Cmd+A on a Mac, chooses all of what you
 typed (Ctrl+A with `defaults: ordinary` in `keys.yaml`),
-which `dialog.question > input::selection` marks, for Backspace to take it out at once
+which `lock > dialog > input::selection` marks, for Backspace to take it out at once
 or what you type next to take its place. Escape, or being
 left alone for 30 seconds, empties the field and shows only the time
 again, the rest going the way it came; a key, a button or the pointer
@@ -80,10 +80,15 @@ login screen shows (`/var/lib/AccountsService/icons/` and your name),
 or else `~/.face` or `~/.face.icon`, a PNG or a JPEG. Without one, your
 initials are shown in a circle instead. However long your name, it is
 shown whole, and cut short only where it would be wider than the screen.
+In `theme.css` the lock screen is `lock`, its ground; `lock > clock`, the
+time, in its colour and font; and `lock > dialog`, the rest, in its colour
+and font, with its field, `lock > dialog > input`, and its buttons, `lock >
+dialog > button`. Until your theme says otherwise, these look as a
+question's do, and the ground as the desktop's.
 
 It asks PAM, so whatever your system's login accepts unlocks it. A wrong
 password shakes the field, as the administrator's prompt does, unless the
-theme has nothing move (`dialog.question { transition: none; }`), and then
+theme has nothing move (`lock > dialog { transition: none; }`), and then
 nothing comes into view or goes gradually either, nor does the field's
 cursor blink. While Caps Lock is on, the lock screen says so under the
 field. A finger on
@@ -110,7 +115,7 @@ Restart, Shut Down and Log Out ask first, since the programs that are open
 close and what is not saved in them is lost; Cancel or Escape says no.
 Sleep is done at once, and you come back to the lock screen. Tab moves
 from the field to each button in turn, and Shift+Tab back; Enter presses
-the one you are on, which looks `dialog.question > button:focus`. Asked whether to
+the one you are on, which looks `lock > dialog > button:focus`. Asked whether to
 go ahead, you are on Cancel, so that pressing Enter twice loses nothing;
 typing goes back to the field. When a
 program keeps the machine from turning off, such as a download, the

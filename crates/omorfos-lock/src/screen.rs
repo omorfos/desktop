@@ -430,7 +430,7 @@ impl Shell {
         // The cursor blinks as the box shakes: unless the theme has it move
         // nothing, or motion is to be reduced.
         let config = store.current();
-        let moves = config.theme.style(Part::Question, States::NONE);
+        let moves = config.theme.style(Part::LockDialog, States::NONE);
         let still = moves.transition.duration == 0 || config.general.appearance.reduce_motion;
         Self {
             compositor: None,
@@ -802,7 +802,10 @@ impl Shell {
     /// nothing move or motion is to be reduced.
     fn shake(&mut self) {
         let config = self.store.current();
-        let moves = config.theme.style(Part::Question, States::NONE).transition;
+        let moves = config
+            .theme
+            .style(Part::LockDialog, States::NONE)
+            .transition;
         if moves.duration > 0 && !config.general.appearance.reduce_motion {
             self.shaking = Some((None, 0));
         }
@@ -954,7 +957,7 @@ fn paint(
     let (width, height) = size;
     let share = shown.share;
     let mut canvas = Canvas::scaled(width, height, scale);
-    let behind = theme.style(Part::Desktop, States::NONE).ground();
+    let behind = theme.style(Part::Lock, States::NONE).ground();
     canvas.fill((0, 0, width, height), behind);
     let middle = |length: u32| (width.saturating_sub(length) / 2).cast_signed();
     // Who is to unlock is under the time, and the field under them: all of
@@ -962,7 +965,7 @@ fn paint(
     // With the power buttons, in what is left above them.
     let all = CLOCK * 2 + 16 + FACE + 8 + LINE + 12 + FIELD.1;
     let row = if shown.power.0.is_some() {
-        theme.style(Part::QuestionButton, States::NONE).height + BOTTOM
+        theme.style(Part::LockButton, States::NONE).height + BOTTOM
     } else {
         0
     };
@@ -974,9 +977,9 @@ fn paint(
     // its margins, and cut short only if it does not.
     let (left, across) = (MARGIN.cast_signed(), width.saturating_sub(MARGIN * 2));
     // The time, large.
-    let mut font = theme.font(Part::Clock, States::NONE).clone();
+    let mut font = theme.font(Part::LockClock, States::NONE).clone();
     font.size = omorfos_config::Bounded::clamped(CLOCK);
-    let ink = theme.style(Part::Clock, States::NONE).color;
+    let ink = theme.style(Part::LockClock, States::NONE).color;
     let area = (left, top, across, CLOCK * 2);
     text.draw_centered(&mut canvas, shown.time, area, ink, &font);
     if share <= 0.0 {
@@ -993,21 +996,21 @@ fn paint(
         // Without a face of their own, a disc as the prompt for a secret
         // looks, with their initials in it.
         None => {
-            let look = theme.style(Part::Question, States::NONE);
+            let look = theme.style(Part::LockDialog, States::NONE);
             let circle = Style {
                 radius: FACE / 2,
                 ..look
             };
             let circle = circle.blended(&Style::NONE, share);
             canvas.draw_box(area, &circle);
-            let mut font = theme.font(Part::Question, States::NONE).clone();
+            let mut font = theme.font(Part::LockDialog, States::NONE).clone();
             font.size = omorfos_config::Bounded::clamped(INITIALS);
             text.draw_centered(&mut canvas, &initials(called), area, circle.color, &font);
         }
     }
     top += (FACE + 8).cast_signed();
-    let said = faint(theme.style(Part::Question, States::NONE).color);
-    let mut font = theme.font(Part::Question, States::NONE).clone();
+    let said = faint(theme.style(Part::LockDialog, States::NONE).color);
+    let mut font = theme.font(Part::LockDialog, States::NONE).clone();
     font.size = omorfos_config::Bounded::clamped(NAME);
     text.draw_centered(&mut canvas, called, (left, top, across, LINE), said, &font);
     top += (LINE + 12).cast_signed();
@@ -1031,7 +1034,7 @@ fn paint(
     // is shown only once it has said something, as a key does once it is
     // plugged in, so that the screen does not tell anyone what else would
     // unlock it.
-    let font = theme.font(Part::Question, States::NONE);
+    let font = theme.font(Part::LockDialog, States::NONE);
     let lines = ways
         .asking
         .iter()
@@ -1071,18 +1074,18 @@ fn paint_field(
         States::NONE
     };
     let field = theme
-        .style(Part::QuestionInput, states)
+        .style(Part::LockInput, states)
         .blended(&Style::NONE, share);
     canvas.draw_box(area, &field);
     let dots = "\u{2022}".repeat(typed);
-    let font = theme.font(Part::QuestionInput, states);
+    let font = theme.font(Part::LockInput, states);
     let inside = omorfos_ui::inset(area, field.inset());
     let (left_in, top_in, room, tall) = inside;
     let wide = text.measure(&dots, font).min(room.saturating_sub(1));
     let ink = if marked {
         // All of it chosen: the dots on what the theme marks it with.
         let chosen = theme
-            .style(Part::QuestionSelection, states)
+            .style(Part::LockSelection, states)
             .blended(&Style::NONE, share);
         canvas.fill((left_in, top_in, wide, tall), chosen.ground());
         chosen.color
@@ -1118,9 +1121,9 @@ fn paint_power(
     ((width, height), share): ((u32, u32), f32),
 ) -> Vec<(Button, Area)> {
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, share);
-    let said = faint(theme.style(Part::Question, States::NONE).color);
-    let font = theme.font(Part::Question, States::NONE);
-    let tall = theme.style(Part::QuestionButton, States::NONE).height;
+    let said = faint(theme.style(Part::LockDialog, States::NONE).color);
+    let font = theme.font(Part::LockDialog, States::NONE);
+    let tall = theme.style(Part::LockButton, States::NONE).height;
     let row = height.saturating_sub(BOTTOM + tall).cast_signed();
     let asked = power.confirming.and_then(Act::question);
     let asked = asked.map(|asked| power.say(asked));
@@ -1144,7 +1147,7 @@ fn paint_power(
         .collect();
     let wide: Vec<u32> = labels
         .iter()
-        .map(|label| omorfos_ui::button_size(text, (theme, Part::QuestionButton), label).0)
+        .map(|label| omorfos_ui::button_size(text, (theme, Part::LockButton), label).0)
         .collect();
     let gaps = GAP * u32::try_from(wide.len().saturating_sub(1)).unwrap_or(0);
     let all = wide.iter().sum::<u32>() + gaps;
@@ -1165,7 +1168,7 @@ fn paint_power(
             states = states.with(State::Focused);
         }
         // Faded in as the rest of the screen is.
-        let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
+        let (style, font) = omorfos_ui::button_look(theme, Part::LockButton, states);
         let style = style.blended(&Style::NONE, share);
         let area = (along, row, wide, tall);
         omorfos_ui::button(canvas, text, (&style, font), (label, area));
@@ -1482,7 +1485,7 @@ delegate_noop!(Shell: ext_session_lock_manager_v1::ExtSessionLockManagerV1);
 /// the question comes onto the screen, or `going` as it leaves.
 fn moves(theme: &Theme, going: bool) -> Transition {
     let states = States::NONE.when(State::Closing, going);
-    theme.style(Part::Question, states).transition
+    theme.style(Part::LockDialog, states).transition
 }
 
 /// How the time reads where the user is, and how long until it reads

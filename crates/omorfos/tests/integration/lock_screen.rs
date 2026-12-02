@@ -16,7 +16,7 @@ use smithay::input::keyboard::Keycode;
 use smithay::reexports::wayland_server::ListeningSocket;
 
 use crate::common::{HEIGHT, Session, WIDTH, key};
-use crate::windows::{BACKGROUND, RED};
+use crate::windows::{BACKGROUND, GREEN, RED};
 
 /// The stand-in for the helpers.
 fn helper() -> PathBuf {
@@ -352,7 +352,7 @@ fn the_lock_screen_started_after_the_configuration_went_wrong_honours_what_the_s
     std::fs::write(config.join("theme.css"), "desktop { color: huge; }\n").unwrap();
     let only = "lock: { fingerprint: false, key: false }\n";
     std::fs::write(kept.join("config.yaml"), only).unwrap();
-    std::fs::write(kept.join("theme.css"), "desktop { background: #ff0000; }\n").unwrap();
+    std::fs::write(kept.join("theme.css"), "lock { background: #ff0000; }\n").unwrap();
     let there = tempfile::TempDir::new().unwrap();
     std::fs::write(there.path().join("finger"), "").unwrap();
     let user = omorfos_lock::who("", 0, Some(there.path().as_os_str()), None);
@@ -470,7 +470,7 @@ fn wrong(
 #[test]
 fn the_field_shakes_when_the_password_was_not_right_and_comes_to_rest() {
     // The tests' sessions keep still unless a part says otherwise.
-    let theme = "dialog.question { transition: 120ms; }\n";
+    let theme = "lock > dialog { transition: 120ms; }\n";
     let (mut session, mut lock, _there, rest) = wrong(&[("theme.css", theme)], &[]);
     // Frames are shown a sixtieth of a second apart, by the time the
     // compositor tells them at.
@@ -496,10 +496,10 @@ fn the_field_shakes_when_the_password_was_not_right_and_comes_to_rest() {
 fn a_theme_that_moves_nothing_or_motion_reduced_has_the_field_keep_still() {
     // The tests' sessions keep still unless a part says otherwise, as the
     // question does here but for the setting.
-    let moving = ("theme.css", "dialog.question { transition: 120ms; }\n");
+    let moving = ("theme.css", "lock > dialog { transition: 120ms; }\n");
     let reduced = ("config.yaml", "appearance: { reduce_motion: true }\n");
     let still: [&[(&str, &str)]; 2] = [
-        &[("theme.css", "dialog.question { transition: none; }\n")],
+        &[("theme.css", "lock > dialog { transition: none; }\n")],
         &[moving, reduced],
     ];
     for files in still {
@@ -516,7 +516,7 @@ fn a_theme_that_moves_nothing_or_motion_reduced_has_the_field_keep_still() {
 fn with_motion_reduced_the_time_and_who_is_to_unlock_come_into_view_in_their_places() {
     // The question moves for 120 ms, as the built-in theme has it with
     // motion reduced; what moves then only fades (#180, finding 19).
-    let moving = ("theme.css", "dialog.question { transition: 120ms; }\n");
+    let moving = ("theme.css", "lock > dialog { transition: 120ms; }\n");
     let reduced = ("config.yaml", "appearance: { reduce_motion: true }\n");
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::with_config(&[moving, reduced]);
@@ -542,7 +542,7 @@ fn with_motion_reduced_the_time_and_who_is_to_unlock_come_into_view_in_their_pla
 fn a_lock_screen_started_after_the_configuration_went_wrong_honours_what_the_session_kept() {
     // Motion was reduced when the session last kept the configuration;
     // the file has gone wrong since, and its defaults would shake the field.
-    let moving = ("theme.css", "dialog.question { transition: 120ms; }\n");
+    let moving = ("theme.css", "lock > dialog { transition: 120ms; }\n");
     let broken = ("config.yaml", "appearance: [\n");
     let kept = ("config.yaml", "appearance: { reduce_motion: true }\n");
     let (mut session, mut lock, _there, rest) = wrong(&[moving, broken], &[kept]);
@@ -676,11 +676,27 @@ fn who_has_no_face_of_their_own_is_shown_a_circle_with_their_initials() {
 }
 
 #[test]
+fn the_lock_screen_is_drawn_as_its_own_elements_not_the_desktops_nor_a_questions() {
+    // ADR 110: `lock` its ground, and `lock > dialog` the circle of who is
+    // to unlock, whatever the desktop and a question are.
+    let own = "desktop, dialog.question { background: #ff0000; }\n\
+               lock { background: #00ff00; }\n\
+               lock > dialog { background: #0000ff; }\n";
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", own)]);
+    let _lock = awake(&mut session, there.path(), &[Way::Password]);
+    let middle = usize::try_from(WIDTH / 2).unwrap();
+    let edge = row(&mut session, FACE_ROW - 40);
+    assert_eq!(edge[0], GREEN, "its ground");
+    assert_eq!(edge[middle], 0xff00_00ff, "the circle");
+}
+
+#[test]
 fn who_is_to_unlock_comes_into_view_as_the_theme_has_things_move() {
     let there = tempfile::TempDir::new().unwrap();
     crate::wallpaper::png(&there.path().join("face.png"), (8, 8), |_, _| RED);
     let mut session =
-        Session::with_config(&[("theme.css", "dialog.question { transition: 120ms; }\n")]);
+        Session::with_config(&[("theme.css", "lock > dialog { transition: 120ms; }\n")]);
     let mut lock = awake(&mut session, there.path(), &[Way::Password]);
     assert!(!inked(&mut session, NAME_ROW), "not yet");
     let middle = usize::try_from(WIDTH / 2).unwrap();
@@ -1233,7 +1249,7 @@ fn super_and_a_chooses_all_that_is_typed_to_type_over_or_take_out_and_ctrl_and_a
 fn the_cursor_blinks_from_the_last_key_unless_nothing_is_to_move() {
     // The tests' sessions keep still unless a part says otherwise, as the
     // box does here.
-    let moving = ("theme.css", "dialog.question { transition: 120ms; }\n");
+    let moving = ("theme.css", "lock > dialog { transition: 120ms; }\n");
     for (files, blinks) in [(&[moving][..], true), (&[], false)] {
         let there = tempfile::TempDir::new().unwrap();
         let mut session = Session::with_config(files);
