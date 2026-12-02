@@ -20,7 +20,11 @@ for half a second, and a click counts as it is let go on the button it went down
 on: so that a key or a click meant for the window you were in cannot
 answer it (ADR 111). Shift+Tab, or Left, goes back to **Cancel**, as
 does any other key but Shift, Control, Alt and Super, which was meant for
-something else. Then you pick what of it the
+something else. Tab does nothing in the first half second the question
+is on the screen, and Enter gives only half a second after the last
+Tab, so a run of Tabs and Enter meant for a form gives nothing. A
+question asked while the screen is locked waits its half second once
+you have unlocked it and it is seen. Then you pick what of it the
 application is given, as `Shift+Print` picks: drag to draw a region,
 click a window to take it whole or anywhere else to take that screen,
 Enter to take every screen, as one, and Escape or another button to give

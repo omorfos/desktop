@@ -110,7 +110,9 @@ fn enter_or_the_button_says_yes_and_the_machine_is_asked_to_do_it() {
     let (cancel, go_on) = session.compositor().leaving_buttons().unwrap();
     click_at(&mut session, (cancel.0 - 30, cancel.1 - 30));
     assert!(asked_on_screen(&mut session), "still asked");
-    // The keyboard moved from Cancel, and a moment after, Enter.
+    // Half a second after it is up, the keyboard moved from Cancel, and a
+    // moment after, Enter.
+    session.advance(Duration::from_millis(500));
     press(&mut session, key::TAB);
     session.advance(Duration::from_millis(500));
     press(&mut session, key::RETURN);
@@ -281,6 +283,7 @@ fn logging_out_asks_first_and_ends_the_session_once_told_to() {
     assert!(session.compositor().is_running(), "not at Escape");
     session.compositor_mut().perform(&Action::LogOut);
     session.step();
+    session.advance(Duration::from_millis(500));
     press(&mut session, key::TAB);
     session.advance(Duration::from_millis(500));
     press(&mut session, key::RETURN);
@@ -312,6 +315,9 @@ fn the_question_before_leaving_goes_on_by_tab_and_enter_after_half_a_second() {
     let (mut session, _directory, asked) = session("");
     session.compositor_mut().perform(&Action::ShutDown);
     session.step();
+    // A Tab only once it has been up half a second, as one before moves
+    // nothing.
+    session.advance(Duration::from_millis(500));
     press(&mut session, key::TAB);
     session.advance(Duration::from_millis(400));
     press(&mut session, key::RETURN);
@@ -489,4 +495,51 @@ fn another_key_takes_the_keyboard_back_to_cancel_but_a_modifier_does_not() {
     session.advance(Duration::from_millis(600));
     press(&mut session, key::RETURN);
     session.eventually(|_| said(&asked) == "shut-down\n");
+}
+
+/// One key going down or up.
+fn key_going(session: &mut Session, code: Keycode, pressed: bool) {
+    session
+        .compositor_mut()
+        .input(Input::Key { code, pressed }, 0);
+    session.step();
+}
+
+#[test]
+fn shift_and_tab_go_back_to_cancel_in_the_question_before_leaving() {
+    let (mut session, _directory, asked) = session("");
+    session.compositor_mut().perform(&Action::ShutDown);
+    session.step();
+    session.advance(Duration::from_secs(1));
+    // Tab to "Shut down", then Shift+Tab to go back to Cancel, Shift let
+    // go before Tab.
+    press(&mut session, key::TAB);
+    session.advance(Duration::from_millis(600));
+    key_going(&mut session, key::SHIFT, true);
+    key_going(&mut session, key::TAB, true);
+    key_going(&mut session, key::SHIFT, false);
+    key_going(&mut session, key::TAB, false);
+    session.advance(Duration::from_millis(600));
+    press(&mut session, key::RETURN);
+    assert!(!asked_on_screen(&mut session), "answered");
+    a_moment();
+    session.step();
+    assert_eq!(said(&asked), "", "Enter shut the machine down");
+}
+
+#[test]
+fn tabs_through_a_form_and_enter_do_not_say_yes_to_leaving() {
+    let (mut session, _directory, asked) = session("");
+    session.compositor_mut().perform(&Action::ShutDown);
+    session.step();
+    session.advance(Duration::from_secs(1));
+    // Four Tabs, 170 ms apart, as a form is gone through, and Enter.
+    for _ in 0..4 {
+        press(&mut session, key::TAB);
+        session.advance(Duration::from_millis(170));
+    }
+    press(&mut session, key::RETURN);
+    a_moment();
+    session.step();
+    assert_eq!(said(&asked), "", "Enter shut the machine down");
 }

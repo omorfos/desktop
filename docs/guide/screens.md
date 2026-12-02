@@ -110,7 +110,7 @@ where the keyboard starts, so that Enter does too; Tab, or Right, to
 **Keep** and Enter a moment after, or a click on it, keeps them (ADR
 111). Space is left to programs meanwhile, as it goes on with a slide
 on a screen just mirrored to a projector; it, and any other key but
-Shift, Control, Alt and Super, takes the keyboard back to **Put back**. Left alone 15 seconds they go back by themselves, since it is the
+Shift, Control, Alt and Super, takes the keyboard back to **Put back**. Shift+Tab goes back to it as well. Left alone 15 seconds they go back by themselves, since it is the
 key you press when a screen has gone dark; any key, a click or the
 pointer moving starts the 15 seconds again, but they go back two minutes
 after the box came up at the latest, however much you do meanwhile (ADR

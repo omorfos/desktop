@@ -252,7 +252,9 @@ fn picked(results: &HashMap<String, OwnedValue>) -> u32 {
 /// its button that gives answers nothing until then (ADR 111).
 fn asked(session: &mut Session) {
     session.eventually(question_up);
-    std::thread::sleep(Duration::from_millis(600));
+    // Half a second from when the portal is told it was shown, which on a
+    // busy machine is a while after.
+    std::thread::sleep(Duration::from_secs(1));
 }
 
 /// Says yes, as a user does: the keyboard to the button that gives, from
@@ -265,15 +267,38 @@ fn looks(session: &mut Session) -> Vec<u32> {
     all.map(|(x, y)| picture.at(x, y)).collect()
 }
 
+/// Moves the keyboard from Cancel to the button that gives with Tab, and
+/// waits until its ring is seen there. A Tab before the question has been
+/// seen for half a second moves nothing (ADR 111), and how soon the portal
+/// is told it was seen depends on how busy the machine is: one that moved
+/// nothing is pressed again, which the half second waits for at most two
+/// seconds. Each is given well over that half second to show before the
+/// next, as one too soon starts it again, and one taken in after the ring
+/// moved, on a machine slow to draw it, would start the wait for Enter
+/// again.
+fn tabbed(session: &mut Session) {
+    let before = looks(session);
+    for _ in 0..6 {
+        press(session, key::TAB);
+        let until = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < until {
+            session.step();
+            if looks(session) != before {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    unreachable!("the keyboard never came to the button that gives");
+}
+
 /// Cancel where it starts, and Enter.
 fn yes(session: &mut Session) {
-    let before = looks(session);
-    press(session, key::TAB);
     // A button the keyboard comes to gives only a moment after the portal
     // is told of the move (ADR 111): once the ring is seen to have moved,
     // which says it was, a moment more, the compositor going on.
-    session.eventually(|session| looks(session) != before);
-    let until = Instant::now() + Duration::from_millis(600);
+    tabbed(session);
+    let until = Instant::now() + Duration::from_secs(1);
     while Instant::now() < until {
         session.step();
         std::thread::sleep(Duration::from_millis(10));
@@ -281,13 +306,19 @@ fn yes(session: &mut Session) {
     press(session, key::RETURN);
 }
 
-/// Whether the question is on the screen.
+/// Whether the question is on the screen, the frame drawn being shown on
+/// it, as a screen would show it: the portal counts the question as seen
+/// from when the compositor says so (ADR 111).
 fn question_up(session: &mut Session) -> bool {
     let looks = Theme::default()
         .style(Part::Question, States::NONE)
         .background;
     let shown = u32::from_be_bytes([looks.alpha, looks.red, looks.green, looks.blue]);
-    session.draw().at(WIDTH / 2, HEIGHT / 2) == shown
+    let up = session.draw().at(WIDTH / 2, HEIGHT / 2) == shown;
+    session.present(None, None);
+    // And the programs told so.
+    session.step();
+    up
 }
 
 /// Draws until the application has been answered, and returns how.
@@ -362,7 +393,7 @@ fn an_application_is_given_a_picture_once_the_user_says_so() {
     // keyboard on Cancel; Tab moves it to Take picture, where Enter at once
     // after, twice, gives nothing, too soon after the move (ADR 111).
     press(&mut session, key::A);
-    press(&mut session, key::TAB);
+    tabbed(&mut session);
     press(&mut session, key::RETURN);
     press(&mut session, key::RETURN);
     // Enter, once it may, gives, and then picks what the picture is of:
@@ -1293,7 +1324,7 @@ fn a_question_put_up_after_another_starts_afresh() {
     // The keyboard moved to Take picture, and the question refused.
     let first = ask(&daemon, "f");
     asked(&mut session);
-    press(&mut session, key::TAB);
+    tabbed(&mut session);
     press(&mut session, key::ESCAPE);
     assert_eq!(answered(&mut session, first).0, 1);
     session.eventually(|session| session.draw().at(WIDTH / 2, HEIGHT / 2) == BACKGROUND);
@@ -1312,8 +1343,7 @@ fn left_takes_the_keyboard_back_to_cancel_where_enter_refuses() {
     let asking = ask(&daemon, "back");
     asked(&mut session);
     let on_cancel = looks(&mut session);
-    press(&mut session, key::TAB);
-    session.eventually(|session| looks(session) != on_cancel);
+    tabbed(&mut session);
     press(&mut session, key::LEFT);
     session.eventually(|session| looks(session) == on_cancel);
     press(&mut session, key::RETURN);
@@ -1341,8 +1371,7 @@ fn shift_and_tab_take_the_keyboard_back_to_cancel_where_enter_refuses() {
     let asking = ask(&daemon, "shifted");
     asked(&mut session);
     let on_cancel = looks(&mut session);
-    press(&mut session, key::TAB);
-    session.eventually(|session| looks(session) != on_cancel);
+    tabbed(&mut session);
     back_tab(&mut session);
     session.eventually(|session| looks(session) == on_cancel);
     press(&mut session, key::RETURN);
@@ -1357,8 +1386,7 @@ fn another_key_takes_the_keyboard_back_to_cancel_where_enter_refuses() {
     let asking = ask(&daemon, "other");
     asked(&mut session);
     let on_cancel = looks(&mut session);
-    press(&mut session, key::TAB);
-    session.eventually(|session| looks(session) != on_cancel);
+    tabbed(&mut session);
     // A letter, meant for the program under the question.
     press(&mut session, key::A);
     session.eventually(|session| looks(session) == on_cancel);
@@ -1373,9 +1401,7 @@ fn a_modifier_leaves_the_keyboard_where_it_is() {
     let _running = start(&mut session, &daemon, ITS_OWN);
     let asking = ask(&daemon, "modified");
     asked(&mut session);
-    let on_cancel = looks(&mut session);
-    press(&mut session, key::TAB);
-    session.eventually(|session| looks(session) != on_cancel);
+    tabbed(&mut session);
     press(&mut session, key::SHIFT);
     press(&mut session, key::CONTROL);
     // Enter on Take picture, once it may, and then on every screen.
@@ -1383,4 +1409,130 @@ fn a_modifier_leaves_the_keyboard_where_it_is() {
         press(session, key::RETURN);
     });
     assert_eq!(response, 0);
+}
+
+/// Steps and draws for `long` of real time, which the portal counts by.
+fn for_real(session: &mut Session, long: Duration) {
+    let until = Instant::now() + long;
+    while Instant::now() < until {
+        session.step();
+        drop(session.draw());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Whether the application was given what it asked: the question's yes
+/// leads on to picking what the picture is of, which Enter then takes.
+fn given(session: &mut Session, asking: JoinHandle<Answered>) -> bool {
+    let (response, _) = acted_until_answered(session, asking, |session: &mut Session| {
+        press(session, key::RETURN);
+    });
+    response == 0
+}
+
+#[test]
+fn a_question_asked_behind_a_lock_waits_half_a_second_once_it_is_seen() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let mut app = session.connect();
+    session.open(&mut app, "app", (200, 100), RED);
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    // The pointer is left where the button that gives will be.
+    let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
+    let at = Input::Motion {
+        x: f64::from(left + 360),
+        y: f64::from(top + 114),
+    };
+    session.compositor_mut().input(at, 0);
+    session.step();
+    // The session is locked, and only then is the question asked.
+    let (mut locker, lock, _surface) = crate::lock::lock(&mut session);
+    let asking = ask(&daemon, "behind");
+    for_real(&mut session, Duration::from_millis(1500));
+    assert!(
+        !question_up(&mut session),
+        "nothing of it is seen behind the lock"
+    );
+    assert!(!asking.is_finished());
+    // Unlocked, the first thing the user does is press where the pointer is.
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    session.step();
+    for pressed in [true, false] {
+        let button = Input::Button {
+            button: LEFT,
+            pressed,
+        };
+        session.compositor_mut().input(button, 0);
+    }
+    assert!(
+        !given(&mut session, asking),
+        "a press in the instant the question was first seen said yes"
+    );
+}
+
+/// Presses and lets go of the left button where the pointer is.
+fn click_here(session: &mut Session) {
+    for pressed in [true, false] {
+        let button = Input::Button {
+            button: LEFT,
+            pressed,
+        };
+        session.compositor_mut().input(button, 0);
+    }
+}
+
+/// Puts the pointer where the button that gives will be.
+fn over_take_picture(session: &mut Session) {
+    let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
+    let at = Input::Motion {
+        x: f64::from(left + 360),
+        y: f64::from(top + 114),
+    };
+    session.compositor_mut().input(at, 0);
+    session.step();
+}
+
+#[test]
+fn a_question_is_seen_from_the_first_frame_it_is_drawn_in_not_from_when_it_is_put_up() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    over_take_picture(&mut session);
+    let asking = ask(&daemon, "undrawn");
+    // Put up, and nothing drawn for a second and a half, as with nothing
+    // drawn while the screens are off.
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until {
+        session.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Then drawn and shown, and clicked in the same instant.
+    session.eventually(question_up);
+    click_here(&mut session);
+    assert!(
+        !given(&mut session, asking),
+        "a press as the question was first drawn said yes"
+    );
+}
+
+#[test]
+fn a_question_that_has_the_keyboard_again_waits_half_a_second_again() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    over_take_picture(&mut session);
+    let asking = ask(&daemon, "relocked");
+    asked(&mut session);
+    // Seen and waited for, and then the session is locked over it.
+    let (mut locker, lock, _surface) = crate::lock::lock(&mut session);
+    for_real(&mut session, Duration::from_millis(1000));
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    session.eventually(question_up);
+    click_here(&mut session);
+    assert!(
+        !given(&mut session, asking),
+        "a press as the question came back from under the lock said yes"
+    );
 }

@@ -39,6 +39,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
+use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 use xkbcommon::xkb;
@@ -356,6 +357,9 @@ struct Face {
     scale: Scale,
     /// The loupe over a picture to pick from, once it has been shown.
     loupe: Option<Loupe>,
+    /// What the compositor is to say of the last thing put on it while
+    /// the question is not yet shown: whether it was drawn on the screen.
+    told: Option<wp_presentation_feedback::WpPresentationFeedback>,
 }
 
 impl Face {
@@ -378,6 +382,7 @@ struct Globals {
     scales: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     subsurfaces: wl_subcompositor::WlSubcompositor,
     shapes: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    presentation: wp_presentation::WpPresentation,
 }
 
 /// What the compositor has said, and the question being asked.
@@ -389,6 +394,7 @@ struct Shell {
     scales: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
     subsurfaces: Option<wl_subcompositor::WlSubcompositor>,
     shapes: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
+    presentation: Option<wp_presentation::WpPresentation>,
     /// What the pointer's shape is set by, once it has been.
     shape: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     /// The box, or a picture over each screen.
@@ -427,8 +433,12 @@ impl Shell {
         let globals = globals.zip(self.layers.clone());
         let globals = globals.zip(self.viewporter.clone().zip(self.scales.clone()));
         let globals = globals.zip(self.subsurfaces.clone().zip(self.shapes.clone()));
+        let globals = globals.zip(self.presentation.clone());
         globals.map(
-            |((((compositor, shm), layers), (viewporter, scales)), (subsurfaces, shapes))| {
+            |(
+                ((((compositor, shm), layers), (viewporter, scales)), (subsurfaces, shapes)),
+                presentation,
+            )| {
                 Globals {
                     compositor,
                     shm,
@@ -437,6 +447,7 @@ impl Shell {
                     scales,
                     subsurfaces,
                     shapes,
+                    presentation,
                 }
             },
         )
@@ -532,6 +543,17 @@ impl Shell {
                 colour.map(Answer::Picked)
             }
             _ => Some(Answer::Give),
+        }
+    }
+
+    /// Takes in that the question has the keyboard after not having it, as
+    /// when the session it was asked behind is unlocked: what gives waits
+    /// again as it did when the question was first seen (ADR 111). Not so
+    /// the pointer coming onto it, as it does on its way to a button, nor a
+    /// picture to pick from.
+    fn again(&mut self) {
+        if let Some((Asking::Question(..), _)) = &self.asked {
+            self.answering.again(Instant::now());
         }
     }
 
@@ -679,6 +701,10 @@ impl Shell {
         let shm = &globals.shm;
         let text = &mut self.text;
         let focus = self.answering.focus();
+        // Until the question is seen to be on the screen, the compositor is
+        // asked to say when what is put up is.
+        let unseen = !self.answering.is_shown();
+        let presentation = &globals.presentation;
         let ready = self
             .faces
             .iter_mut()
@@ -695,6 +721,10 @@ impl Shell {
                 }
             };
             let first = face.sheet.blank();
+            if unseen {
+                let told = presentation.feedback(face.sheet.surface(), handle, ());
+                face.told = Some(told);
+            }
             face.sheet.put(shm, &canvas, shown, handle).map(|()| {
                 if first {
                     note(&format!(
@@ -706,12 +736,6 @@ impl Shell {
         });
         // One for each face put up; nothing is kept, a `()` taking no room.
         let painted: io::Result<Vec<()>> = painted.collect();
-        // What is asked is on the screen from when it is first drawn, not
-        // from when it is made, which may be a while before, and answers
-        // nothing that gives until a moment after.
-        if painted.as_ref().is_ok_and(|put| !put.is_empty()) {
-            self.answering.shown(Instant::now());
-        }
         painted.map(drop)
     }
 }
@@ -762,6 +786,7 @@ impl Face {
             ready: None,
             scale: Scale::ONE,
             loupe: None,
+            told: None,
         }
     }
 }
@@ -794,6 +819,7 @@ impl Desk {
                 scales: None,
                 subsurfaces: None,
                 shapes: None,
+                presentation: None,
                 shape: None,
                 faces: Vec::new(),
                 outputs: Vec::new(),
@@ -957,6 +983,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Shell {
                 "wp_cursor_shape_manager_v1" => {
                     shell.shapes = Some(registry.bind(name, 1, handle, ()));
                 }
+                "wp_presentation" => {
+                    shell.presentation = Some(registry.bind(name, 1, handle, ()));
+                }
                 "wl_seat" => {
                     let _: wl_seat::WlSeat = registry.bind(name, version.min(5), handle, ());
                 }
@@ -1064,7 +1093,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
     ) {
         match event {
             wl_keyboard::Event::Keymap { fd, size, .. } => shell.learn_layout(fd, size),
-            wl_keyboard::Event::Enter { surface, .. } => shell.keyboard = Some(surface),
+            wl_keyboard::Event::Enter { surface, .. } => {
+                if shell.keyboard.is_none() {
+                    shell.again();
+                }
+                shell.keyboard = Some(surface);
+            }
             wl_keyboard::Event::Leave { .. } => shell.keyboard = None,
             wl_keyboard::Event::Modifiers {
                 mods_depressed,
@@ -1133,6 +1167,37 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
     }
 }
 
+impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for Shell {
+    fn event(
+        shell: &mut Self,
+        feedback: &wp_presentation_feedback::WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        // What is asked is on the screen from when it is first drawn in a
+        // frame, not from when it is made, which may be a while before, nor
+        // from when it is put up, which behind a lock, or with the screens
+        // off, may be long before it is seen (ADR 111). Drawn and then not
+        // shown, as when the frame was dropped, it was still drawn for the
+        // screen; one put up since, which takes its place, is waited for.
+        let latest = shell
+            .faces
+            .iter()
+            .any(|face| face.told.as_ref() == Some(feedback));
+        let drawn = match event {
+            wp_presentation_feedback::Event::Presented { .. } => true,
+            wp_presentation_feedback::Event::Discarded => latest,
+            _ => false,
+        };
+        if drawn {
+            shell.answering.shown(Instant::now());
+            shell.faces.iter_mut().for_each(|face| face.told = None);
+        }
+    }
+}
+
 impl Dispatch<wl_buffer::WlBuffer, ()> for Shell {
     fn event(
         _: &mut Self,
@@ -1168,6 +1233,7 @@ impl Dispatch<wl_output::WlOutput, ()> for Shell {
 }
 
 delegate_noop!(Shell: wl_compositor::WlCompositor);
+delegate_noop!(Shell: ignore wp_presentation::WpPresentation);
 delegate_noop!(Shell: wl_subcompositor::WlSubcompositor);
 delegate_noop!(Shell: wl_subsurface::WlSubsurface);
 delegate_noop!(Shell: wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);

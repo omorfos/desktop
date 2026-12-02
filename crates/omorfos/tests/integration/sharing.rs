@@ -331,11 +331,20 @@ fn question() -> u32 {
     u32::from_be_bytes([u8::MAX, looks.red, looks.green, looks.blue])
 }
 
-/// Draws until the question is on the screen, and a moment longer, as
-/// its button that gives answers nothing until then (ADR 111).
+/// Draws until the question is on the screen, each frame shown as a
+/// screen would show it, which the portal counts it seen from, and a moment
+/// longer, as its button that gives answers nothing until then (ADR 111).
 fn asked(session: &mut Session) {
-    session.eventually(|session| session.draw().at(WIDTH / 2, HEIGHT / 2) == question());
-    std::thread::sleep(Duration::from_millis(600));
+    session.eventually(|session| {
+        let up = session.draw().at(WIDTH / 2, HEIGHT / 2) == question();
+        session.present(None, None);
+        // And the programs told so.
+        session.step();
+        up
+    });
+    // Half a second from when the portal is told it was shown, which on a
+    // busy machine is a while after.
+    std::thread::sleep(Duration::from_secs(1));
 }
 
 /// Says yes, as a user does: the keyboard to the button that gives, from
@@ -348,15 +357,38 @@ fn looks(session: &mut Session) -> Vec<u32> {
     all.map(|(x, y)| picture.at(x, y)).collect()
 }
 
+/// Moves the keyboard from Cancel to the button that gives with Tab, and
+/// waits until its ring is seen there. A Tab before the question has been
+/// seen for half a second moves nothing (ADR 111), and how soon the portal
+/// is told it was seen depends on how busy the machine is: one that moved
+/// nothing is pressed again, which the half second waits for at most two
+/// seconds. Each is given well over that half second to show before the
+/// next, as one too soon starts it again, and one taken in after the ring
+/// moved, on a machine slow to draw it, would start the wait for Enter
+/// again.
+fn tabbed(session: &mut Session) {
+    let before = looks(session);
+    for _ in 0..6 {
+        press(session, key::TAB);
+        let until = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < until {
+            session.step();
+            if looks(session) != before {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    unreachable!("the keyboard never came to the button that gives");
+}
+
 /// Cancel where it starts, and Enter.
 fn yes(session: &mut Session) {
-    let before = looks(session);
-    press(session, key::TAB);
     // A button the keyboard comes to gives only a moment after the portal
     // is told of the move (ADR 111): once the ring is seen to have moved,
     // which says it was, a moment more, the compositor going on.
-    session.eventually(|session| looks(session) != before);
-    let until = Instant::now() + Duration::from_millis(600);
+    tabbed(session);
+    let until = Instant::now() + Duration::from_secs(1);
     while Instant::now() < until {
         session.step();
         std::thread::sleep(Duration::from_millis(10));

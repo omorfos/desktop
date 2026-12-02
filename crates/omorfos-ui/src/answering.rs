@@ -54,6 +54,16 @@ pub enum Held {
     Other,
 }
 
+/// How soon a key went down.
+#[derive(Debug, Clone, Copy)]
+struct Soon {
+    /// Before the box had been shown long enough: it gives nothing, and a
+    /// move moves nothing.
+    shown: bool,
+    /// Before the keyboard had rested long enough where it was moved to.
+    moved: bool,
+}
+
 /// A box that asks, of `N` buttons, being answered, by time `T`.
 #[derive(Debug, Clone)]
 pub struct Answering<T, const N: usize> {
@@ -67,8 +77,10 @@ pub struct Answering<T, const N: usize> {
     /// From when the button the keyboard was moved to may answer by it.
     rested: Option<T>,
     /// The keys that went down while the box was up, and are down still,
-    /// each with whether it went down too soon to give.
-    down: [(u32, bool); HELD_AT_ONCE],
+    /// each with what it was as it went down, which it is as it is let go
+    /// though a modifier was let go first, and whether it went down too
+    /// soon to give, after the box was shown or the keyboard moved.
+    down: [(u32, Held, Soon); HELD_AT_ONCE],
     held: usize,
     /// The button the pointer went down on, if it went down on one, and
     /// whether too soon to give.
@@ -84,7 +96,14 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
             focus: refuses,
             shown: None,
             rested: None,
-            down: [(0, false); HELD_AT_ONCE],
+            down: [(
+                0,
+                Held::Other,
+                Soon {
+                    shown: false,
+                    moved: false,
+                },
+            ); HELD_AT_ONCE],
             held: 0,
             pressed: None,
         }
@@ -98,14 +117,21 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
         }
     }
 
+    /// Whether the box has been taken to be on the screen.
+    #[must_use]
+    pub const fn is_shown(&self) -> bool {
+        self.shown.is_some()
+    }
+
     /// The button the keyboard is on.
     #[must_use]
     pub const fn focus(&self) -> usize {
         self.focus
     }
 
-    /// Takes a key, by its `code`, going down or up, at `now`: the button
-    /// it answers, if it answers one.
+    /// Takes a key, by its `code`, going down or up, at `now`, `held` being
+    /// what it is: the button it answers, if it answers one. Let go, it is
+    /// what it was as it went down.
     pub fn key(&mut self, code: u32, held: Held, pressed: bool, now: T) -> Option<usize> {
         let shown = self.shown?;
         if pressed {
@@ -113,9 +139,12 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
                 self.focus = self.refuses;
                 self.rested = None;
             }
-            let early = self.early(shown, now);
+            let soon = Soon {
+                shown: self.early(shown, now),
+                moved: self.resting(now),
+            };
             if self.held < HELD_AT_ONCE {
-                self.down[self.held] = (code, early);
+                self.down[self.held] = (code, held, soon);
                 self.held += 1;
             }
             return None;
@@ -123,31 +152,52 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
         let at = self.down[..self.held]
             .iter()
             .position(|one| one.0 == code)?;
-        let (_, early) = self.down[at];
+        let (_, held, soon) = self.down[at];
         self.held -= 1;
         self.down[at] = self.down[self.held];
         match held {
             Held::Enter => {
-                let moved = self.rested.is_some_and(|rested| now < rested);
-                // Gone down after the wait, it is let go after it too.
+                // Gone down too soon after the keyboard moved, or let go
+                // too soon after a move made while it was held, it is not
+                // meant for what the keyboard is on.
+                let moved = soon.moved || self.resting(now);
                 let gives = self.focus != self.refuses;
-                (!(gives && (early || moved))).then_some(self.focus)
+                (!(gives && (soon.shown || moved))).then_some(self.focus)
             }
             Held::Escape => Some(self.refuses),
+            // A move gone down before the box could be seen was meant for
+            // something else, and moves nothing.
+            Held::On | Held::Back if soon.shown => None,
             Held::On => self.moved((self.focus + 1).min(N.saturating_sub(1)), now),
             Held::Back => self.moved(self.focus.saturating_sub(1), now),
             Held::Other => None,
         }
     }
 
-    /// The keyboard moved to `focus` at `now`: a button that gives answers
-    /// by it only a moment after it came there.
+    /// Whether the keyboard has not rested long enough by `now` where it
+    /// was last moved to.
+    fn resting(&self, now: T) -> bool {
+        self.rested.is_some_and(|rested| now < rested)
+    }
+
+    /// The keyboard moved to `focus` at `now`, or was moved where it could
+    /// go no further: a button that gives answers by it only a moment after
+    /// the last move key, so that a run of Tabs through a form, each in
+    /// less than that, and Enter do not say yes.
     fn moved(&mut self, focus: usize, now: T) -> Option<usize> {
-        if focus != self.focus {
-            self.focus = focus;
-            self.rested = Some(now.after(ARMED_AFTER));
-        }
+        self.focus = focus;
+        self.rested = Some(now.after(ARMED_AFTER));
         None
+    }
+
+    /// Takes in that the box is shown again at `now`, as it is once it has
+    /// the keyboard after not having it, as when the session it was put up
+    /// behind is unlocked: what gives waits again as
+    /// it did when the box was first shown, and where the keyboard was
+    /// moved to, as when it came there.
+    pub fn again(&mut self, now: T) {
+        self.shown = self.shown.map(|_| (now, now.after(ARMED_AFTER)));
+        self.rested = self.rested.map(|_| now.after(ARMED_AFTER));
     }
 
     /// Whether what goes down at `now`, the box `shown` as it was, is too
@@ -228,13 +278,13 @@ mod tests {
     fn the_keyboard_starts_on_refusing_and_moves_without_going_round() {
         let mut answering = shown();
         assert_eq!(answering.focus(), 0);
-        tap(&mut answering, 23, Held::Back, ms(1));
+        tap(&mut answering, 23, Held::Back, ms(1001));
         assert_eq!(answering.focus(), 0, "not round, back to the last");
-        assert_eq!(tap(&mut answering, 23, Held::On, ms(1)), None);
+        assert_eq!(tap(&mut answering, 23, Held::On, ms(1001)), None);
         assert_eq!(answering.focus(), 1);
-        tap(&mut answering, 23, Held::On, ms(2));
+        tap(&mut answering, 23, Held::On, ms(1002));
         assert_eq!(answering.focus(), 1, "not round to the first");
-        tap(&mut answering, 23, Held::Back, ms(3));
+        tap(&mut answering, 23, Held::Back, ms(1003));
         assert_eq!(answering.focus(), 0);
     }
 
@@ -243,15 +293,16 @@ mod tests {
         // Tab and a letter, as a form is filled in the program under the
         // box: Enter then is meant for the form, and refuses.
         let mut answering = shown();
-        tap(&mut answering, 15, Held::On, ms(1));
-        assert_eq!(answering.key(30, Held::Other, true, ms(300)), None);
+        tap(&mut answering, 15, Held::On, ms(1001));
+        assert_eq!(answering.focus(), 1);
+        assert_eq!(answering.key(30, Held::Other, true, ms(1300)), None);
         assert_eq!(answering.focus(), 0, "as the key goes down");
-        assert_eq!(answering.key(30, Held::Other, false, ms(300)), None);
-        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(900)), Some(0));
+        assert_eq!(answering.key(30, Held::Other, false, ms(1300)), None);
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(1900)), Some(0));
         // Moved there again, the half second starts again.
-        tap(&mut answering, 15, Held::On, ms(1000));
-        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(1400)), None);
-        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(1500)), Some(1));
+        tap(&mut answering, 15, Held::On, ms(2000));
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(2400)), None);
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(2500)), Some(1));
     }
 
     #[test]
@@ -262,13 +313,13 @@ mod tests {
 
     #[test]
     fn the_button_that_gives_answers_only_half_a_second_after_the_keyboard_comes_to_it() {
-        // The keyboard moved to it at 1 ms: from 501 ms.
+        // The keyboard moved to it at 1001 ms: from 1501 ms.
         let mut answering = shown();
-        tap(&mut answering, 15, Held::On, ms(1));
-        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(500)), None);
+        tap(&mut answering, 15, Held::On, ms(1001));
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(1500)), None);
         let mut answering = shown();
-        tap(&mut answering, 15, Held::On, ms(1));
-        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(501)), Some(1));
+        tap(&mut answering, 15, Held::On, ms(1001));
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(1501)), Some(1));
         // Moved there long after the box was up, Tab and Enter at once, as
         // a form is gone through, is nothing.
         let mut answering = shown();
@@ -286,11 +337,14 @@ mod tests {
             None,
             "held across"
         );
+        // And Enter on what gives, gone down too soon after the box was
+        // shown again, as after a lock.
         let mut answering = shown();
-        tap(&mut answering, 15, Held::On, ms(1));
-        assert_eq!(answering.key(28, Held::Enter, true, ms(300)), None);
+        tap(&mut answering, 15, Held::On, ms(600));
+        answering.again(ms(2000));
+        assert_eq!(answering.key(28, Held::Enter, true, ms(2100)), None);
         assert_eq!(
-            answering.key(28, Held::Enter, false, ms(900)),
+            answering.key(28, Held::Enter, false, ms(2700)),
             None,
             "held across"
         );
@@ -320,8 +374,11 @@ mod tests {
         assert_eq!(answering.key(28, Held::Enter, false, ms(3002)), None);
         // Eight keys held at once are kept count of; a ninth is not, and
         // counts for nothing as it is let go.
-        for code in 100..109 {
+        for code in 100..107 {
             assert_eq!(answering.key(code, Held::Other, true, ms(3003)), None);
+        }
+        for code in 107..109 {
+            assert_eq!(answering.key(code, Held::Escape, true, ms(3003)), None);
         }
         assert_eq!(answering.key(108, Held::Escape, false, ms(3004)), None);
         assert_eq!(answering.key(107, Held::Escape, false, ms(3004)), Some(0));
@@ -373,7 +430,74 @@ mod tests {
         // Shown twice, the first counts.
         answering.shown(ms(6000));
         answering.shown(ms(9000));
-        tap(&mut answering, 15, Held::On, ms(6000));
-        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(6500)), Some(1));
+        tap(&mut answering, 15, Held::On, ms(6500));
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(7000)), Some(1));
+    }
+
+    /// A key, by `code`, pressed at `down` and let go at `up`.
+    fn held_for(
+        answering: &mut Answering<Duration, 2>,
+        code: u32,
+        held: Held,
+        (down, up): (u64, u64),
+    ) -> Option<usize> {
+        assert_eq!(answering.key(code, held, true, ms(down)), None);
+        answering.key(code, held, false, ms(up))
+    }
+
+    #[test]
+    fn tabs_through_a_form_and_enter_do_not_say_yes() {
+        // Long after the box is up, a form is tabbed through: four Tabs,
+        // 150 ms apart, then Enter 150 ms after the last.
+        let mut answering = shown();
+        for at in [5000, 5150, 5300, 5450] {
+            held_for(&mut answering, 15, Held::On, (at, at + 60));
+        }
+        let given = held_for(&mut answering, 28, Held::Enter, (5600, 5660));
+        assert_ne!(given, Some(1), "Enter 150 ms after the last Tab said yes");
+    }
+
+    #[test]
+    fn enter_gone_down_too_soon_after_the_move_gives_nothing_let_go_late() {
+        let mut answering = shown();
+        held_for(&mut answering, 15, Held::On, (5000, 5060));
+        // Enter goes down 150 ms after Tab is let go, and is held 400 ms.
+        let given = held_for(&mut answering, 28, Held::Enter, (5210, 5610));
+        assert_ne!(given, Some(1), "Enter gone down too soon, let go late");
+    }
+
+    #[test]
+    fn a_tab_before_the_box_could_be_seen_moves_nothing() {
+        // Tab goes down 50 ms after the box is first drawn; Enter 700 ms on.
+        let mut answering = shown();
+        held_for(&mut answering, 15, Held::On, (50, 110));
+        assert_eq!(answering.focus(), 0);
+        let given = held_for(&mut answering, 28, Held::Enter, (800, 860));
+        assert_ne!(given, Some(1), "a Tab from before the box could be seen");
+    }
+
+    #[test]
+    fn shown_again_what_gives_waits_again() {
+        let mut answering = shown();
+        tap(&mut answering, 15, Held::On, ms(1000));
+        answering.again(ms(5000));
+        assert_eq!(click(&mut answering, (Some(1), Some(1)), ms(5100)), None);
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(5200)), None);
+        assert_eq!(click(&mut answering, (Some(1), Some(1)), ms(5700)), Some(1));
+        // Not yet shown, nothing is shown again.
+        let mut answering = Answering::<Duration, 2>::new(0);
+        answering.again(ms(5000));
+        assert!(!answering.is_shown());
+        assert_eq!(click(&mut answering, (Some(0), Some(0)), ms(6000)), None);
+    }
+
+    #[test]
+    fn a_key_let_go_is_what_it_was_as_it_went_down() {
+        // Shift+Tab, Shift let go first: Tab, let go, still goes back.
+        let mut answering = shown();
+        tap(&mut answering, 15, Held::On, ms(1000));
+        assert_eq!(answering.key(15, Held::Back, true, ms(1100)), None);
+        assert_eq!(answering.key(15, Held::On, false, ms(1150)), None);
+        assert_eq!(answering.focus(), 0);
     }
 }

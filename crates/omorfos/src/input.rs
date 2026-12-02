@@ -664,8 +664,7 @@ impl Compositor {
                 let keysym = key
                     .raw_latin_sym_or_raw_current_sym()
                     .unwrap_or(key.modified_sym());
-                compositor.leaving_key(code.raw(), keysym, false);
-                compositor.screens_key(code.raw(), keysym, false);
+                compositor.questions_key(code.raw(), (keysym, held.shift), false);
                 return compositor.let_go(code, held);
             }
             if let Some(terminal) = virtual_terminal(key.modified_sym()) {
@@ -687,8 +686,7 @@ impl Compositor {
             // and put back by Escape; and a window moved or resized by the
             // keyboard has every key until Enter or Escape (ADR 116).
             // Nothing else then sees them.
-            if compositor.leaving_key(code.raw(), keysym, true)
-                || compositor.screens_key(code.raw(), keysym, true)
+            if compositor.questions_key(code.raw(), (keysym, held.shift), true)
                 || compositor.keyed_key((keysym, bridge::modifiers(held)), (held.shift, held.ctrl))
             {
                 compositor.taken.suppressed.push(code);

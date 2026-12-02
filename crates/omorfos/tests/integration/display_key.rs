@@ -29,9 +29,11 @@ fn tap(session: &mut Session, code: Keycode) {
     session.step();
 }
 
-/// Keeps the way tried, as a user does: the keyboard moved from Put back,
-/// where it starts, to Keep, and Enter a moment after (ADR 111).
+/// Keeps the way tried, as a user does: once the question has been up
+/// half a second, the keyboard moved from Put back, where it starts, to
+/// Keep, and Enter a moment after (ADR 111).
 fn keep(session: &mut Session) {
+    session.advance(Duration::from_millis(500));
     tap(session, key::TAB);
     session.advance(Duration::from_millis(500));
     tap(session, key::RETURN);
@@ -119,7 +121,9 @@ fn enter_keeps_a_way_and_escape_puts_the_one_before_back() {
     // Other keys are anyone's, and leave it asked.
     tap(&mut session, key::A);
     assert_ne!(session.draw().at(WIDTH / 2, HEIGHT / 2), BACKGROUND);
-    // Keep, the keyboard moved to it, keeps it only a moment after.
+    // Keep, the keyboard moved to it once the question has been up half a
+    // second, keeps it only a moment after.
+    session.advance(Duration::from_millis(500));
     tap(&mut session, key::TAB);
     tap(&mut session, key::RETURN);
     assert!(!said(&session, "kept as they are"), "too soon");

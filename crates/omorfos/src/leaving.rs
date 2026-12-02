@@ -49,6 +49,16 @@ pub(crate) struct Leave {
 const CANCEL: usize = 0;
 const GO_ON: usize = 1;
 
+/// What a key types to a question, by `keysym`, what its key types with
+/// no modifier held: Tab with `shift` held is Shift+Tab, which goes back.
+fn asked(keysym: Keysym, shift: bool) -> Keysym {
+    if shift && keysym == Keysym::Tab {
+        Keysym::ISO_Left_Tab
+    } else {
+        keysym
+    }
+}
+
 /// What a key is to the question, by what it types: [`Held::Other`] if it
 /// is not the question's, which it hands on, and nothing if it is a
 /// modifier, which is held with another.
@@ -194,6 +204,22 @@ impl Compositor {
         if let Some((what, _)) = asked {
             self.go(what);
         }
+    }
+
+    /// Takes a key, by its `code`, going down or up, typing `keysym` with
+    /// no modifier held and Shift held or not, for the compositor's own
+    /// questions, the one before leaving and the screens': says, as it goes
+    /// down, whether it was one's. Let go, it is told to both, as either may
+    /// have had it go down.
+    pub(crate) fn questions_key(
+        &mut self,
+        code: u32,
+        typed: (Keysym, bool),
+        pressed: bool,
+    ) -> bool {
+        let asked = asked(typed.0, typed.1);
+        let leaving = self.leaving_key(code, asked, pressed);
+        (leaving && pressed) || self.screens_key(code, asked, pressed)
     }
 
     /// Takes a key, by its `code`, going down or up, while the question is

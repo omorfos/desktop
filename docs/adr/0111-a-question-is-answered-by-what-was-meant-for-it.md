@@ -148,3 +148,42 @@ back among them, and move nothing. It is made once, in `omorfos_ui`'s
 the question before leaving, and the screens' question, where space,
 left to programs, is such a key. In the compositor's questions the key
 still goes on to the program or the binding it was meant for, as before.
+
+## Addendum, 2 December 2026: what a security audit found left
+
+A security audit of the work above found four ways the keyboard or the
+pointer still said yes for something else.
+
+- **A run of Tabs and Enter said yes.** The half second after a move
+  started again only when the keyboard went somewhere new, so Tabs
+  through a form, each under half a second after the last, and Enter
+  gave once the first had rested; an Enter that went down too soon after
+  the move counted if it was let go late; and a Tab that went down
+  before the box could be seen still moved the keyboard. Now every move
+  key starts the half second again, whether or not it can move; Enter is
+  judged as it goes down as well as when it is let go; a move key gone
+  down before the box had been up half a second moves nothing; and a key
+  let go is what it was as it went down, so Shift+Tab with Shift let go
+  first still goes back. **Left by design:** one Tab or Right, half a
+  second, and Enter still give. That is how the button that gives is
+  reached by the keyboard at all.
+- **Shift+Tab went forward in the compositor's own questions**, the
+  question before leaving and the screens', which read a key without
+  its modifiers; Tab with Shift held now goes back there too.
+- **The portal's question counted its half second from when it put the
+  box up**, so behind a lock, or with the screens off, it had long passed
+  when the box was first seen, and the first press as it came into view
+  said yes. It now counts from the first frame the compositor says the
+  box was drawn in, by `wp_presentation`: presented, or drawn and then
+  not shown, as a frame dropped for the next is; a box behind a lock is
+  in no frame. And it starts the half second again whenever the box has
+  the keyboard after not having it, as once the session it was asked
+  behind is unlocked. Not the pointer coming onto it: it comes onto the
+  box on its way to every button, and a click soon after would be
+  nothing; a lock takes the keyboard from the box as well.
+- **Left for the maintainer to decide:** the press or key that wakes the
+  screens is handed on as ever. A question that was already up when the
+  screens went off has been seen and waited for; the press that wakes
+  them, on the button that gives, says yes to a question the user cannot
+  yet see. Whether that press is to be handed on is a change of what
+  every program sees, and the maintainer's to decide.
