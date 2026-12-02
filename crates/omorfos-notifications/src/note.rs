@@ -745,7 +745,7 @@ impl Stack {
                 let states = States::NONE.when(State::Hovered, lit);
                 let states = states.when(State::Pressed, pressed);
                 let states = states.when(State::Focused, keyed);
-                let (style, font) = button_look(theme, states);
+                let (style, font) = button_look(theme, Part::QuestionButton, states);
                 button(&mut canvas, text, (&style, font), (&act.label, area));
             }
             canvas
@@ -778,7 +778,11 @@ impl Stack {
             let buttons = if shown.offers.buttons.is_empty() {
                 0
             } else {
-                BUTTON_GAP.saturating_add(button_look(theme, States::NONE).0.height)
+                BUTTON_GAP.saturating_add(
+                    button_look(theme, Part::QuestionButton, States::NONE)
+                        .0
+                        .height,
+                )
             };
             let content = content.saturating_add(buttons);
             let height = content.saturating_add(style.inset().down());
@@ -799,7 +803,9 @@ impl Stack {
 /// Where `count` buttons go in `room`, the inside of a notification: across
 /// the bottom of it, as wide as each other, with room between them.
 fn row(theme: &Theme, room: Area, count: usize) -> Vec<Area> {
-    let tall = button_look(theme, States::NONE).0.height;
+    let tall = button_look(theme, Part::QuestionButton, States::NONE)
+        .0
+        .height;
     let count = u32::try_from(count).unwrap_or(0);
     let gaps = BUTTON_GAP.saturating_mul(count.saturating_sub(1));
     let wide = room.2.saturating_sub(gaps).checked_div(count).unwrap_or(0);

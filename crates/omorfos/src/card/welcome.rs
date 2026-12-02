@@ -296,7 +296,7 @@ fn button_wide(text: &mut Text, theme: &Theme, (label, least): (&str, u32)) -> u
         States::NONE.with(State::Active).with(State::Focused),
     ];
     let widths = states.map(|states| {
-        let (style, font) = omorfos_ui::button_look(theme, states);
+        let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
         let wide = text
             .measure(label, font)
             .saturating_add(style.inset().across());
@@ -1215,7 +1215,7 @@ impl Card {
         omorfos_ui::legend::paint(canvas, (text, theme), &self.put_away(), layout.legend);
         let mut button = |canvas: &mut Canvas, focus: Focus, area: Area, said: &str| {
             let states = self.states(focus).when(State::Active, focus == Focus::Next);
-            let (style, font) = omorfos_ui::button_look(theme, states);
+            let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
             omorfos_ui::button(canvas, text, (&style, font), (said, area));
         };
         if self.step > 0 {
@@ -1499,7 +1499,11 @@ mod tests {
             "the same again"
         );
         let layout = Layout::fitted(&large, card.fit);
-        let (wide, _) = omorfos_ui::button_size(&mut text, &large, &words.say("welcome-back", &[]));
+        let (wide, _) = omorfos_ui::button_size(
+            &mut text,
+            (&large, Part::QuestionButton),
+            &words.say("welcome-back", &[]),
+        );
         assert!(layout.back.2 >= wide, "{} {wide}", layout.back.2);
         assert!(card.fit.lines >= 2, "{}", card.fit.lines);
         // Its words on a second line, under the first.

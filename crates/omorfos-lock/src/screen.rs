@@ -1144,7 +1144,7 @@ fn paint_power(
         .collect();
     let wide: Vec<u32> = labels
         .iter()
-        .map(|label| omorfos_ui::button_size(text, theme, label).0)
+        .map(|label| omorfos_ui::button_size(text, (theme, Part::QuestionButton), label).0)
         .collect();
     let gaps = GAP * u32::try_from(wide.len().saturating_sub(1)).unwrap_or(0);
     let all = wide.iter().sum::<u32>() + gaps;
@@ -1165,7 +1165,7 @@ fn paint_power(
             states = states.with(State::Focused);
         }
         // Faded in as the rest of the screen is.
-        let (style, font) = omorfos_ui::button_look(theme, states);
+        let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
         let style = style.blended(&Style::NONE, share);
         let area = (along, row, wide, tall);
         omorfos_ui::button(canvas, text, (&style, font), (label, area));

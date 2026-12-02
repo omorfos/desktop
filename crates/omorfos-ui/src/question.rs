@@ -74,7 +74,9 @@ pub fn lay_out<const N: usize>(
     let given = (left, top, room, asked.room);
     top += (asked.room + ABOVE).cast_signed();
     // From the right, the last first.
-    let sizes = asked.buttons.map(|said| button_size(text, theme, said));
+    let sizes = asked
+        .buttons
+        .map(|said| button_size(text, (theme, Part::QuestionButton), said));
     let tall = sizes
         .iter()
         .map(|(_, tall)| *tall)
@@ -126,7 +128,7 @@ pub fn paint_question<const N: usize>(
     }
     let buttons = asked.buttons.iter().zip(laid.buttons).zip(states);
     for ((said, area), states) in buttons {
-        let (style, font) = button_look(theme, states);
+        let (style, font) = button_look(theme, Part::QuestionButton, states);
         button(&mut canvas, text, (&style, font), (said, area));
     }
     canvas
@@ -169,7 +171,7 @@ mod tests {
         assert_eq!(laid.lines.len(), 2);
         assert_eq!(laid.lines[1].1, top + (ASKED + LINE).cast_signed());
         let [cancel, go_on] = laid.buttons;
-        let (go_wide, tall) = button_size(&mut text, &theme, "Shut down");
+        let (go_wide, tall) = button_size(&mut text, (&theme, Part::QuestionButton), "Shut down");
         assert_eq!(
             go_on.0 + go_on.2.cast_signed(),
             (380 - inset.right).cast_signed(),

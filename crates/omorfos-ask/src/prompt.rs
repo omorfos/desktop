@@ -434,7 +434,7 @@ fn paint_buttons(
         ),
     ];
     for (area, label, states) in buttons {
-        let (style, font) = omorfos_ui::button_look(theme, states);
+        let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
         omorfos_ui::button(canvas, text, (&style, font), (label, along(area, by)));
     }
 }

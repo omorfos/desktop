@@ -1,33 +1,33 @@
-//! A question's button: its words in the middle of a box drawn as the
-//! theme's `question-button` says, in the states it is in. The boxes that
-//! ask, the lock screen and the welcome card all draw theirs with it, so
-//! that a button looks and is sized alike wherever it is.
+//! A button: its words in the middle of a box drawn as the theme says of
+//! the part it is, in the states it is in. A question, the boxes that ask,
+//! the lock screen, the welcome card and a notification all draw theirs
+//! with it, each as its own part, so that a button is laid out alike
+//! wherever it is.
 
 use omorfos_config::{Font, Part, States, Style, Theme};
 
 use crate::{Area, Canvas, Text};
 
-/// How large a button saying `label` is: as wide as its words and the
-/// theme's padding either side, held to its `min-width` and `max-width`,
-/// and as tall as the theme's `height`.
+/// How large a button saying `label` is, drawn as `part`: as wide as its
+/// words and the theme's padding either side, held to its `min-width` and
+/// `max-width`, and as tall as the theme's `height`.
 #[must_use]
-pub fn button_size(text: &mut Text, theme: &Theme, label: &str) -> (u32, u32) {
-    let style = theme.style(Part::QuestionButton, States::NONE);
-    let font = theme.font(Part::QuestionButton, States::NONE);
+pub fn button_size(text: &mut Text, (theme, part): (&Theme, Part), label: &str) -> (u32, u32) {
+    let style = theme.style(part, States::NONE);
+    let font = theme.font(part, States::NONE);
     let wide = text
         .measure(label, font)
         .saturating_add(style.inset().across());
     (style.fit(wide), style.height)
 }
 
-/// How a button in `states` looks: `question-button`'s style and font in
-/// them. Whatever has the keyboard is [`omorfos_config::State::Focused`],
-/// which the theme rings; the one that goes on is
-/// [`omorfos_config::State::Active`].
+/// How a button drawn as `part` looks in `states`: the part's style and
+/// font in them. Whatever has the keyboard is
+/// [`omorfos_config::State::Focused`], which the theme rings; the one that
+/// goes on is [`omorfos_config::State::Active`].
 #[must_use]
-pub fn button_look(theme: &Theme, states: States) -> (Style, &Font) {
-    let style = theme.style(Part::QuestionButton, states);
-    (style, theme.font(Part::QuestionButton, states))
+pub fn button_look(theme: &Theme, part: Part, states: States) -> (Style, &Font) {
+    (theme.style(part, states), theme.font(part, states))
 }
 
 /// Draws a button saying `label` over `area`, as `look` says, its words in
@@ -55,18 +55,25 @@ mod tests {
         let mut text = Text::new();
         let style = theme.style(Part::QuestionButton, States::NONE);
         let font = theme.font(Part::QuestionButton, States::NONE);
-        let (wide, tall) = button_size(&mut text, &theme, "Shut down");
+        let (wide, tall) = button_size(&mut text, (&theme, Part::QuestionButton), "Shut down");
         assert_eq!(
             wide,
             text.measure("Shut down", font) + style.inset().across()
         );
         assert_eq!(tall, style.height);
         assert!(tall > 0 && style.inset().across() > 0, "the theme sizes it");
-        let (longer, _) = button_size(&mut text, &theme, "Shut down the machine now");
+        let asked = (&theme, Part::QuestionButton);
+        let (longer, _) = button_size(&mut text, asked, "Shut down the machine now");
         assert!(longer > wide);
         // A theme can hold it to a narrowest.
         let narrowest = Theme::parse("dialog.question > button { min-width: 300px; }").unwrap();
-        assert_eq!(button_size(&mut text, &narrowest, "OK").0, 300);
+        let asked = (&narrowest, Part::QuestionButton);
+        assert_eq!(button_size(&mut text, asked, "OK").0, 300);
+        // Each drawn as its own part: the password box's is not held to
+        // the question's.
+        let own = (&narrowest, Part::PasswordButton);
+        let ok = text.measure("OK", font) + style.inset().across();
+        assert_eq!(button_size(&mut text, own, "OK").0, ok);
     }
 
     #[test]
@@ -75,7 +82,7 @@ mod tests {
         let mut text = Text::new();
         let draw = |states: States, text: &mut Text| {
             let mut canvas = Canvas::scaled(160, 60, Scale::ONE);
-            let (style, font) = button_look(&theme, states);
+            let (style, font) = button_look(&theme, Part::QuestionButton, states);
             button(
                 &mut canvas,
                 text,
@@ -100,5 +107,11 @@ mod tests {
         // The ring, outside the box, only where it has the keyboard.
         assert_eq!(plain.at(17, 30), 0);
         assert_ne!(focused.at(17, 30), 0, "ringed");
+        // As the part it is drawn as looks.
+        let theme = Theme::parse("notification > button { background: #f00 }").unwrap();
+        let (style, _) = button_look(&theme, Part::NotificationButton, States::NONE);
+        assert_eq!(style.background, omorfos_config::Color::rgb(255, 0, 0));
+        let (question, _) = button_look(&theme, Part::QuestionButton, States::NONE);
+        assert_ne!(question.background, style.background);
     }
 }
