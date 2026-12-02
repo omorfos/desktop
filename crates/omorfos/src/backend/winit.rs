@@ -292,6 +292,7 @@ pub(super) fn on_input<B: InputBackend>(
             (Input::Gesture(gesture), time)
         }
     };
+    compositor.time_is(Instant::now());
     compositor.input(input, time);
 }
 

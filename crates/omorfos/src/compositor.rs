@@ -1081,6 +1081,21 @@ impl Compositor {
         }
     }
 
+    /// Takes in that it is `now`, as input is about to be handled, so that
+    /// what the input does is timed by when it came, and not by when the
+    /// compositor last took its turn, which on a quiet desktop may be long
+    /// before: a question waits its half second from the input that woke
+    /// the screens, and Enter long after Tab is long after it (#180). The
+    /// clock never goes back.
+    pub fn time_is(&mut self, now: Instant) {
+        let since = self
+            .animation
+            .epoch
+            .map(|epoch| now.saturating_duration_since(epoch));
+        let clock = self.animation.clock;
+        self.animation.clock = since.map_or(clock, |since| since.max(clock));
+    }
+
     /// How long the session has been drawn for, which is the time a
     /// picture is said to have been taken at.
     pub(crate) const fn clock(&self) -> Duration {

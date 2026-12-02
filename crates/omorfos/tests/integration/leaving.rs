@@ -609,3 +609,63 @@ fn the_click_that_wakes_the_screens_does_not_answer_the_question_before_leaving(
     click(&mut session);
     session.eventually(|_| said(&asked) == "shut-down\n");
 }
+
+#[test]
+fn a_second_press_just_after_the_one_that_wakes_the_screens_does_not_go_on() {
+    let config = "power: { wait: 0 }\nidle: { screen_off: 5 }\n";
+    let (mut session, _directory, asked) = session(config);
+    session.compositor_mut().perform(&Action::ShutDown);
+    session.step();
+    session.advance(Duration::from_secs(1));
+    // The pointer is left on the button that goes on.
+    let (_, go_on) = session.compositor().leaving_buttons().unwrap();
+    let (x, y) = middle(go_on);
+    let (x, y) = (f64::from(x), f64::from(y));
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    session.step();
+    crate::idle::screens_off(&mut session);
+    // Away a minute more, in which nothing happens: no turn is taken.
+    session.now += Duration::from_secs(60);
+    // Back, a press to wake the screens, and another 150 ms on, as nothing
+    // is lit yet.
+    let click = |session: &mut Session| {
+        for pressed in [true, false] {
+            let input = Input::Button {
+                button: LEFT,
+                pressed,
+            };
+            session.compositor_mut().input(input, 0);
+            session.step();
+        }
+    };
+    click(&mut session);
+    a_moment();
+    assert_eq!(said(&asked), "", "the press that woke them");
+    session.advance(Duration::from_millis(150));
+    click(&mut session);
+    a_moment();
+    session.step();
+    assert_eq!(
+        said(&asked),
+        "",
+        "a second press 150 ms after the one that woke the screens shut the machine down"
+    );
+}
+
+#[test]
+fn enter_three_seconds_after_tab_goes_on_though_no_turn_was_taken_between() {
+    let (mut session, _directory, _asked) = session("power: { wait: 0 }\n");
+    session.compositor_mut().perform(&Action::ShutDown);
+    session.step();
+    session.advance(Duration::from_secs(2));
+    assert!(asked_on_screen(&mut session));
+    // Tab, each of its going down and up a turn.
+    press(&mut session, key::TAB);
+    // Three seconds in which nothing happens: no turn is taken.
+    session.now += Duration::from_secs(3);
+    press(&mut session, key::RETURN);
+    assert!(
+        !asked_on_screen(&mut session),
+        "Enter three seconds after Tab did nothing, the question still up"
+    );
+}

@@ -180,3 +180,11 @@ The same audit found four ways a key of a secret reached past the prompt.
 - **Switching virtual terminal** was swallowed while the keyboard was
   held back; it is done, as behind a lock, as it leads to a login prompt
   and not into the session.
+
+**Amended, 2 December 2026.** Under a relay, the session first shown in a
+turn that came long after the last ended the hold at once, it having been
+held back from that last turn's time. It is held back once more as the
+relay says it is ready, so the half second counts from the turn the
+session is first shown, however late that comes. And input is now timed
+by when it came (ADR 111, addendum of the same day), not by the last
+turn.

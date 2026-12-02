@@ -205,3 +205,16 @@ pointer still said yes for something else.
   (`ext-idle-notify`), which tracks the user rather than the screens,
   and a new event saying the screens woke, which would be new on the
   wire.
+
+## Addendum, 2 December 2026: a question is timed by when input came
+
+A security re-audit found that the compositor's own questions, the one
+before leaving and the screens', were timed by the compositor's clock as
+of its last turn, which on a quiet desktop may be long before the input:
+waking the screens started their half second again from that old time,
+already over, so a second press 150 ms after the waking one went on; and
+Enter judged as it went down, against the turn after Tab, did nothing
+however long after Tab it came. **The compositor is told the time each
+input comes, before it handles it** (`Compositor::time_is`, by the
+backend), and what the input does is timed by that; the clock never goes
+back.

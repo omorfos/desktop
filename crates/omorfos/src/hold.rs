@@ -281,6 +281,10 @@ impl Compositor {
     /// Takes in that the relay has made again all it kept for this
     /// compositor: the session is shown.
     pub fn relay_ready(&mut self) {
+        // Shown in this turn, the keyboard held back as the session was is
+        // held back from it: the turn may come long after the last, whose
+        // time it was held back from (ADR 48).
+        self.hold_until_shown();
         // A relay is handed over only by the holder.
         let holder = self.holder.iter_mut();
         holder.for_each(|holder| holder.showing = Showing::Shown);

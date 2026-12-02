@@ -525,3 +525,32 @@ fn started_again_under_a_relay_it_holds_the_keyboard_back_from_when_the_session_
     session.advance(Duration::from_millis(500));
     assert_eq!(keyed(&mut session, &mut app), (false, true));
 }
+
+#[test]
+fn started_again_under_a_relay_a_late_turn_in_which_it_is_first_shown_does_not_end_the_hold() {
+    let mut session = Session::new();
+    let path = session.config.path().join("wayland-relayed");
+    let socket = UnixListener::bind(&path).unwrap();
+    let (relays, compositor) = relay::pair().unwrap();
+    let told = Told {
+        again: true,
+        relayed: true,
+        ..Told::default()
+    };
+    let mut holder = hold_with(&mut session, &told, &[compositor.as_fd(), socket.as_fd()]);
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    // The compositor is busy for 800 ms, as one coming up is, and takes no
+    // turn; the relay says it is ready meanwhile. Then one turn.
+    session.now += Duration::from_millis(800);
+    relay::send(relays.as_fd(), &Hand::Ready, &[]).unwrap();
+    session.step();
+    assert!(holder.said().contains(&Word::Shown));
+    tap_a(&mut session);
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert!(
+        !key && !entered,
+        "typed into a window in the turn the session was first shown: \
+         key={key} entered={entered}"
+    );
+}

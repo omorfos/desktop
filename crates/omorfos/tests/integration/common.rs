@@ -391,7 +391,11 @@ impl Session {
 
     /// The compositor, to act on.
     pub(crate) fn compositor_mut(&mut self) -> &mut Compositor {
-        self.inner.compositor_mut()
+        // It is the session's time, as a backend tells it as input comes.
+        let now = self.now;
+        let compositor = self.inner.compositor_mut();
+        compositor.time_is(now);
+        compositor
     }
 
     /// The session under test itself, for what the harness does not wrap.
