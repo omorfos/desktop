@@ -218,3 +218,26 @@ however long after Tab it came. **The compositor is told the time each
 input comes, before it handles it** (`Compositor::time_is`, by the
 backend), and what the input does is timed by that; the clock never goes
 back.
+
+## Addendum, 2 December 2026: what is held from before, and what counts as seen
+
+The verification and re-audit of the work above found four more ways.
+
+- **A press held from before** the screens went off, let go to wake them,
+  answered: seen anew, a question forgot the half second but not the
+  press. Now it forgets what was held down before: the press, and the
+  keys, which as it had lost the keyboard it would never hear come up,
+  and which, eight of them, kept any key from counting.
+- **A press meant for a prompt for a secret** over the portal's question,
+  landing as the prompt was withdrawn, said yes to the question: the
+  question had not the keyboard back yet, and judged the press by when it
+  was first seen. A press going down while the question has not the
+  keyboard is now on nothing. Whether it has the keyboard is whether one of the
+  faces up now has it: a question taken down is not told the keyboard
+  left it, and the next one asked, under a prompt, took itself to have it
+  already; the portal forgets it as it takes a face down.
+- **A frame dropped counted as the question seen.** A relay changing
+  compositor says every request it holds was dropped, and a frame with
+  nothing new in it drops what it took. Now only `presented` counts; told
+  its newest request was dropped, the portal draws the question again,
+  and asks again, a quarter of a second later at the soonest.

@@ -195,9 +195,15 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
     /// behind is unlocked: what gives waits again as
     /// it did when the box was first shown, and where the keyboard was
     /// moved to, as when it came there.
+    ///
+    /// What was held down before is forgotten: a press or a key from before
+    /// answers nothing as it is let go, and keys whose going up the box
+    /// never heard of, as it had lost the keyboard, are no longer counted.
     pub fn again(&mut self, now: T) {
         self.shown = self.shown.map(|_| (now, now.after(ARMED_AFTER)));
         self.rested = self.rested.map(|_| now.after(ARMED_AFTER));
+        self.pressed = None;
+        self.held = 0;
     }
 
     /// Whether what goes down at `now`, the box `shown` as it was, is too
@@ -499,5 +505,37 @@ mod tests {
         assert_eq!(answering.key(15, Held::Back, true, ms(1100)), None);
         assert_eq!(answering.key(15, Held::On, false, ms(1150)), None);
         assert_eq!(answering.focus(), 0);
+    }
+
+    #[test]
+    fn shown_again_a_press_held_from_before_answers_nothing_let_go() {
+        // Down on what gives, waited for, and held as the screens went off;
+        // let go to wake them.
+        let mut answering = shown();
+        assert_eq!(answering.press(Some(1), true, ms(1000)), None);
+        answering.again(ms(9000));
+        assert_eq!(answering.press(Some(1), false, ms(9000)), None);
+        // And a key held from before is let go as nothing.
+        let mut answering = shown();
+        tap(&mut answering, 15, Held::On, ms(1000));
+        assert_eq!(answering.key(28, Held::Enter, true, ms(2000)), None);
+        answering.again(ms(9000));
+        assert_eq!(answering.key(28, Held::Enter, false, ms(9600)), None);
+    }
+
+    #[test]
+    fn shown_again_keys_held_as_it_lost_the_keyboard_are_forgotten() {
+        // Eight keys go down, and the box loses the keyboard before they
+        // come up, which it is never told of.
+        let mut answering = shown();
+        for code in 100..108 {
+            assert_eq!(answering.key(code, Held::Other, true, ms(1000)), None);
+        }
+        answering.again(ms(5000));
+        assert_eq!(
+            tap(&mut answering, 1, Held::Escape, ms(6000)),
+            Some(0),
+            "a key counts again"
+        );
     }
 }

@@ -19,7 +19,7 @@ use std::mem;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use omorfos_config::{Color, Part, State, States, Store, Theme};
 use omorfos_shell::sheet::Sheet;
@@ -423,6 +423,9 @@ struct Shell {
     stale: bool,
     /// Whether the pointer has moved since the loupe was last shown.
     moved: bool,
+    /// When the question is to be drawn again, not having been seen in the
+    /// frame it was drawn for.
+    redraw: Option<Instant>,
 }
 
 impl Shell {
@@ -496,8 +499,7 @@ impl Shell {
     /// after the next question is put up, and the user never saw that one:
     /// it would answer yes to an application they did not know asked.
     fn keyed(&mut self, code: u32, pressed: bool) {
-        let on = self.keyboard.as_ref();
-        let up = on.is_some_and(|on| self.faces.iter().any(|face| face.sheet.surface() == on));
+        let up = self.has_keyboard();
         // The numbers the layout knows keys by are eight higher.
         let sym = xkb::Keycode::new(code.saturating_add(8));
         let typing = self.typing.as_ref().filter(|_| up);
@@ -546,6 +548,22 @@ impl Shell {
         }
     }
 
+    /// Whether the keyboard is on one of the faces up now: a face taken down
+    /// is not told the keyboard has left it.
+    fn has_keyboard(&self) -> bool {
+        let on = self.keyboard.as_ref();
+        on.is_some_and(|on| self.faces.iter().any(|face| face.sheet.surface() == on))
+    }
+
+    /// Takes every face down, and forgets the keyboard was on one, as no
+    /// leave comes for a surface destroyed: the next question would take it
+    /// to have the keyboard already (#180).
+    fn close_faces(&mut self) {
+        let closing = self.has_keyboard();
+        self.keyboard = self.keyboard.take().filter(|_| !closing);
+        self.faces.drain(..).for_each(Face::close);
+    }
+
     /// Takes in that the question has the keyboard after not having it, as
     /// when the session it was asked behind is unlocked: what gives waits
     /// again as it did when the question was first seen (ADR 111). Not so
@@ -572,6 +590,10 @@ impl Shell {
             }
             (false, _) => None,
         };
+        // A press going down while the question has not the keyboard was
+        // meant for what had it, as a prompt for a secret over it that went
+        // as the press came: it is on nothing (#180).
+        let on = on.filter(|_| !pressed || self.has_keyboard());
         let chosen = self.answering.press(on, pressed, Instant::now());
         let answer = chosen.and_then(|button| self.answer_of(button));
         self.answered(answer);
@@ -661,7 +683,7 @@ impl Shell {
     /// what it should.
     fn show_face(&mut self, handle: &QueueHandle<Self>) -> io::Result<()> {
         let Some((asking, globals)) = &self.asked else {
-            self.faces.drain(..).for_each(Face::close);
+            self.close_faces();
             // Where the pointer was on it is nothing to what comes next.
             self.over = None;
             return Ok(());
@@ -791,6 +813,10 @@ impl Face {
     }
 }
 
+/// How long after a frame the question was drawn for is not shown it is
+/// drawn again, to be told of the next: a few times a second at most.
+const REDRAWN: Duration = Duration::from_millis(250);
+
 /// The connection to the compositor, and the question asked over it.
 pub struct Desk {
     connection: Connection,
@@ -835,6 +861,7 @@ impl Desk {
                 typing: None,
                 stale: false,
                 moved: false,
+                redraw: None,
             };
             Self {
                 connection,
@@ -873,7 +900,7 @@ impl Desk {
         // Each is put up anew, whatever was up before and is not yet taken
         // down: a box and a picture are not the same shape, and where the
         // pointer was on one is nothing to the next.
-        self.shell.faces.drain(..).for_each(Face::close);
+        self.shell.close_faces();
         self.shell.over = None;
         let globals = self.shell.globals();
         let asked = globals.is_some();
@@ -908,6 +935,13 @@ impl Desk {
         self.shell.stale |= self.shell.store.reload();
     }
 
+    /// When the question is next to be drawn again, if it is to be: not
+    /// having been seen in the frame it was drawn for.
+    #[must_use]
+    pub const fn due(&self) -> Option<Instant> {
+        self.shell.redraw
+    }
+
     /// Does whatever there is to do, without waiting: takes in what the
     /// compositor said, and shows what should be shown. Returns what the
     /// user said, once they have.
@@ -927,6 +961,9 @@ impl Desk {
         let there = poll(&mut socket, Some(&Timespec::default())).is_ok_and(|ready| ready > 0);
         let _ = guard.filter(|_| there).map(ReadEventsGuard::read);
         let handled = self.queue.dispatch_pending(&mut self.shell);
+        let due = self.shell.redraw.filter(|at| *at <= Instant::now());
+        self.shell.stale |= due.is_some();
+        self.shell.redraw = self.shell.redraw.filter(|_| due.is_none());
         handled
             .map_err(Failure::from)
             .and_then(|_| {
@@ -1030,7 +1067,7 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for Shell {
         // The only other thing it says is that the compositor closed it,
         // as when its screen goes, which is taken for a no.
         note("the compositor took the question down");
-        shell.faces.drain(..).for_each(Face::close);
+        shell.close_faces();
         shell.over = None;
         shell.answered(Some(Answer::Keep));
     }
@@ -1093,10 +1130,11 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
     ) {
         match event {
             wl_keyboard::Event::Keymap { fd, size, .. } => shell.learn_layout(fd, size),
+            // The keyboard comes after not having been on any face up: it
+            // leaves before it comes, and is forgotten as a face is taken
+            // down, which it is not told to leave.
             wl_keyboard::Event::Enter { surface, .. } => {
-                if shell.keyboard.is_none() {
-                    shell.again();
-                }
+                shell.again();
                 shell.keyboard = Some(surface);
             }
             wl_keyboard::Event::Leave { .. } => shell.keyboard = None,
@@ -1186,14 +1224,17 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, ()> for Shell {
             .faces
             .iter()
             .any(|face| face.told.as_ref() == Some(feedback));
-        let drawn = match event {
-            wp_presentation_feedback::Event::Presented { .. } => true,
-            wp_presentation_feedback::Event::Discarded => latest,
-            _ => false,
-        };
-        if drawn {
-            shell.answering.shown(Instant::now());
-            shell.faces.iter_mut().for_each(|face| face.told = None);
+        match event {
+            wp_presentation_feedback::Event::Presented { .. } => {
+                shell.answering.shown(Instant::now());
+                shell.faces.iter_mut().for_each(|face| face.told = None);
+            }
+            // Not shown, as a frame dropped for the next is, or one with
+            // nothing new in it: drawn again, and asked again, in a while.
+            wp_presentation_feedback::Event::Discarded if latest => {
+                shell.redraw = Some(Instant::now() + REDRAWN);
+            }
+            _ => {}
         }
     }
 }

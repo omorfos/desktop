@@ -669,3 +669,37 @@ fn enter_three_seconds_after_tab_goes_on_though_no_turn_was_taken_between() {
         "Enter three seconds after Tab did nothing, the question still up"
     );
 }
+
+#[test]
+fn a_press_held_as_the_screens_go_off_and_let_go_to_wake_them_does_not_go_on() {
+    // Down on Shut down, waited for, and held as the screens go off.
+    let (mut session, _directory, asked) = asked_and_dozed_off(|session| {
+        let (_, go_on) = session.compositor().leaving_buttons().unwrap();
+        let (x, y) = middle(go_on);
+        let at = Input::Motion {
+            x: f64::from(x),
+            y: f64::from(y),
+        };
+        session.compositor_mut().input(at, 0);
+        let down = Input::Button {
+            button: LEFT,
+            pressed: true,
+        };
+        session.compositor_mut().input(down, 0);
+        session.step();
+    });
+    // Let go, which wakes them.
+    let up = Input::Button {
+        button: LEFT,
+        pressed: false,
+    };
+    session.compositor_mut().input(up, 0);
+    session.step();
+    assert!(session.compositor().screens_on(), "awake");
+    assert!(
+        asked_on_screen(&mut session),
+        "the press let go as the screens woke went on"
+    );
+    a_moment();
+    assert_eq!(said(&asked), "");
+}

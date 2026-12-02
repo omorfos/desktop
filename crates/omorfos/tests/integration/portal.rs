@@ -185,7 +185,7 @@ fn acted_until_answered(
 ) -> Answered {
     session.eventually(|session| {
         act(session);
-        session.draw();
+        shown_frame(session);
         asking.is_finished()
     });
     asking.join().unwrap()
@@ -212,13 +212,21 @@ fn point_at(session: &mut Session, (x, y): (i32, i32)) {
     session.step();
 }
 
+/// Draws a frame and shows it, as a screen would, which the portal counts
+/// what it puts up seen by (ADR 111), and returns what is drawn.
+fn shown_frame(session: &mut Session) -> Picture {
+    let picture = session.draw();
+    session.present(None, None);
+    picture
+}
+
 /// Draws, after `drawn` is, until the loupe is up beside the pointer at
 /// `at` on the first screen: below and to the right of it, where `under`
 /// was before.
 fn loupe_up(session: &mut Session, (x, y): (i32, i32), under: u32, drawn: impl Fn(&mut Session)) {
     session.eventually(|session| {
         drawn(session);
-        session.draw().at(x + 24 + 1, y + 24 + 60) != under
+        shown_frame(session).at(x + 24 + 1, y + 24 + 60) != under
     });
 }
 
@@ -324,7 +332,7 @@ fn question_up(session: &mut Session) -> bool {
 /// Draws until the application has been answered, and returns how.
 fn answered(session: &mut Session, asking: JoinHandle<Answered>) -> Answered {
     session.eventually(|session| {
-        session.draw();
+        shown_frame(session);
         asking.is_finished()
     });
     asking.join().unwrap()
@@ -438,7 +446,7 @@ fn an_application_is_refused_when_the_user_says_no() {
 fn at_once(session: &mut Session, seen: impl Fn(&Picture) -> bool) -> bool {
     (0..5000).any(|_| {
         session.step();
-        let picture = session.draw();
+        let picture = shown_frame(session);
         std::thread::sleep(Duration::from_millis(1));
         seen(&picture)
     })
@@ -663,7 +671,7 @@ fn picking_a_colour_the_pointer_is_a_crosshair_beside_a_loupe() {
     // below and to the right of it.
     let asking = ask_by(&daemon, "loupe", "PickColor");
     point_at(&mut session, (200, 200));
-    session.eventually(|session| session.draw().at(203, 203) == RED);
+    session.eventually(|session| shown_frame(session).at(203, 203) == RED);
     let looks = Theme::default().style(Part::Question, States::NONE);
     let ring = looks.border.top.color;
     let ring = u32::from_be_bytes([ring.alpha, ring.red, ring.green, ring.blue]);
@@ -1672,4 +1680,220 @@ fn what_a_program_drags_is_under_a_question() {
     button(&mut session, false);
     press(&mut session, key::ESCAPE);
     assert_eq!(answered(&mut session, asking).0, 1);
+}
+
+#[test]
+fn a_press_while_the_keyboard_is_held_back_does_not_answer_the_question_a_prompt_was_over() {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+        Anchor, KeyboardInteractivity,
+    };
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "under");
+    // The question is up, seen, and has waited its half second.
+    asked(&mut session);
+    // A prompt for a secret comes up over it, and dims it.
+    let mut asker = session.connect_as(Roles::ASK);
+    let shape = crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor: Anchor::empty(),
+        size: (100, 50),
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::Exclusive,
+    };
+    let (surface, role) = session.open_layer(&mut asker, &shape, (100, 50), GREEN);
+    for_real(&mut session, Duration::from_millis(300));
+    // Some of the secret is typed, and the pointer goes to where the user
+    // means to press in the prompt, which is where the question's button
+    // that gives is under it.
+    press(&mut session, key::A);
+    over_take_picture(&mut session);
+    // What asked gives up, and the prompt is taken down as the press lands.
+    role.destroy();
+    surface.destroy();
+    session.roundtrip(&mut asker);
+    session.step();
+    click_here(&mut session);
+    assert!(
+        !given(&mut session, asking),
+        "a press meant for the prompt, landing as it was withdrawn, said yes to the question \
+         under it"
+    );
+}
+
+#[test]
+fn a_question_is_seen_only_once_a_frame_it_is_in_is_shown_and_drawn_again_till_one_is() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    over_take_picture(&mut session);
+    let asking = ask(&daemon, "dropped");
+    // Drawn, and each frame it is in dropped for the next, as a card that
+    // cannot show them would: it is not seen.
+    let looks = Theme::default()
+        .style(Part::Question, States::NONE)
+        .background;
+    let shown = u32::from_be_bytes([looks.alpha, looks.red, looks.green, looks.blue]);
+    session.eventually(|session| session.draw().at(WIDTH / 2, HEIGHT / 2) == shown);
+    drop(session.draw());
+    let until = Instant::now() + Duration::from_millis(1000);
+    while Instant::now() < until {
+        session.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    click_here(&mut session);
+    let until = Instant::now() + Duration::from_millis(300);
+    while Instant::now() < until {
+        session.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        shown_frame(&mut session).at(WIDTH / 2, HEIGHT / 2),
+        shown,
+        "a frame dropped is not the question seen: the click gave"
+    );
+    // It was drawn again meanwhile, and once a frame it is in is shown, it
+    // is seen, and a click half a second on gives. When the portal draws it
+    // again depends on how busy the machine is, so frames are shown and it
+    // is clicked until it gives: a click too soon starts the half second
+    // again, for two seconds at most.
+    for _ in 0..20 {
+        let until = Instant::now() + Duration::from_millis(700);
+        while Instant::now() < until {
+            session.step();
+            drop(shown_frame(&mut session));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if shown_frame(&mut session).at(WIDTH - 5, HEIGHT - 5) != BACKGROUND {
+            break;
+        }
+        click_here(&mut session);
+    }
+    assert!(given(&mut session, asking), "seen once a frame is shown");
+}
+
+/// Moves the pointer to where the question's button that gives is and
+/// presses and lets go there, in the same instant.
+fn pressed_on_give(session: &mut Session) {
+    let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
+    let at = Input::Motion {
+        x: f64::from(left + 360),
+        y: f64::from(top + 114),
+    };
+    session.compositor_mut().input(at, 0);
+    click_here(session);
+}
+
+/// A prompt for a secret, put up over whatever is there.
+fn secret_prompt(
+    session: &mut Session,
+) -> (
+    crate::common::Client,
+    wayland_client::protocol::wl_surface::WlSurface,
+    wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+) {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+        Anchor, KeyboardInteractivity,
+    };
+    let mut asker = session.connect_as(Roles::ASK);
+    let shape = crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor: Anchor::empty(),
+        size: (100, 50),
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::Exclusive,
+    };
+    let (surface, role) = session.open_layer(&mut asker, &shape, (100, 50), GREEN);
+    (asker, surface, role)
+}
+
+/// Steps, draws and shows what is drawn, as a screen does, for `long` of
+/// real time, which the portal counts by.
+fn shown_for(session: &mut Session, long: Duration) {
+    let until = Instant::now() + long;
+    while Instant::now() < until {
+        session.step();
+        drop(shown_frame(session));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A session with a window, whose portal asked a question before and was
+/// refused it, and then asks another under a prompt for a secret, which is
+/// up a moment later; the question, the prompt and its program, and its
+/// surface.
+#[expect(
+    clippy::type_complexity,
+    reason = "what a test is given back to act on"
+)]
+fn asked_after_another_under_a_prompt() -> (
+    Session,
+    (Daemon, crate::common::Client),
+    JoinHandle<String>,
+    JoinHandle<Answered>,
+    (
+        crate::common::Client,
+        wayland_client::protocol::wl_surface::WlSurface,
+        wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    ),
+) {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    let running = start(&mut session, &daemon, ITS_OWN);
+    let first = ask(&daemon, "first");
+    asked(&mut session);
+    press(&mut session, key::ESCAPE);
+    assert_eq!(answered(&mut session, first).0, 1, "refused");
+    shown_for(&mut session, Duration::from_millis(300));
+    // The prompt comes up first, and the question is asked under it.
+    let prompt = secret_prompt(&mut session);
+    shown_for(&mut session, Duration::from_millis(200));
+    let asking = ask(&daemon, "under");
+    shown_for(&mut session, Duration::from_millis(1500));
+    assert!(!asking.is_finished());
+    (session, (daemon, app), running, asking, prompt)
+}
+
+#[test]
+fn after_an_earlier_question_one_asked_under_a_prompt_takes_no_press_as_it_is_withdrawn() {
+    let (mut session, _kept, _running, asking, (mut asker, surface, role)) =
+        asked_after_another_under_a_prompt();
+    press(&mut session, key::A);
+    role.destroy();
+    surface.destroy();
+    session.roundtrip(&mut asker);
+    session.step();
+    pressed_on_give(&mut session);
+    assert!(
+        !given(&mut session, asking),
+        "after an earlier question, the press meant for the prompt said yes to the one under it"
+    );
+}
+
+#[test]
+fn after_an_earlier_question_one_asked_under_a_prompt_waits_again_once_it_has_the_keyboard() {
+    let (mut session, _kept, _running, asking, (mut asker, surface, role)) =
+        asked_after_another_under_a_prompt();
+    // The prompt is answered, with Enter, and goes: the question under it
+    // has the keyboard for the first time, and the pointer is pressed at once.
+    press(&mut session, key::A);
+    press(&mut session, key::RETURN);
+    session.step();
+    role.destroy();
+    surface.destroy();
+    session.roundtrip(&mut asker);
+    session.step();
+    pressed_on_give(&mut session);
+    assert!(
+        !given(&mut session, asking),
+        "a press in the instant the question first had the keyboard, the prompt over it \
+         answered, said yes"
+    );
 }

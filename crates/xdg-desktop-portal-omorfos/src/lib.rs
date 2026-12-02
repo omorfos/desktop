@@ -939,7 +939,9 @@ fn serve(
         let wait = backend.keep();
         // What is being picked says when it is done only when it is looked at.
         let picking = backend.picking.as_ref().map(|_| PICKING);
-        let wait = [wait, picking].into_iter().flatten().min();
+        let redraw = backend.desk.due();
+        let redraw = redraw.map(|at| at.saturating_duration_since(Instant::now()));
+        let wait = [wait, picking, redraw].into_iter().flatten().min();
         // What was asked of the compositor meanwhile, the next picture
         // above all, is sent before waiting for its answer.
         let _ = backend.desk.connection().flush();
