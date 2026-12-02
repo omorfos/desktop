@@ -98,6 +98,8 @@ launcher,
 launcher > modes,
 switcher,
 dialog.question,
+dialog.password,
+lock > dialog,
 dialog.about,
 dialog.move {
   transition: 180ms ease-out;
@@ -112,6 +114,8 @@ launcher:state(closing),
 launcher > modes:state(closing),
 switcher:state(closing),
 dialog.question:state(closing),
+dialog.password:state(closing),
+lock > dialog:state(closing),
 dialog.about:state(closing),
 dialog.move:state(closing) {
   transition: 120ms ease-in;
@@ -129,6 +133,8 @@ dialog.move:state(closing) {
   launcher > modes,
   switcher,
   dialog.question,
+  dialog.password,
+  lock > dialog,
   dialog.about,
   dialog.move {
     scale: 96%;
@@ -604,43 +610,71 @@ notification > meter {
   border-radius: 4px;
 }
 
-/* What the portals ask: whether an application may see the screen, and
- * what asks for a password. The button that gives is :default. The border
- * is also the ring of the loupe a colour on the screen is picked with. */
-dialog.question {
+/* What the portals and omorfos ask, whether an application may see the
+ * screen or the session is to end, `dialog.question`; the box that asks
+ * for a password, `dialog.password`; and what the lock screen asks, in its
+ * middle, `lock > dialog`: each alike, as is the welcome card's button,
+ * until a theme says otherwise. The button that gives is :default. The
+ * border is also the ring of the loupe a colour on the screen is picked
+ * with. */
+dialog.question,
+dialog.password,
+lock > dialog {
   padding: 20px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   box-shadow: var(--shadow-float);
 }
-dialog.question > detail { color: var(--text-dim); }
-dialog.question > button {
+dialog.question > detail,
+dialog.password > detail { color: var(--text-dim); }
+dialog.question > button,
+dialog.password > button,
+lock > dialog > button,
+dialog.welcome > button {
   height: 36px;
   padding: 0 20px;
   background: var(--surface-dim);
   border-radius: 6px;
 }
-dialog.question > button:hover { background: var(--surface-raised); }
-dialog.question > button:default {
+dialog.question > button:hover,
+dialog.password > button:hover,
+lock > dialog > button:hover,
+dialog.welcome > button:hover { background: var(--surface-raised); }
+dialog.question > button:default,
+dialog.password > button:default,
+lock > dialog > button:default,
+dialog.welcome > button:default {
   background: var(--accent);
   color: var(--on-accent);
 }
 /* The one that goes on, under the pointer, raised from the accent, as the
  * others are from their ground (finding 1 of the review of 1 December). */
-dialog.question > button:default:hover { background: var(--accent-raised); }
+dialog.question > button:default:hover,
+dialog.password > button:default:hover,
+lock > dialog > button:default:hover,
+dialog.welcome > button:default:hover { background: var(--accent-raised); }
 /* A button the pointer's button is held on, which acts as it is let go
  * there (ADR 113), the one that goes on as well, in the ordinary colour
- * on the tint: a notification's and the lock screen's draw it so. */
+ * on the tint: a notification's draws it so. */
 dialog.question > button:active,
-dialog.question > button:default:active {
+dialog.question > button:default:active,
+dialog.password > button:active,
+dialog.password > button:default:active,
+lock > dialog > button:active,
+lock > dialog > button:default:active,
+dialog.welcome > button:active,
+dialog.welcome > button:default:active {
   background: var(--accent-tint);
   color: var(--text);
 }
 /* What the keyboard is on has a ring of the accent, a little way out from
  * it, which shows round a button filled with the accent as well as round
  * one that is not. */
-dialog.question > button:focus {
+dialog.question > button:focus,
+dialog.password > button:focus,
+lock > dialog > button:focus,
+dialog.welcome > button:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -648,24 +682,41 @@ dialog.question > button:focus {
  * and its buttons say so: dim, with nothing picked out, the one that goes
  * on as well (finding 22 of the review of 26 November 2026). */
 dialog.question > button:disabled,
-dialog.question > button:default:disabled {
+dialog.question > button:default:disabled,
+dialog.password > button:disabled,
+dialog.password > button:default:disabled,
+lock > dialog > button:disabled,
+lock > dialog > button:default:disabled,
+dialog.welcome > button:disabled,
+dialog.welcome > button:default:disabled {
   background: var(--surface-dim);
   color: var(--text-dim);
 }
-dialog.question > input {
+dialog.question > input,
+dialog.password > input,
+lock > dialog > input {
   padding: 8px;
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
 }
-dialog.question > input:focus { border-color: var(--accent); }
+dialog.question > input:focus,
+dialog.password > input:focus,
+lock > dialog > input:focus { border-color: var(--accent); }
 /* And what is typed, while it is checked. */
-dialog.question > input:disabled { color: var(--text-dim); }
+dialog.question > input:disabled,
+dialog.password > input:disabled,
+lock > dialog > input:disabled { color: var(--text-dim); }
 /* What is typed, when all of it is chosen, as Ctrl+A chooses it. */
-dialog.question > input::selection {
+dialog.question > input::selection,
+dialog.password > input::selection,
+lock > dialog > input::selection {
   background: var(--accent);
   color: var(--on-accent);
 }
+/* The lock screen, under what it asks and its time, which is written in
+ * its colour and font. */
+lock { background: var(--background); }
 
 /* The switcher on Super+Tab: its box, each window's place in rows, and the
  * title. In rows, the box is in the middle of the screen, each place in it

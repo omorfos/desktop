@@ -214,6 +214,36 @@ pub enum Part {
     /// What is chosen of what is typed where a question asks for a secret:
     /// its colour, and its background behind it, in its field's states.
     QuestionSelection,
+    /// The box that asks for a password, as `omorfos-ask` and the pinentry
+    /// draw it, over the dim of the session: drawn as a question is, the
+    /// compositor drawing its glass and shadow under it.
+    Password,
+    /// What the box that asks for a password says of what it is for.
+    PasswordDetail,
+    /// A button of the box that asks for a password: the one that gives
+    /// is [`State::Active`], and they are as a question's are.
+    PasswordButton,
+    /// Where the password is typed: [`State::Focused`] while it is typed
+    /// into, [`State::Disabled`] while it is checked.
+    PasswordInput,
+    /// What is chosen of the password typed, in its field's states.
+    PasswordSelection,
+    /// The lock screen, which covers every screen: its background.
+    Lock,
+    /// What the lock screen asks, in its middle: its text colour and font
+    /// are of who is to unlock and what is said, its box the disc of one
+    /// with no picture of their own, and its transition how it comes and
+    /// goes, as it is [`State::Closing`].
+    LockDialog,
+    /// A button of the lock screen, as a question's is.
+    LockButton,
+    /// Where the lock screen's password is typed, as the box that asks for
+    /// a password has it.
+    LockInput,
+    /// What is chosen of what is typed on the lock screen.
+    LockSelection,
+    /// The time on the lock screen, written large in its colour and font.
+    LockClock,
     /// The switcher on `Super+Tab`: the box the windows are shown in, in the
     /// middle of the screen, or under them where they stand on a diagonal,
     /// with the title of the one picked.
@@ -341,11 +371,14 @@ pub enum Part {
     /// padding, so that the picture keeps inside it, under the pointer,
     /// with the keyboard on it, in use, and held.
     WelcomeThumbnail,
+    /// A button of the welcome card, as a question's is: the one that
+    /// goes on is [`State::Active`].
+    WelcomeButton,
 }
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 89] = [
+    pub const ALL: [Self; 101] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -401,6 +434,17 @@ impl Part {
         Self::QuestionButton,
         Self::QuestionInput,
         Self::QuestionSelection,
+        Self::Password,
+        Self::PasswordDetail,
+        Self::PasswordButton,
+        Self::PasswordInput,
+        Self::PasswordSelection,
+        Self::Lock,
+        Self::LockDialog,
+        Self::LockButton,
+        Self::LockInput,
+        Self::LockSelection,
+        Self::LockClock,
         Self::Switcher,
         Self::SwitcherItem,
         Self::SwitcherTitle,
@@ -435,11 +479,13 @@ impl Part {
         Self::MovingKey,
         Self::WelcomeHeading,
         Self::WelcomeThumbnail,
+        Self::WelcomeButton,
     ];
 
     /// The name a stylesheet called the part by before ADR 110, kept only
     /// to say what it is called now.
     #[must_use]
+    #[expect(clippy::too_many_lines, reason = "a table, an arm for each part")]
     pub const fn former(self) -> &'static str {
         match self {
             Self::Desktop => "desktop",
@@ -497,6 +543,17 @@ impl Part {
             Self::QuestionButton => "question-button",
             Self::QuestionInput => "question-input",
             Self::QuestionSelection => "question-input-selection",
+            Self::Password => "password",
+            Self::PasswordDetail => "password-detail",
+            Self::PasswordButton => "password-button",
+            Self::PasswordInput => "password-input",
+            Self::PasswordSelection => "password-input-selection",
+            Self::Lock => "lock",
+            Self::LockDialog => "lock-question",
+            Self::LockButton => "lock-button",
+            Self::LockInput => "lock-input",
+            Self::LockSelection => "lock-input-selection",
+            Self::LockClock => "lock-clock",
             Self::Switcher => "switcher",
             Self::SwitcherItem => "switcher-item",
             Self::SwitcherTitle => "switcher-title",
@@ -531,6 +588,7 @@ impl Part {
             Self::MovingKey => "moving-key",
             Self::WelcomeHeading => "welcome-heading",
             Self::WelcomeThumbnail => "welcome-thumbnail",
+            Self::WelcomeButton => "welcome-button",
         }
     }
 
@@ -601,6 +659,13 @@ impl Part {
                 Some(Self::Question)
             }
             Self::QuestionSelection => Some(Self::QuestionInput),
+            Self::PasswordDetail | Self::PasswordButton | Self::PasswordInput => {
+                Some(Self::Password)
+            }
+            Self::PasswordSelection => Some(Self::PasswordInput),
+            Self::LockDialog | Self::LockClock => Some(Self::Lock),
+            Self::LockButton | Self::LockInput => Some(Self::LockDialog),
+            Self::LockSelection => Some(Self::LockInput),
             Self::SwitcherItem | Self::SwitcherWindow | Self::SwitcherBackdrop => {
                 Some(Self::Switcher)
             }
@@ -635,6 +700,8 @@ impl Part {
             | Self::Launcher
             | Self::Notification
             | Self::Question
+            | Self::Password
+            | Self::Lock
             | Self::Switcher
             | Self::OverviewWindow
             | Self::OverviewTitle
@@ -646,7 +713,8 @@ impl Part {
             | Self::About
             | Self::Moving
             | Self::WelcomeHeading
-            | Self::WelcomeThumbnail => None,
+            | Self::WelcomeThumbnail
+            | Self::WelcomeButton => None,
         }
     }
 }
@@ -766,6 +834,9 @@ const MODES: Node = node("modes");
 const BUTTON: Node = node("button");
 const NOTIFICATION: Node = node("notification");
 const QUESTION: Node = classed("dialog", &["question"]);
+const PASSWORD: Node = classed("dialog", &["password"]);
+const LOCK: Node = node("lock");
+const DIALOG: Node = node("dialog");
 const SWITCHER: Node = node("switcher");
 const OVERVIEW: Node = node("overview");
 const ABOUT: Node = classed("dialog", &["about"]);
@@ -789,6 +860,24 @@ const TITLEBAR_BUTTON: [Spelling; 4] = [
         name: ":hover",
     },
 ];
+/// A question's button's states, written on element `at` of its path.
+const fn question_button(at: usize) -> [Spelling; 5] {
+    [
+        own(State::Active, at, ":default"),
+        own(State::Hovered, at, ":hover"),
+        own(State::Focused, at, ":focus"),
+        own(State::Pressed, at, ":active"),
+        own(State::Disabled, at, ":disabled"),
+    ]
+}
+/// The states of a field a secret is typed in, and of what is chosen in
+/// it, written on element `at` of its path.
+const fn secret(at: usize) -> [Spelling; 2] {
+    [
+        own(State::Focused, at, ":focus"),
+        own(State::Disabled, at, ":disabled"),
+    ]
+}
 /// A day's states in the calendar.
 const DAY: [Spelling; 3] = [
     own(State::Hovered, 2, ":hover"),
@@ -866,6 +955,17 @@ impl Part {
             Self::QuestionButton => &const { [QUESTION, BUTTON] },
             Self::QuestionInput => &const { [QUESTION, node("input")] },
             Self::QuestionSelection => &const { [QUESTION, selection("input")] },
+            Self::Password => &const { [PASSWORD] },
+            Self::PasswordDetail => &const { [PASSWORD, node("detail")] },
+            Self::PasswordButton => &const { [PASSWORD, BUTTON] },
+            Self::PasswordInput => &const { [PASSWORD, node("input")] },
+            Self::PasswordSelection => &const { [PASSWORD, selection("input")] },
+            Self::Lock => &const { [LOCK] },
+            Self::LockDialog => &const { [LOCK, DIALOG] },
+            Self::LockButton => &const { [LOCK, DIALOG, BUTTON] },
+            Self::LockInput => &const { [LOCK, DIALOG, node("input")] },
+            Self::LockSelection => &const { [LOCK, DIALOG, selection("input")] },
+            Self::LockClock => &const { [LOCK, node("clock")] },
             Self::Switcher => &const { [SWITCHER] },
             Self::SwitcherItem => &const { [SWITCHER, ITEM] },
             Self::SwitcherTitle => &const { [SWITCHER, ITEM, node("title")] },
@@ -902,6 +1002,7 @@ impl Part {
             Self::MovingKey => &const { [MOVING, node("kbd")] },
             Self::WelcomeHeading => &const { [WELCOME, node("heading")] },
             Self::WelcomeThumbnail => &const { [WELCOME, node("thumbnail")] },
+            Self::WelcomeButton => &const { [WELCOME, BUTTON] },
         }
     }
 
@@ -930,6 +1031,7 @@ impl Part {
             | Self::Launcher
             | Self::LauncherBackdrop
             | Self::Question
+            | Self::Password
             | Self::Switcher
             | Self::About
             | Self::Moving => &const { [CLOSING] },
@@ -978,8 +1080,11 @@ impl Part {
                 }
             }
             // A surface of its own over the launcher, which comes and goes
-            // as it is shown (ADR 123).
-            Self::LauncherModes => &const { [own(State::Closing, 1, ":state(closing)")] },
+            // as it is shown (ADR 123); and what the lock screen asks, which
+            // comes and goes in the lock, which stays.
+            Self::LauncherModes | Self::LockDialog => {
+                &const { [own(State::Closing, 1, ":state(closing)")] }
+            }
             Self::Offer | Self::PopoverItem | Self::OverviewAdd => {
                 &const { [own(State::Hovered, 1, ":hover")] }
             }
@@ -1018,27 +1123,17 @@ impl Part {
                     ]
                 }
             }
-            Self::QuestionButton => {
-                &const {
-                    [
-                        own(State::Active, 1, ":default"),
-                        own(State::Hovered, 1, ":hover"),
-                        own(State::Focused, 1, ":focus"),
-                        own(State::Pressed, 1, ":active"),
-                        own(State::Disabled, 1, ":disabled"),
-                    ]
-                }
+            Self::QuestionButton | Self::PasswordButton | Self::WelcomeButton => {
+                &const { question_button(1) }
             }
+            Self::LockButton => &const { question_button(2) },
             // What is chosen in a field is in the field's states, written
             // before it, as `input:focus::selection`.
-            Self::QuestionInput | Self::QuestionSelection => {
-                &const {
-                    [
-                        own(State::Focused, 1, ":focus"),
-                        own(State::Disabled, 1, ":disabled"),
-                    ]
-                }
-            }
+            Self::QuestionInput
+            | Self::QuestionSelection
+            | Self::PasswordInput
+            | Self::PasswordSelection => &const { secret(1) },
+            Self::LockInput | Self::LockSelection => &const { secret(2) },
             Self::SwitcherItem
             | Self::SwitcherTitle
             | Self::SwitcherWindow
@@ -1089,6 +1184,9 @@ impl Part {
             | Self::LauncherLegendCount
             | Self::LauncherInputKey
             | Self::QuestionDetail
+            | Self::PasswordDetail
+            | Self::Lock
+            | Self::LockClock
             | Self::SwitcherBackdrop
             | Self::OverviewTitle
             | Self::OverviewBackdrop
@@ -1763,103 +1861,115 @@ mod tests {
         assert_eq!(contrary.fit(100), 300);
     }
 
+    /// What each part was called before ADR 110, in the order of the parts.
+    const FORMER: [&str; 101] = [
+        "desktop",
+        "window",
+        "tile-line",
+        "offer",
+        "titlebar",
+        "tab",
+        "windowcontrols",
+        "button-close",
+        "button-maximize",
+        "button-minimize",
+        "menu",
+        "menu-item",
+        "menu-separator",
+        "menu-sign",
+        "menu-keys",
+        "notice",
+        "notice-heading",
+        "capture",
+        "capture-border",
+        "tooltip",
+        "panel",
+        "workspace",
+        "task",
+        "clock",
+        "popover",
+        "popover-item",
+        "popover-day",
+        "popover-day-outside",
+        "launcher",
+        "launcher-input",
+        "launcher-input-selection",
+        "launcher-input-key",
+        "launcher-item",
+        "launcher-description",
+        "launcher-item-key",
+        "launcher-tile",
+        "launcher-top",
+        "launcher-heading",
+        "launcher-modes",
+        "launcher-mode",
+        "launcher-mode-key",
+        "launcher-legend",
+        "launcher-legend-key",
+        "launcher-legend-separator",
+        "launcher-legend-count",
+        "launcher-backdrop",
+        "notification",
+        "notification-title",
+        "notification-body",
+        "notification-level",
+        "question",
+        "question-detail",
+        "question-button",
+        "question-input",
+        "question-input-selection",
+        "password",
+        "password-detail",
+        "password-button",
+        "password-input",
+        "password-input-selection",
+        "lock",
+        "lock-question",
+        "lock-button",
+        "lock-input",
+        "lock-input-selection",
+        "lock-clock",
+        "switcher",
+        "switcher-item",
+        "switcher-title",
+        "switcher-window",
+        "switcher-backdrop",
+        "overview-window",
+        "overview-title",
+        "overview-workspace",
+        "overview-add",
+        "overview-close",
+        "overview-backdrop",
+        "picker",
+        "sealed",
+        "about",
+        "about-heading",
+        "about-section",
+        "about-detail",
+        "about-button",
+        "about-close",
+        "about-legend",
+        "about-legend-key",
+        "about-list",
+        "about-shade",
+        "about-scrollbar",
+        "about-item",
+        "about-value",
+        "about-version",
+        "about-box",
+        "about-key",
+        "moving",
+        "moving-detail",
+        "moving-key",
+        "welcome-heading",
+        "welcome-thumbnail",
+        "welcome-button",
+    ];
+
     #[test]
     fn parts_had_the_names_a_stylesheet_called_them_by_before_the_tree() {
         let parts: Vec<&str> = Part::ALL.iter().map(|part| part.former()).collect();
-        assert_eq!(
-            parts,
-            [
-                "desktop",
-                "window",
-                "tile-line",
-                "offer",
-                "titlebar",
-                "tab",
-                "windowcontrols",
-                "button-close",
-                "button-maximize",
-                "button-minimize",
-                "menu",
-                "menu-item",
-                "menu-separator",
-                "menu-sign",
-                "menu-keys",
-                "notice",
-                "notice-heading",
-                "capture",
-                "capture-border",
-                "tooltip",
-                "panel",
-                "workspace",
-                "task",
-                "clock",
-                "popover",
-                "popover-item",
-                "popover-day",
-                "popover-day-outside",
-                "launcher",
-                "launcher-input",
-                "launcher-input-selection",
-                "launcher-input-key",
-                "launcher-item",
-                "launcher-description",
-                "launcher-item-key",
-                "launcher-tile",
-                "launcher-top",
-                "launcher-heading",
-                "launcher-modes",
-                "launcher-mode",
-                "launcher-mode-key",
-                "launcher-legend",
-                "launcher-legend-key",
-                "launcher-legend-separator",
-                "launcher-legend-count",
-                "launcher-backdrop",
-                "notification",
-                "notification-title",
-                "notification-body",
-                "notification-level",
-                "question",
-                "question-detail",
-                "question-button",
-                "question-input",
-                "question-input-selection",
-                "switcher",
-                "switcher-item",
-                "switcher-title",
-                "switcher-window",
-                "switcher-backdrop",
-                "overview-window",
-                "overview-title",
-                "overview-workspace",
-                "overview-add",
-                "overview-close",
-                "overview-backdrop",
-                "picker",
-                "sealed",
-                "about",
-                "about-heading",
-                "about-section",
-                "about-detail",
-                "about-button",
-                "about-close",
-                "about-legend",
-                "about-legend-key",
-                "about-list",
-                "about-shade",
-                "about-scrollbar",
-                "about-item",
-                "about-value",
-                "about-version",
-                "about-box",
-                "about-key",
-                "moving",
-                "moving-detail",
-                "moving-key",
-                "welcome-heading",
-                "welcome-thumbnail"
-            ]
-        );
+        assert_eq!(parts, FORMER);
     }
 
     #[test]
@@ -1886,7 +1996,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 89] = [
+    const PATHS: [(Part, &str); 101] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1960,6 +2070,20 @@ mod tests {
             Part::QuestionSelection,
             "dialog.question > input::selection",
         ),
+        (Part::Password, "dialog.password"),
+        (Part::PasswordDetail, "dialog.password > detail"),
+        (Part::PasswordButton, "dialog.password > button"),
+        (Part::PasswordInput, "dialog.password > input"),
+        (
+            Part::PasswordSelection,
+            "dialog.password > input::selection",
+        ),
+        (Part::Lock, "lock"),
+        (Part::LockDialog, "lock > dialog"),
+        (Part::LockButton, "lock > dialog > button"),
+        (Part::LockInput, "lock > dialog > input"),
+        (Part::LockSelection, "lock > dialog > input::selection"),
+        (Part::LockClock, "lock > clock"),
         (Part::Switcher, "switcher"),
         (Part::SwitcherItem, "switcher > item"),
         (Part::SwitcherTitle, "switcher > item > title"),
@@ -1994,6 +2118,7 @@ mod tests {
         (Part::MovingKey, "dialog.move > kbd"),
         (Part::WelcomeHeading, "dialog.welcome > heading"),
         (Part::WelcomeThumbnail, "dialog.welcome > thumbnail"),
+        (Part::WelcomeButton, "dialog.welcome > button"),
     ];
 
     #[test]
@@ -2072,6 +2197,22 @@ mod tests {
         assert_eq!(node("menu").classes, [] as [&str; 0]);
         assert_eq!(backdrop("launcher").pseudo, Some("backdrop"));
         assert_eq!(selection("input").pseudo, Some("selection"));
+        // A question's button's states and a secret field's, on whichever
+        // element of a path the button or the field is.
+        let names = |spellings: &[Spelling]| -> Vec<(usize, &str)> {
+            spellings.iter().map(|one| (one.node, one.name)).collect()
+        };
+        assert_eq!(
+            names(&question_button(2)),
+            [
+                (2, ":default"),
+                (2, ":hover"),
+                (2, ":focus"),
+                (2, ":active"),
+                (2, ":disabled")
+            ]
+        );
+        assert_eq!(names(&secret(1)), [(1, ":focus"), (1, ":disabled")]);
         let spelled = own(State::Hovered, 2, ":hover");
         assert_eq!(
             (spelled.slot, spelled.node, spelled.name),

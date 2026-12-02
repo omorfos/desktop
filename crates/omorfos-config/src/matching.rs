@@ -467,15 +467,18 @@ mod tests {
                 Part::ButtonMinimize,
                 Part::LauncherMode,
                 Part::QuestionButton,
+                Part::PasswordButton,
+                Part::LockButton,
                 Part::OverviewAdd,
                 Part::OverviewClose,
                 Part::AboutButton,
                 Part::AboutClose,
+                Part::WelcomeButton,
             ]
         );
         // Every element but what is behind them over the screen, and what
         // is chosen in them.
-        assert_eq!(parts("*").len(), Part::ALL.len() - 5);
+        assert_eq!(parts("*").len(), Part::ALL.len() - 7);
         assert_eq!(
             parts("*::backdrop"),
             [
@@ -486,9 +489,35 @@ mod tests {
         );
         assert_eq!(
             parts("*::selection"),
-            [Part::LauncherSelection, Part::QuestionSelection]
+            [
+                Part::LauncherSelection,
+                Part::QuestionSelection,
+                Part::PasswordSelection,
+                Part::LockSelection
+            ]
         );
-        assert_eq!(parts("input"), [Part::LauncherInput, Part::QuestionInput]);
+        assert_eq!(
+            parts("input"),
+            [
+                Part::LauncherInput,
+                Part::QuestionInput,
+                Part::PasswordInput,
+                Part::LockInput
+            ]
+        );
+        // Each program's dialog is a `dialog`, the lock screen's of no
+        // class, in what covers the screen.
+        assert_eq!(parts("lock > dialog > button"), [Part::LockButton]);
+        assert_eq!(
+            parts("dialog > button:default"),
+            [
+                Part::QuestionButton,
+                Part::PasswordButton,
+                Part::LockButton,
+                Part::WelcomeButton
+            ]
+        );
+        assert_eq!(parts("clock"), [Part::Clock, Part::LockClock]);
     }
 
     #[test]

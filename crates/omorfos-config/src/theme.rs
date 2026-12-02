@@ -1648,6 +1648,70 @@ mod tests {
     }
 
     #[test]
+    fn a_box_that_asks_looks_the_same_whichever_program_draws_it_until_a_theme_says_otherwise() {
+        // The portals' and omorfos's questions, the box that asks for a
+        // password, the lock screen and the welcome card (ADR 110).
+        let alike = [
+            vec![Part::Question, Part::Password, Part::LockDialog],
+            vec![Part::QuestionDetail, Part::PasswordDetail],
+            vec![
+                Part::QuestionButton,
+                Part::PasswordButton,
+                Part::LockButton,
+                Part::WelcomeButton,
+            ],
+            vec![Part::QuestionInput, Part::PasswordInput, Part::LockInput],
+            vec![
+                Part::QuestionSelection,
+                Part::PasswordSelection,
+                Part::LockSelection,
+            ],
+        ];
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let theme = Theme::built_in(scheme, Accent::default());
+            let look = |part, states| (theme.style(part, states), theme.font(part, states));
+            for parts in &alike {
+                for states in States::every() {
+                    for part in parts {
+                        let (one, first) = (look(*part, states), look(parts[0], states));
+                        assert_eq!(one, first, "{scheme:?} {part:?} {states:?}");
+                    }
+                }
+            }
+            // The lock's time is written as the bar's is.
+            let time = |part| {
+                (
+                    theme.style(part, States::NONE).color,
+                    theme.font(part, States::NONE),
+                )
+            };
+            assert_eq!(time(Part::LockClock), time(Part::Clock), "{scheme:?}");
+        }
+        // A rule for one reaches it alone.
+        let theme = Theme::parse("dialog.password > button { background: #f00 }").unwrap();
+        assert_eq!(
+            theme.style(Part::PasswordButton, States::NONE).background,
+            RED
+        );
+        for part in [Part::QuestionButton, Part::LockButton, Part::WelcomeButton] {
+            assert_ne!(theme.style(part, States::NONE).background, RED, "{part:?}");
+        }
+        let theme = Theme::parse("lock > dialog { color: #f00 }").unwrap();
+        assert_eq!(
+            theme.style(Part::LockInput, States::NONE).color,
+            RED,
+            "inherited"
+        );
+        assert_ne!(theme.style(Part::Question, States::NONE).color, RED);
+        // The lock's ground is the desktop's.
+        let theme = Theme::default();
+        assert_eq!(
+            theme.style(Part::Lock, States::NONE).background,
+            theme.style(Part::Desktop, States::NONE).background
+        );
+    }
+
+    #[test]
     fn a_colour_is_inherited_as_it_was_given_not_as_faded_with_what_it_is_in() {
         // Opacity is not inherited, as in CSS: what is in a faint part is
         // faded by its own.
@@ -2029,6 +2093,8 @@ mod tests {
             Part::Notification,
             Part::Switcher,
             Part::Question,
+            Part::Password,
+            Part::LockDialog,
             Part::About,
             Part::Moving,
             // A surface of its own over the launcher (ADR 123).
@@ -2332,6 +2398,7 @@ mod tests {
     }
 
     /// What each part writes, and what it is in.
+    #[expect(clippy::too_many_lines, reason = "a table, an arm for each part")]
     const fn written_in(part: Part) -> Written {
         match part {
             Part::Desktop
@@ -2357,6 +2424,7 @@ mod tests {
             | Part::OverviewBackdrop
             | Part::Picker
             | Part::Sealed
+            | Part::Lock
             | Part::Switcher => Written::Nothing(None),
             Part::AboutList
             | Part::WelcomeThumbnail
@@ -2377,6 +2445,7 @@ mod tests {
             | Part::Launcher
             | Part::Notification
             | Part::Question
+            | Part::Password
             | Part::About
             | Part::Moving
             | Part::Offer
@@ -2411,6 +2480,16 @@ mod tests {
                 Written::In(Some(Part::LauncherInput))
             }
             Part::QuestionSelection => Written::In(Some(Part::QuestionInput)),
+            Part::PasswordDetail | Part::PasswordButton | Part::PasswordInput => {
+                Written::In(Some(Part::Password))
+            }
+            Part::PasswordSelection => Written::In(Some(Part::PasswordInput)),
+            // What the lock screen asks is written on the lock's ground, its
+            // box only round one with no picture of their own.
+            Part::LockDialog | Part::LockButton | Part::LockInput | Part::LockClock => {
+                Written::In(Some(Part::Lock))
+            }
+            Part::LockSelection => Written::In(Some(Part::LockInput)),
             Part::NotificationTitle | Part::NotificationBody => {
                 Written::In(Some(Part::Notification))
             }
@@ -2425,7 +2504,9 @@ mod tests {
             | Part::AboutKey
             | Part::AboutValue
             | Part::AboutVersion
-            | Part::AboutLegend => Written::In(Some(Part::About)),
+            | Part::AboutLegend
+            // The welcome card is drawn as "About" is (ADR 126).
+            | Part::WelcomeButton => Written::In(Some(Part::About)),
             Part::AboutLegendKey => Written::In(Some(Part::AboutLegend)),
             // Its cross, seen on its bead.
             Part::AboutClose => Written::Mark(Some(Part::About)),

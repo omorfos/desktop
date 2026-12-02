@@ -463,6 +463,21 @@ theme.css dialog.move
 theme.css dialog.move :state(closing)
 theme.css dialog.move > detail
 theme.css dialog.move > kbd
+theme.css dialog.password
+theme.css dialog.password :state(closing)
+theme.css dialog.password > button
+theme.css dialog.password > button :active
+theme.css dialog.password > button :default
+theme.css dialog.password > button :disabled
+theme.css dialog.password > button :focus
+theme.css dialog.password > button :hover
+theme.css dialog.password > detail
+theme.css dialog.password > input
+theme.css dialog.password > input :disabled
+theme.css dialog.password > input :focus
+theme.css dialog.password > input::selection
+theme.css dialog.password > input::selection :disabled
+theme.css dialog.password > input::selection :focus
 theme.css dialog.question
 theme.css dialog.question :state(closing)
 theme.css dialog.question > button
@@ -478,6 +493,12 @@ theme.css dialog.question > input :focus
 theme.css dialog.question > input::selection
 theme.css dialog.question > input::selection :disabled
 theme.css dialog.question > input::selection :focus
+theme.css dialog.welcome > button
+theme.css dialog.welcome > button :active
+theme.css dialog.welcome > button :default
+theme.css dialog.welcome > button :disabled
+theme.css dialog.welcome > button :focus
+theme.css dialog.welcome > button :hover
 theme.css dialog.welcome > heading
 theme.css dialog.welcome > thumbnail
 theme.css dialog.welcome > thumbnail :active
@@ -517,6 +538,22 @@ theme.css launcher > modes > button > kbd button:focus
 theme.css launcher > modes > button > kbd button:hover
 theme.css launcher::backdrop
 theme.css launcher::backdrop :state(closing)
+theme.css lock
+theme.css lock > clock
+theme.css lock > dialog
+theme.css lock > dialog :state(closing)
+theme.css lock > dialog > button
+theme.css lock > dialog > button :active
+theme.css lock > dialog > button :default
+theme.css lock > dialog > button :disabled
+theme.css lock > dialog > button :focus
+theme.css lock > dialog > button :hover
+theme.css lock > dialog > input
+theme.css lock > dialog > input :disabled
+theme.css lock > dialog > input :focus
+theme.css lock > dialog > input::selection
+theme.css lock > dialog > input::selection :disabled
+theme.css lock > dialog > input::selection :focus
 theme.css menu
 theme.css menu :state(closing)
 theme.css menu > item
