@@ -973,3 +973,35 @@ fn shift_held_at_the_lock_screen_is_not_let_go_of_for_a_prompt_withdrawn_under_i
         "Shift, held at the lock screen, was let go of for it, and the letter came without it"
     );
 }
+
+#[test]
+fn shift_held_in_a_prompt_as_the_session_locks_over_it_is_not_let_go_of_at_the_lock_screen() {
+    let (mut session, _app) = busy();
+    let _asking = ask(&mut session, Roles::ASK);
+    // Shift goes down in the prompt, and is still held as the session
+    // locks over it: the keys are the lock screen's from then on.
+    key_going(&mut session, key::SHIFT, true);
+    session.step();
+    let (mut locker, _lock, _surface) = crate::lock::lock(&mut session);
+    session.advance(Duration::from_secs(5));
+    let due = session.compositor().deadline();
+    assert!(
+        due.is_none_or(|due| due > session.now),
+        "nothing is due in the past while the lock screen has the keyboard: {due:?}"
+    );
+    session.roundtrip(&mut locker);
+    locker.take_events();
+    locker.state.chords.clear();
+    key_going(&mut session, key::A, true);
+    key_going(&mut session, key::A, false);
+    session.roundtrip(&mut locker);
+    let capital = locker
+        .state
+        .chords
+        .iter()
+        .any(|(code, pressed, held)| *code == A && *pressed && held & 1 != 0);
+    assert!(
+        capital,
+        "Shift, held as the session locked, was let go of, and the letter came without it"
+    );
+}

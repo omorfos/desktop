@@ -72,23 +72,44 @@ enum Answer {
     At(Duration),
 }
 
+/// What has the keyboard to itself while a secret is typed into it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Guard {
+    /// A prompt that asks for a secret, by its surface.
+    Prompt(WlSurface),
+    /// The lock screen, whichever locker shows it and whichever of its
+    /// surfaces has the keyboard: it goes when the session is unlocked.
+    Lock,
+}
+
 /// What becomes of the keyboard as a prompt that asks for a secret goes
-/// (#180, finding 26). A prompt goes when the user answers it, and also
+/// (#180, finding 26), or the lock screen (#307). A prompt goes when the user answers it, and also
 /// when what asked gives up, as polkit does when the program that asked
 /// ends its request: then whoever is typing goes on typing the secret, and
 /// Enter, into whatever would have the keyboard next. So a prompt that
 /// goes unanswered leaves the keyboard to nothing until every key is up and
 /// [`HELD_BACK`] has gone by with none pressed, or until the pointer is
 /// pressed, where the user means to type next; what is typed meanwhile
-/// reaches nothing.
+/// reaches nothing. The lock screen likewise, however it goes: a finger
+/// or a security key says yes as readily as the password does, and
+/// whoever was typing the password goes on typing it, into a prompt under
+/// the lock as readily as into a window; and the compositor cannot see the
+/// lock screen's field, so it never takes the lock as answered, Enter
+/// there or not.
 #[derive(Debug, Default)]
 pub(crate) struct Withholding {
-    /// The prompt that was up as the keyboard was last given out, if one
-    /// was.
-    prompt: Option<WlSurface>,
+    /// The prompt that was up as the keyboard was last given out, or the
+    /// lock screen, if either was.
+    prompt: Option<Guard>,
     /// Whether the last thing done to it was an answer, Enter or Escape
     /// or a press of the pointer, and when.
     answered: Answer,
+    /// Whether it is held back from a prompt that asks for a secret too,
+    /// not only until every key is up: the lock screen went, and what is
+    /// typed may be the rest of the password, which is not
+    /// the prompt's either, whether it was up under the lock or is put up
+    /// meanwhile. Only ever set while it is held back.
+    from_prompt: bool,
     /// While the keyboard is held back: when a key last went down or up,
     /// or the prompt went, by the compositor's clock.
     since: Option<Duration>,
@@ -104,36 +125,57 @@ pub(crate) struct Withholding {
 }
 
 impl Withholding {
-    /// Takes in that `prompt` is up, or none is, at `now`, the compositor's
-    /// turn, with a key `down` or not: one that has gone unanswered holds
-    /// the keyboard back, and one answered with a key still down, as the
+    /// Takes in that `prompt` is up, a prompt or the lock screen, or neither
+    /// is, at `now`, the compositor's
+    /// turn, with a key `down` or not: one that has gone unanswered, as the
+    /// lock screen always goes, holds the keyboard back, and one answered with a key still down, as the
     /// last of a secret rolled into Enter, holds it back until every key
     /// is up, so that whatever has the keyboard next is not told the key
     /// is held. An answer given since the last turn was given now, the
     /// clock being that of the last turn until this one, which may have
     /// been long before; and it counts for [`ANSWER_LASTS`] only, and for
     /// the prompt it was given to.
-    pub(crate) fn seen(&mut self, prompt: Option<&WlSurface>, down: bool, now: Duration) {
+    pub(crate) fn seen(&mut self, prompt: Option<&Guard>, down: bool, now: Duration) {
         if let Answer::Just = self.answered {
             self.answered = Answer::At(now);
         }
         let answered = matches!(self.answered, Answer::At(at) if now <= at + ANSWER_LASTS);
         let changed = self.prompt.as_ref() != prompt;
-        if changed && self.prompt.is_some() && (!answered || down) {
+        // Nothing is typed into the lock screen as an answer, so it goes
+        // unanswered, and the keyboard is held back however it was
+        // unlocked.
+        let unlocked = changed && self.prompt == Some(Guard::Lock);
+        // One that only waited, the keyboard held back from it for the lock
+        // screen having gone, was given nothing, and its going holds back
+        // nothing longer.
+        if changed && self.prompt.is_some() && (!answered || down) && !self.from_prompt {
             self.since = Some(now);
             self.lasts = if answered { Duration::ZERO } else { HELD_BACK };
+        }
+        if unlocked {
+            self.from_prompt = true;
         }
         // A prompt put up anew, or another in its place, has the keyboard,
         // and what became of the last no longer counts; but one in place of
         // another not before every key typed into that one is up, as it
-        // would be told they are held, and of their going up.
+        // would be told they are held, and of their going up; and none, up
+        // under the lock or put up after, while the keyboard is held back
+        // for the lock screen having gone, but the lock screen itself, come
+        // again.
         if changed && prompt.is_some() {
             self.answered = Answer::None;
-            if down && self.prompt.is_some() {
-                self.since = Some(now);
-                self.lasts = Duration::ZERO;
-            } else {
-                self.release();
+            let waits = self.from_prompt && prompt != Some(&Guard::Lock);
+            if !waits {
+                self.from_prompt = false;
+                // Keys down that were typed elsewhere, as into a prompt
+                // just gone or at the lock screen, or that the keyboard is
+                // held back for, are not the new one's to be told of.
+                if down && (self.prompt.is_some() || self.since.is_some()) {
+                    self.since = Some(now);
+                    self.lasts = Duration::ZERO;
+                } else {
+                    self.release();
+                }
             }
         }
         self.prompt = prompt.cloned();
@@ -149,10 +191,11 @@ impl Withholding {
         self.since.is_some()
     }
 
-    /// Whether it is held back only until every key is up, and then from a
-    /// prompt that asks for a secret too: the keys down are another's.
+    /// Whether it is held back from a prompt that asks for a secret too:
+    /// until every key is up, the keys down being another's, or for as
+    /// long as from everything else, the lock screen having gone.
     pub(crate) const fn holding_everything(&self) -> bool {
-        self.since.is_some() && self.lasts.is_zero()
+        self.since.is_some() && (self.lasts.is_zero() || self.from_prompt)
     }
 
     /// Holds the keyboard back from the compositor's next turn: as a key
@@ -188,6 +231,7 @@ impl Withholding {
     pub(crate) const fn release(&mut self) {
         self.since = None;
         self.stirred = false;
+        self.from_prompt = false;
     }
 
     /// Takes in the compositor's turn at `now`: held back from now, if it

@@ -554,3 +554,38 @@ fn started_again_under_a_relay_a_late_turn_in_which_it_is_first_shown_does_not_e
          key={key} entered={entered}"
     );
 }
+
+#[test]
+fn started_again_locked_a_finger_that_unlocks_mid_password_holds_the_keys() {
+    let told = Told {
+        again: true,
+        locked: true,
+        ..Told::default()
+    };
+    // No locker is started for it: the test's own takes the lock, which
+    // one started would race it for.
+    let mut session = Session::with_config(&[("config.yaml", "locker: null\n")]);
+    let (_holder, _path) = hold(&mut session, &told);
+    assert!(session.compositor().is_locked());
+    let mut app = session.connect_plain();
+    session.step();
+    // The locker takes the lock nobody held.
+    let (mut locker, lock, _surface) = crate::lock::lock(&mut session);
+    session.open(&mut app, "app", (200, 100), RED);
+    session.advance(Duration::from_secs(2));
+    tap_a(&mut session);
+    session.step();
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    tap_a(&mut session);
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert!(
+        !key && !entered,
+        "TYPED: handed back at once after a restart"
+    );
+    session.advance(Duration::from_millis(500));
+    assert!(
+        keyed(&mut session, &mut app).1,
+        "handed back half a second on"
+    );
+}

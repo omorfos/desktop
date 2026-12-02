@@ -203,3 +203,59 @@ Kept here so that they are looked at again when any of this is reviewed.
 - `locker` still names the locker. Until `omorfos-lock` has been used for
   a while, it is not the default; `locker: [omorfos-lock]` chooses it.
 - The on-screen keyboard (stage 7) is to be usable on the lock screen.
+
+## Addendum, 2 December 2026: after any unlock, the keyboard is held back
+
+A finger or a security key says yes as readily while the password is
+being typed as at any other time (#307). The session unlocked so, the
+rest of the password and Enter went to the window that had had the
+keyboard before the lock: the compositor held the keyboard back after a
+prompt that asks for a secret went (ADR 48), and not after the lock
+screen.
+
+**After any unlock the keyboard is held back, as after a prompt
+withdrawn**, by the same rules (ADR 48, addenda of 2 December 2026):
+from everything until every key is up and half a second has gone by
+with none pressed, or until the pointer is pressed; keys let go of
+meanwhile reach nothing, and keys down five seconds are let go of, to
+nothing. So it is whether the session was unlocked by a finger, a key,
+or the password and Enter: the lock screen is never taken as answered. The
+hold, and the five seconds, count from the unlock, whatever was left of
+a hold from before the lock: a key down in a prompt as the session
+locked over it is the lock screen's from then on.
+
+Decided by the maintainer on 3 December 2026, after the work first
+handed the keyboard back at once on an unlock that came just after
+Enter, as a prompt answered does. The compositor cannot see the lock
+screen's field, and every way tried of guessing from the keys whether
+Enter was the user's answer let some of a password through, as
+security audits of each showed: Enter pressed with nothing typed, as
+one pressed only to wake the screen; a character typed long before,
+the field emptied meanwhile as `omorfos-lock` does after thirty seconds
+alone; a character typed at a locker that died, the next starting
+empty; and a field emptied by Backspace, on another screen, or while
+the machine slept. Holding the keyboard back after every unlock needs
+no guess, and costs half a second.
+
+The compositor knows nothing of how the locker was satisfied, only that
+it unlocked, so this holds for whatever `locker` names, `swaylock` as
+much as `omorfos-lock`, and nothing is added to any protocol. A prompt
+that asks for a secret, up under the lock, is held back from as well,
+by the same rule, and has the keyboard after: the rest of the password
+is not its secret either, and given to a passphrase's prompt it would go
+to `gpg-agent` and to whichever program asked. So is one put up while
+the keyboard is held back, or in place of one withdrawn meanwhile: only
+the lock screen, come again, ends the wait early, its own unlock holding
+the keyboard back anew. One that only waited, given nothing, holds the
+keyboard back no longer as it goes, so prompts coming and going do not
+keep it from everything, nor keep a key lying down from being let go of
+in five seconds. A prompt put up after a prompt withdrawn still has the
+keyboard at once (ADR 48), unless a key typed elsewhere is still down,
+when it waits until every key is up.
+
+What it costs: half a second after every unlock before the first key
+reaches the window, or a click; and typing begun within half a second
+of the unlock goes nowhere, all of it, until there is a pause of half a
+second or a click, as a security audit measured (ten keys, one every
+fifth of a second from a tenth of a second after, none reached the
+window).

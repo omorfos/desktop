@@ -662,7 +662,9 @@ impl Compositor {
     /// nothing sees it, no binding and no program. A key let go is handed
     /// on, to nothing, so that the keyboard forgets it was held: one that
     /// went down in the prompt would otherwise be said to be held to
-    /// whatever has the keyboard next. Switching virtual terminal is still
+    /// whatever has the keyboard next, and so is what it was taken as, an
+    /// arrow handed on as Home or End, its Home or End too, or the keyboard
+    /// would say that is held. Switching virtual terminal is still
     /// done, as behind a lock, as it leads to a login prompt and not into
     /// the session.
     fn withheld_key(&mut self, code: Keycode, pressed: bool, time: u32) {
@@ -679,13 +681,20 @@ impl Compositor {
         let serial = SERIAL_COUNTER.next_serial();
         keyboard.input(self, code, state, serial, time, |compositor, _, key| {
             if !pressed {
-                return FilterResult::Forward;
+                return if compositor.forget_taken(code) {
+                    FilterResult::Intercept(())
+                } else {
+                    FilterResult::Forward
+                };
             }
             if let Some(terminal) = virtual_terminal(key.modified_sym()) {
                 compositor.terminal_wanted = Some(terminal);
             }
             FilterResult::Intercept(())
         });
+        if let Some((handed, pressed)) = self.taken.handing.take() {
+            self.hand_on(handed, pressed, serial, time);
+        }
     }
 
     fn key(&mut self, code: Keycode, pressed: bool, time: u32) {
@@ -869,21 +878,29 @@ impl Compositor {
     /// swallowed is swallowed too.
     fn let_go(&mut self, code: Keycode, held: &ModifiersState) -> FilterResult<Option<Action>> {
         self.switcher_let_go(held);
+        if self.forget_taken(code) {
+            FilterResult::Intercept(None)
+        } else {
+            FilterResult::Forward
+        }
+    }
+
+    /// Forgets `code`, let go of, as taken: an arrow that went to the
+    /// program as Home or End is to be let go of so, and a key whose press
+    /// was swallowed is no longer waited on. Whether it was taken, its
+    /// going up then the compositor's too.
+    fn forget_taken(&mut self, code: Keycode) -> bool {
         let handed = self.taken.arrows.iter().position(|(held, _)| *held == code);
         if let Some(index) = handed {
             let (_, handed) = self.taken.arrows.remove(index);
             self.taken.handing = Some((handed, false));
-            return FilterResult::Intercept(None);
+            return true;
         }
         let before = self.taken.suppressed.len();
         self.taken
             .suppressed
             .retain(|suppressed| *suppressed != code);
-        if self.taken.suppressed.len() < before {
-            FilterResult::Intercept(None)
-        } else {
-            FilterResult::Forward
-        }
+        self.taken.suppressed.len() < before
     }
 
     /// Hands the program with the keyboard an arrow pressed or let go of

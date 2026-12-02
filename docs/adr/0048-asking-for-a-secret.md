@@ -212,7 +212,9 @@ keyboard for good.
   of the first's secret still down, was given the keyboard at once, told
   that key was held and then of its going up. Now the keyboard is held
   back from everything, the new prompt too, until every key is up; then
-  the new prompt has it, told of no key.
+  the new prompt has it, told of no key. So it is for a prompt put up a turn
+  or more later, while the keyboard is still held back with such a key
+  down (#307, amended 2 December 2026).
 - **A press of the pointer during the hold, with a key still down,**
   handed the keyboard back with that key said to be held. A press ends
   the half second only; with a key down, the keyboard is held back until

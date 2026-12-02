@@ -142,7 +142,7 @@ use crate::restarts::Restarts;
 use crate::reveal::{Placing, Reveal};
 use crate::roles::{Refused, Roles};
 use crate::scaling::{self, Boxed, Stretch};
-use crate::sealed::Seal;
+use crate::sealed::{Guard, Seal};
 use crate::sent::Way;
 use crate::shadows::{Shades, Shadowing};
 use crate::standing::Interim;
@@ -1452,6 +1452,11 @@ impl Compositor {
         let epoch = *self.animation.epoch.get_or_insert(now);
         self.animation.clock = now.saturating_duration_since(epoch);
         self.hold_until_shown();
+        // What is up now is taken in before the hold is settled: a hold
+        // begun as the lock or a prompt went is counted from this turn, not
+        // by what was left of one before, and a prompt that only waited is
+        // seen to go before the hold it waited for ends.
+        self.see_guard();
         let down = !self.keyboard.pressed_keys().is_empty();
         let held = (down, self.held_from_everything());
         if self.withholding.settle(held, self.animation.clock) {
@@ -3569,6 +3574,21 @@ impl Compositor {
         })
     }
 
+    /// Takes in what has the keyboard to itself now, the lock screen or a
+    /// prompt that asks for a secret, or neither, for what becomes of the
+    /// keyboard as either goes. Behind a lock the lock screen has it, and
+    /// not a prompt under it: the lock going is what is typed into going.
+    fn see_guard(&mut self) {
+        let guard = if self.is_locked() {
+            Some(Guard::Lock)
+        } else {
+            self.sealed().map(|(_, surface, _)| Guard::Prompt(surface))
+        };
+        let down = !self.keyboard.pressed_keys().is_empty();
+        self.withholding
+            .seen(guard.as_ref(), down, self.animation.clock);
+    }
+
     /// Gives the keyboard to whoever should have it now.
     fn sync_keyboard_focus(&mut self, focused: Option<WindowId>) {
         // A window moved or resized by the keyboard is left where it is
@@ -3577,14 +3597,12 @@ impl Compositor {
         let keyed = self.keyed.take();
         self.keyed = keyed.filter(|keyed| Some(keyed.window()) == focused && !locked);
         let sealed = self.sealed().map(|(_, surface, _)| surface);
-        let down = !self.keyboard.pressed_keys().is_empty();
-        self.withholding
-            .seen(sealed.as_ref(), down, self.animation.clock);
+        self.see_guard();
         let held = sealed.is_none() || self.withholding.holding_everything();
         if self.withholding.holding() && held && !self.is_locked() {
-            // A prompt that asked for a secret has gone unanswered, or with
-            // a key down: what is typed now is the rest of it, and goes to
-            // nothing.
+            // A prompt that asked for a secret has gone unanswered, or the
+            // lock screen has gone, or either with a key down: what is
+            // typed now may be the rest of it, and goes to nothing.
             let keyboard = self.keyboard.clone();
             if keyboard.current_focus().is_some() {
                 keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());

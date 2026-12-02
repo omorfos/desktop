@@ -13,7 +13,9 @@
 //! - input: [`Compositor::input`] hands every event to
 //!   [`Compositor::guarded_input`] and returns, so key bindings, the menu,
 //!   drags and every window are never consulted;
-//! - the keyboard: it is given to the lock surface, or to nothing.
+//! - the keyboard: it is given to the lock surface, or to nothing; and
+//!   as the lock goes, by a finger or by the password, it is held back
+//!   as after a prompt that asks for a secret (ADR 48 and 52).
 //!
 //! The session stays locked if the locker dies. Only an unlock from the
 //! locker that locked it, or a new locker taking over from a dead one,
@@ -445,8 +447,9 @@ impl Compositor {
         let serial = SERIAL_COUNTER.next_serial();
         keyboard.input(self, code, state, serial, time, |compositor, _, key| {
             // Enter and Escape answer a prompt; any other key is more of
-            // what is being typed into it. Behind a lock, they are the
-            // lock screen's.
+            // what is being typed into it. Behind a lock they are the lock
+            // screen's, and answer nothing: the compositor cannot see its
+            // field, so the lock is never taken as answered (ADR 52).
             if pressed && !compositor.is_locked() {
                 let sym = key.modified_sym();
                 let answer = matches!(sym, Keysym::Return | Keysym::KP_Enter | Keysym::Escape);

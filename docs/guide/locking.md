@@ -94,6 +94,15 @@ field. A finger on
 the reader and a security key, such as a YubiKey, are asked for at the
 same time, each through a PAM service of its own, and whichever you use
 first unlocks: you never wait for a finger to time out before typing.
+However the session is unlocked, by a finger, a key or your password and
+Enter, the keyboard reaches nothing until every key is up and half a
+second has gone by with none pressed, or until you click where you mean
+to type, as after a box for a password that goes unanswered (see
+[passwords](passwords.md)): unlocked by a finger while you were typing,
+the rest of the password goes nowhere. omorfos cannot see what is in the
+lock screen's field, so it does not guess whether your Enter unlocked
+it. A box asking for a password under the lock waits the same before it
+has the keyboard.
 Each is offered only where its module is installed and you have
 something enrolled: `pam_fprintd` with a finger enrolled by `fprintd-enroll`,
 and `pam_u2f` with a key registered by `pamu2fcfg`. Turn either off with

@@ -5,10 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use omorfos::{Input, Scale};
+use omorfos::{Input, Roles, Scale};
 use omorfos_config::Action;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1;
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 
 use crate::common::{Client, Event, HEIGHT, Session, WIDTH, key};
 use crate::windows::{BACKGROUND, BLUE, GREEN, RED};
@@ -42,7 +43,12 @@ fn show_frame(session: &mut Session) {
 /// Locks the session with a locker that shows a green surface, and waits
 /// until it has been told the session is locked.
 pub(crate) fn lock(session: &mut Session) -> (Client, ExtSessionLockV1, WlSurface) {
-    let mut locker = session.connect();
+    lock_as(session, Roles::ALL.without(Roles::ASK))
+}
+
+/// Locks the session as [`lock`] does, with a locker that has `roles`.
+fn lock_as(session: &mut Session, roles: Roles) -> (Client, ExtSessionLockV1, WlSurface) {
+    let mut locker = session.connect_as(roles);
     let lock = locker.lock();
     let surface = locker.lock_surface(&lock);
     session.roundtrip(&mut locker);
@@ -302,8 +308,10 @@ fn the_keyboard_reaches_only_the_locker() {
         "they are typed at the locker"
     );
 
+    // Unlocked, the keyboard is handed back half a second after.
     lock.unlock_and_destroy();
     session.roundtrip(&mut locker);
+    session.advance(Duration::from_millis(500));
     session.roundtrip(&mut app);
     assert!(app.take_events().contains(&Event::KeyboardEnter));
     press(&mut session, key::SUPER, true);
@@ -820,7 +828,7 @@ fn a_locker_that_unlocks_before_it_is_told_the_session_is_locked_unlocks_nothing
     // screen may still be; an unlock then is not one the protocol allows,
     // and the session stays locked.
     let (mut session, _app) = busy();
-    let mut locker = session.connect_as(omorfos::Roles::LOCK);
+    let mut locker = session.connect_as(Roles::LOCK);
     let lock = locker.lock();
     locker.flush();
     session.step();
@@ -839,7 +847,7 @@ fn a_locker_that_unlocks_before_it_is_told_the_session_is_locked_unlocks_nothing
 /// A program with `roles` asks to lock the session its locker holds, is
 /// refused, and then asks to unlock with the object it was left: whether
 /// the session is still locked, and what is shown where the window is.
-fn unlocked_by_one_refused(roles: omorfos::Roles) -> (bool, u32) {
+fn unlocked_by_one_refused(roles: Roles) -> (bool, u32) {
     let (mut session, _app) = busy();
     let (_locker, _lock, _surface) = lock(&mut session);
     assert!(session.compositor().is_locked());
@@ -859,7 +867,7 @@ fn unlocked_by_one_refused(roles: omorfos::Roles) -> (bool, u32) {
 
 #[test]
 fn an_ordinary_program_whose_lock_was_refused_cannot_unlock_the_session() {
-    let (locked, shown) = unlocked_by_one_refused(omorfos::Roles::NONE);
+    let (locked, shown) = unlocked_by_one_refused(Roles::NONE);
     assert!(
         locked,
         "UNLOCKED: a program with no role unlocked the session"
@@ -869,9 +877,993 @@ fn an_ordinary_program_whose_lock_was_refused_cannot_unlock_the_session() {
 
 #[test]
 fn a_second_locker_that_was_refused_cannot_unlock_the_session() {
-    let (locked, _shown) = unlocked_by_one_refused(omorfos::Roles::LOCK);
+    let (locked, _shown) = unlocked_by_one_refused(Roles::LOCK);
     assert!(
         locked,
         "UNLOCKED: a second locker, refused, unlocked the session"
+    );
+}
+
+/// Whether `app` was told of any key, or of having the keyboard again.
+fn keyed(session: &mut Session, app: &mut Client) -> (bool, bool) {
+    session.roundtrip(app);
+    let told = app.take_events();
+    let key = told.iter().any(|event| matches!(event, Event::Key { .. }));
+    let entered = told.contains(&Event::KeyboardEnter);
+    (key, entered)
+}
+
+/// The session is unlocked by its locker, as by a finger or a security key
+/// that says yes, and the compositor takes its turn after.
+fn unlocked(session: &mut Session, (mut locker, lock): (Client, ExtSessionLockV1)) {
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+}
+
+/// Types some of a password at the lock screen of a session locked by a
+/// locker with `roles`, which a finger then unlocks; the rest of it, and
+/// Enter, are typed before whoever types has seen it go. Whether the window
+/// under it was told of a key, or of having the keyboard, then, a moment
+/// before half a second has gone by with no key, and once it has.
+fn typed_as_a_finger_unlocks(roles: Roles) -> [(bool, bool); 3] {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock_as(&mut session, roles);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    // Nor is a binding acted on meanwhile.
+    press(&mut session, key::SUPER, true);
+    tap(&mut session, key::TWO);
+    press(&mut session, key::SUPER, false);
+    assert_eq!(session.compositor().desktop().active_workspace(), 0);
+    let typed = keyed(&mut session, &mut app);
+    session.advance(Duration::from_millis(499));
+    let before = keyed(&mut session, &mut app);
+    session.advance(Duration::from_millis(1));
+    [typed, before, keyed(&mut session, &mut app)]
+}
+
+#[test]
+fn keys_typed_as_a_finger_unlocks_reach_no_window_until_half_a_second_with_none() {
+    let roles = Roles::ALL.without(Roles::ASK);
+    assert_eq!(
+        typed_as_a_finger_unlocks(roles),
+        [(false, false), (false, false), (false, true)],
+        "the rest of the password was typed into the window, or it was never handed back"
+    );
+}
+
+#[test]
+fn a_locker_that_has_only_the_role_to_lock_is_held_to_the_same() {
+    // As `swaylock` is, or any other locker that `locker` names: the
+    // compositor knows nothing of how it was unlocked but that it was.
+    assert_eq!(
+        typed_as_a_finger_unlocks(Roles::LOCK),
+        [(false, false), (false, false), (false, true)]
+    );
+}
+
+#[test]
+fn a_key_down_as_a_finger_unlocks_is_not_said_to_be_held_and_its_going_up_reaches_nothing() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    press(&mut session, key::A, true);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "held back");
+    // Down past the half second, and then let go.
+    session.advance(Duration::from_secs(1));
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "still down");
+    press(&mut session, key::A, false);
+    session.step();
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "its going up reached the window"
+    );
+    session.advance(Duration::from_millis(500));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+    assert!(
+        app.state.held_on_enter.iter().all(Vec::is_empty),
+        "the window is told a key of the password is held: {:?}",
+        app.state.held_on_enter
+    );
+}
+
+/// The evdev code of A, as a client is told it.
+const A: u32 = key::A.raw() - 8;
+
+#[test]
+fn an_arrow_with_super_let_go_of_as_a_finger_unlocks_leaves_neither_it_nor_home_held() {
+    // Super+Left reaches the window as Home, and its going up as Home's.
+    let (mut session, mut app) = busy();
+    press(&mut session, key::SUPER, true);
+    press(&mut session, key::LEFT, true);
+    session.step();
+    session.roundtrip(&mut app);
+    let home = Event::Key {
+        code: key::HOME.raw() - 8,
+        pressed: true,
+    };
+    assert!(app.take_events().contains(&home), "Home, pressed");
+    let (locker, lock, _surface) = lock(&mut session);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    // Both are let go of while the keyboard is held back.
+    press(&mut session, key::LEFT, false);
+    press(&mut session, key::SUPER, false);
+    session.step();
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    session.advance(Duration::from_millis(500));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+    assert!(
+        app.state.held_on_enter.iter().all(Vec::is_empty),
+        "the window is told Home is held: {:?}",
+        app.state.held_on_enter
+    );
+    // Left alone is Left, pressed and let go of: not let go of as Home.
+    tap(&mut session, key::LEFT);
+    session.step();
+    session.roundtrip(&mut app);
+    let left = key::LEFT.raw() - 8;
+    assert_eq!(
+        app.take_events()
+            .into_iter()
+            .filter(|event| matches!(event, Event::Key { .. }))
+            .collect::<Vec<_>>(),
+        [
+            Event::Key {
+                code: left,
+                pressed: true
+            },
+            Event::Key {
+                code: left,
+                pressed: false
+            },
+        ]
+    );
+}
+
+#[test]
+fn an_unlock_by_the_password_and_enter_holds_keys_typed_within_half_a_second() {
+    // The compositor cannot see the lock screen's field, and every way of
+    // guessing from the keys whether Enter unlocked it let some of a
+    // password through: so an unlock by Enter holds the keyboard back as
+    // any other does.
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock_as(&mut session, Roles::LOCK);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "held back");
+    session.advance(Duration::from_millis(499));
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "not yet");
+    session.advance(Duration::from_millis(1));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, true),
+        "half a second on"
+    );
+    tap(&mut session, key::A);
+    assert!(keyed(&mut session, &mut app).0);
+}
+
+#[test]
+fn whatever_was_pressed_at_the_lock_screen_an_unlock_holds_the_keyboard_back() {
+    let pressed: [&[_]; 6] = [
+        &[],
+        &[key::ESCAPE],
+        &[key::A, key::ESCAPE, key::RETURN],
+        &[key::A, key::BACKSPACE, key::RETURN],
+        &[key::A, key::A, key::RETURN],
+        &[key::SHIFT, key::RETURN],
+    ];
+    for keys in pressed {
+        let (mut session, mut app) = busy();
+        let (locker, lock, _surface) = lock(&mut session);
+        for code in keys {
+            tap(&mut session, *code);
+        }
+        session.step();
+        unlocked(&mut session, (locker, lock));
+        tap(&mut session, key::A);
+        assert_eq!(
+            keyed(&mut session, &mut app),
+            (false, false),
+            "TYPED: an unlock after {keys:?} handed the keyboard back at once"
+        );
+    }
+}
+
+#[test]
+fn an_unlock_by_the_password_with_keys_still_down_holds_until_they_are_up_and_half_a_second_after()
+{
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    // The last of the password rolled into Enter.
+    press(&mut session, key::A, true);
+    press(&mut session, key::RETURN, true);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    assert_eq!(keyed(&mut session, &mut app), (false, false));
+    press(&mut session, key::A, false);
+    press(&mut session, key::RETURN, false);
+    session.step();
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "not at once");
+    session.advance(Duration::from_millis(500));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, true),
+        "half a second on"
+    );
+    assert!(
+        app.state
+            .held_on_enter
+            .iter()
+            .all(|held| !held.contains(&A)),
+        "the window is told the last key of the password is held: {:?}",
+        app.state.held_on_enter
+    );
+}
+
+/// A prompt that asks for a secret, up, of a program with the role.
+fn prompt(session: &mut Session) -> Client {
+    prompt_up(session).0
+}
+
+/// The same, with its surface and the role that makes it a panel's, to be
+/// taken down with.
+fn prompt_up(session: &mut Session) -> (Client, WlSurface, ZwlrLayerSurfaceV1) {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+        Anchor, KeyboardInteractivity,
+    };
+    let mut asker = session.connect_as(Roles::ASK);
+    let shape = crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor: Anchor::empty(),
+        size: (100, 50),
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::Exclusive,
+    };
+    let (surface, role) = session.open_layer(&mut asker, &shape, (100, 50), BLUE);
+    session.roundtrip(&mut asker);
+    asker.take_events();
+    (asker, surface, role)
+}
+
+#[test]
+fn the_rest_of_a_password_typed_as_a_finger_unlocks_does_not_land_in_a_prompt_under_the_lock() {
+    let (mut session, mut app) = busy();
+    // A prompt for a secret is put up, and the session locks over it.
+    let mut asker = prompt(&mut session);
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut asker);
+    asker.take_events();
+    asker.state.held_on_enter.clear();
+    // Some of the password is typed at the lock screen; a finger unlocks;
+    // the rest, and Enter, are typed before whoever types has seen it go.
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.roundtrip(&mut asker);
+    let told = asker.take_events();
+    let typed: Vec<&Event> = told
+        .iter()
+        .filter(|event| matches!(event, Event::Key { .. }))
+        .collect();
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "nor the window"
+    );
+    assert!(
+        typed.is_empty(),
+        "LANDED: the rest of the password, and Enter, were typed into the prompt under the lock: \
+         {typed:?}"
+    );
+    // Half a second on with no key, the prompt has the keyboard, told of
+    // no key held, and what is typed then is its.
+    session.advance(Duration::from_millis(500));
+    session.roundtrip(&mut asker);
+    assert!(asker.take_events().contains(&Event::KeyboardEnter));
+    assert!(asker.state.held_on_enter.iter().all(Vec::is_empty));
+    tap(&mut session, key::A);
+    session.roundtrip(&mut asker);
+    let typed = asker.take_events();
+    assert!(typed.iter().any(|event| matches!(event, Event::Key { .. })));
+}
+
+#[test]
+fn enter_to_wake_the_lock_screen_then_a_finger_does_not_hand_the_keyboard_back_at_once() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    // Enter, to wake the lock screen, with nothing typed; a finger unlocks
+    // within the second; and the password is typed, by whoever has not seen
+    // it go.
+    tap(&mut session, key::RETURN);
+    session.step();
+    session.advance(Duration::from_millis(600));
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(100));
+    tap(&mut session, key::A);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    let (key, _entered) = keyed(&mut session, &mut app);
+    assert!(
+        !key,
+        "TYPED: the whole password, typed after Enter and a finger, reached the window"
+    );
+}
+
+#[test]
+fn a_locker_that_dies_mid_password_leaves_the_keys_to_nothing_and_the_next_is_held_to_the_same() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    drop((lock, surface, locker));
+    session.eventually(|session| session.draw().at(50, 50) == BLACK);
+    assert!(session.compositor().is_locked());
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "locked still"
+    );
+    // Another takes over, and a finger unlocks it more than a second on.
+    let (locker, lock, _surface) = lock_again(&mut session);
+    session.advance(Duration::from_secs(2));
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert!(
+        !key && !entered,
+        "TYPED: handed back at once after a locker died"
+    );
+}
+
+#[test]
+fn unlocked_and_locked_again_the_keys_are_the_lock_screens_and_a_finger_still_holds_them() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    // Locked again at once, within the half second.
+    let (mut locker, lock, _surface) = lock_again(&mut session);
+    locker.take_events();
+    tap(&mut session, key::A);
+    session.roundtrip(&mut locker);
+    let at_lock = locker
+        .take_events()
+        .iter()
+        .any(|event| matches!(event, Event::Key { .. }));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "not the window"
+    );
+    session.advance(Duration::from_secs(2));
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert!(at_lock, "the lock screen has the keyboard");
+    assert!(
+        !key && !entered,
+        "TYPED: handed back at once after the second lock"
+    );
+}
+
+#[test]
+fn typing_begun_within_the_half_second_after_a_finger_unlock_is_dropped_while_it_goes_on() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    // Nobody types at the lock screen; a finger unlocks; a tenth of a second
+    // on, ten keys, one every fifth of a second.
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(100));
+    let mut reached = 0;
+    for _ in 0..10 {
+        tap(&mut session, key::A);
+        session.step();
+        if keyed(&mut session, &mut app).0 {
+            reached += 1;
+        }
+        session.advance(Duration::from_millis(200));
+    }
+    assert_eq!(
+        reached, 0,
+        "by the rule, none do until half a second with none"
+    );
+}
+
+/// Some of a password is typed at the lock screen, if `some`; a finger
+/// unlocks; the next key is typed; a prompt that asks for a secret is put
+/// up a tenth of a second on, while the keyboard is still held back; and
+/// the rest of the password, and Enter, are typed. What the prompt was
+/// told of keys.
+fn typed_into_a_prompt_put_up_after_a_finger_unlocks(some: bool) -> Vec<Event> {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    if some {
+        tap(&mut session, key::A);
+        session.step();
+    }
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "held from the window"
+    );
+    session.advance(Duration::from_millis(100));
+    let mut asker = prompt(&mut session);
+    asker.state.held_on_enter.clear();
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.roundtrip(&mut asker);
+    let told = asker.take_events();
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "nor the window"
+    );
+    told.into_iter()
+        .filter(|event| matches!(event, Event::Key { .. }))
+        .collect()
+}
+
+#[test]
+fn the_rest_of_a_password_does_not_land_in_a_prompt_put_up_just_after_a_finger_unlocks() {
+    let typed = typed_into_a_prompt_put_up_after_a_finger_unlocks(true);
+    assert!(
+        typed.is_empty(),
+        "LANDED: the rest of the password, and Enter, in a prompt put up while the keyboard was \
+         held back: {typed:?}"
+    );
+}
+
+#[test]
+fn a_password_begun_after_a_finger_unlocks_does_not_land_in_a_prompt_put_up_meanwhile() {
+    let typed = typed_into_a_prompt_put_up_after_a_finger_unlocks(false);
+    assert!(
+        typed.is_empty(),
+        "LANDED: a password, and Enter, in a prompt put up while the keyboard was held back: \
+         {typed:?}"
+    );
+}
+
+#[test]
+fn a_prompt_put_up_after_a_finger_unlocks_and_half_a_second_with_no_key_has_the_keyboard() {
+    // With nobody typing, a prompt put up after the hold is over has the
+    // keyboard as ever.
+    let (mut session, _app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(600));
+    let mut asker = prompt(&mut session);
+    tap(&mut session, key::A);
+    session.roundtrip(&mut asker);
+    let told = asker.take_events();
+    assert!(
+        told.iter().any(|event| matches!(event, Event::Key { .. })),
+        "a prompt put up once the hold is over is typed into: {told:?}"
+    );
+}
+
+#[test]
+fn a_prompt_under_the_lock_withdrawn_during_the_hold_and_another_put_up_waits_too() {
+    let (mut session, mut app) = busy();
+    let (mut asker, surface, role) = prompt_up(&mut session);
+    let (locker, lock, _surface) = lock(&mut session);
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    // The prompt under the lock goes, and another is put up, while the
+    // keyboard is held back.
+    role.destroy();
+    surface.destroy();
+    session.roundtrip(&mut asker);
+    let mut again = prompt(&mut session);
+    again.state.held_on_enter.clear();
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.roundtrip(&mut again);
+    let told = again.take_events();
+    assert!(
+        !told.iter().any(|event| matches!(event, Event::Key { .. })),
+        "LANDED: the rest of the password in a prompt put up in place of one under the lock: \
+         {told:?}"
+    );
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "nor the window"
+    );
+}
+
+/// Presses and lets go of the pointer's first button.
+fn click(session: &mut Session) {
+    for pressed in [true, false] {
+        session.compositor_mut().input(
+            Input::Button {
+                button: LEFT_BUTTON,
+                pressed,
+            },
+            0,
+        );
+    }
+}
+
+/// Whether `client` is told of a key as T is typed.
+fn types_into(session: &mut Session, client: &mut Client) -> bool {
+    session.roundtrip(client);
+    client.take_events();
+    tap(session, key::T);
+    session.step();
+    session.roundtrip(client);
+    let told = client.take_events();
+    told.iter().any(|event| matches!(event, Event::Key { .. }))
+}
+
+/// A finger unlocks with nobody typing, or with something lying on a key
+/// if `down`; and from a tenth of a second on a program has a prompt put
+/// up and taken down, over and over, each up a quarter of a second and the
+/// next a tenth after, for seven seconds, in which no key goes down or up.
+/// Whether the prompt then up has the keyboard, and whether the window
+/// has, the last prompt taken down and 600 ms gone by. That a click ends
+/// the hold is `a_click_during_the_hold_after_an_unlock_ends_it`.
+fn prompts_coming_and_going(down: bool) -> (bool, bool) {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    if down {
+        press(&mut session, key::A, true);
+        session.step();
+    }
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(100));
+    for _ in 0..20 {
+        let (mut asker, surface, role) = prompt_up(&mut session);
+        session.advance(Duration::from_millis(250));
+        role.destroy();
+        surface.destroy();
+        session.roundtrip(&mut asker);
+        session.advance(Duration::from_millis(100));
+    }
+    // Seven seconds on, another is up, and has been a quarter of a second.
+    let (mut asker, surface, role) = prompt_up(&mut session);
+    session.advance(Duration::from_millis(250));
+    if down {
+        press(&mut session, key::A, false);
+        session.step();
+        session.advance(Duration::from_millis(100));
+    }
+    let has = types_into(&mut session, &mut asker);
+    assert!(
+        !keyed(&mut session, &mut app).0,
+        "TYPED: a key reached the window, a prompt being up"
+    );
+    // The program stopping.
+    role.destroy();
+    surface.destroy();
+    session.roundtrip(&mut asker);
+    session.advance(Duration::from_millis(600));
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::T);
+    let after = keyed(&mut session, &mut app).0;
+    (has, after)
+}
+
+#[test]
+fn prompts_put_up_and_taken_down_do_not_keep_the_keyboard_from_everything() {
+    let (has, after) = prompts_coming_and_going(false);
+    assert!(after, "the program stopping ends it");
+    assert!(
+        has,
+        "KEPT: the keyboard was kept from everything, the prompts among them, for as long as prompts came and went"
+    );
+}
+
+#[test]
+fn a_key_lying_down_is_let_go_of_in_five_seconds_though_prompts_come_and_go() {
+    let (has, after) = prompts_coming_and_going(true);
+    assert!(after, "the program stopping ends it");
+    assert!(
+        has,
+        "KEPT: a key down seven seconds was not let go of, prompts coming and going"
+    );
+}
+
+#[test]
+fn a_key_down_five_seconds_is_let_go_of_with_a_prompt_waiting_which_then_has_the_keyboard() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    // Something lies on a key as a finger unlocks, and a prompt is put up
+    // a tenth of a second on.
+    press(&mut session, key::A, true);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(100));
+    let mut asker = prompt(&mut session);
+    asker.state.held_on_enter.clear();
+    session.advance(Duration::from_millis(4899));
+    session.roundtrip(&mut asker);
+    let before = asker.take_events();
+    let due = session.compositor().deadline();
+    let wakes = due == Some(session.now + Duration::from_millis(1));
+    session.advance(Duration::from_millis(1));
+    session.roundtrip(&mut asker);
+    let at = asker.take_events();
+    let held = asker.state.held_on_enter.clone();
+    assert!(
+        !before.contains(&Event::KeyboardEnter),
+        "not before five seconds"
+    );
+    assert!(
+        wakes,
+        "NOT DUE: nothing wakes the compositor to let the key go: {due:?}"
+    );
+    assert!(
+        at.contains(&Event::KeyboardEnter),
+        "NOT LET GO: the prompt does not have the keyboard after five seconds: {at:?}"
+    );
+    assert!(
+        held.iter().all(Vec::is_empty),
+        "TOLD: the prompt is told the key is held: {held:?}"
+    );
+    // Its going up is nobody's; typed again, it is the prompt's.
+    press(&mut session, key::A, false);
+    session.step();
+    session.roundtrip(&mut asker);
+    let up = asker.take_events();
+    assert!(
+        !up.iter().any(|event| matches!(event, Event::Key { .. })),
+        "TOLD: of its going up: {up:?}"
+    );
+    assert!(types_into(&mut session, &mut asker), "typed into after");
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "never the window"
+    );
+}
+
+#[test]
+fn a_prompt_put_up_during_the_hold_has_the_keyboard_half_a_second_after_the_last_key_and_no_sooner()
+{
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(100));
+    let mut asker = prompt(&mut session);
+    // Typing goes on a second and a half, a key every fifth of a second.
+    let mut landed = 0;
+    for _ in 0..8 {
+        tap(&mut session, key::A);
+        session.step();
+        session.advance(Duration::from_millis(200));
+        session.roundtrip(&mut asker);
+        landed += keys(&asker.take_events());
+    }
+    session.advance(Duration::from_millis(250));
+    session.roundtrip(&mut asker);
+    let soon = asker.take_events();
+    session.advance(Duration::from_millis(100));
+    session.roundtrip(&mut asker);
+    let then = asker.take_events();
+    assert_eq!(
+        landed, 0,
+        "LANDED: keys typed while the keyboard was held back"
+    );
+    assert!(
+        !soon.contains(&Event::KeyboardEnter),
+        "not before half a second"
+    );
+    assert!(
+        then.contains(&Event::KeyboardEnter),
+        "NEVER: the prompt is not given the keyboard: {then:?}"
+    );
+    assert!(types_into(&mut session, &mut asker));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "never the window"
+    );
+}
+
+#[test]
+fn the_lock_come_again_over_a_prompt_that_waits_has_the_keyboard_and_a_finger_after_holds_it_again()
+{
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(100));
+    let mut asker = prompt(&mut session);
+    // Locked again at once, over the prompt that waits.
+    let (mut locker, lock, _surface) = lock_again(&mut session);
+    locker.take_events();
+    tap(&mut session, key::A);
+    session.roundtrip(&mut locker);
+    let at_lock = keys(&locker.take_events());
+    session.roundtrip(&mut asker);
+    let at_prompt = keys(&asker.take_events());
+    // A finger unlocks again, mid-password, two seconds on.
+    session.advance(Duration::from_secs(2));
+    tap(&mut session, key::A);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.roundtrip(&mut asker);
+    let landed = keys(&asker.take_events());
+    assert!(
+        at_lock > 0 && at_prompt == 0,
+        "the lock screen has the keyboard, not the prompt"
+    );
+    assert_eq!(
+        landed, 0,
+        "LANDED: the rest of the password, after the lock came again and went"
+    );
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "nor the window"
+    );
+}
+
+#[test]
+fn a_prompt_put_up_as_the_last_key_of_the_password_is_still_down_is_not_told_it_is_held() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    // The last of the password rolled into Enter: both are down as the
+    // password unlocks the session, and a prompt is put up before they
+    // are up.
+    press(&mut session, key::A, true);
+    press(&mut session, key::RETURN, true);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "the window waits for them to be up"
+    );
+    let (mut asker, _surface, _role) = prompt_up(&mut session);
+    let held = asker.state.held_on_enter.clone();
+    press(&mut session, key::A, false);
+    press(&mut session, key::RETURN, false);
+    session.step();
+    session.roundtrip(&mut asker);
+    let up = keys(&asker.take_events());
+    assert!(
+        held.iter().all(Vec::is_empty),
+        "TOLD: the prompt is told the last key of the password is held: {held:?}"
+    );
+    assert_eq!(up, 0, "TOLD: of their going up");
+}
+
+#[test]
+fn a_prompt_put_up_a_turn_after_another_was_answered_is_not_told_its_last_key_is_held() {
+    let (mut session, _app) = busy();
+    let (mut first, surface, role) = prompt_up(&mut session);
+    // The last of a secret rolled into Enter, in the first; it is taken
+    // down, answered; and another is put up before the keys are up.
+    press(&mut session, key::A, true);
+    press(&mut session, key::RETURN, true);
+    session.step();
+    role.destroy();
+    surface.destroy();
+    session.roundtrip(&mut first);
+    session.step();
+    let (mut second, _surface, _role) = prompt_up(&mut session);
+    let held = second.state.held_on_enter.clone();
+    press(&mut session, key::A, false);
+    press(&mut session, key::RETURN, false);
+    session.step();
+    session.roundtrip(&mut second);
+    let up = keys(&second.take_events());
+    assert!(
+        held.iter().all(Vec::is_empty),
+        "TOLD: the second prompt is told the last key of the first's secret is held: {held:?}"
+    );
+    assert_eq!(up, 0, "TOLD: of their going up");
+}
+
+#[test]
+fn the_lock_come_again_during_the_hold_ends_it_and_its_own_unlock_holds_anew() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    tap(&mut session, key::A);
+    session.step();
+    // A finger unlocks, and the session is locked again at once, while the
+    // keyboard is held back: that hold ends with it.
+    unlocked(&mut session, (locker, lock));
+    let (locker, lock, _surface) = lock_again(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.step();
+    session.advance(Duration::from_millis(400));
+    // Its own unlock holds the keyboard back half a second from then, not
+    // from the first.
+    unlocked(&mut session, (locker, lock));
+    session.advance(Duration::from_millis(200));
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "TYPED: held back only as long as from the first unlock"
+    );
+    session.advance(Duration::from_millis(500));
+    assert!(keyed(&mut session, &mut app).1, "half a second after");
+}
+
+/// A key of a secret is down in a prompt as the session locks over it; at
+/// the lock screen other keys are held, Shift and then T, the first let go;
+/// and more than five seconds on, a finger unlocks with Shift and T still
+/// down. The session, the window, and the prompt waiting under the lock.
+fn locked_over_a_prompt_with_keys_down() -> (Session, Client, Client) {
+    let (mut session, mut app) = busy();
+    let mut asker = prompt(&mut session);
+    press(&mut session, key::A, true);
+    session.step();
+    let (locker, lock, _surface) = lock(&mut session);
+    press(&mut session, key::SHIFT, true);
+    press(&mut session, key::A, false);
+    session.step();
+    session.advance(Duration::from_secs(6));
+    press(&mut session, key::T, true);
+    session.step();
+    session.roundtrip(&mut asker);
+    asker.take_events();
+    asker.state.held_on_enter.clear();
+    session.roundtrip(&mut app);
+    app.take_events();
+    unlocked(&mut session, (locker, lock));
+    (session, app, asker)
+}
+
+#[test]
+fn keys_down_as_a_lock_over_a_prompt_goes_are_held_back_until_up_and_half_a_second_after() {
+    let (mut session, mut app, mut asker) = locked_over_a_prompt_with_keys_down();
+    session.advance(Duration::from_millis(300));
+    press(&mut session, key::T, false);
+    press(&mut session, key::SHIFT, false);
+    session.step();
+    session.advance(Duration::from_millis(499));
+    session.roundtrip(&mut asker);
+    let early = asker.take_events();
+    assert!(
+        !early.contains(&Event::KeyboardEnter),
+        "GIVEN: the prompt had the keyboard before half a second with no key: {early:?}"
+    );
+    session.advance(Duration::from_millis(1));
+    session.roundtrip(&mut asker);
+    assert!(asker.take_events().contains(&Event::KeyboardEnter));
+    assert!(
+        asker.state.held_on_enter.iter().all(Vec::is_empty),
+        "TOLD: of keys held: {:?}",
+        asker.state.held_on_enter
+    );
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "never the window"
+    );
+}
+
+#[test]
+fn keys_lying_down_as_a_lock_over_a_prompt_goes_are_let_go_five_seconds_from_the_unlock() {
+    // Not five seconds from when the lock came over the prompt, with a key
+    // down there, which was long before.
+    let (mut session, mut app, mut asker) = locked_over_a_prompt_with_keys_down();
+    session.advance(Duration::from_millis(4900));
+    session.roundtrip(&mut asker);
+    let early = asker.take_events();
+    assert!(
+        !early.contains(&Event::KeyboardEnter),
+        "LET GO: keys down were let go of before five seconds from the unlock: {early:?}"
+    );
+    session.advance(Duration::from_millis(100));
+    session.roundtrip(&mut asker);
+    assert!(asker.take_events().contains(&Event::KeyboardEnter));
+    assert!(asker.state.held_on_enter.iter().all(Vec::is_empty));
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "never the window"
+    );
+}
+
+#[test]
+fn a_prompt_that_only_waited_withdrawn_in_the_turn_the_hold_ends_starts_no_other() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    unlocked(&mut session, (locker, lock));
+    // A prompt is put up during the hold, and waits.
+    session.advance(Duration::from_millis(100));
+    let (asker, surface, role) = prompt_up(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    // It is withdrawn in the very turn the half second runs out.
+    session.now += Duration::from_millis(400);
+    role.destroy();
+    surface.destroy();
+    asker.flush();
+    session.step();
+    // The window has the keyboard, and the next key is its.
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (true, true),
+        "SWALLOWED: the prompt that only waited started another hold as it went"
+    );
+}
+
+#[test]
+fn a_click_during_the_hold_after_an_unlock_ends_it() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    unlocked(&mut session, (locker, lock));
+    tap(&mut session, key::A);
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "held back");
+    // Where the user means to type: a click, well within the half second.
+    session.advance(Duration::from_millis(100));
+    click(&mut session);
+    session.step();
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (true, true),
+        "a click ends the hold after an unlock"
     );
 }
