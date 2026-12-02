@@ -132,6 +132,44 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   input method, and run
   `cargo test -p omorfos --test integration typing::a_second_input_method_is_refused_and_the_first_stays_the_one`.
 
+### A lock that was never granted unlocks the session
+
+- **Wrong:** `unlock_and_destroy` on an `ext_session_lock_v1` that was
+  never told `locked` (`src/wayland/session_lock/lock.rs`, the arm for
+  `Request::UnlockAndDestroy`) posts `invalid_unlock`, and then calls
+  `SessionLockHandler::unlock` all the same, which is not told which
+  lock asked. So any program whose request to lock was refused, by the
+  compositor or because another holds the session, can unlock the
+  session with the object it was left. The fix is to `return` after the
+  error, and to say to `unlock` which lock it is.
+- **Meanwhile:** `crates/omorfos/src/lock.rs` answers for the lock
+  itself, refuses with `invalid_unlock` an unlock from any lock but the
+  one holding the session, and from that one until it has been told
+  `locked`, and hands every other request to Smithay.
+- **Check:** `grep -n -A8 'Request::UnlockAndDestroy' "$S"/src/wayland/session_lock/lock.rs`
+  shows whether it still unlocks after the error. To be sure, put
+  `delegate_session_lock!` back in place of the compositor's own
+  `Dispatch` for the lock, and run
+  `cargo test -p omorfos --test integration lock::an_ordinary_program_whose_lock_was_refused_cannot_unlock_the_session`.
+
+### Every screen a lock surface is asked on is kept until an unlock
+
+- **Wrong:** `get_lock_surface` (`src/wayland/session_lock/lock.rs`)
+  pushes the `wl_output` it names on `SessionLockManagerState`'s
+  `locked_outputs`, for any lock, a refused one too, and only the
+  `unlock_and_destroy` Smithay is handed empties it. A program binds
+  `wl_output` as often as it likes, and each binding is another entry,
+  kept after the program and the binding have gone; and the list is
+  searched in full at each request. It should be kept for each lock, and
+  emptied as the lock goes.
+- **Meanwhile:** nothing; it costs the compositor memory, a few dozen
+  bytes for each request, until the session is next unlocked by its
+  locker, which is the one unlock that reaches Smithay (above). The
+  entries are each program's own objects, so one program's cannot keep
+  another's surface from being given.
+- **Check:** `grep -n 'locked_outputs' "$S"/src/wayland/session_lock/*.rs`
+  shows where it is added to and emptied.
+
 ### A window icon whose buffer is destroyed ends its program
 
 - **Wrong:** `xdg-toplevel-icon` raises `no_buffer` when a buffer given as

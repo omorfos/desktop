@@ -33,7 +33,11 @@ use smithay::desktop::utils::under_from_surface_tree;
 use smithay::input::keyboard::{FilterResult, Keycode, Keysym};
 use smithay::input::pointer::{AxisFrame, ButtonEvent};
 use smithay::output::Output;
-use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1;
+use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
+use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1::ExtSessionLockSurfaceV1;
+use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::{
+    self, ExtSessionLockV1,
+};
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -49,15 +53,16 @@ use smithay::reexports::wayland_protocols::ext::idle_notify::v1::server::ext_idl
 };
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, delegate_global_dispatch,
+    Client, DataInit, Dispatch, DisplayHandle, delegate_dispatch, delegate_global_dispatch,
 };
 use smithay::wayland::idle_notify::{
     IdleNotificationUserData, IdleNotifierHandler, IdleNotifierState,
 };
 use smithay::wayland::session_lock::{
-    LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker,
+    ExtLockSurfaceUserData, LockSurface, SessionLockHandler, SessionLockManagerGlobalData,
+    SessionLockManagerState, SessionLockState, SessionLocker,
 };
-use smithay::{delegate_idle_inhibit, delegate_session_lock};
+use smithay::delegate_idle_inhibit;
 
 use crate::Input;
 use crate::compositor::Compositor;
@@ -892,5 +897,44 @@ impl IdleInhibitHandler for Compositor {
     }
 }
 
-delegate_session_lock!(Compositor);
+// What follows is what `delegate_session_lock!` would say, but for the
+// lock itself, which is answered here first.
+delegate_global_dispatch!(Compositor: [ExtSessionLockManagerV1: SessionLockManagerGlobalData] => SessionLockManagerState);
+delegate_dispatch!(Compositor: [ExtSessionLockManagerV1: ()] => SessionLockManagerState);
+delegate_dispatch!(Compositor: [ExtSessionLockSurfaceV1: ExtLockSurfaceUserData] => SessionLockManagerState);
+
+impl Dispatch<ExtSessionLockV1, SessionLockState> for Compositor {
+    /// Unlocking is for the lock that holds the session, and nobody else's.
+    /// A program whose lock was refused, as every program's is but the
+    /// locker's, still has the object, and Smithay, though it says the
+    /// unlock is not allowed, unlocks all the same: such an unlock is
+    /// refused here, as the protocol has it, and never reaches it. So is
+    /// the holder's own before it has been told the session is locked,
+    /// which the protocol does not allow either.
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        lock: &ExtSessionLockV1,
+        request: ext_session_lock_v1::Request,
+        data: &SessionLockState,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let held = state
+            .lock
+            .as_ref()
+            .filter(|held| held.unconfirmed.is_none());
+        let held = held.and_then(|held| held.by.as_ref());
+        if matches!(request, ext_session_lock_v1::Request::UnlockAndDestroy) && held != Some(lock) {
+            lock.post_error(
+                ext_session_lock_v1::Error::InvalidUnlock,
+                "this lock does not hold the session, or has not been told it is locked",
+            );
+            return;
+        }
+        <SessionLockManagerState as Dispatch<ExtSessionLockV1, SessionLockState, Self>>::request(
+            state, client, lock, request, data, display, init,
+        );
+    }
+}
 delegate_idle_inhibit!(Compositor);

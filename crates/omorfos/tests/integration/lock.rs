@@ -813,3 +813,65 @@ fn a_session_not_locked_is_not_covered_as_the_machine_sleeps() {
     assert!(!said_veiled(&mut session, &mut peer));
     assert_eq!(session.draw().at(50, 50), RED);
 }
+
+#[test]
+fn a_locker_that_unlocks_before_it_is_told_the_session_is_locked_unlocks_nothing() {
+    // Until the locker is told the session is locked, what was on the
+    // screen may still be; an unlock then is not one the protocol allows,
+    // and the session stays locked.
+    let (mut session, _app) = busy();
+    let mut locker = session.connect_as(omorfos::Roles::LOCK);
+    let lock = locker.lock();
+    locker.flush();
+    session.step();
+    assert!(session.compositor().is_locked());
+    lock.unlock_and_destroy();
+    locker.flush();
+    session.step();
+    session.step();
+    assert!(locker.receive().is_err(), "told it may not");
+    assert!(
+        session.compositor().is_locked(),
+        "UNLOCKED: before the locker was told the session is locked"
+    );
+}
+
+/// A program with `roles` asks to lock the session its locker holds, is
+/// refused, and then asks to unlock with the object it was left: whether
+/// the session is still locked, and what is shown where the window is.
+fn unlocked_by_one_refused(roles: omorfos::Roles) -> (bool, u32) {
+    let (mut session, _app) = busy();
+    let (_locker, _lock, _surface) = lock(&mut session);
+    assert!(session.compositor().is_locked());
+    let mut intruder = session.connect_as(roles);
+    let refused = intruder.lock();
+    session.roundtrip(&mut intruder);
+    assert_eq!(intruder.take_events(), [Event::LockRefused], "refused");
+    assert!(session.compositor().is_locked(), "still locked, refused");
+    // With the object it was left, it asks to unlock.
+    refused.unlock_and_destroy();
+    intruder.flush();
+    session.step();
+    session.step();
+    let locked = session.compositor().is_locked();
+    (locked, session.draw().at(50, 50))
+}
+
+#[test]
+fn an_ordinary_program_whose_lock_was_refused_cannot_unlock_the_session() {
+    let (locked, shown) = unlocked_by_one_refused(omorfos::Roles::NONE);
+    assert!(
+        locked,
+        "UNLOCKED: a program with no role unlocked the session"
+    );
+    assert_eq!(shown, GREEN, "UNLOCKED: the session is shown");
+}
+
+#[test]
+fn a_second_locker_that_was_refused_cannot_unlock_the_session() {
+    let (locked, _shown) = unlocked_by_one_refused(omorfos::Roles::LOCK);
+    assert!(
+        locked,
+        "UNLOCKED: a second locker, refused, unlocked the session"
+    );
+}
