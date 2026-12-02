@@ -26,8 +26,9 @@ as a section written on one line, it says so and leaves the file alone.
 It is the compositor's own, as "About" and the card of the keys are, and
 drawn as they are: in `dialog.about`'s parts, on the same glass, its keys
 as keys at the right of what each does, its pictures in
-`dialog.welcome > thumbnail` with their names under them, its buttons as a
-question's (`dialog.question > button`).
+`dialog.welcome > thumbnail` with their names under them, its buttons as
+`dialog.welcome > button`, which look as a question's until your theme
+says otherwise.
 
 There is a panel along the bottom of every screen, with its workspaces,
 the windows open and the time; notifications come in at the top right.

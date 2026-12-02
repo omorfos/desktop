@@ -296,7 +296,7 @@ fn button_wide(text: &mut Text, theme: &Theme, (label, least): (&str, u32)) -> u
         States::NONE.with(State::Active).with(State::Focused),
     ];
     let widths = states.map(|states| {
-        let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
+        let (style, font) = omorfos_ui::button_look(theme, Part::WelcomeButton, states);
         let wide = text
             .measure(label, font)
             .saturating_add(style.inset().across());
@@ -386,8 +386,8 @@ impl Layout {
         let foot = hairline + line.inset().top;
         // As tall as the line of a button's words, in whichever state is
         // tallest, as with the keyboard on it.
-        let tall = theme.tallest(Part::QuestionButton, |states| {
-            theme.font(Part::QuestionButton, states).line()
+        let tall = theme.tallest(Part::WelcomeButton, |states| {
+            theme.font(Part::WelcomeButton, states).line()
         });
         // From the right: Next and Back, each as wide as its words.
         let from = |right: u32| left.saturating_add_unsigned(room.saturating_sub(right));
@@ -926,7 +926,7 @@ impl Card {
     /// those to come hollow, the wide one narrowing as the next widens,
     /// their colours on their way between, eased out.
     pub(crate) fn dots(&self, area: Area, theme: &Theme) -> Vec<(Area, Color)> {
-        let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+        let accent = theme.style(Part::WelcomeButton, States::NONE.with(State::Active));
         let dim = theme.style(Part::AboutDetail, States::NONE).color;
         let colour = |place: usize, at: usize| match place.cmp(&at) {
             std::cmp::Ordering::Less => dim,
@@ -1090,7 +1090,7 @@ impl Card {
     /// Draws a tick in the top right corner of `area`, in a disc of the
     /// colours of the button that goes on.
     fn paint_tick(canvas: &mut Canvas, theme: &Theme, (left, top, width, _): Area) {
-        let on = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+        let on = theme.style(Part::WelcomeButton, States::NONE.with(State::Active));
         let x = left.saturating_add_unsigned(width.saturating_sub(TICK + FRAME));
         let y = top.saturating_add_unsigned(FRAME);
         let disc = Style {
@@ -1215,7 +1215,7 @@ impl Card {
         omorfos_ui::legend::paint(canvas, (text, theme), &self.put_away(), layout.legend);
         let mut button = |canvas: &mut Canvas, focus: Focus, area: Area, said: &str| {
             let states = self.states(focus).when(State::Active, focus == Focus::Next);
-            let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
+            let (style, font) = omorfos_ui::button_look(theme, Part::WelcomeButton, states);
             omorfos_ui::button(canvas, text, (&style, font), (said, area));
         };
         if self.step > 0 {
@@ -1501,7 +1501,7 @@ mod tests {
         let layout = Layout::fitted(&large, card.fit);
         let (wide, _) = omorfos_ui::button_size(
             &mut text,
-            (&large, Part::QuestionButton),
+            (&large, Part::WelcomeButton),
             &words.say("welcome-back", &[]),
         );
         assert!(layout.back.2 >= wide, "{} {wide}", layout.back.2);
@@ -1523,7 +1523,7 @@ mod tests {
         // accent, hard to tell apart.
         let theme = theme();
         let layout = Layout::new(&theme);
-        let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+        let accent = theme.style(Part::WelcomeButton, States::NONE.with(State::Active));
         let accent = accent.background;
         let accent = 0xff00_0000
             | u32::from(accent.red) << 16
@@ -1787,7 +1787,7 @@ mod tests {
         assert_eq!((normal.pitch, normal.next.3), (28, 36));
         let large = Theme::parse(
             "dialog.about, dialog.about > detail, dialog.about > kbd,\n\
-             dialog.question > button { font-size: 22pt }",
+             dialog.welcome > button { font-size: 22pt }",
         )
         .unwrap();
         let layout = Layout::new(&large);
@@ -1797,8 +1797,11 @@ mod tests {
         assert_eq!(layout.told, 36);
         // A button's one line, with no padding over or under.
         assert_eq!(layout.next.3, 36);
-        let huge = Theme::parse("dialog.question > button { font-size: 30pt }").unwrap();
+        let huge = Theme::parse("dialog.welcome > button { font-size: 30pt }").unwrap();
         assert_eq!(Layout::new(&huge).next.3, 50);
+        // Its own, not a question's (ADR 110).
+        let question = Theme::parse("dialog.question > button { font-size: 30pt }").unwrap();
+        assert_eq!(Layout::new(&question).next.3, 36);
         // The heading, in a part of its own (ADR 123), made larger alone:
         // as tall as a line of it, and the body under it, set apart.
         let heading = Theme::parse("dialog.welcome > heading { font-size: 40pt }").unwrap();
@@ -1815,8 +1818,8 @@ mod tests {
         // Next written larger while it is the one that goes on, or has the
         // keyboard: the buttons as tall as that.
         for rule in [
-            "dialog.question > button:default { font-size: 30pt }",
-            "dialog.question > button:focus { font-size: 30pt }",
+            "dialog.welcome > button:default { font-size: 30pt }",
+            "dialog.welcome > button:focus { font-size: 30pt }",
         ] {
             assert_eq!(
                 Layout::new(&Theme::parse(rule).unwrap()).next.3,
@@ -1913,7 +1916,7 @@ mod tests {
             let theme = Theme::built_in(scheme, Accent::Cyan);
             let layout = Layout::new(&theme);
             let dim = argb(theme.style(Part::LauncherDescription, States::NONE).color);
-            let accent = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+            let accent = theme.style(Part::WelcomeButton, States::NONE.with(State::Active));
             let accent = argb(accent.background);
             let mut card = card(2, 6);
             let count = card.steps.len();

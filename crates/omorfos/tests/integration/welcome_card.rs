@@ -338,7 +338,7 @@ fn ringed(session: &mut Session, place: (i32, i32, i32, i32)) -> Vec<usize> {
 fn the_arrows_move_the_ring_and_a_key_held_with_ctrl_is_not_the_cards() {
     let rings = "dialog.about { background: #ff00ff; backdrop-filter: none; \
                  box-shadow: none; }\n\
-                 dialog.welcome > thumbnail:focus, dialog.question > button:focus \
+                 dialog.welcome > thumbnail:focus, dialog.welcome > button:focus \
                  { outline: 2px solid #00ffff; }\n";
     let mut session = shown(rings);
     let place = card(&mut session);
@@ -445,7 +445,7 @@ fn under_the_card_of_the_keys_the_welcome_card_takes_neither_keys_nor_the_pointe
     const YELLOW: u32 = 0xffff_ff00;
     let rings = "dialog.about { background: #ff00ff; backdrop-filter: none; \
                  box-shadow: none; }\n\
-                 dialog.welcome > thumbnail:focus, dialog.question > button:focus \
+                 dialog.welcome > thumbnail:focus, dialog.welcome > button:focus \
                  { outline: 2px solid #00ffff; }\n";
     let mut session = shown(rings);
     let place = card(&mut session);
@@ -621,7 +621,7 @@ fn on_a_screen_shorter_than_it_the_card_moves_to_keep_what_the_keyboard_is_on_in
     // it, its foot, with Next, was off the screen.
     let large = "dialog.about { background: #ff00ff; backdrop-filter: none; \
                  box-shadow: none; }\n\
-                 dialog.question > button:focus { outline: 2px solid #00ffff; }\n\
+                 dialog.welcome > button:focus { outline: 2px solid #00ffff; }\n\
                  * { font-size: 22pt; }\n";
     let mut session = Session::with_config(&[("theme.css", large)]);
     session.resize_screen((1000, 400));
