@@ -245,7 +245,7 @@ fn the_prompt_casts_the_shadow_of_a_question_on_the_dim() {
     assert!(shaded(under, open), "{under:08x} over {open:08x}");
 
     // A theme may cast none.
-    let theme = "dialog.question { box-shadow: none; }\n";
+    let theme = "dialog.password { box-shadow: none; }\n";
     let (mut session, _app) = busy_with(&[("theme.css", theme)]);
     let _asking = ask(&mut session, Roles::ASK);
     let picture = session.draw();
@@ -259,7 +259,7 @@ fn the_prompt_casts_the_shadow_of_a_question_on_the_dim() {
 fn the_prompt_casts_its_shadow_round_where_it_takes_the_pointer() {
     // A hard shadow, four pixels round the box, and blue to be told from
     // the window and the dim.
-    let theme = "dialog.question { box-shadow: 0 0 0 4px #0000ff; }\n";
+    let theme = "dialog.password { box-shadow: 0 0 0 4px #0000ff; }\n";
     let (mut session, _app) = busy_with(&[("theme.css", theme)]);
     let (mut asker, surface, _role) = ask(&mut session, Roles::ASK);
     // The prompt's box is its right half; the rest is room it keeps.
@@ -279,6 +279,15 @@ fn the_prompt_casts_its_shadow_round_where_it_takes_the_pointer() {
         "and casts nothing: {:08x}",
         picture.at(left + 25, BOTTOM + 2)
     );
+    // It is the box that asks for a password, and casts its shadow, not a
+    // question's (ADR 110).
+    let theme = "dialog.question { box-shadow: 0 0 0 4px #0000ff; }\n";
+    let (mut session, _app) = busy_with(&[("theme.css", theme)]);
+    let (mut asker, surface, _role) = ask(&mut session, Roles::ASK);
+    asker.input_region(&surface, (50, 0, 50, 50));
+    session.roundtrip(&mut asker);
+    let under = session.draw().at(left + 75, BOTTOM + 2);
+    assert!(!blue(under), "a question's: {under:08x}");
 }
 
 /// Whether `pixel` is blue, as a hard blue shadow is over the dim, however

@@ -163,14 +163,20 @@ impl Compositor {
     }
 
     /// What seals the session, if anything does: the screen it is on, where
-    /// its box is on the screens and the scale of that screen. A prompt
-    /// that asks for a secret, or the question whether to start the
-    /// machine again or turn it off, which is drawn alike.
-    fn sealing(&self) -> Option<(Output, Area, Scale)> {
+    /// its box is on the screens, the scale of that screen, and the part
+    /// of the theme its box is drawn as. A prompt that asks for a secret,
+    /// `dialog.password`, or the question whether to start the machine
+    /// again or turn it off, `dialog.question`.
+    fn sealing(&self) -> Option<(Output, Area, Scale, Part)> {
         let asking = self.cards.leave.shown.as_ref();
         let asking = asking.filter(|_| self.cards.leave.asked.is_some());
-        let asked = asking.map(crate::leaving::Asking::sealed);
-        self.sealed_box().or(asked)
+        let asked = asking.map(|asking| {
+            let (output, area, scale) = asking.sealed();
+            (output, area, scale, Part::Question)
+        });
+        let prompt = self.sealed_box();
+        let prompt = prompt.map(|(output, area, scale)| (output, area, scale, Part::Password));
+        prompt.or(asked)
     }
 
     /// Where the prompt's box is on the screens, if one is up, the screen
@@ -211,7 +217,7 @@ impl Compositor {
     /// Keeps the dim of each screen as large as the screen and of the
     /// theme's colour, so that it is the same from one frame to the next
     /// and nothing is drawn again for it; and the shadow the prompt's box
-    /// casts, as a question's, where the box is.
+    /// casts, as its part's, where the box is.
     ///
     /// Nothing half done goes on under a prompt: a menu or a drag would
     /// not see the keys or the button that end it.
@@ -222,11 +228,11 @@ impl Compositor {
         }
         let theme = &self.store.current().theme;
         let dim = theme.style(Part::Sealed, States::NONE).ground();
-        let question = theme.style(Part::Question, States::NONE);
         let had = self.seal.shadow.take();
-        self.seal.shadow = self
-            .sealing()
-            .and_then(|(_, area, scale)| self.animation.shades.cast(&question, scale, area, had));
+        self.seal.shadow = self.sealing().and_then(|(_, area, scale, part)| {
+            let boxed = theme.style(part, States::NONE);
+            self.animation.shades.cast(&boxed, scale, area, had)
+        });
         let heads = &self.heads;
         let dims = &mut self.seal.dims;
         dims.retain(|(output, _)| heads.iter().any(|head| head.output == *output));
@@ -281,15 +287,15 @@ impl Compositor {
         };
         // Its glass is under its box, and what is behind that begins under
         // its shadow: the dim, and the session under it.
-        let question = self.config().theme.style(Part::Question, States::NONE);
         let boxed = self.sealing().filter(|_| on == *output);
-        let glass = boxed.and_then(|(_, (x, y, width, height), _)| {
+        let glass = boxed.and_then(|(_, (x, y, width, height), _, part)| {
             let area = Rectangle::new(
                 (x, y).into(),
                 (width.cast_signed(), height.cast_signed()).into(),
             );
             let key = glass::key(&"the sealed prompt");
-            Pane::of(&question, (area, view), (key, elements.len(), 0), 1.0)
+            let looks = self.config().theme.style(part, States::NONE);
+            Pane::of(&looks, (area, view), (key, elements.len(), 0), 1.0)
         });
         let shadow = self.seal.shadow.as_ref().filter(|_| on == *output);
         if let Some(shadow) = shadow {

@@ -13,12 +13,12 @@ ordinary way, work as on the lock screen. The eye at the end of the field shows 
 hides it again, and says so when the pointer rests on it. Tab moves from
 the field to the eye, Cancel and Authenticate in turn, and Shift+Tab
 back; Enter presses the one you are on, which looks
-`dialog.question > button:focus`, and typing goes back to the field. A click on a
+`dialog.password > button:focus`, and typing goes back to the field. A click on a
 button counts as it is let go on it, and a click on Authenticate does
 nothing until the box has been up for half a second (ADR 111); Enter,
 in the field or on Authenticate, hands over what you typed at once. A wrong
 password is asked for again, and the box shakes; a theme that has the
-`dialog.question` part change at once, `dialog.question { transition: none; }`, keeps it
+`dialog.password` part change at once, `dialog.password { transition: none; }`, keeps it
 still, and its cursor too, which otherwise blinks.
 
 While it asks, everything else is dimmed and blurred, and the keyboard and the
@@ -33,7 +33,9 @@ mean to type: the rest of the password, and Enter, go nowhere rather than
 into the window under it. Answered by you, with Enter, Escape or a click,
 the box gives the keyboard back at once. The dim is the theme's `sealed` part, blurred as
 far as its `backdrop-filter` says, and the box
-is drawn as the `dialog.question` parts, its field as `dialog.question > input`.
+is drawn as `dialog.password`, its field as `dialog.password > input`, and what
+is chosen in it as `dialog.password > input::selection`; until your theme says
+otherwise, as a question is.
 While what you typed is checked, the box takes no key and no press, and
 its field and buttons are `:disabled`, which the built-in theme draws dim.
 

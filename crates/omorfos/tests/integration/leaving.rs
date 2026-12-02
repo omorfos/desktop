@@ -244,6 +244,34 @@ fn the_question_is_over_the_dim_not_under_it() {
 }
 
 #[test]
+fn the_question_before_leaving_casts_the_shadow_of_a_question_not_of_the_password_box() {
+    // The compositor's own question is `dialog.question`, which the box
+    // that asks for a password no longer is (ADR 110).
+    let shaded = |theme: &str| {
+        let mut session = Session::with_config(&[("theme.css", theme)]);
+        session.compositor_mut().perform(&Action::Restart);
+        session.step();
+        let picture = session.draw();
+        let every = (0..HEIGHT)
+            .step_by(2)
+            .flat_map(|y| (0..WIDTH).step_by(2).map(move |x| (x, y)));
+        every.filter(|(x, y)| blue(picture.at(*x, *y))).count()
+    };
+    let cast = "box-shadow: 0 0 0 16px #0000ff;";
+    assert!(
+        shaded(&format!("dialog.question {{ {cast} }}\n")) > 0,
+        "its own"
+    );
+    assert_eq!(shaded(&format!("dialog.password {{ {cast} }}\n")), 0);
+}
+
+/// Whether `pixel` is blue, as a hard blue shadow is over the dim.
+fn blue(pixel: u32) -> bool {
+    let (red, green, blue) = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff);
+    blue > red + 0x40 && blue > green + 0x40
+}
+
+#[test]
 fn logging_out_asks_first_and_ends_the_session_once_told_to() {
     let (mut session, _directory, asked) = session("");
     session.compositor_mut().perform(&Action::LogOut);

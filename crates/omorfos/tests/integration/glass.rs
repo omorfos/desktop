@@ -506,7 +506,7 @@ fn the_prompt_that_asks_for_a_secret_is_glass_if_the_theme_makes_its_question_so
         // The session under the dim is not blurred, so that what is
         // blurred is the question's alone.
         let theme = format!(
-            "dialog.question {{ background: rgba(255, 255, 255, 0.5); \
+            "dialog.password {{ background: rgba(255, 255, 255, 0.5); \
              backdrop-filter: {glass}; box-shadow: none; }}\n\
              sealed {{ backdrop-filter: none; }}\n"
         );

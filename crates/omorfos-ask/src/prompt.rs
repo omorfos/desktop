@@ -256,7 +256,7 @@ const MESSAGE_LINE: i32 = 20;
 /// What is asked for, as polkit says it, in lines as wide as the box has
 /// room for, in the font `theme` gives it.
 fn message(text: &mut Text, theme: &Theme, said: &str) -> Vec<String> {
-    let font = theme.font(Part::QuestionDetail, States::NONE);
+    let font = theme.font(Part::PasswordDetail, States::NONE);
     let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
     text.wrap(said, room, font, MESSAGE_LINES)
 }
@@ -303,14 +303,14 @@ fn paint_lines(
     let (width, height) = SURFACE;
     let mut canvas = Canvas::scaled(width, height + taller, scale);
     let by = SHAKE + shift;
-    let whole_box = theme.style(Part::Question, States::NONE);
+    let whole_box = theme.style(Part::Password, States::NONE);
     canvas.draw_box((by, 0, SIZE.0, SIZE.1 + taller), &whole_box);
     let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
-    let font = theme.font(Part::Question, States::NONE);
+    let font = theme.font(Part::Password, States::NONE);
     let line = along((MARGIN, MARGIN, room, 24), by);
     text.draw(&mut canvas, &asking.heading, line, whole_box.color, font);
-    let detail = theme.style(Part::QuestionDetail, States::NONE);
-    let font = theme.font(Part::QuestionDetail, States::NONE);
+    let detail = theme.style(Part::PasswordDetail, States::NONE);
+    let font = theme.font(Part::PasswordDetail, States::NONE);
     let mut top = MARGIN + 28;
     for said in lines {
         let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
@@ -335,9 +335,9 @@ fn paint_lines(
     };
     // Being checked, the box takes no key and no press, and says so.
     let typing = typing.when(State::Disabled, asking.checking);
-    let field = theme.style(Part::QuestionInput, typing);
+    let field = theme.style(Part::PasswordInput, typing);
     canvas.draw_box(along(field_area, by), &field);
-    let font = theme.font(Part::QuestionInput, typing);
+    let font = theme.font(Part::PasswordInput, typing);
     let (left, top, across, down) = field_area;
     // The text stops short of the eye.
     let within = along((left + 8, top + 6, across - 48, down - 12), by);
@@ -346,7 +346,7 @@ fn paint_lines(
     let at = text.measure(&showing, font).min(room.saturating_sub(1));
     let ink = if marked {
         // All of it chosen: what is typed on what the theme marks it with.
-        let chosen = theme.style(Part::QuestionSelection, typing);
+        let chosen = theme.style(Part::PasswordSelection, typing);
         canvas.fill((left, top, at, tall), chosen.ground());
         chosen.color
     } else {
@@ -378,7 +378,7 @@ fn paint_lines(
         paint_eye(&mut canvas, (along(eye, by), scale), field.color, open);
         // The keyboard on the eye rings it as it would a button, but close
         // round it: it is in the field, with no room to stand off from it.
-        let ringed = theme.style(Part::QuestionButton, on_it(Button::Show, States::NONE));
+        let ringed = theme.style(Part::PasswordButton, on_it(Button::Show, States::NONE));
         let ring = Style {
             border: ringed.border,
             outline: ringed.outline,
@@ -434,7 +434,7 @@ fn paint_buttons(
         ),
     ];
     for (area, label, states) in buttons {
-        let (style, font) = omorfos_ui::button_look(theme, Part::QuestionButton, states);
+        let (style, font) = omorfos_ui::button_look(theme, Part::PasswordButton, states);
         omorfos_ui::button(canvas, text, (&style, font), (label, along(area, by)));
     }
 }
@@ -876,7 +876,7 @@ impl Desk {
             // The cursor blinks as the box shakes: unless the theme has it
             // move nothing, or motion is to be reduced.
             let config = store.current();
-            let moves = config.theme.style(Part::Question, States::NONE);
+            let moves = config.theme.style(Part::Password, States::NONE);
             let still = moves.transition.duration == 0 || config.general.appearance.reduce_motion;
             let shell = Shell {
                 compositor: None,
@@ -941,7 +941,7 @@ impl Desk {
     /// movement off, or motion is to be reduced.
     pub fn shake(&mut self) {
         let config = self.shell.store.current();
-        let moves = config.theme.style(Part::Question, States::NONE);
+        let moves = config.theme.style(Part::Password, States::NONE);
         if moves.transition.duration > 0 && !config.general.appearance.reduce_motion {
             self.shell.shaking = Some((None, 0));
             self.shell.stale = true;
@@ -1228,7 +1228,7 @@ mod tests {
     fn a_box_drawn_moved_is_where_it_was_moved_to() {
         let theme = Theme::default();
         let mut text = Text::new();
-        let background = argb(theme.style(Part::Question, States::NONE).background);
+        let background = argb(theme.style(Part::Password, States::NONE).background);
         let left = paint(
             &theme,
             &mut text,
@@ -1324,7 +1324,7 @@ mod tests {
             (SURFACE.0, SURFACE.1 + lower.unsigned_abs())
         );
         // The button that goes on is drawn as much lower as it is pressed.
-        let picked = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
+        let picked = theme.style(Part::PasswordButton, States::NONE.with(State::Active));
         let (x, y) = on((GO.0 + 4, GO.1 + 2 + lower));
         assert_eq!(canvas.at(x, y), argb(picked.background));
         let (x, y) = on((GO.0 + 4, GO.1 + 2));
@@ -1364,8 +1364,8 @@ mod tests {
             (&asking(), ("secret", false), false),
             (0, false, None),
         );
-        let picked = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
-        let unpicked = theme.style(Part::QuestionButton, States::NONE);
+        let picked = theme.style(Part::PasswordButton, States::NONE.with(State::Active));
+        let unpicked = theme.style(Part::PasswordButton, States::NONE);
         let (x, y) = on((GO.0 + 4, GO.1 + 2));
         assert_eq!(canvas.at(x, y), argb(picked.background));
         let (x, y) = on((CANCEL.0 + 4, CANCEL.1 + 2));
@@ -1383,7 +1383,7 @@ mod tests {
             (&checking, ("secret", false), true),
             (0, false, None),
         );
-        let field = |states| theme.style(Part::QuestionInput, states).border.top.color;
+        let field = |states| theme.style(Part::PasswordInput, states).border.top.color;
         assert_ne!(
             field(States::NONE),
             field(States::NONE.with(State::Focused))
@@ -1391,7 +1391,7 @@ mod tests {
         let (x, y) = on((FIELD.0, FIELD.1 + 16));
         assert_ne!(canvas.at(x, y), other.at(x, y));
         // What is typed is dim while it is checked, and only then.
-        let ink = |states| argb(theme.style(Part::QuestionInput, states).color);
+        let ink = |states| argb(theme.style(Part::PasswordInput, states).color);
         let dim = ink(States::NONE.with(State::Disabled));
         assert_ne!(dim, ink(States::NONE));
         let field = |canvas: &Canvas| {
@@ -1405,11 +1405,11 @@ mod tests {
         // And its buttons say they take no press: dim, the one that goes
         // on as well (finding 22 of the review of 26 November 2026).
         let off = States::NONE.with(State::Disabled);
-        let disabled = theme.style(Part::QuestionButton, off.with(State::Active));
+        let disabled = theme.style(Part::PasswordButton, off.with(State::Active));
         assert_ne!(disabled.background, picked.background);
         let (x, y) = on((GO.0 + 4, GO.1 + 2));
         assert_eq!(other.at(x, y), argb(disabled.background));
-        let disabled = theme.style(Part::QuestionButton, off);
+        let disabled = theme.style(Part::PasswordButton, off);
         let (x, y) = on((CANCEL.0 + 4, CANCEL.1 + 2));
         assert_eq!(other.at(x, y), argb(disabled.background));
     }
@@ -1429,7 +1429,7 @@ mod tests {
         };
         let (plain, marked) = (drawn(false), drawn(true));
         let typing = States::NONE.with(State::Focused);
-        let mark = theme.style(Part::QuestionSelection, typing);
+        let mark = theme.style(Part::PasswordSelection, typing);
         // Just inside where the text begins, above its dots.
         let (left, top, ..) = FIELD;
         let corner = (left + 9, top + 7, 1, 1);
@@ -1441,7 +1441,7 @@ mod tests {
     fn a_line_shows_where_the_next_character_goes_while_one_may_be_typed() {
         let theme = Theme::default();
         let mut text = Text::new();
-        let field = |states| theme.style(Part::QuestionInput, states);
+        let field = |states| theme.style(Part::PasswordInput, states);
         let ink = argb(field(States::NONE.with(State::Focused)).color);
         // The first column of the field's text, half way down.
         let (left, top, _, down) = FIELD;
@@ -1486,7 +1486,7 @@ mod tests {
         let mut text = Text::new();
         let ink = argb(
             theme
-                .style(Part::QuestionInput, States::NONE.with(State::Focused))
+                .style(Part::PasswordInput, States::NONE.with(State::Focused))
                 .color,
         );
         let at = |open: bool, asked: &Asking| {
