@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Amended by: [ADR 119](0119-what-the-box-that-asks-for-a-secret-says.md), which takes up the layout of
+  the password box left apart here
 
 ## Context
 
@@ -46,6 +48,8 @@ take them up.**
   and clicking in its tests by them, and it is the sealed prompt no
   program may imitate (ADR 48); it is to take up the box, its field in the
   band, as a change of its own. Its buttons are the shared button already.
+  (Amended by ADR 119: taken up, every row as tall as its text, the note
+  going first on a short screen.)
 - **The welcome card's** Back and Next stay 120 wide, so that the dots
   between them do not move as Next becomes Finish.
 - **The lock screen's** buttons stand in a row along the bottom of the

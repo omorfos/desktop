@@ -22,8 +22,9 @@ Each finding is written so that it can be taken up on its own: where it
 is, how it was shown, what to change, and the test to write first where
 there is code to test. Nothing was built or heard through a screen
 reader, and nothing in the repository was changed by the review. The
-maintainer decided six questions it raised the same day; the findings
-they settle say so.
+maintainer decided six questions it raised the same day, and
+[ADR 119](../adr/0119-what-the-box-that-asks-for-a-secret-says.md)
+records them; the findings they settle say so.
 
 ## What was asked, and of whom
 
@@ -64,7 +65,8 @@ and its version that nothing tells the agent, and lets what polkit says
 through uncleaned and cut (1); its note says the box is real in words a
 fake can copy, while a fake can today be given Super and so pass the one
 check a user could make (2); and a screen being shared shows the box,
-and with the eye open, the password (3). The maintainer decided each.
+and with the eye open, the password (3). The maintainer decided each
+(ADR 119).
 
 The rest is medium and low: text too faint to read in both schemes (4);
 a box too tall for a small screen already, which the mock makes taller
@@ -77,8 +79,9 @@ reader would be told, and that the field must never tell it the secret
 
 ### 1. The box names who asked by what cannot be known, and shows what polkit says uncleaned and cut
 
-Rank: high. Shown: by reading. Decided by the
-maintainer, the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 119](../adr/0119-what-the-box-that-asks-for-a-secret-says.md), the
+same day.
 
 The mock says the password is "needed to run `/usr/bin/true` as the
 super user, for **omorfos 0.1.1**". The agent cannot know the second
@@ -108,8 +111,9 @@ format character.
 
 ### 2. The note that says the box is real can be copied, and a fake can be given Super
 
-Rank: high. Shown: by reading. Decided by the
-maintainer, the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 119](../adr/0119-what-the-box-that-asks-for-a-secret-says.md), the
+same day.
 
 The mock says, under what is asked, that "this box is drawn by the
 compositor itself, over everything any program can draw". A fake can
@@ -137,8 +141,9 @@ the launcher still opens.
 
 ### 3. A screen being shared shows the box, and with the eye open, the password
 
-Rank: high. Shown: by reading. Decided by the
-maintainer, the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 119](../adr/0119-what-the-box-that-asks-for-a-secret-says.md), the
+same day.
 
 ADR 48 has the capture mark still drawn over the prompt, and nothing
 leaves the prompt out of what is captured: a window a rule makes private
@@ -190,9 +195,9 @@ band, as a change of its own.
 
 To change: take that up, rows as tall as their text. On a short screen
 the note goes first; if still too tall, the box scrolls as one; what is
-asked and the command are never cut, as the maintainer decided. Test:
-at 22pt on a screen 384 tall, the box is wholly on the screen and no
-line of what is asked is cut.
+asked and the command are never cut (ADR 119). Test: at 22pt on a
+screen 384 tall, the box is wholly on the screen and no line of what is
+asked is cut.
 
 ### 6. An error and Caps Lock cannot both be said, and the mock invents a lockout
 
@@ -251,13 +256,13 @@ To change, when AccessKit reaches the sealed prompt (the roadmap's item
 on screen readers): the dialog described by what is asked, who is asked
 and the note; the eye either pressed or relabelled, not both; errors
 said once, as they happen; and a field for a secret that never carries
-its value.
+its value (ADR 119).
 
 ### 9. Paste
 
 Rank: medium. Shown: by reading. Finding 8 of the
 [review for accessibility](2026-11-26-accessibility-design-wcag.md#8-a-passphrase-cannot-be-pasted-nor-anything-looked-up-while-it-is-asked),
-decided by the maintainer, the same day.
+decided by [ADR 119](../adr/0119-what-the-box-that-asks-for-a-secret-says.md).
 
 Paste is refused in the box (`crates/omorfos-ask/src/prompt.rs:689`)
 and on the lock screen (`crates/omorfos-lock/src/screen.rs:892`), as
@@ -312,8 +317,8 @@ be made to say what the other does.
 
 ### 14. Who is asked, and when there are several
 
-Rank: low. Shown: by reading. Decided by the
-maintainer, the same day.
+Rank: low. Shown: by reading. Decided by
+[ADR 119](../adr/0119-what-the-box-that-asks-for-a-secret-says.md).
 
 The mock draws a letter for who is asked. A picture, as `~/.face`, would
 mean reading an image a user can write in the sealed program, and is

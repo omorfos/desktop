@@ -4,6 +4,8 @@
 - Date: 2026-12-01
 - Takes the place of: [ADR 78](0078-super-belongs-to-the-desktop.md) and
   [ADR 101](0101-super-drives-the-desktop-and-the-ordinary-way-is-a-setting.md)
+- Amended by: [ADR 119](0119-what-the-box-that-asks-for-a-secret-says.md), for Super and a program that
+  asks for every key
 
 ## Context
 
@@ -56,7 +58,8 @@ one way, not two.**
   to choose, and there is room on it for more of omorfos as it grows. A
   program that asks for every
   key (`keyboard-shortcuts-inhibit`) is still given them, as before, and
-  `Super+Escape` still takes them back.
+  `Super+Escape` still takes them back (amended by ADR 119: every key but
+  those with Super, so that a fake of the box that asks cannot take it).
 - **A chord with Ctrl or Alt reaches the program as typed**, but for the
   few that are the desktop's below. Ctrl+C copies where the program
   copies with it and stops a command in a terminal, as the program

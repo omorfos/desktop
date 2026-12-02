@@ -328,6 +328,17 @@ pieces is to do the same, so that the hand learns them once.
   hairline from edge to edge, how it is put away at the left, its keys
   drawn as keys, and its buttons at the right, the two standing in the
   middle of the foot.
+- **The box that asks for a secret**, as for the administrator's password
+  or a key's passphrase, is to be built so
+  ([ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md)): its
+  head, what it is for; its body, what is asked as the asker says it in
+  full, the command in JetBrains Mono broken anywhere, who is asked on a
+  row of its own, and a note of what the user can check; its field,
+  labelled by the question as PAM asks it, ringed 2 pixels out as
+  anything the keyboard is on, and under it one line that holds an error
+  and Caps Lock together, each after its sign, the error in `--danger`;
+  and its foot, the hint with its keys drawn as keys in `--text-dim`,
+  and its buttons. Nothing on it is in `--text-faint`.
 
 ## Movement
 

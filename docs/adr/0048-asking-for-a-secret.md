@@ -2,6 +2,9 @@
 
 - Status: accepted
 - Date: 2026-10-21
+- Amended by: [ADR 119](0119-what-the-box-that-asks-for-a-secret-says.md), for what the box shows,
+  what a picture of the screen shows of it, paste, and how it is told
+  from a fake
 
 ## Context
 
@@ -23,10 +26,11 @@ dim; gives it the keyboard, past every binding, with any input method's
 grab let go of, as while the session is locked; points the pointer at it
 and at nothing else; and closes the switcher, the menu and any drag,
 which would not see the keys or the button that end them. The capture
-mark is still over it. A lock is over everything, the prompt too. The
-role is given to `omorfos-ask` by the compositor, and to a program the
-configuration names, as every role is: what makes the prompt the
-desktop's own is that no other program can have it.
+mark is still over it (amended by ADR 119: and a picture of the screen
+shows the dim where the prompt is). A lock is over everything, the
+prompt too. The role is given to `omorfos-ask` by the compositor, and to
+a program the configuration names, as every role is: what makes the
+prompt the desktop's own is that no other program can have it.
 
 **Dimmed now, blurred with Glass.** The blur ADR 33 decided on is not
 built yet. The dim alone already does what the seal is for, as nothing
@@ -36,7 +40,8 @@ else can dim the screen; the blur is added when Glass brings it.
 session (`XDG_SESSION_ID`), and is asked by polkit alone: a call from any
 other program is refused, so that no other program can put the prompt up.
 Of those polkit says may say yes, users and the members of groups, it
-asks the user at the keyboard if they are one, and the first otherwise.
+asks the user at the keyboard if they are one, and the first otherwise
+(amended by ADR 119: and offers a choice among the others).
 It never checks the password: polkit's own helper,
 `polkit-agent-helper-1`, which is setuid, is started for each try, told
 the request, and asks PAM; what PAM asks is shown, what is typed is
@@ -54,7 +59,9 @@ pointer rests on it. It is drawn, not taken from an icon theme, so that it
 is the same everywhere.
 
 **What is typed is not kept.** It is handed to the helper as it is
-written and the bytes wiped, and the field is wiped when the prompt goes.
+written and the bytes wiped, and the field is wiped when the prompt goes
+(amended by ADR 119: a paste is taken into it, its first line only;
+nothing is copied out of it, nor told to assistive technology).
 Copies the allocator left behind as the field grew cannot be promised
 gone; nothing reads them, and the program holds no other secret.
 

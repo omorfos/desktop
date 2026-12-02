@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-15
+- Amended by: [ADR 119](0119-what-the-box-that-asks-for-a-secret-says.md), for a paste into a field
+  that asks for a secret
 
 ## Context
 
@@ -41,7 +43,9 @@ which the program that copied writes into, and reads it as it comes,
 never waiting on it, and no more than 4096 bytes of it. No request of
 its own was needed for it, as the roadmap had thought: who may read the
 clipboard, and when, is already what Wayland says. The fields that ask
-for a secret take no paste, as they give nothing to copy.
+for a secret take no paste, as they give nothing to copy (amended by
+ADR 119: they take a paste, its first line only, and still give nothing
+to copy).
 
 ## Alternatives
 
