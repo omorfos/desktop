@@ -611,3 +611,141 @@ fn a_program_kept_from_sleeping_keeps_the_machine_awake_even_while_locked() {
     let said = || std::fs::read_to_string(&asked).unwrap_or_default();
     session.eventually(|_| said() == "sleep\n");
 }
+
+/// Lets the screens of `session` go off, as they do after `idle.screen_off`
+/// seconds without input.
+pub(crate) fn screens_off(session: &mut Session) {
+    session.eventually(|session| {
+        session.advance(seconds(6));
+        !session.compositor().screens_on()
+    });
+}
+
+/// A session whose screens go off after five seconds without input.
+fn dozing_soon() -> Session {
+    let mut session = Session::with_config(&[("config.yaml", "idle: { screen_off: 5 }\n")]);
+    session.step();
+    session
+}
+
+/// One key going down or up.
+fn key_going(session: &mut Session, code: smithay::input::keyboard::Keycode, pressed: bool) {
+    session
+        .compositor_mut()
+        .input(Input::Key { code, pressed }, 0);
+}
+
+#[test]
+fn a_window_with_the_keyboard_as_the_screens_wake_is_told_only_the_key() {
+    let mut session = dozing_soon();
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.roundtrip(&mut app);
+    app.take_events();
+    screens_off(&mut session);
+    session.roundtrip(&mut app);
+    app.take_events();
+    key_going(&mut session, crate::common::key::A, true);
+    session.roundtrip(&mut app);
+    let told = app.take_events();
+    assert!(
+        !told
+            .iter()
+            .any(|event| matches!(event, Event::KeyboardLeave | Event::KeyboardEnter)),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().any(|event| matches!(event, Event::Key { .. })),
+        "{told:?}"
+    );
+}
+
+/// An overlay, named `name`, that takes the keyboard.
+fn overlay(
+    session: &mut Session,
+    name: &'static str,
+) -> (Client, wayland_client::protocol::wl_surface::WlSurface) {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+        Anchor, KeyboardInteractivity,
+    };
+    let mut client = session.connect();
+    client.layer_name = name;
+    let shape = crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor: Anchor::empty(),
+        size: (100, 50),
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::Exclusive,
+    };
+    let (surface, _role) = session.open_layer(&mut client, &shape, (100, 50), BLUE);
+    session.roundtrip(&mut client);
+    (client, surface)
+}
+
+#[test]
+fn a_question_with_the_keyboard_as_the_screens_wake_has_it_anew_before_the_key() {
+    let mut session = dozing_soon();
+    let (mut asker, _surface) = overlay(&mut session, "question");
+    assert!(asker.take_events().contains(&Event::KeyboardEnter));
+    screens_off(&mut session);
+    session.roundtrip(&mut asker);
+    asker.take_events();
+    asker.state.held_on_enter.clear();
+    key_going(&mut session, crate::common::key::A, true);
+    key_going(&mut session, crate::common::key::A, false);
+    session.roundtrip(&mut asker);
+    let told: Vec<Event> = asker
+        .take_events()
+        .into_iter()
+        .filter(|event| {
+            matches!(
+                event,
+                Event::KeyboardLeave | Event::KeyboardEnter | Event::Key { .. }
+            )
+        })
+        .collect();
+    let a = crate::common::key::A.raw() - 8;
+    assert_eq!(
+        told,
+        [
+            Event::KeyboardLeave,
+            Event::KeyboardEnter,
+            Event::Key {
+                code: a,
+                pressed: true
+            },
+            Event::Key {
+                code: a,
+                pressed: false
+            },
+        ],
+        "once, and before the key that woke them"
+    );
+    assert_eq!(
+        asker.state.held_on_enter,
+        [Vec::<u32>::new()],
+        "no key said held"
+    );
+}
+
+#[test]
+fn an_overlay_that_is_not_a_question_is_not_given_the_keyboard_anew() {
+    let mut session = dozing_soon();
+    let (mut other, _surface) = overlay(&mut session, "launcher");
+    screens_off(&mut session);
+    session.roundtrip(&mut other);
+    other.take_events();
+    key_going(&mut session, crate::common::key::A, true);
+    session.roundtrip(&mut other);
+    let told = other.take_events();
+    assert!(
+        !told
+            .iter()
+            .any(|event| matches!(event, Event::KeyboardLeave | Event::KeyboardEnter)),
+        "{told:?}"
+    );
+}

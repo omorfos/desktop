@@ -543,3 +543,69 @@ fn tabs_through_a_form_and_enter_do_not_say_yes_to_leaving() {
     session.step();
     assert_eq!(said(&asked), "", "Enter shut the machine down");
 }
+
+/// Asks whether to shut down in a session whose screens go off after five
+/// seconds without input, has the keyboard moved to Shut down, the pointer
+/// left where `pointing` puts it, if anywhere, and lets the screens go off.
+fn asked_and_dozed_off(
+    pointing: impl FnOnce(&mut Session),
+) -> (Session, tempfile::TempDir, PathBuf) {
+    let (mut session, directory, asked) = session("idle: { screen_off: 5 }\n");
+    session.compositor_mut().perform(&Action::ShutDown);
+    session.step();
+    session.advance(Duration::from_secs(1));
+    press(&mut session, key::TAB);
+    session.advance(Duration::from_millis(600));
+    pointing(&mut session);
+    crate::idle::screens_off(&mut session);
+    assert!(asked_on_screen(&mut session), "still asked");
+    (session, directory, asked)
+}
+
+#[test]
+fn the_key_that_wakes_the_screens_does_not_answer_the_question_before_leaving() {
+    let (mut session, _directory, asked) = asked_and_dozed_off(|_| ());
+    press(&mut session, key::RETURN);
+    assert!(session.compositor().screens_on(), "awake");
+    assert!(
+        asked_on_screen(&mut session),
+        "not answered by the key that woke them"
+    );
+    session.advance(Duration::from_millis(600));
+    press(&mut session, key::RETURN);
+    session.eventually(|_| said(&asked) == "shut-down\n");
+}
+
+#[test]
+fn the_click_that_wakes_the_screens_does_not_answer_the_question_before_leaving() {
+    // The pointer was left on Shut down as the screens went off.
+    let (mut session, _directory, asked) = asked_and_dozed_off(|session| {
+        let (_, go_on) = session.compositor().leaving_buttons().unwrap();
+        let (x, y) = middle(go_on);
+        let at = Input::Motion {
+            x: f64::from(x),
+            y: f64::from(y),
+        };
+        session.compositor_mut().input(at, 0);
+        session.step();
+    });
+    let click = |session: &mut Session| {
+        for pressed in [true, false] {
+            let button = Input::Button {
+                button: LEFT,
+                pressed,
+            };
+            session.compositor_mut().input(button, 0);
+        }
+        session.step();
+    };
+    click(&mut session);
+    assert!(session.compositor().screens_on(), "awake");
+    assert!(
+        asked_on_screen(&mut session),
+        "not answered by the click that woke them"
+    );
+    session.advance(Duration::from_millis(600));
+    click(&mut session);
+    session.eventually(|_| said(&asked) == "shut-down\n");
+}

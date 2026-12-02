@@ -68,7 +68,11 @@ a known gap.
   meanwhile, unlock and click Take picture at once: nothing is given
   until it has been seen half a second. Type a passphrase into
   `gpg --sign`'s box with the last letter still down as Enter goes down,
-  then let go: the window under it is not told of the letter.
+  then let go: the window under it is not told of the letter. With
+  `idle: { screen_off: 10 }`, leave a question up (a browser asking for
+  a picture, or `shut_down`), the pointer on its button that gives, let
+  the screens go off, and click to wake them: nothing is given; a click
+  half a second later gives.
 
 - **The modes coming out of the launcher (#302, ADR 123).** Open the
   launcher and press Up: All, then Programs 70 ms on, each a button of
@@ -3628,11 +3632,13 @@ to be put right before a release of any kind, and the first release
       the compositor's own questions, and the portal counted its half
       second from before the box could be seen, as behind a lock (ADR
       111, second addendum).
-- [ ] Whether the press or key that wakes the screens is handed on: a
-      question already up as the screens went off has been waited for,
-      and the press that wakes them, on the button that gives, says yes
-      to what the user cannot yet see. The maintainer's to decide (ADR
-      111, second addendum of 2 December 2026).
+- [x] The press or key that wakes the screens answering a question
+      already up as they went off, on the button that gives, before the
+      user could see it. Decided by the maintainer: waking the screens
+      shows every question anew, and its half second starts again; the
+      waking input still reaches programs. The compositor's own questions
+      wait again directly, and the portal's is given the keyboard anew
+      (ADR 111, second addendum of 2 December 2026).
 - [x] **High: a box for a secret that is withdrawn hands the keyboard
       straight back**
       ([finding 26](reviews/2026-11-26-accessibility-design-wcag.md#26-a-box-for-a-secret-that-is-withdrawn-hands-the-keyboard-straight-back)):

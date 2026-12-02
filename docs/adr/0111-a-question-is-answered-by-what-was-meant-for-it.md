@@ -181,9 +181,27 @@ pointer still said yes for something else.
   behind is unlocked. Not the pointer coming onto it: it comes onto the
   box on its way to every button, and a click soon after would be
   nothing; a lock takes the keyboard from the box as well.
-- **Left for the maintainer to decide:** the press or key that wakes the
-  screens is handed on as ever. A question that was already up when the
-  screens went off has been seen and waited for; the press that wakes
-  them, on the button that gives, says yes to a question the user cannot
-  yet see. Whether that press is to be handed on is a change of what
-  every program sees, and the maintainer's to decide.
+- **Waking the screens shows every question anew** (decided by the
+  maintainer, 2 December 2026). A question already up as the screens
+  went off had been seen and waited for, and the press that woke them,
+  on the button that gives, said yes to what the user could not yet see.
+  The waking press or key still reaches programs as ever; only questions
+  take it as too soon. The compositor's own, the question before leaving
+  and the screens', wait their half second again as the first input
+  comes while the screens are off. The portal's cannot be told so by
+  anything that reaches it first: nothing is drawn while the screens are
+  off, and the first frame after, and what `wp_presentation` says of it,
+  comes after the input that woke them. So the compositor gives the
+  keyboard anew, `wl_keyboard.leave` and then `enter`, to the question
+  that has it, before handing on that input, in the same turn; the portal
+  already waits again once it has the keyboard after not having it. It
+  is done for a surface on the overlay layer drawn as the `question`
+  part, of a program with the role to be over everything, and for
+  nothing else: never a window. Nothing new goes over the wire, at the
+  cost of the question being told for an instant that it lost the
+  keyboard; the enter says no key is held, the waking key not yet having
+  gone down. The other ways weighed were the portal watching for the
+  user being idle as long as the screens take to go off
+  (`ext-idle-notify`), which tracks the user rather than the screens,
+  and a new event saying the screens woke, which would be new on the
+  wire.

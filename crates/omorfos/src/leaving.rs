@@ -73,6 +73,14 @@ pub(crate) fn held(keysym: Keysym) -> Option<Held> {
 }
 
 impl Leave {
+    /// The screens woke at `now`, the question, if one is up, is seen anew
+    /// and waits its half second again (ADR 111).
+    pub(crate) fn seen_anew(&mut self, now: Duration) {
+        self.answering
+            .iter_mut()
+            .for_each(|answering| answering.again(now));
+    }
+
     /// The user was there just now: what is asked waits its time again,
     /// counted from the next time it is looked at.
     pub(crate) const fn stirred(&mut self) {

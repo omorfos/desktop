@@ -1536,3 +1536,30 @@ fn a_question_that_has_the_keyboard_again_waits_half_a_second_again() {
         "a press as the question came back from under the lock said yes"
     );
 }
+
+#[test]
+fn the_click_that_wakes_the_screens_does_not_answer_a_question_left_up() {
+    let daemon = Daemon::start();
+    let mut session = Session::with_config(&[("config.yaml", "idle: { screen_off: 5 }\n")]);
+    let mut app = session.connect();
+    session.open(&mut app, "app", (200, 100), RED);
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "dozed");
+    asked(&mut session);
+    // Seen and waited for, the pointer left on Take picture, and then the
+    // user walks away and the screens go off.
+    over_take_picture(&mut session);
+    crate::idle::screens_off(&mut session);
+    // Back, they click to wake the screens.
+    click_here(&mut session);
+    session.step();
+    assert!(session.compositor().screens_on(), "awake");
+    for_real(&mut session, Duration::from_secs(1));
+    assert!(
+        question_up(&mut session),
+        "the click that woke the screens answered the question"
+    );
+    // Seen half a second, a click gives.
+    click_here(&mut session);
+    assert!(given(&mut session, asking), "a click once it was seen");
+}

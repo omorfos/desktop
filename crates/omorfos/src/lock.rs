@@ -159,6 +159,10 @@ pub(crate) struct Presence {
     last_active: Option<Instant>,
     /// Whether the screens are to be on, and if not whether they are off.
     screens: Screens,
+    /// Whether input has come since they were last not to be on, which
+    /// wakes them as the compositor is next brought up to date: the first
+    /// such input is the one that wakes them.
+    pub(crate) woken: bool,
     /// The time away the session was last locked for, and the one the
     /// machine was last put to sleep for, each known by when the user was
     /// last there before it: each is done once a time away.
@@ -238,6 +242,7 @@ impl Default for Presence {
             stirred: false,
             last_active: None,
             screens: Screens::On,
+            woken: false,
             locked_for: None,
             slept_for: None,
             awake: None,
@@ -644,6 +649,8 @@ impl Compositor {
             (false, Screens::Off) => Screens::Off,
             (false, _) => Screens::ToBeOff,
         };
+        // Once they are on, the next time they are off is woken anew.
+        self.presence.woken &= self.presence.screens != Screens::On;
         self.act_on_absence(now);
     }
 }

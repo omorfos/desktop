@@ -24,7 +24,9 @@ something else. Tab does nothing in the first half second the question
 is on the screen, and Enter gives only half a second after the last
 Tab, so a run of Tabs and Enter meant for a form gives nothing. A
 question asked while the screen is locked waits its half second once
-you have unlocked it and it is seen. Then you pick what of it the
+you have unlocked it and it is seen, and one left up as the screens went
+off waits it again once a click or a key has woken them: that click or
+key answers nothing. Then you pick what of it the
 application is given, as `Shift+Print` picks: drag to draw a region,
 click a window to take it whole or anywhere else to take that screen,
 Enter to take every screen, as one, and Escape or another button to give

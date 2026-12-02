@@ -114,7 +114,8 @@ click on it, does, from half a second after the card is up, a click as
 it is let go on the button (ADR 111). Any other key but Shift, Control,
 Alt and Super takes the keyboard back to Cancel, and goes on to where it
 was meant. Shift+Tab goes back, and Tab in the first half second
-the card is up moves nothing. Escape, Cancel or a click elsewhere does not. Set it to `false` to have them act
+the card is up moves nothing. The click or key that wakes the screens
+answers nothing, and the card waits its half second again. Escape, Cancel or a click elsewhere does not. Set it to `false` to have them act
 at once. `sleep` never asks. What the lock screen offers is
 `lock.power`, apart from this.
 

@@ -142,6 +142,15 @@ impl Prompt {
 }
 
 impl Interim {
+    /// The screens woke at `now`: the question whether to keep them as they
+    /// are, if it is asked, is seen anew and waits its half second again
+    /// (ADR 111).
+    pub(crate) fn seen_anew(&mut self, now: Duration) {
+        self.answering
+            .iter_mut()
+            .for_each(|answering| answering.again(now));
+    }
+
     /// Whether a way is being tried, and is to be kept or not.
     pub(crate) const fn trying(&self) -> bool {
         self.trying.is_some()

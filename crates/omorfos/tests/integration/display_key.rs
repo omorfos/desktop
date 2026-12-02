@@ -373,3 +373,69 @@ fn another_key_takes_the_keyboard_back_to_put_back_space_among_them() {
     tap(&mut session, key::RETURN);
     assert_eq!(stand(&session, &second), MIRRORED);
 }
+
+/// Two screens, tried mirrored, whose screens go off after five seconds
+/// without input, the keyboard moved to Keep, the pointer left where
+/// `pointing` puts it, if anywhere, and the screens let go off.
+fn tried_and_dozed_off(pointing: impl FnOnce(&mut Session)) -> (Session, Output) {
+    let mut session = Session::with_config(&[("config.yaml", "idle: { screen_off: 5 }\n")]);
+    let second = session.add_output((800, 600));
+    session.step();
+    next(&mut session);
+    session.advance(Duration::from_secs(1));
+    tap(&mut session, key::TAB);
+    session.advance(Duration::from_millis(600));
+    pointing(&mut session);
+    crate::idle::screens_off(&mut session);
+    assert_eq!(stand(&session, &second), MIRRORED, "still tried");
+    (session, second)
+}
+
+#[test]
+fn the_key_that_wakes_the_screens_does_not_keep_the_way_tried() {
+    let (mut session, second) = tried_and_dozed_off(|_| ());
+    tap(&mut session, key::RETURN);
+    assert!(session.compositor().screens_on(), "awake");
+    assert!(
+        !said(&session, "kept as they are"),
+        "not by the key that woke them"
+    );
+    session.advance(Duration::from_millis(600));
+    tap(&mut session, key::RETURN);
+    assert!(said(&session, "kept as they are"));
+    assert_eq!(stand(&session, &second), MIRRORED);
+}
+
+#[test]
+fn the_click_that_wakes_the_screens_does_not_keep_the_way_tried() {
+    // The pointer was left on Keep as the screens went off.
+    let (mut session, second) = tried_and_dozed_off(|session| {
+        let (_, keep) = session.compositor().keep_screens_buttons().unwrap();
+        let at = Input::Motion {
+            x: f64::from(keep.0),
+            y: f64::from(keep.1),
+        };
+        session.compositor_mut().input(at, 0);
+        session.step();
+    });
+    let press = |session: &mut Session| {
+        for pressed in [true, false] {
+            let button = Input::Button {
+                button: 0x110,
+                pressed,
+            };
+            session.compositor_mut().input(button, 0);
+        }
+        session.step();
+    };
+    press(&mut session);
+    assert!(session.compositor().screens_on(), "awake");
+    assert!(
+        !said(&session, "kept as they are"),
+        "not by the click that woke them"
+    );
+    session.advance(Duration::from_millis(600));
+    press(&mut session);
+    assert!(said(&session, "kept as they are"));
+    assert_eq!(stand(&session, &second), MIRRORED);
+}

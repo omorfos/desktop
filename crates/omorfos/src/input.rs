@@ -443,6 +443,12 @@ impl Compositor {
         let seat = self.seat.clone();
         self.idle.notify_activity(&seat);
         self.presence.stirred = true;
+        // The first input while the screens are off wakes them, and every
+        // question on them is seen anew, before it is told of it: the click
+        // or key that wakes them, meant to, answers none (ADR 111).
+        if !self.screens_on() && !std::mem::replace(&mut self.presence.woken, true) {
+            self.questions_seen_anew();
+        }
         // And the question before leaving counts its wait again from now
         // (ADR 112): only a machine walked away from goes on by itself.
         self.cards.leave.stirred();
@@ -582,6 +588,42 @@ impl Compositor {
             Some(Focus::Surface(surface)) => Some(surface),
             _ => None,
         }
+    }
+
+    /// Has every question up waits its half second again, as the screens
+    /// wake: the compositor's own, directly, and a program's, which the
+    /// compositor knows by its being a question on the overlay layer of a
+    /// program with the role for it, as the portal's is, by giving it the
+    /// keyboard anew, as it waits again once it has the keyboard after not
+    /// having it. Nothing new is said to any program for it, and nothing
+    /// else, a window above all, is told anything (ADR 111).
+    fn questions_seen_anew(&mut self) {
+        let now = self.clock();
+        self.cards.leave.seen_anew(now);
+        self.interim.seen_anew(now);
+        let focused = self.focused_surface();
+        if let Some(question) = focused.filter(|surface| self.is_question(surface)) {
+            let keyboard = self.keyboard.clone();
+            keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());
+            let focus = Some(Focus::Surface(question));
+            keyboard.set_focus(self, focus, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    /// Whether `surface` is a program's question: on the overlay layer,
+    /// drawn as the theme's `question` part, as the portal's is, by a
+    /// program with the role to be over everything.
+    fn is_question(&self, surface: &WlSurface) -> bool {
+        let question = omorfos_config::Part::Question.namespace();
+        let roles = Self::roles(surface.client().as_ref());
+        roles.has(Roles::OVERLAY)
+            && self.heads.iter().any(|head| {
+                let layers = layer_map_for_output(&head.output);
+                let layer = layers.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL);
+                layer.is_some_and(|layer| {
+                    layer.layer() == Layer::Overlay && Some(layer.namespace()) == question
+                })
+            })
     }
 
     /// Whether what has the keyboard is one of the shell's surfaces over
