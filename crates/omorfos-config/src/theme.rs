@@ -2465,6 +2465,11 @@ mod tests {
         /// A mark rather than words, as a sign is, which is seen at 3 to 1
         /// (WCAG 1.4.11), in what it says, as text is.
         Mark(Option<Part>),
+        /// A bar that says how full something is, in what it says: its
+        /// whole marked by its edge, seen at 3 to 1 on that, and how full
+        /// in its colour, seen at 3 to 1 on its own background (finding
+        /// 11 of the review of 26 November 2026).
+        Bar(Option<Part>),
     }
 
     /// What each part writes, and what it is in.
@@ -2483,7 +2488,6 @@ mod tests {
             | Part::CaptureBorder
             | Part::Popover
             | Part::LauncherBackdrop
-            | Part::NotificationLevel
             | Part::SwitcherItem
             | Part::SwitcherWindow
             | Part::SwitcherBackdrop
@@ -2562,6 +2566,7 @@ mod tests {
             Part::NotificationTitle | Part::NotificationBody | Part::NotificationButton => {
                 Written::In(Some(Part::Notification))
             }
+            Part::NotificationLevel => Written::Bar(Some(Part::Notification)),
             Part::QuestionDetail | Part::QuestionButton => Written::In(Some(Part::Question)),
             Part::SwitcherTitle => Written::In(Some(Part::Switcher)),
             Part::AboutHeading
@@ -2588,8 +2593,12 @@ mod tests {
         let under = match written_in(part) {
             Written::In(Some(within))
             | Written::Mark(Some(within))
+            | Written::Bar(Some(within))
             | Written::Nothing(Some(within)) => ground_of(theme, within, states, behind),
-            Written::In(None) | Written::Mark(None) | Written::Nothing(None) => behind,
+            Written::In(None)
+            | Written::Mark(None)
+            | Written::Bar(None)
+            | Written::Nothing(None) => behind,
         };
         over(own, under)
     }
@@ -2622,6 +2631,10 @@ mod tests {
                 Written::Nothing(_) => continue,
                 Written::In(_) => (4.5, 4.5),
                 Written::Mark(_) => (3.0, 3.0),
+                Written::Bar(within) => {
+                    bar_is_seen(theme, which, part, within, worst);
+                    (3.0, 3.0)
+                }
             };
             for states in every_states() {
                 let text = theme.style(part, states).color;
@@ -2648,6 +2661,28 @@ mod tests {
                 let ratio = text.contrast(over(boxed, card));
                 let name = part.selector();
                 assert!(ratio >= 4.5, "{which}: {name} in the box: {ratio:.2} to 1");
+            }
+        }
+    }
+
+    /// Asserts that the whole of a bar that says how full something is,
+    /// its edge, is seen at 3 to 1 on what the bar is in, over an ordinary
+    /// ground and over the worst, in every state: where it ends, and so
+    /// how full it is, is not to be guessed. That how full it is is seen on
+    /// the bar's own background is asserted as a mark's colour is.
+    fn bar_is_seen(theme: &Theme, which: &str, part: Part, within: Option<Part>, worst: Color) {
+        for states in every_states() {
+            let edge = theme.style(part, states).border.top;
+            let name = part.selector();
+            assert!(edge.width > 0, "{which}: {name} in {states:?} has no edge");
+            for behind in [ORDINARY, worst] {
+                let under =
+                    within.map_or(behind, |within| ground_of(theme, within, states, behind));
+                let ratio = over(edge.color, under).contrast(under);
+                assert!(
+                    ratio >= 3.0,
+                    "{which}: the edge of {name} in {states:?}: {ratio:.2} to 1"
+                );
             }
         }
     }

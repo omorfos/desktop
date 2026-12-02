@@ -25,6 +25,13 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **The volume's bar outlined (#180, finding 11).** Press the keys for
+  the volume and the brightness, in the dark scheme and the light, over
+  a white window and a black one: the bar under the words has a line of
+  dim text's colour round its whole, so that where full would be is
+  seen past the part that is full, which is in the accent as before and
+  ends in the same line; nothing else in the notification looks other
+  than it did.
 - **Colour and font inherited, and a dialog for each (#305, ADR 110,
   step 3).** With no `theme.css`, nothing looks other than it did; look
   at five: a portal's question (share the screen from a browser), the
@@ -2440,10 +2447,14 @@ stage 8, under "Accessibility":
       for what is critical, to 3 to 1 on glass at its worst, each as it
       is seen, a tint laid over what is behind it; and the wash where a
       dragged window would land has a line round it in the colour of a
-      focused window's border. Left: a row of a menu that is on, told
-      from one that is off only by colour, for ADR 70's tick or switch,
-      the maintainer's to choose; the track of a notification's level,
-      and whether it says a number; and a window that wants attention.
+      focused window's border. Done on 2 December 2026: the track of a
+      notification's level has an edge in dim text's colour, 3 to 1 on
+      the glass at its worst where its faint ground was 1.1 to 1.6, and
+      the theme's test holds every bar's edge and fill to 3 to 1 through
+      `Part::ALL`. Left: a row of a menu that is on, told from one that
+      is off only by colour, for ADR 70's tick or switch, the
+      maintainer's to choose; whether a level says a number, which it
+      does not; and a window that wants attention.
 - [x] Low: the faint colour used for the days of other months
       ([finding 16](reviews/2026-11-26-accessibility-design-wcag.md#16-the-faint-colour-is-used-for-text)).
 - [x] Low: an offered window's title written straight onto the wallpaper

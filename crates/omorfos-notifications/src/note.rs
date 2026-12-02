@@ -1571,6 +1571,14 @@ mod tests {
             canvas.at(left + width * 3 / 4, middle),
             argb(style.background)
         );
+        // How much the whole is, where it is not full, is marked by its
+        // edge, as its faint background on the glass is not seen (finding
+        // 11 of the review of 26 November 2026).
+        assert_eq!(
+            canvas.at(left + width * 3 / 4, middle - 3),
+            argb(style.border.top.color),
+            "the edge of the whole, where it is not full"
+        );
 
         // More than full is full.
         stack.show(level(1, Some("volume"), 150), START);

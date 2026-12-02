@@ -602,11 +602,14 @@ notification > title {
 }
 notification > body { color: var(--text-dim); }
 /* How full something a notification tells of is, such as the volume: the
- * background is the whole, the colour how much of it is full. */
+ * background is the whole, the colour how much of it is full, and the
+ * border where the whole ends, seen at 3 to 1 on the glass as the faint
+ * background is not. */
 notification > meter {
   margin-top: 8px;
   background: var(--border);
   color: var(--accent);
+  border: 1px solid var(--text-dim);
   border-radius: 4px;
 }
 
