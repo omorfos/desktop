@@ -333,9 +333,18 @@ fn rounded(value: f64) -> i32 {
 ///
 /// Nothing depends on this having worked: a program that is not told
 /// draws small.
+///
+/// The X server is reached through its sockets alone. Told `:N`, x11rb
+/// goes on to TCP, to port 6000 + N of this machine, when they turn it
+/// away, as they do while the X server is started again: what listens
+/// there is never the session's X server, but may be another, as one
+/// forwarded by SSH from 6010 up, which would be given these settings;
+/// and where a port with nothing on it does not refuse, the thread would
+/// wait for ever.
 fn set_resources(display: &str, resources: &[(&str, String); 3]) {
     let (kind, text) = (AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING);
-    let connected = RustConnection::connect(Some(display)).ok();
+    let display = format!("unix/{display}");
+    let connected = RustConnection::connect(Some(&display)).ok();
     let _ = connected.and_then(|(server, screen)| {
         let root = server.setup().roots.get(screen).map(|screen| screen.root);
         root.and_then(|root| {
@@ -1209,6 +1218,64 @@ mod tests {
     use smithay::reexports::wayland_server::Display;
 
     use super::*;
+
+    /// A number no X server has, with what listens on its TCP port on
+    /// every address of this machine's name: where a library that is turned
+    /// away by an X server's sockets goes next.
+    fn no_x_server_but_its_port() -> (String, Vec<std::net::TcpListener>) {
+        use std::net::{TcpListener, ToSocketAddrs};
+        use std::os::linux::net::SocketAddrExt;
+        use std::os::unix::net::{SocketAddr, UnixStream};
+
+        // Past those the X servers of the tests take, and of a session.
+        (100..1000)
+            .find_map(|number: u16| {
+                let path = format!("{SOCKETS}/X{number}");
+                let abstract_name = SocketAddr::from_abstract_name(path.as_bytes()).unwrap();
+                let socket = std::path::Path::new(&path).exists()
+                    || UnixStream::connect_addr(&abstract_name).is_ok();
+                let addresses = ("localhost", 6000 + number).to_socket_addrs().unwrap();
+                let listening: Result<Vec<_>, _> = addresses.map(TcpListener::bind).collect();
+                let listening = listening.ok().filter(|_| !socket);
+                listening.map(|listening| (format!(":{number}"), listening))
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn the_x_servers_resources_are_set_through_its_sockets_alone() {
+        let (display, listening) = no_x_server_but_its_port();
+        for listener in &listening {
+            listener.set_nonblocking(true).unwrap();
+        }
+        let resources =
+            ["Xft.dpi", "Xcursor.size", "Xcursor.theme"].map(|name| (name, "1".to_owned()));
+        let setting = omorfos_ipc::threads::start("resources", move || {
+            set_resources(&display, &resources);
+        })
+        .unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut reached = Vec::new();
+        loop {
+            let finished = setting.is_finished();
+            reached.extend(
+                listening
+                    .iter()
+                    .filter_map(|listener| listener.accept().ok()),
+            );
+            if finished || !reached.is_empty() || Instant::now() > until {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Another X server on that port, as one forwarded by SSH, is not
+        // told the session's settings.
+        let reached: Vec<_> = reached.into_iter().map(|(_, from)| from).collect();
+        assert_eq!(reached, [], "connected over TCP");
+        // Nor is it waited on where nothing there answers.
+        assert!(setting.is_finished(), "still connecting after ten seconds");
+        setting.join().unwrap();
+    }
 
     #[test]
     fn an_x_server_that_cannot_put_its_socket_where_they_go_is_said_to_be_so_and_wsl_by_name() {
