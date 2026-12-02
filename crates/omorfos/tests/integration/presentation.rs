@@ -171,3 +171,42 @@ fn a_panel_is_told_when_what_it_drew_reached_the_screen() {
         [Event::Presented { sequence: 42, .. }]
     );
 }
+
+#[test]
+fn what_is_drawn_wholly_under_something_opaque_is_not_said_to_be_shown_until_it_is_seen() {
+    let mut session = Session::new();
+    session.compositor_mut().show_pointer();
+    let mut client = session.connect();
+    let window = session.open(&mut client, "player", (200, 100), RED);
+    session
+        .compositor_mut()
+        .input(omorfos::Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.roundtrip(&mut client);
+    // The program's own picture of the pointer, opaque, covers the window.
+    let picture = client.surface();
+    client.set_cursor(Some(&picture), (50, 50));
+    client.opaque_region(&picture, (0, 0, 256, 256));
+    client.fill(&picture, (256, 256), BLUE);
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    let _feedback = client.feedback(&window.surface);
+    client.fill(&window.surface, (200, 100), RED);
+    session.roundtrip(&mut client);
+    session.draw();
+    session.present(Some(&CARD), Some(REFRESH));
+    session.roundtrip(&mut client);
+    assert_eq!(told(client.take_events()), [], "nothing of it was seen");
+    // The pointer goes, and the window is seen in the next frame.
+    session
+        .compositor_mut()
+        .input(omorfos::Input::Motion { x: 400.0, y: 300.0 }, 0);
+    session.step();
+    session.draw();
+    session.present(Some(&CARD), Some(REFRESH));
+    session.roundtrip(&mut client);
+    let told = told(client.take_events());
+    assert!(
+        matches!(told.as_slice(), [Event::Presented { .. }]),
+        "{told:?}"
+    );
+}

@@ -1563,3 +1563,113 @@ fn the_click_that_wakes_the_screens_does_not_answer_a_question_left_up() {
     click_here(&mut session);
     assert!(given(&mut session, asking), "a click once it was seen");
 }
+
+#[test]
+fn a_question_is_seen_over_a_programs_own_picture_of_the_pointer_however_large() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    // The pointer is drawn, as on hardware, over the program's window,
+    // which draws the pointer itself: a picture as large as the screen.
+    session.compositor_mut().show_pointer();
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.step();
+    session.roundtrip(&mut app);
+    let picture = app.surface();
+    app.set_cursor(Some(&picture), (50, 50));
+    app.fill(&picture, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut app);
+    session.roundtrip(&mut app);
+    // It asks, and the question is seen in the middle of the screen, not
+    // hidden under that picture until a press would answer it.
+    let asking = ask(&daemon, "covered");
+    session.eventually(question_up);
+    press(&mut session, key::ESCAPE);
+    assert_eq!(answered(&mut session, asking).0, 1);
+}
+
+#[test]
+fn a_programs_picture_of_the_pointer_put_over_a_question_from_afar_is_under_it() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    session.compositor_mut().show_pointer();
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.step();
+    session.roundtrip(&mut app);
+    // The program's own picture of the pointer, 256 by 256, its hot spot
+    // far outside it: the picture's corner is at the question's.
+    let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
+    let picture = app.surface();
+    app.set_cursor(Some(&picture), (50 - left, 50 - top));
+    app.fill(&picture, (256, 256), BLUE);
+    session.roundtrip(&mut app);
+    session.roundtrip(&mut app);
+    let asking = ask(&daemon, "doctored");
+    session.eventually(question_up);
+    let screen = session.draw();
+    // Its words and its Cancel are seen, not the program's picture over
+    // them: what the question says is what is answered.
+    assert_ne!(screen.at(left + 40, top + 30), BLUE, "its words are seen");
+    assert_ne!(screen.at(left + 228, top + 114), BLUE, "and its Cancel");
+    assert_ne!(
+        screen.at(left + 360, top + 114),
+        BLUE,
+        "and its button that gives"
+    );
+    press(&mut session, key::ESCAPE);
+    assert_eq!(answered(&mut session, asking).0, 1);
+}
+
+#[test]
+fn what_a_program_drags_is_under_a_question() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let mut app = session.connect_plain();
+    let window = session.open(&mut app, "app", (200, 100), RED);
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.step();
+    let button = |session: &mut Session, pressed| {
+        let button = Input::Button {
+            button: LEFT,
+            pressed,
+        };
+        session.compositor_mut().input(button, 0);
+        session.step();
+    };
+    // The program has something dragged from its window, shown by a picture
+    // twice as large as the screen, hung about the pointer.
+    button(&mut session, true);
+    session.roundtrip(&mut app);
+    let icon = app.surface();
+    app.drag(&window.surface, Some(&icon), "dragged");
+    app.fill_moved(&icon, (2 * WIDTH, 2 * HEIGHT), BLUE, (-WIDTH, -HEIGHT));
+    session.roundtrip(&mut app);
+    session.roundtrip(&mut app);
+    assert_eq!(
+        session.draw().at(WIDTH / 2, HEIGHT / 2),
+        BLUE,
+        "what is dragged is over the middle of the screen"
+    );
+    // A question comes up while it is dragged: it is over what is dragged.
+    let asking = ask(&daemon, "dragged");
+    session.eventually(question_up);
+    let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
+    let screen = session.draw();
+    assert_ne!(screen.at(left + 40, top + 30), BLUE, "its words are seen");
+    assert_ne!(screen.at(left + 360, top + 114), BLUE, "and its buttons");
+    button(&mut session, false);
+    press(&mut session, key::ESCAPE);
+    assert_eq!(answered(&mut session, asking).0, 1);
+}

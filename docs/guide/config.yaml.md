@@ -189,7 +189,12 @@ it takes; and through the settings portal, as `cursor-theme` and
 `cursor-size`, which GTK reads in a sandbox. A change is told as soon as
 `config.yaml` is saved, or with `scheme: auto` as the scheme changes, to
 D-Bus and systemd too for the programs they start, though a program that
-read it once as it started keeps what it read.
+read it once as it started keeps what it read. A program that draws its own pointer,
+as a game or a drawing program may, has it drawn as it asks, but no
+larger than 256 pixels across and down, what is beyond cut off, and under
+the questions and password boxes the desktop puts up, as is what a
+program shows being dragged: no picture of the pointer hides what a
+question says.
 
 `icons.theme` names the icon theme the icons programs name are looked up
 in, for windows, the launcher and notifications: in it, then in the

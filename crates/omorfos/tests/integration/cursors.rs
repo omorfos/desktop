@@ -379,3 +379,203 @@ fn programs_started_look_for_cursor_themes_where_the_compositor_found_them() {
     let told = icons.to_str().unwrap();
     session.eventually(|_| std::fs::read_to_string(&marker).unwrap_or_default() == told);
 }
+
+#[test]
+fn a_programs_picture_of_the_pointer_is_cut_to_256_pixels_across_and_down() {
+    let mut session = themed();
+    let (mut client, _window) = hovered(&mut session);
+    // A picture as large as the screen, its corner at the screen's.
+    let picture = client.surface();
+    client.set_cursor(Some(&picture), (50, 50));
+    client.fill(
+        &picture,
+        (crate::common::WIDTH, crate::common::HEIGHT),
+        WHITE,
+    );
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    let screen = session.draw();
+    assert_eq!(screen.at(255, 255), WHITE, "within 256 pixels");
+    assert_ne!(screen.at(256, 10), WHITE, "and not beyond, across");
+    assert_ne!(screen.at(10, 256), WHITE, "nor down");
+}
+
+/// A layer on `layer`, anchored as `anchor` says, asking to be `size`
+/// and drawn `drawn` large in `color`, that takes no keyboard.
+fn layered(
+    session: &mut Session,
+    client: &mut Client,
+    (layer, anchor): (
+        wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer,
+        wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor,
+    ),
+    (size, drawn): ((u32, u32), (i32, i32)),
+    color: u32,
+) -> wayland_client::protocol::wl_surface::WlSurface {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
+    let shape = crate::common::LayerShape {
+        layer,
+        anchor,
+        size,
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::None,
+    };
+    let (surface, role) = session.open_layer(client, &shape, drawn, color);
+    std::mem::forget(role);
+    surface
+}
+
+#[test]
+fn a_programs_picture_of_the_pointer_is_over_panels_and_windows_but_under_overlays() {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor;
+    let mut session = themed();
+    let mut shell = session.connect();
+    // A panel along the bottom, and an overlay in the middle, 100 by 50.
+    let bottom = (Layer::Top, Anchor::Bottom | Anchor::Left | Anchor::Right);
+    let width = crate::common::WIDTH;
+    layered(
+        &mut session,
+        &mut shell,
+        bottom,
+        ((0, 200), (width, 200)),
+        BLUE,
+    );
+    let middle = (Layer::Overlay, Anchor::empty());
+    layered(
+        &mut session,
+        &mut shell,
+        middle,
+        ((100, 50), (100, 50)),
+        GREEN,
+    );
+    // An ordinary program's window, the pointer over it, which draws the
+    // pointer itself, 256 across from where it is.
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.roundtrip(&mut app);
+    let picture = app.surface();
+    app.set_cursor(Some(&picture), (0, 0));
+    app.fill(&picture, (256, 256), WHITE);
+    session.roundtrip(&mut app);
+    session.roundtrip(&mut app);
+    let screen = session.draw();
+    assert_eq!(screen.at(60, 60), WHITE, "over its window");
+    assert_eq!(screen.at(100, 290), WHITE, "over a panel");
+    assert_eq!(
+        screen.at(280, 230),
+        GREEN,
+        "and under what is over everything"
+    );
+}
+
+#[test]
+fn an_overlays_own_picture_of_the_pointer_is_over_it() {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor;
+    let mut session = themed();
+    let mut shell = session.connect();
+    let middle = (Layer::Overlay, Anchor::empty());
+    layered(
+        &mut session,
+        &mut shell,
+        middle,
+        ((100, 50), (100, 50)),
+        GREEN,
+    );
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 300.0, y: 230.0 }, 0);
+    session.roundtrip(&mut shell);
+    let picture = shell.surface();
+    shell.set_cursor(Some(&picture), (0, 0));
+    shell.fill(&picture, (6, 6), WHITE);
+    session.roundtrip(&mut shell);
+    session.roundtrip(&mut shell);
+    assert_eq!(session.draw().at(302, 232), WHITE);
+}
+
+#[test]
+fn a_shell_programs_picture_of_the_pointer_over_its_panel_is_under_an_overlay() {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor;
+    let mut session = themed();
+    // An overlay in the middle, 100 by 50, of one program.
+    let mut over = session.connect();
+    let middle = (Layer::Overlay, Anchor::empty());
+    layered(
+        &mut session,
+        &mut over,
+        middle,
+        ((100, 50), (100, 50)),
+        GREEN,
+    );
+    // Another, with the role to be over everything too, whose panel along
+    // the bottom the pointer is over, and which draws the pointer itself,
+    // up over the overlay from far below.
+    let mut shell = session.connect();
+    let width = crate::common::WIDTH;
+    let bottom = (Layer::Top, Anchor::Bottom | Anchor::Left | Anchor::Right);
+    layered(
+        &mut session,
+        &mut shell,
+        bottom,
+        ((0, 200), (width, 200)),
+        BLUE,
+    );
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 300.0, y: 400.0 }, 0);
+    session.roundtrip(&mut shell);
+    let picture = shell.surface();
+    shell.set_cursor(Some(&picture), (40, 190));
+    shell.fill(&picture, (256, 256), WHITE);
+    session.roundtrip(&mut shell);
+    session.roundtrip(&mut shell);
+    let screen = session.draw();
+    assert_eq!(screen.at(300, 400), WHITE, "over its panel");
+    assert_eq!(
+        screen.at(280, 230),
+        GREEN,
+        "but under the overlay, its own surface under the pointer not being one"
+    );
+}
+
+#[test]
+fn a_prompt_for_a_secrets_own_picture_of_the_pointer_is_seen_over_it() {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+        Anchor, KeyboardInteractivity,
+    };
+    let mut session = themed();
+    // A prompt for a secret, of a program with that role alone, in the
+    // middle of the screen, 100 by 50.
+    let mut asker = session.connect_as(omorfos::Roles::ASK);
+    let shape = crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor: Anchor::empty(),
+        size: (100, 50),
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::Exclusive,
+    };
+    let (_surface, _role) = session.open_layer(&mut asker, &shape, (100, 50), GREEN);
+    // The pointer on the prompt, which draws it itself.
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 320.0, y: 240.0 }, 0);
+    session.step();
+    session.roundtrip(&mut asker);
+    let picture = asker.surface();
+    asker.set_cursor(Some(&picture), (0, 0));
+    asker.fill(&picture, (16, 16), WHITE);
+    session.roundtrip(&mut asker);
+    session.roundtrip(&mut asker);
+    assert_eq!(
+        session.draw().at(324, 244),
+        WHITE,
+        "the prompt's own pointer is over the prompt"
+    );
+}

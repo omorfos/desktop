@@ -4397,7 +4397,11 @@ impl Compositor {
         // pointer, whole, while it is a picture of the compositor's own,
         // small and from its theme. A program's own picture of the
         // pointer, which may be large, is under the mark, which nothing a
-        // program draws hides (ADR 37).
+        // program draws hides (ADR 37); and under what is over everything,
+        // questions and prompts above all, but for one given by the program
+        // whose own surface there the pointer is over, which is over that,
+        // as over its own; and so is the picture of what is dragged, but
+        // for one of a program with the role to be over everything (ADR 12).
         let ours = shown.pointer && self.pointer_is_ours();
         if ours {
             self.pointer_elements(renderer, view, &mut elements);
@@ -4414,10 +4418,7 @@ impl Compositor {
             self.mark_elements(renderer, output, view, (&mut elements, &mut panes));
         }
         if shown.pointer {
-            if !ours {
-                self.pointer_elements(renderer, view, &mut elements);
-            }
-            self.drag_icon_elements(renderer, view, &mut elements);
+            self.programs_pictures(renderer, view, true, &mut elements);
         }
         // A prompt that asks for a secret is over all but the pointer and the
         // mark, and dims the rest; no input method types into it.
@@ -4482,6 +4483,11 @@ impl Compositor {
             }
             let drawn = (&mut elements, &mut panes);
             self.layer_and_gone(renderer, (output, view), (layer, seen), drawn);
+            // A program's own picture of the pointer, and of what it drags,
+            // is under what is over everything and over all else.
+            if layer == Layer::Overlay && shown.pointer {
+                self.programs_pictures(renderer, view, false, &mut elements);
+            }
             if let Some(fullscreen) = fullscreen {
                 if fullscreen {
                     // Menus and tooltips of programs written for X11 are
@@ -4555,6 +4561,54 @@ impl Compositor {
         matches!(self.shown, Look::Icon(_))
     }
 
+    /// Adds a program's own picture of the pointer and of what it drags, if
+    /// it belongs here: `over` everything for a program with the role to be
+    /// over everything, under that for any other (ADR 12).
+    fn programs_pictures<R>(
+        &self,
+        renderer: &mut R,
+        view: View,
+        over: bool,
+        elements: &mut Vec<Element<R>>,
+    ) where
+        R: Renderer + ImportAll + ImportMem,
+        R::TextureId: Clone + Texture + Send + 'static,
+    {
+        if !self.pointer_is_ours() && self.pointer_is_an_overlays() == over {
+            self.pointer_elements(renderer, view, elements);
+        }
+        if self.dragged_is_an_overlays() == over {
+            self.drag_icon_elements(renderer, view, elements);
+        }
+    }
+
+    /// Whether the pointer is a picture given by the program whose own
+    /// surface on the overlay layer, where questions and prompts are, it is
+    /// over: it is drawn over that too, as over its own, whatever role put
+    /// the surface there. An ordinary program has no surface there, and its
+    /// picture is under questions wherever it is.
+    fn pointer_is_an_overlays(&self) -> bool {
+        let (Look::Surface(picture), Some(under)) = (&self.shown, self.pointer.current_focus())
+        else {
+            return false;
+        };
+        let own = picture.client() == under.client();
+        own && self.heads.iter().any(|head| {
+            let layers = layer_map_for_output(&head.output);
+            let all = smithay::desktop::WindowSurfaceType::ALL;
+            let layer = layers.layer_for_surface(&under, all);
+            layer.is_some_and(|layer| layer.layer() == Layer::Overlay)
+        })
+    }
+
+    /// Whether what is dragged is shown by a picture a program with the role
+    /// to be over everything gave: it is drawn over that too.
+    fn dragged_is_an_overlays(&self) -> bool {
+        let icon = self.hover.dragged.as_ref();
+        let client = icon.and_then(|icon| icon.surface.client());
+        Self::roles(client.as_ref()).has(Roles::OVERLAY)
+    }
+
     /// Adds the pointer, if it is the compositor's to draw and is not
     /// hidden: a picture from the cursor theme, or one an application gave.
     fn pointer_elements<R>(&self, renderer: &mut R, view: View, elements: &mut Vec<Element<R>>)
@@ -4572,15 +4626,25 @@ impl Compositor {
             }
             (Look::Surface(surface), _) => {
                 let at = self.pointer_location - cursor_hotspot(surface).to_f64();
+                let corner = view.pixel(at);
                 let picture = surfaces::tree(
                     renderer,
                     surface,
-                    view.pixel(at),
+                    corner,
                     view.scale.factor(),
                     1.0,
                     Kind::Cursor,
                 );
-                elements.extend(picture.into_iter().map(Element::Surface));
+                // Cut to what a pointer may be, so that a program's picture
+                // of it hides nothing larger, a question least of all.
+                let most = Size::<f64, Logical>::from((POINTER_MOST, POINTER_MOST));
+                let most = most.to_physical(view.scale.factor()).to_i32_round();
+                let frame = Rectangle::new(corner, most);
+                let scale = view.scale.factor();
+                let cut = picture
+                    .into_iter()
+                    .filter_map(|part| CropRenderElement::from_element(part, scale, frame));
+                elements.extend(cut.map(Element::Cropped));
             }
             (Look::Hidden | Look::Icon(_), _) => {}
         }
@@ -5382,6 +5446,11 @@ impl View {
         Rectangle::new(from, (to - from).to_size())
     }
 }
+
+/// How large a program's own picture of the pointer is drawn, at most,
+/// across and down, in logical pixels: what is larger is cut off, so that
+/// a picture of the pointer cannot hide what it is over (#180).
+const POINTER_MOST: f64 = 256.0;
 
 /// What the pointer looks like.
 #[derive(Debug, Clone, PartialEq)]

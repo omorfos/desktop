@@ -2313,6 +2313,22 @@ impl Client {
         surface.commit();
     }
 
+    /// Says that `area` of `surface` is opaque, that nothing under it shows.
+    pub(crate) fn opaque_region(
+        &self,
+        surface: &wl_surface::WlSurface,
+        (x, y, width, height): (i32, i32, i32, i32),
+    ) {
+        let region = self
+            .state
+            .compositor
+            .as_ref()
+            .unwrap()
+            .create_region(&self.handle(), ());
+        region.add(x, y, width, height);
+        surface.set_opaque_region(Some(&region));
+    }
+
     /// Asks to be told when the next frame has been shown.
     pub(crate) fn request_frame(&self, surface: &wl_surface::WlSurface) {
         surface.frame(&self.handle(), Frame);

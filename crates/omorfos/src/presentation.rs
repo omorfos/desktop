@@ -79,8 +79,12 @@ impl Compositor {
         states: &RenderElementStates,
     ) -> Feedback {
         let mut feedback = OutputPresentationFeedback::new(output);
+        // Shown is what can be seen: drawn, and not wholly under something
+        // opaque, as a program's picture of the pointer may be.
         let drawn = |surface: &WlSurface, _: &SurfaceData| {
-            states.element_render_state(surface).map(|_| output.clone())
+            let state = states.element_render_state(surface);
+            let seen = state.filter(|state| state.visible_area > 0);
+            seen.map(|_| output.clone())
         };
         let kind = |surface: &WlSurface, _: &SurfaceData| {
             surface_presentation_feedback_flags_from_states(surface, states)
