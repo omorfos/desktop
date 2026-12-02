@@ -72,8 +72,15 @@ fn display(session: &Session) -> Option<String> {
 }
 
 /// A program connected to the session's X server.
+///
+/// Through its sockets alone, which are where the X server is. Told `:1`,
+/// the library goes on to TCP, to port 6001 of this machine, if they turn
+/// it away; no X server of the session's is there, but nothing, or
+/// another's. Where a port with nothing on it does not refuse, as on WSL
+/// sharing the network of Windows, that connect never returned (#296),
+/// and the test waited until the run was stopped instead of failing.
 fn connect(session: &mut Session) -> RustConnection {
-    let display = display(session).unwrap();
+    let display = format!("unix/{}", display(session).unwrap());
     meanwhile(session, || {
         RustConnection::connect(Some(&display)).unwrap().0
     })
