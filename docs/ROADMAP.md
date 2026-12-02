@@ -72,7 +72,11 @@ a known gap.
   `idle: { screen_off: 10 }`, leave a question up (a browser asking for
   a picture, or `shut_down`), the pointer on its button that gives, let
   the screens go off, and click to wake them: nothing is given; a click
-  half a second later gives.
+  half a second later gives. In a program that draws its own pointer large (a game,
+  or a drawing program's brush), the pointer is no larger than 256 pixels
+  across. Run `(sleep 5; pkill -x pkexec) & pkexec true`, type into the
+  box and keep a key held down as it goes: the window under it has the
+  keyboard back five seconds later, and the key typed nothing into it.
 
 - **The modes coming out of the launcher (#302, ADR 123).** Open the
   launcher and press Up: All, then Programs 70 ms on, each a button of
@@ -3639,6 +3643,21 @@ to be put right before a release of any kind, and the first release
       waking input still reaches programs. The compositor's own questions
       wait again directly, and the portal's is given the keyboard anew
       (ADR 111, second addendum of 2 December 2026).
+- [x] What a verification and a second security re-audit of that work
+      found, on 2 December 2026: a program's picture of the pointer drawn
+      over a question at any size (drawn under questions and prompts, as
+      what a program drags is, and cut to 256 pixels, decided by the
+      maintainer, ADR 12), and a surface counted shown though none of it
+      could be; input timed by the last turn, so a question woken from
+      the screens off took a second press at once, and Enter long after
+      Tab did nothing; a press held from before, a press meant for a
+      prompt over the question, and a frame dropped, each answering it;
+      keys down as a prompt was replaced told to the next, a click with a
+      key down handing the keyboard back with it, and a key that never
+      goes up holding the keyboard for good (let go after five seconds,
+      decided by the maintainer, and only while the keyboard is held back);
+      a question taking itself to have the keyboard after an earlier one;
+      and the relay's late first turn ending the hold (ADR 12, 48 and 111, addenda of 2 December).
 - [x] **High: a box for a secret that is withdrawn hands the keyboard
       straight back**
       ([finding 26](reviews/2026-11-26-accessibility-design-wcag.md#26-a-box-for-a-secret-that-is-withdrawn-hands-the-keyboard-straight-back)):
