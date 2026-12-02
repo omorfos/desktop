@@ -27,7 +27,8 @@ Dark-Cyan PopoverItem d3e7371bdaf7b360 c8a304596331af25
 Dark-Cyan PopoverDay 35c2d43e3a83d7a0 263ebc9389c86b25
 Dark-Cyan PopoverDayOutside ca34558125fb4ae0 2df4f73685acbf25
 Dark-Cyan Launcher c1ac22578850d08c 679c324a58a9a225
-Dark-Cyan LauncherInput 3c6441aec9d51c60 59bee673c727b825
+Dark-Cyan LauncherInput e27346bdc7c5a660 d029b95b51722d25
+Dark-Cyan LauncherSelection f6885ebc2571ae60 f9ffb494ddbb2325
 Dark-Cyan LauncherInputKey 70cb7a44812d8060 8783539edf333f25
 Dark-Cyan LauncherItem d22391fc3d3dce60 c8a304596331af25
 Dark-Cyan LauncherDescription 75cb334360f7db60 5aa61946cfb92325
@@ -50,7 +51,8 @@ Dark-Cyan NotificationLevel ba2626e670e39b60 0e3289cdf7db6c25
 Dark-Cyan Question e096492dbe26f98c 679c324a58a9a225
 Dark-Cyan QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Cyan QuestionButton 60a06748294d4490 8ba0f382e8316225
-Dark-Cyan QuestionInput f27f3c7c24213ae0 1bd770a3ca121525
+Dark-Cyan QuestionInput 5d0d2bdec9e55d60 a28ccb9b27921325
+Dark-Cyan QuestionSelection f6885ebc2571ae60 2f799004883c9f25
 Dark-Cyan Switcher 326979a48ed7888c 679c324a58a9a225
 Dark-Cyan SwitcherItem 9a88c8c6bfcd6360 c8a304596331af25
 Dark-Cyan SwitcherTitle 75cb334360f7db60 c8a304596331af25
@@ -114,7 +116,8 @@ Dark-Blue PopoverItem d3e7371bdaf7b360 c8a304596331af25
 Dark-Blue PopoverDay a3630f6d204cd5a0 263ebc9389c86b25
 Dark-Blue PopoverDayOutside fcd38523068452e0 2df4f73685acbf25
 Dark-Blue Launcher c1ac22578850d08c 679c324a58a9a225
-Dark-Blue LauncherInput 8ae8f08201fc1f60 59bee673c727b825
+Dark-Blue LauncherInput e27346bdc7c5a660 d029b95b51722d25
+Dark-Blue LauncherSelection 4405f61515a55160 f9ffb494ddbb2325
 Dark-Blue LauncherInputKey 70cb7a44812d8060 8783539edf333f25
 Dark-Blue LauncherItem a2913af7be4714e0 c8a304596331af25
 Dark-Blue LauncherDescription 75cb334360f7db60 5aa61946cfb92325
@@ -137,7 +140,8 @@ Dark-Blue NotificationLevel ba2626e670e39b60 f56fc2009323f325
 Dark-Blue Question e096492dbe26f98c 679c324a58a9a225
 Dark-Blue QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Blue QuestionButton 9fe419fb97e20840 8ba0f382e8316225
-Dark-Blue QuestionInput 78c36dcaf78994e0 1bd770a3ca121525
+Dark-Blue QuestionInput f20bed6ea62b1660 a28ccb9b27921325
+Dark-Blue QuestionSelection 4405f61515a55160 2f799004883c9f25
 Dark-Blue Switcher 326979a48ed7888c 679c324a58a9a225
 Dark-Blue SwitcherItem 0e3155b90563eb60 c8a304596331af25
 Dark-Blue SwitcherTitle 75cb334360f7db60 c8a304596331af25
@@ -201,7 +205,8 @@ Dark-Teal PopoverItem d3e7371bdaf7b360 c8a304596331af25
 Dark-Teal PopoverDay f2897594c3c821a0 263ebc9389c86b25
 Dark-Teal PopoverDayOutside 869db2e546289e60 2df4f73685acbf25
 Dark-Teal Launcher c1ac22578850d08c 679c324a58a9a225
-Dark-Teal LauncherInput 72f875b43d8ce160 59bee673c727b825
+Dark-Teal LauncherInput e27346bdc7c5a660 d029b95b51722d25
+Dark-Teal LauncherSelection 43e94a41fecc7f60 f9ffb494ddbb2325
 Dark-Teal LauncherInputKey 70cb7a44812d8060 8783539edf333f25
 Dark-Teal LauncherItem 8ac520b5f8a457e0 c8a304596331af25
 Dark-Teal LauncherDescription 75cb334360f7db60 5aa61946cfb92325
@@ -224,7 +229,8 @@ Dark-Teal NotificationLevel ba2626e670e39b60 51782c5a73c6a325
 Dark-Teal Question e096492dbe26f98c 679c324a58a9a225
 Dark-Teal QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Teal QuestionButton f7b280338f4c9b60 8ba0f382e8316225
-Dark-Teal QuestionInput 104f2b81101e71e0 1bd770a3ca121525
+Dark-Teal QuestionInput a114eb0af5fd3260 a28ccb9b27921325
+Dark-Teal QuestionSelection 43e94a41fecc7f60 2f799004883c9f25
 Dark-Teal Switcher 326979a48ed7888c 679c324a58a9a225
 Dark-Teal SwitcherItem 4401b8532c620a60 c8a304596331af25
 Dark-Teal SwitcherTitle 75cb334360f7db60 c8a304596331af25
@@ -288,7 +294,8 @@ Dark-Purple PopoverItem d3e7371bdaf7b360 c8a304596331af25
 Dark-Purple PopoverDay 5d74bf98882f37a0 263ebc9389c86b25
 Dark-Purple PopoverDayOutside dbe50cf2755521e0 2df4f73685acbf25
 Dark-Purple Launcher c1ac22578850d08c 679c324a58a9a225
-Dark-Purple LauncherInput 3b44bc8465da0e60 59bee673c727b825
+Dark-Purple LauncherInput e27346bdc7c5a660 d029b95b51722d25
+Dark-Purple LauncherSelection 3b4b9dbed8d42660 f9ffb494ddbb2325
 Dark-Purple LauncherInputKey 70cb7a44812d8060 8783539edf333f25
 Dark-Purple LauncherItem ac70901862faa060 c8a304596331af25
 Dark-Purple LauncherDescription 75cb334360f7db60 5aa61946cfb92325
@@ -311,7 +318,8 @@ Dark-Purple NotificationLevel ba2626e670e39b60 2387c08e99c95f25
 Dark-Purple Question e096492dbe26f98c 679c324a58a9a225
 Dark-Purple QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Purple QuestionButton bf19d50137068ab0 8ba0f382e8316225
-Dark-Purple QuestionInput 2039b900df559460 1bd770a3ca121525
+Dark-Purple QuestionInput 3118a0dfa9436460 a28ccb9b27921325
+Dark-Purple QuestionSelection 3b4b9dbed8d42660 2f799004883c9f25
 Dark-Purple Switcher 326979a48ed7888c 679c324a58a9a225
 Dark-Purple SwitcherItem 3a6bbd3f1b649c60 c8a304596331af25
 Dark-Purple SwitcherTitle 75cb334360f7db60 c8a304596331af25
@@ -375,7 +383,8 @@ Dark-Pink PopoverItem d3e7371bdaf7b360 c8a304596331af25
 Dark-Pink PopoverDay 8dcfa525ae9470a0 263ebc9389c86b25
 Dark-Pink PopoverDayOutside 15ca95ef91ddcce0 2df4f73685acbf25
 Dark-Pink Launcher c1ac22578850d08c 679c324a58a9a225
-Dark-Pink LauncherInput 9e118430c41e8a60 59bee673c727b825
+Dark-Pink LauncherInput e27346bdc7c5a660 d029b95b51722d25
+Dark-Pink LauncherSelection a1ac2eeaa2e65260 f9ffb494ddbb2325
 Dark-Pink LauncherInputKey 70cb7a44812d8060 8783539edf333f25
 Dark-Pink LauncherItem e44d9e7c2f309260 c8a304596331af25
 Dark-Pink LauncherDescription 75cb334360f7db60 5aa61946cfb92325
@@ -398,7 +407,8 @@ Dark-Pink NotificationLevel ba2626e670e39b60 9ac92dffed5b9d25
 Dark-Pink Question e096492dbe26f98c 679c324a58a9a225
 Dark-Pink QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Pink QuestionButton 50a01f53edb26590 8ba0f382e8316225
-Dark-Pink QuestionInput dff49cfdd295bd60 1bd770a3ca121525
+Dark-Pink QuestionInput 962fb29659c60e60 a28ccb9b27921325
+Dark-Pink QuestionSelection a1ac2eeaa2e65260 2f799004883c9f25
 Dark-Pink Switcher 326979a48ed7888c 679c324a58a9a225
 Dark-Pink SwitcherItem 72016c1294800860 c8a304596331af25
 Dark-Pink SwitcherTitle 75cb334360f7db60 c8a304596331af25
@@ -462,7 +472,8 @@ Dark-Orange PopoverItem d3e7371bdaf7b360 c8a304596331af25
 Dark-Orange PopoverDay bf655203317b72a0 263ebc9389c86b25
 Dark-Orange PopoverDayOutside 3144a23250679d60 2df4f73685acbf25
 Dark-Orange Launcher c1ac22578850d08c 679c324a58a9a225
-Dark-Orange LauncherInput 4804891d1d461060 59bee673c727b825
+Dark-Orange LauncherInput e27346bdc7c5a660 d029b95b51722d25
+Dark-Orange LauncherSelection 503c4ed75ecaee60 f9ffb494ddbb2325
 Dark-Orange LauncherInputKey 70cb7a44812d8060 8783539edf333f25
 Dark-Orange LauncherItem 98b447931923e660 c8a304596331af25
 Dark-Orange LauncherDescription 75cb334360f7db60 5aa61946cfb92325
@@ -485,7 +496,8 @@ Dark-Orange NotificationLevel ba2626e670e39b60 5d4bde11f34ace25
 Dark-Orange Question e096492dbe26f98c 679c324a58a9a225
 Dark-Orange QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Orange QuestionButton 7cd3ff56259ff710 8ba0f382e8316225
-Dark-Orange QuestionInput 775c9e4dd09ee6e0 1bd770a3ca121525
+Dark-Orange QuestionInput 17a46a9c44515d60 a28ccb9b27921325
+Dark-Orange QuestionSelection 503c4ed75ecaee60 2f799004883c9f25
 Dark-Orange Switcher 326979a48ed7888c 679c324a58a9a225
 Dark-Orange SwitcherItem 2cc71bb404854260 c8a304596331af25
 Dark-Orange SwitcherTitle 75cb334360f7db60 c8a304596331af25
@@ -549,7 +561,8 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverItem d3e7371
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDay c137db063a0f15a0 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDayOutside 6046a15a0265b5e0 5aa61946cfb92325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Launcher c1ac22578850d08c 679c324a58a9a225
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput c39017f4509c8260 d029b95b51722d25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput e27346bdc7c5a660 d029b95b51722d25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherSelection 569137534adee860 d029b95b51722d25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInputKey 70cb7a44812d8060 8783539edf333f25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItem 8e1267179dc2f360 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription 75cb334360f7db60 5aa61946cfb92325
@@ -572,7 +585,8 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationLevel b
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Question e096492dbe26f98c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionButton 127e91f68c36ea50 a28ccb9b27921325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput 364907b77202a8e0 f8ac29aee20d6925
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput f6663d5a15715160 a28ccb9b27921325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionSelection 569137534adee860 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher 326979a48ed7888c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem 1c1e257d56791360 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherTitle 75cb334360f7db60 c8a304596331af25
@@ -636,7 +650,8 @@ Light-Cyan PopoverItem f9f2fae56195c960 2f799004883c9f25
 Light-Cyan PopoverDay f81d5f8d4f13ebe0 616fda714b05d125
 Light-Cyan PopoverDayOutside 6181232932e9c920 9dd70171f8a46a25
 Light-Cyan Launcher 735bcc2733c1610c 76c433dba613c325
-Light-Cyan LauncherInput a1579fd2c5b7d260 2d03a6abe2305b25
+Light-Cyan LauncherInput e27346bdc7c5a660 f9ffb494ddbb2325
+Light-Cyan LauncherSelection b9a302c90856be60 3b0a478e7e569325
 Light-Cyan LauncherInputKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Cyan LauncherItem 727ee466f864a260 2f799004883c9f25
 Light-Cyan LauncherDescription 75cb334360f7db60 a41f92aad49dca25
@@ -659,7 +674,8 @@ Light-Cyan NotificationLevel 894428357fae9a60 90a4e6fdf0373e25
 Light-Cyan Question d06c5424506d870c 76c433dba613c325
 Light-Cyan QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Cyan QuestionButton 79bba62f7a7ef1a0 8f8e707da19900a5
-Light-Cyan QuestionInput c0c6b79ae63a56e0 5f00befaab143da5
+Light-Cyan QuestionInput 82aca1aa61f2ed60 c9a1b1ddb9127425
+Light-Cyan QuestionSelection b9a302c90856be60 7525254fc630bb25
 Light-Cyan Switcher caba600994b8780c 76c433dba613c325
 Light-Cyan SwitcherItem f7bdfa2667affd60 2f799004883c9f25
 Light-Cyan SwitcherTitle 75cb334360f7db60 2f799004883c9f25
@@ -723,7 +739,8 @@ Light-Blue PopoverItem f9f2fae56195c960 2f799004883c9f25
 Light-Blue PopoverDay 04c4a5c31cc6b0e0 616fda714b05d125
 Light-Blue PopoverDayOutside 7cbb2b0cc985ada0 9dd70171f8a46a25
 Light-Blue Launcher 735bcc2733c1610c 76c433dba613c325
-Light-Blue LauncherInput e7d3e26984051760 2d03a6abe2305b25
+Light-Blue LauncherInput e27346bdc7c5a660 f9ffb494ddbb2325
+Light-Blue LauncherSelection 2efcfacd1f2f0260 3b0a478e7e569325
 Light-Blue LauncherInputKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Blue LauncherItem e5d81625ed47f660 2f799004883c9f25
 Light-Blue LauncherDescription 75cb334360f7db60 a41f92aad49dca25
@@ -746,7 +763,8 @@ Light-Blue NotificationLevel 894428357fae9a60 9e3d5c1022305f25
 Light-Blue Question d06c5424506d870c 76c433dba613c325
 Light-Blue QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Blue QuestionButton fc74ea7560ebf300 8f8e707da19900a5
-Light-Blue QuestionInput 22f391345d625560 5f00befaab143da5
+Light-Blue QuestionInput c1e606749efbe660 c9a1b1ddb9127425
+Light-Blue QuestionSelection 2efcfacd1f2f0260 7525254fc630bb25
 Light-Blue Switcher caba600994b8780c 76c433dba613c325
 Light-Blue SwitcherItem 918d872c51ed6460 2f799004883c9f25
 Light-Blue SwitcherTitle 75cb334360f7db60 2f799004883c9f25
@@ -810,7 +828,8 @@ Light-Teal PopoverItem f9f2fae56195c960 2f799004883c9f25
 Light-Teal PopoverDay 5978957eedb4f3e0 616fda714b05d125
 Light-Teal PopoverDayOutside 2351d47e188b7420 9dd70171f8a46a25
 Light-Teal Launcher 735bcc2733c1610c 76c433dba613c325
-Light-Teal LauncherInput 3fad00f8a3586460 2d03a6abe2305b25
+Light-Teal LauncherInput e27346bdc7c5a660 f9ffb494ddbb2325
+Light-Teal LauncherSelection 3e76d6769d532c60 3b0a478e7e569325
 Light-Teal LauncherInputKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Teal LauncherItem db0c13710e8bb960 2f799004883c9f25
 Light-Teal LauncherDescription 75cb334360f7db60 a41f92aad49dca25
@@ -833,7 +852,8 @@ Light-Teal NotificationLevel 894428357fae9a60 e200400caa8cea25
 Light-Teal Question d06c5424506d870c 76c433dba613c325
 Light-Teal QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Teal QuestionButton c29d8631dbbc2ba0 8f8e707da19900a5
-Light-Teal QuestionInput 9a112243b8d4cae0 5f00befaab143da5
+Light-Teal QuestionInput 40986ccc64f3ed60 c9a1b1ddb9127425
+Light-Teal QuestionSelection 3e76d6769d532c60 7525254fc630bb25
 Light-Teal Switcher caba600994b8780c 76c433dba613c325
 Light-Teal SwitcherItem 973d736b6e405060 2f799004883c9f25
 Light-Teal SwitcherTitle 75cb334360f7db60 2f799004883c9f25
@@ -897,7 +917,8 @@ Light-Purple PopoverItem f9f2fae56195c960 2f799004883c9f25
 Light-Purple PopoverDay 6f1c15de8ae631e0 616fda714b05d125
 Light-Purple PopoverDayOutside 829c121849e7dc20 9dd70171f8a46a25
 Light-Purple Launcher 735bcc2733c1610c 76c433dba613c325
-Light-Purple LauncherInput 55542e3b9941da60 2d03a6abe2305b25
+Light-Purple LauncherInput e27346bdc7c5a660 f9ffb494ddbb2325
+Light-Purple LauncherSelection 3fed733fe4612460 3b0a478e7e569325
 Light-Purple LauncherInputKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Purple LauncherItem f2cc438b841f0760 2f799004883c9f25
 Light-Purple LauncherDescription 75cb334360f7db60 a41f92aad49dca25
@@ -920,7 +941,8 @@ Light-Purple NotificationLevel 894428357fae9a60 555f3cfeaec09e25
 Light-Purple Question d06c5424506d870c 76c433dba613c325
 Light-Purple QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Purple QuestionButton ef64e37f90a96ca0 8f8e707da19900a5
-Light-Purple QuestionInput c7602ebc1bfe06e0 5f00befaab143da5
+Light-Purple QuestionInput ef22dd43e8e6e560 c9a1b1ddb9127425
+Light-Purple QuestionSelection 3fed733fe4612460 7525254fc630bb25
 Light-Purple Switcher caba600994b8780c 76c433dba613c325
 Light-Purple SwitcherItem 45e0c76418482060 2f799004883c9f25
 Light-Purple SwitcherTitle 75cb334360f7db60 2f799004883c9f25
@@ -984,7 +1006,8 @@ Light-Pink PopoverItem f9f2fae56195c960 2f799004883c9f25
 Light-Pink PopoverDay 3a27cf8e0dd885e0 616fda714b05d125
 Light-Pink PopoverDayOutside 7c7fed0a7e543d20 9dd70171f8a46a25
 Light-Pink Launcher 735bcc2733c1610c 76c433dba613c325
-Light-Pink LauncherInput 0615b0197f1e3260 2d03a6abe2305b25
+Light-Pink LauncherInput e27346bdc7c5a660 f9ffb494ddbb2325
+Light-Pink LauncherSelection ad05bc190fd7c060 3b0a478e7e569325
 Light-Pink LauncherInputKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Pink LauncherItem 8397824d656d5960 2f799004883c9f25
 Light-Pink LauncherDescription 75cb334360f7db60 a41f92aad49dca25
@@ -1007,7 +1030,8 @@ Light-Pink NotificationLevel 894428357fae9a60 33aa5f6e680c7225
 Light-Pink Question d06c5424506d870c 76c433dba613c325
 Light-Pink QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Pink QuestionButton 411baf9c3c95b0e0 8f8e707da19900a5
-Light-Pink QuestionInput 528a468563507ee0 5f00befaab143da5
+Light-Pink QuestionInput a25e1affedc88560 c9a1b1ddb9127425
+Light-Pink QuestionSelection ad05bc190fd7c060 7525254fc630bb25
 Light-Pink Switcher caba600994b8780c 76c433dba613c325
 Light-Pink SwitcherItem 0c206554c72c3060 2f799004883c9f25
 Light-Pink SwitcherTitle 75cb334360f7db60 2f799004883c9f25
@@ -1071,7 +1095,8 @@ Light-Orange PopoverItem f9f2fae56195c960 2f799004883c9f25
 Light-Orange PopoverDay 3cf17293489cee60 616fda714b05d125
 Light-Orange PopoverDayOutside cc889a76c60aeda0 9dd70171f8a46a25
 Light-Orange Launcher 735bcc2733c1610c 76c433dba613c325
-Light-Orange LauncherInput e1e3f8a81ff894e0 2d03a6abe2305b25
+Light-Orange LauncherInput e27346bdc7c5a660 f9ffb494ddbb2325
+Light-Orange LauncherSelection 8504d8164eb2b260 3b0a478e7e569325
 Light-Orange LauncherInputKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Orange LauncherItem 63b726257bafb960 2f799004883c9f25
 Light-Orange LauncherDescription 75cb334360f7db60 a41f92aad49dca25
@@ -1094,7 +1119,8 @@ Light-Orange NotificationLevel 894428357fae9a60 f24e6b6c3150db25
 Light-Orange Question d06c5424506d870c 76c433dba613c325
 Light-Orange QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Orange QuestionButton f0ff181ad14d9de0 8f8e707da19900a5
-Light-Orange QuestionInput 5f41ac5486d21ae0 5f00befaab143da5
+Light-Orange QuestionInput b19c2075383d6b60 c9a1b1ddb9127425
+Light-Orange QuestionSelection 8504d8164eb2b260 7525254fc630bb25
 Light-Orange Switcher caba600994b8780c 76c433dba613c325
 Light-Orange SwitcherItem f4016b7118871c60 2f799004883c9f25
 Light-Orange SwitcherTitle 75cb334360f7db60 2f799004883c9f25
@@ -1158,7 +1184,8 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverItem f9f2fa
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDay 40f205d085244be0 616fda714b05d125
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) PopoverDayOutside b3aeb054ddcfdf20 9dd70171f8a46a25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Launcher 735bcc2733c1610c 76c433dba613c325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput c39017f4509c8260 2d03a6abe2305b25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInput e27346bdc7c5a660 f9ffb494ddbb2325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherSelection 569137534adee860 3b0a478e7e569325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherInputKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherItem 8e1267179dc2f360 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherDescription 75cb334360f7db60 a41f92aad49dca25
@@ -1181,7 +1208,8 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NotificationLevel 
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Question d06c5424506d870c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionButton 5ad0ee88001ded80 8f8e707da19900a5
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput 77643f13415244e0 5f00befaab143da5
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput 67dbc559da13b960 c9a1b1ddb9127425
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionSelection 569137534adee860 7525254fc630bb25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher caba600994b8780c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem 9f3d2bc377a46860 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherTitle 75cb334360f7db60 2f799004883c9f25

@@ -1082,7 +1082,7 @@ fn paint_field(
     let ink = if marked {
         // All of it chosen: the dots on what the theme marks it with.
         let chosen = theme
-            .style(Part::QuestionInput, states.with(State::Active))
+            .style(Part::QuestionSelection, states)
             .blended(&Style::NONE, share);
         canvas.fill((left_in, top_in, wide, tall), chosen.ground());
         chosen.color

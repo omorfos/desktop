@@ -52,16 +52,16 @@ pub(crate) fn position(source: &str, offset: usize) -> Position {
 }
 
 /// One element of a selector, as written: a type or `*`, classes,
-/// states, and a pseudo-element, `::backdrop`.
+/// states, and a pseudo-element, `::backdrop` or `::selection`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Compound {
     /// Its type, or `None` for `*` or for none written.
     pub(crate) kind: Option<String>,
     pub(crate) classes: Vec<String>,
-    /// Its states as written, `:hover`, `:state(urgent)`, `::selection`,
-    /// each with how far into the text it is.
+    /// Its states as written, `:hover`, `:state(urgent)`, each with how
+    /// far into the text it is.
     pub(crate) pseudo: Vec<(String, usize)>,
-    /// The pseudo-element it names, `backdrop`.
+    /// The pseudo-element it names, `backdrop` or `selection`.
     pub(crate) element: Option<String>,
     /// How far into the text it begins.
     pub(crate) at: usize,
@@ -457,7 +457,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads one element of a selector: a type or `*`, then classes,
-    /// states and `::backdrop`, in any order but the last last. After `&`
+    /// states and `::backdrop` or `::selection`, in any order but the last
+    /// last. After `&`
     /// if `amp`, which may be all there is.
     fn compound(&mut self, amp: bool) -> Result<Compound, Fault> {
         let at = self.at;
@@ -501,10 +502,10 @@ impl<'a> Reader<'a> {
             if !read {
                 break;
             }
-            if compound.element.is_some() && self.rest().starts_with(['.', ':']) {
-                let message = "nothing comes after `::backdrop`: the states of what it is behind \
-                               are written before it";
-                return Err(self.fault(message));
+            if let Some(element) = &compound.element
+                && self.rest().starts_with(['.', ':'])
+            {
+                return Err(self.fault(after(element)));
             }
         }
         let bare = compound.kind.is_none()
@@ -523,8 +524,7 @@ impl<'a> Reader<'a> {
     /// Reads a pseudo-element after its `::`, begun at `here`.
     fn pseudo_element(&mut self, compound: &mut Compound, here: usize) -> Result<(), Fault> {
         match self.name() {
-            "backdrop" => compound.element = Some("backdrop".to_owned()),
-            "selection" => compound.pseudo.push(("::selection".to_owned(), here)),
+            name @ ("backdrop" | "selection") => compound.element = Some(name.to_owned()),
             name => {
                 let message = format!(
                     "`::{name}` is not understood; there are `::backdrop` and `::selection`"
@@ -652,6 +652,14 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// What is said of something written after a pseudo-element, `element`.
+fn after(element: &str) -> String {
+    format!(
+        "nothing comes after `::{element}`: the states of the element it is of are written \
+         before it"
+    )
+}
+
 /// In `@starting-style`, that what `selectors` name arrives as it is
 /// in no state.
 fn arrives_in_no_state(selectors: &[Selector], starting: bool) -> Result<(), Fault> {
@@ -691,12 +699,10 @@ fn nest(parent: &Selector, child: &Written) -> Result<Selector, Fault> {
         None => &mut whole.first,
     };
     let joined = &written.first;
-    if last.element.is_some()
+    if let Some(element) = &last.element
         && (joined.kind.is_some() || !joined.classes.is_empty() || !joined.pseudo.is_empty())
     {
-        let message = "nothing comes after `::backdrop`: the states of what it is behind are \
-                       written before it";
-        return Err(Fault::new(joined.at, message));
+        return Err(Fault::new(joined.at, after(element)));
     }
     if joined.kind.is_some() {
         let message = "`&` is joined to classes and states, not to a type: `& button` is a \
@@ -787,14 +793,20 @@ mod tests {
         assert_eq!(tab.pseudo, [(":checked".to_owned(), 36)]);
         assert_eq!(selector.compounds().count(), 3);
         assert_eq!(
-            read("* , launcher:state(closing)::backdrop, input::selection, .close {}")[0].0,
+            read("* , launcher:state(closing)::backdrop, input:focus::selection, .close {}")[0].0,
             strings(&[
                 "*",
                 "launcher:state(closing)::backdrop",
-                "input::selection",
+                "input:focus::selection",
                 "*.close"
             ])
         );
+        // What is chosen of what is typed is an element, as what is behind
+        // something is, not a state.
+        let sheet = Sheet::parse("input:focus::selection {}").unwrap();
+        let chosen = &sheet.rules[0].selectors[0].first;
+        assert_eq!(chosen.element.as_deref(), Some("selection"));
+        assert_eq!(chosen.pseudo, [(":focus".to_owned(), 5)]);
     }
 
     #[test]
@@ -852,6 +864,10 @@ mod tests {
         assert_eq!(
             read("launcher { &::backdrop {} }")[1].0,
             strings(&["launcher::backdrop"])
+        );
+        assert_eq!(
+            read("launcher > input { &::selection {} }")[1].0,
+            strings(&["launcher > input::selection"])
         );
     }
 
@@ -949,6 +965,16 @@ mod tests {
                 "launcher::backdrop { &:hover { } }",
                 23,
                 "nothing comes after",
+            ),
+            (
+                "input::selection:focus { }",
+                17,
+                "nothing comes after `::selection`",
+            ),
+            (
+                "input::selection { &.x { } }",
+                21,
+                "nothing comes after `::selection`",
             ),
         ];
         for (source, column, expected) in cases {

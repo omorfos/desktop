@@ -473,9 +473,11 @@ theme.css dialog.question > button :focus
 theme.css dialog.question > button :hover
 theme.css dialog.question > detail
 theme.css dialog.question > input
-theme.css dialog.question > input ::selection
 theme.css dialog.question > input :disabled
 theme.css dialog.question > input :focus
+theme.css dialog.question > input::selection
+theme.css dialog.question > input::selection :disabled
+theme.css dialog.question > input::selection :focus
 theme.css dialog.welcome > heading
 theme.css dialog.welcome > thumbnail
 theme.css dialog.welcome > thumbnail :active
@@ -488,8 +490,8 @@ theme.css launcher :state(closing)
 theme.css launcher > grid > item
 theme.css launcher > grid > item :checked
 theme.css launcher > input
-theme.css launcher > input ::selection
 theme.css launcher > input > kbd
+theme.css launcher > input::selection
 theme.css launcher > legend
 theme.css launcher > legend > kbd
 theme.css launcher > legend > separator

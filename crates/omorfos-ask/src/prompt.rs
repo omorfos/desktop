@@ -346,7 +346,7 @@ fn paint_lines(
     let at = text.measure(&showing, font).min(room.saturating_sub(1));
     let ink = if marked {
         // All of it chosen: what is typed on what the theme marks it with.
-        let chosen = theme.style(Part::QuestionInput, typing.with(State::Active));
+        let chosen = theme.style(Part::QuestionSelection, typing);
         canvas.fill((left, top, at, tall), chosen.ground());
         chosen.color
     } else {
@@ -1429,7 +1429,7 @@ mod tests {
         };
         let (plain, marked) = (drawn(false), drawn(true));
         let typing = States::NONE.with(State::Focused);
-        let mark = theme.style(Part::QuestionInput, typing.with(State::Active));
+        let mark = theme.style(Part::QuestionSelection, typing);
         // Just inside where the text begins, above its dots.
         let (left, top, ..) = FIELD;
         let corner = (left + 9, top + 7, 1, 1);

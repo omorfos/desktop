@@ -2150,7 +2150,7 @@ impl Picker {
         if !chosen.is_empty() {
             // What is chosen on what the theme marks it with, and no line
             // where the next character goes, as it goes in its place.
-            let marked = theme.style(Part::LauncherInput, States::NONE.with(State::Active));
+            let marked = theme.style(Part::LauncherSelection, States::NONE);
             let (start, end) = (across(text, chosen.start), across(text, chosen.end));
             let mark = (
                 left.saturating_add_unsigned(start),
@@ -2616,7 +2616,7 @@ mod tests {
     #[test]
     fn choosing_a_part_of_what_is_typed_leaves_every_letter_where_it_was() {
         let theme = Theme::default();
-        let marked = theme.style(Part::LauncherInput, States::NONE.with(State::Active));
+        let marked = theme.style(Part::LauncherSelection, States::NONE);
         let (left, top, _, _) = several().typed_area(&theme, &mut Text::new());
         let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
         // On the mark where it is chosen, and on the field elsewhere.
@@ -2667,7 +2667,7 @@ mod tests {
         let theme = Theme::default();
         let layout = Layout::new(&theme);
         let input = theme.style(Part::LauncherInput, States::NONE);
-        let marked = theme.style(Part::LauncherInput, States::NONE.with(State::Active));
+        let marked = theme.style(Part::LauncherSelection, States::NONE);
         assert_ne!(input.background, marked.background);
         let (_, top, _, height) = layout.input;
         // Just inside where the text starts, past the mode's sign, half-way

@@ -2049,7 +2049,12 @@ mod tests {
         assert_eq!(theme.starting(Part::Launcher), small);
         for part in Part::ALL.into_iter().filter(|part| *part != Part::Launcher) {
             let style = |states| theme.style(part, states).transition;
-            if comes_and_goes.contains(&part) {
+            // What is chosen of what is typed is drawn as it is chosen, as
+            // CSS draws it, and `*` does not reach it.
+            let chosen = part.path().last().and_then(|node| node.pseudo) == Some("selection");
+            if chosen {
+                assert_eq!(style(States::NONE), Transition::NONE, "{part:?}");
+            } else if comes_and_goes.contains(&part) {
                 assert_eq!(style(States::NONE), coming, "{part:?}");
                 assert_eq!(style(closing), going, "{part:?}");
             } else {
@@ -2401,7 +2406,11 @@ mod tests {
             Part::LauncherLegendKey | Part::LauncherLegendCount => {
                 Written::In(Some(Part::LauncherLegend))
             }
-            Part::LauncherInputKey => Written::In(Some(Part::LauncherInput)),
+            // What is chosen of what is typed, on its own ground.
+            Part::LauncherInputKey | Part::LauncherSelection => {
+                Written::In(Some(Part::LauncherInput))
+            }
+            Part::QuestionSelection => Written::In(Some(Part::QuestionInput)),
             Part::NotificationTitle | Part::NotificationBody => {
                 Written::In(Some(Part::Notification))
             }
@@ -3077,7 +3086,8 @@ mod tests {
             // and so the heading of a section, "About"'s Copy on it, and
             // every key drawn as a key (ADR 123).
             let size = match part {
-                Part::LauncherInput | Part::WelcomeHeading => 20,
+                // What is chosen in it is written as it is.
+                Part::LauncherInput | Part::LauncherSelection | Part::WelcomeHeading => 20,
                 Part::LauncherModeKey
                 | Part::LauncherItemKey
                 | Part::LauncherLegend

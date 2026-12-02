@@ -177,6 +177,19 @@ fn why(selector: &Selector) -> Fault {
         }
     }
     let last = compounds.len().saturating_sub(1);
+    // What is behind an element, or chosen in it, has nothing in it, and
+    // is the last of a selector, as CSS has a pseudo-element.
+    let within = compounds[..last].iter().find_map(|one| {
+        let element = one.element.as_deref()?;
+        let kind = one.kind.as_deref().unwrap_or("*");
+        Some((one.at, element, kind))
+    });
+    if let Some((at, element, kind)) = within {
+        return Fault::new(
+            at,
+            format!("nothing is in `{kind}::{element}`, which is the last of a selector"),
+        );
+    }
     let further = Part::ALL
         .into_iter()
         .find_map(|part| match matched(selector, part) {
@@ -187,28 +200,24 @@ fn why(selector: &Selector) -> Fault {
         });
     if let Some((part, (compound, node), at)) = further {
         // A state the element further out can be in reaches what is in
-        // it, but for these two (`Part::spellings`); or it is one that
-        // element is never in, though others of its type are.
+        // it, but for going (`Part::spellings`); or it is one that element
+        // is never in, though others of its type are.
         let state = written_at(compounds[compound], at);
         let element: Vec<Node> = part.path().iter().take(node + 1).copied().collect();
         let outer = element.last().map_or("", |node| node.kind);
         let can = spelled_on(&element);
-        let message = if !can.contains(&state) {
+        let message = if can.contains(&state) {
+            format!(
+                "what is in a `{outer}` is not drawn again as it goes, but faded with it: \
+                 `{state}` is said of the `{outer}` itself"
+            )
+        } else {
             let can_be = if can.is_empty() {
                 "is in no state".to_owned()
             } else {
                 format!("can be `{}`", can.join("`, `"))
             };
             format!("`{}` is never `{state}`: it {can_be}", written(&element))
-        } else if state == "::selection" {
-            format!(
-                "`{state}` is what is chosen of what is typed in an `{outer}`, and nothing is in it"
-            )
-        } else {
-            format!(
-                "what is in a `{outer}` is not drawn again as it goes, but faded with it: \
-                 `{state}` is said of the `{outer}` itself"
-            )
         };
         return Fault::new(at, message);
     }
@@ -353,10 +362,11 @@ fn unknown(compound: &Compound) -> Option<Fault> {
         return None;
     }
     let kind = compound.kind.as_deref().unwrap_or("*");
-    let message = if classes.is_empty() {
-        format!("there is no `{kind}::backdrop`")
-    } else {
-        format!("no `{kind}` is of the classes `.{}`", classes.join("`, `."))
+    // Each type is of an element with no pseudo-element and no class, so
+    // what fits none names one of them.
+    let message = match compound.element.as_deref() {
+        Some(element) if classes.is_empty() => format!("there is no `{kind}::{element}`"),
+        _ => format!("no `{kind}` is of the classes `.{}`", classes.join("`, `.")),
     };
     Some(Fault::new(compound.at, message))
 }
@@ -463,8 +473,9 @@ mod tests {
                 Part::AboutClose,
             ]
         );
-        // Every element but what is behind them over the screen.
-        assert_eq!(parts("*").len(), Part::ALL.len() - 3);
+        // Every element but what is behind them over the screen, and what
+        // is chosen in them.
+        assert_eq!(parts("*").len(), Part::ALL.len() - 5);
         assert_eq!(
             parts("*::backdrop"),
             [
@@ -473,6 +484,11 @@ mod tests {
                 Part::OverviewBackdrop
             ]
         );
+        assert_eq!(
+            parts("*::selection"),
+            [Part::LauncherSelection, Part::QuestionSelection]
+        );
+        assert_eq!(parts("input"), [Part::LauncherInput, Part::QuestionInput]);
     }
 
     #[test]
@@ -540,7 +556,15 @@ mod tests {
         assert_eq!(closing.part, Part::LauncherBackdrop);
         assert_eq!(closing.states, States::NONE.with(State::Closing));
         let chosen = only("launcher > input::selection");
-        assert_eq!(chosen.states, States::NONE.with(State::Active));
+        assert_eq!(
+            (chosen.part, chosen.states),
+            (Part::LauncherSelection, States::NONE)
+        );
+        let typed = only("dialog.question > input:focus::selection");
+        assert_eq!(
+            (typed.part, typed.states),
+            (Part::QuestionSelection, States::NONE.with(State::Focused))
+        );
         let both = only("window:focus-within titlebar controls:hover button.close:hover");
         assert_eq!(
             (both.states, both.within),
@@ -718,12 +742,24 @@ mod tests {
     }
 
     #[test]
-    fn what_is_chosen_of_what_is_typed_has_nothing_in_it() {
+    fn what_is_chosen_of_what_is_typed_and_what_is_behind_an_element_have_nothing_in_them() {
+        let fault = reach(&selector("launcher > input::selection > kbd")).unwrap_err();
         assert_eq!(
-            why_not("launcher > input::selection > kbd"),
-            "`::selection` is what is chosen of what is typed in an `input`, and nothing is \
-             in it"
+            fault.message,
+            "nothing is in `input::selection`, which is the last of a selector"
         );
+        assert_eq!(fault.offset, 11, "at it");
+        assert_eq!(
+            why_not("launcher::backdrop item"),
+            "nothing is in `launcher::backdrop`, which is the last of a selector"
+        );
+        assert_eq!(
+            why_not("*::backdrop *"),
+            "nothing is in `*::backdrop`, which is the last of a selector"
+        );
+        // One there is not is said first.
+        assert_eq!(why_not("menu::selection"), "there is no `menu::selection`");
+        assert!(why_not("input.x::selection").contains("no `input` is of the classes `.x`"));
     }
 
     #[test]

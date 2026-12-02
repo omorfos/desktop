@@ -1114,7 +1114,8 @@ before what is in them.
 | `popover > calendar > day` | `:hover`, `:state(today)`, `:state(in-line)` |
 | `popover > calendar > day.outside` | `:hover`, `:state(today)`, `:state(in-line)` |
 | `launcher` | `:state(closing)` |
-| `launcher > input` | `::selection` |
+| `launcher > input` | — |
+| `launcher > input::selection` | — |
 | `launcher > input > kbd` | — |
 | `launcher > list > item` | `:checked` |
 | `launcher > list > item > description` | `item:checked` |
@@ -1137,7 +1138,8 @@ before what is in them.
 | `dialog.question` | `:state(closing)` |
 | `dialog.question > detail` | — |
 | `dialog.question > button` | `:default`, `:hover`, `:focus`, `:active`, `:disabled` |
-| `dialog.question > input` | `:focus`, `::selection`, `:disabled` |
+| `dialog.question > input` | `:focus`, `:disabled` |
+| `dialog.question > input::selection` | `input:focus`, `input:disabled` |
 | `switcher` | `:state(closing)` |
 | `switcher > item` | `:checked` |
 | `switcher > item > title` | `item:checked` |
@@ -1176,23 +1178,27 @@ before what is in them.
 **Naming them** is as in CSS:
 
 - `button` is every button, wherever it is; `*` every element but what
-  is behind something over the whole screen, which `*::backdrop` is.
+  is behind something over the whole screen, which `*::backdrop` is,
+  and what is chosen of what is typed, which `*::selection` is.
 - `button.close` is a button of the class `close`: the classes are in
   the table, and a theme adds none.
 - `window button` is a button anywhere in a window, and `window >
   titlebar` a titlebar directly in one.
-- `launcher::backdrop` is what is behind the launcher over the screen.
+- `launcher::backdrop` is what is behind the launcher over the screen,
+  and `launcher > input::selection` what is chosen of what is typed in
+  its field. Each is in the states of its element, written before it, as
+  `dialog.question > input:focus::selection`; nothing comes after it, and
+  nothing is in it.
 - A state follows the element it is of, which may be any further out:
   `window:focus-within > titlebar` is a titlebar whose window has the
   keyboard, `controls:hover button.close` the close button while the
   pointer is on any of the three, `button.close:hover` while it is on
   that one, and `window:fullscreen:focus-within titlebar controls
   button:hover` names states of three. What is in an element is drawn in
-  each state the element can be in but two: `:state(closing)`, as what
+  each state the element can be in but one: `:state(closing)`, as what
   is in something going from the screen is faded with it rather than
   drawn again, so `menu:state(closing) item` is an error and
-  `menu:state(closing)` is what to write; and `::selection`, which has
-  nothing in it.
+  `menu:state(closing)` is what to write.
 - Rules may be nested, as CSS Nesting has them, eight deep:
   `launcher { modes { button { … } } }` is `launcher modes button`, and
   `button { &.close { … } &:hover { … } > kbd { … } }` is `button.close`,
@@ -1227,18 +1233,15 @@ not: `button:checked` is the launcher's mode shown, and no other button.
 pointer is on it), `:focus` (the keyboard is on it), `:focus-within` (a
 window whose content has the keyboard), `:checked` (the one picked or
 shown, as a radio button is, or what is turned on, as a box ticked),
-`:default` (a question's button that gives, the one Enter takes),
+`:default` (a question's button that gives, the one Enter takes) and
 `:fullscreen` (a window that fills the screen, or a part of it beside
-others on a workspace they share) and `::selection` (what is chosen of
-what is typed). Those the web has no word
+others on a workspace they share). Those the web has no word
 for are written as CSS writes a state of one's own, `:state(name)`:
 `:state(urgent)` (a notification its sender marked critical),
 `:state(closing)` (it is going from the screen), `:state(today)`,
 `:state(in-line)` (a day in the week or on the weekday of today) and
 `:state(copied)`. `:checked` is, as in CSS, pressed, which nothing is
-drawn as yet. One is not quite the web's yet: `::selection` is a state
-of its field, so that what reaches the field reaches what is chosen in
-it (ADR 110, step 3).
+drawn as yet.
 
 **Coming and going.** A part that comes and goes, as a window, the menu,
 the notice or a component's panel, notification or launcher does, comes

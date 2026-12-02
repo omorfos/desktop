@@ -116,10 +116,11 @@ pub enum Part {
     PopoverDayOutside,
     /// The launcher: the box that programs are picked from.
     Launcher,
-    /// Where what is being looked for is typed in the launcher;
-    /// [`State::Active`] what is typed when all of it is chosen, its
-    /// background behind it.
+    /// Where what is being looked for is typed in the launcher.
     LauncherInput,
+    /// What is chosen of what is typed in the launcher, as Ctrl+A chooses
+    /// it: its colour, and its background behind it.
+    LauncherSelection,
     /// Escape, drawn as a key at the right end of the launcher's field,
     /// which clears what is typed and then closes it (ADR 123): its box,
     /// and its name in its colour and font.
@@ -208,9 +209,11 @@ pub enum Part {
     /// A button of the question. The one that gives is [`State::Active`].
     QuestionButton,
     /// Where a question asks for a secret to be typed, such as a password:
-    /// [`State::Focused`] while it is typed into, and [`State::Active`]
-    /// what is typed when all of it is chosen, its background behind it.
+    /// [`State::Focused`] while it is typed into.
     QuestionInput,
+    /// What is chosen of what is typed where a question asks for a secret:
+    /// its colour, and its background behind it, in its field's states.
+    QuestionSelection,
     /// The switcher on `Super+Tab`: the box the windows are shown in, in the
     /// middle of the screen, or under them where they stand on a diagonal,
     /// with the title of the one picked.
@@ -342,7 +345,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 87] = [
+    pub const ALL: [Self; 89] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -373,6 +376,7 @@ impl Part {
         Self::PopoverDayOutside,
         Self::Launcher,
         Self::LauncherInput,
+        Self::LauncherSelection,
         Self::LauncherInputKey,
         Self::LauncherItem,
         Self::LauncherDescription,
@@ -396,6 +400,7 @@ impl Part {
         Self::QuestionDetail,
         Self::QuestionButton,
         Self::QuestionInput,
+        Self::QuestionSelection,
         Self::Switcher,
         Self::SwitcherItem,
         Self::SwitcherTitle,
@@ -467,6 +472,7 @@ impl Part {
             Self::PopoverDayOutside => "popover-day-outside",
             Self::Launcher => "launcher",
             Self::LauncherInput => "launcher-input",
+            Self::LauncherSelection => "launcher-input-selection",
             Self::LauncherInputKey => "launcher-input-key",
             Self::LauncherItem => "launcher-item",
             Self::LauncherDescription => "launcher-description",
@@ -490,6 +496,7 @@ impl Part {
             Self::QuestionDetail => "question-detail",
             Self::QuestionButton => "question-button",
             Self::QuestionInput => "question-input",
+            Self::QuestionSelection => "question-input-selection",
             Self::Switcher => "switcher",
             Self::SwitcherItem => "switcher-item",
             Self::SwitcherTitle => "switcher-title",
@@ -580,7 +587,7 @@ impl Part {
             | Self::LauncherModes
             | Self::LauncherLegend
             | Self::LauncherBackdrop => Some(Self::Launcher),
-            Self::LauncherInputKey => Some(Self::LauncherInput),
+            Self::LauncherSelection | Self::LauncherInputKey => Some(Self::LauncherInput),
             Self::LauncherDescription | Self::LauncherItemKey => Some(Self::LauncherItem),
             Self::LauncherMode => Some(Self::LauncherModes),
             Self::LauncherModeKey => Some(Self::LauncherMode),
@@ -593,6 +600,7 @@ impl Part {
             Self::QuestionDetail | Self::QuestionButton | Self::QuestionInput => {
                 Some(Self::Question)
             }
+            Self::QuestionSelection => Some(Self::QuestionInput),
             Self::SwitcherItem | Self::SwitcherWindow | Self::SwitcherBackdrop => {
                 Some(Self::Switcher)
             }
@@ -725,6 +733,15 @@ const fn backdrop(kind: &'static str) -> Node {
     }
 }
 
+/// What is chosen of what is typed in an element of a type.
+const fn selection(kind: &'static str) -> Node {
+    Node {
+        kind,
+        classes: &[],
+        pseudo: Some("selection"),
+    }
+}
+
 /// A state of the part itself, written on element `node` of its path.
 const fn own(state: State, node: usize, name: &'static str) -> Spelling {
     Spelling {
@@ -783,6 +800,7 @@ impl Part {
     /// Where the part is in the tree of elements (ADR 110), from the
     /// element it is in at the root to itself.
     #[must_use]
+    #[expect(clippy::too_many_lines, reason = "a table, an arm for each part")]
     pub const fn path(self) -> &'static [Node] {
         match self {
             Self::Desktop => &const { [DESKTOP] },
@@ -821,6 +839,7 @@ impl Part {
             Self::PopoverDayOutside => &const { [POPOVER, CALENDAR, classed("day", &["outside"])] },
             Self::Launcher => &const { [LAUNCHER] },
             Self::LauncherInput => &const { [LAUNCHER, node("input")] },
+            Self::LauncherSelection => &const { [LAUNCHER, selection("input")] },
             Self::LauncherInputKey => &const { [LAUNCHER, node("input"), node("kbd")] },
             Self::LauncherItem => &const { [LAUNCHER, LIST, ITEM] },
             Self::LauncherDescription => &const { [LAUNCHER, LIST, ITEM, node("description")] },
@@ -846,6 +865,7 @@ impl Part {
             Self::QuestionDetail => &const { [QUESTION, node("detail")] },
             Self::QuestionButton => &const { [QUESTION, BUTTON] },
             Self::QuestionInput => &const { [QUESTION, node("input")] },
+            Self::QuestionSelection => &const { [QUESTION, selection("input")] },
             Self::Switcher => &const { [SWITCHER] },
             Self::SwitcherItem => &const { [SWITCHER, ITEM] },
             Self::SwitcherTitle => &const { [SWITCHER, ITEM, node("title")] },
@@ -964,7 +984,6 @@ impl Part {
                 &const { [own(State::Hovered, 1, ":hover")] }
             }
             Self::PopoverDay | Self::PopoverDayOutside => &DAY,
-            Self::LauncherInput => &const { [own(State::Active, 1, "::selection")] },
             Self::LauncherItem
             | Self::LauncherDescription
             | Self::LauncherItemKey
@@ -1010,11 +1029,12 @@ impl Part {
                     ]
                 }
             }
-            Self::QuestionInput => {
+            // What is chosen in a field is in the field's states, written
+            // before it, as `input:focus::selection`.
+            Self::QuestionInput | Self::QuestionSelection => {
                 &const {
                     [
                         own(State::Focused, 1, ":focus"),
-                        own(State::Active, 1, "::selection"),
                         own(State::Disabled, 1, ":disabled"),
                     ]
                 }
@@ -1056,6 +1076,8 @@ impl Part {
             }
             Self::Desktop
             | Self::TileLine
+            | Self::LauncherInput
+            | Self::LauncherSelection
             | Self::MenuSeparator
             | Self::NoticeHeading
             | Self::Capture
@@ -1777,6 +1799,7 @@ mod tests {
                 "popover-day-outside",
                 "launcher",
                 "launcher-input",
+                "launcher-input-selection",
                 "launcher-input-key",
                 "launcher-item",
                 "launcher-description",
@@ -1800,6 +1823,7 @@ mod tests {
                 "question-detail",
                 "question-button",
                 "question-input",
+                "question-input-selection",
                 "switcher",
                 "switcher-item",
                 "switcher-title",
@@ -1862,7 +1886,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 87] = [
+    const PATHS: [(Part, &str); 89] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -1902,6 +1926,7 @@ mod tests {
         (Part::PopoverDayOutside, "popover > calendar > day.outside"),
         (Part::Launcher, "launcher"),
         (Part::LauncherInput, "launcher > input"),
+        (Part::LauncherSelection, "launcher > input::selection"),
         (Part::LauncherInputKey, "launcher > input > kbd"),
         (Part::LauncherItem, "launcher > list > item"),
         (
@@ -1931,6 +1956,10 @@ mod tests {
         (Part::QuestionDetail, "dialog.question > detail"),
         (Part::QuestionButton, "dialog.question > button"),
         (Part::QuestionInput, "dialog.question > input"),
+        (
+            Part::QuestionSelection,
+            "dialog.question > input::selection",
+        ),
         (Part::Switcher, "switcher"),
         (Part::SwitcherItem, "switcher > item"),
         (Part::SwitcherTitle, "switcher > item > title"),
@@ -2042,6 +2071,7 @@ mod tests {
         );
         assert_eq!(node("menu").classes, [] as [&str; 0]);
         assert_eq!(backdrop("launcher").pseudo, Some("backdrop"));
+        assert_eq!(selection("input").pseudo, Some("selection"));
         let spelled = own(State::Hovered, 2, ":hover");
         assert_eq!(
             (spelled.slot, spelled.node, spelled.name),
@@ -2109,9 +2139,14 @@ mod tests {
                 (Slot::Own(State::Fullscreen), 0, ":fullscreen"),
             ]
         );
+        assert_eq!(spelled(Part::LauncherInput), []);
         assert_eq!(
-            spelled(Part::LauncherInput),
-            [(Slot::Own(State::Active), 1, "::selection")]
+            spelled(Part::QuestionSelection),
+            [
+                (Slot::Own(State::Focused), 1, ":focus"),
+                (Slot::Own(State::Disabled), 1, ":disabled"),
+            ],
+            "its field's"
         );
         assert!(spelled(Part::ButtonClose).contains(&(Slot::Holder(State::Hovered), 2, ":hover")));
         assert_eq!(
@@ -2129,12 +2164,11 @@ mod tests {
     }
 
     #[test]
-    fn every_state_of_an_element_is_one_what_is_in_it_is_drawn_in_but_going_and_what_is_chosen() {
+    fn every_state_of_an_element_is_one_what_is_in_it_is_drawn_in_but_going() {
         // ADR 110: a state may be named of any element of a selector. What
-        // is in something is drawn in each of its states but two: as it
-        // goes, it is faded as it was drawn; and what is chosen of what is
-        // typed has nothing in it.
-        let drawn_within = |name: &str| !matches!(name, ":state(closing)" | "::selection");
+        // is in something is drawn in each of its states but one: as it
+        // goes, it is faded as it was drawn.
+        let drawn_within = |name: &str| name != ":state(closing)";
         for part in Part::ALL {
             let path = part.path();
             for other in Part::ALL {
