@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use smithay::input::keyboard::Keycode;
 
-use crate::common::{Event, Session, WIDTH, between, half_way, key};
+use crate::common::{Event, HEIGHT, Session, WIDTH, between, half_way, key};
 use crate::windows::{BACKGROUND, RED, shaded};
 
 const LEFT: u32 = 0x110;
@@ -243,20 +243,58 @@ fn a_row_gets_to_the_colour_of_being_pointed_at_over_the_time_the_theme_gives() 
     assert!(!session.draw().damaged, "and not drawn again");
 }
 
+/// How far round a point of the menu's ground nothing is drawn on it, in
+/// pixels, for [`bare_ground`]: as it comes and goes it is drawn at 96%
+/// of its size at the least, which moves what is on it by under 5 pixels
+/// across a menu 240 wide, and so leaves that point on its bare ground.
+const BARE_ROUND: i32 = 8;
+
+/// A point of the menu `files` give, open, with nothing drawn on it for
+/// [`BARE_ROUND`] round it, found in another session as it is drawn, as
+/// where the words and signs on its rows are depends on the font: the one
+/// nearest three quarters of the way across and down its ground; none
+/// where it has no such point, which the tests find wanting.
+fn bare_ground(files: &[(&str, &str)]) -> Option<(i32, i32)> {
+    let mut session = Session::with_config(files);
+    open_menu(&mut session);
+    session.settle();
+    let picture = session.draw();
+    let ground: Vec<(i32, i32)> = (0..HEIGHT)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .filter(|&(x, y)| picture.at(x, y) == PANEL)
+        .collect();
+    let xs = ground.iter().map(|&(x, _)| x);
+    let ys = ground.iter().map(|&(_, y)| y);
+    let (left, right) = (xs.clone().min()?, xs.max()?);
+    let (top, bottom) = (ys.clone().min()?, ys.max()?);
+    let aim = (left + (right - left) * 3 / 4, top + (bottom - top) * 3 / 4);
+    let round = |(x, y): (i32, i32)| {
+        let mut square = (-BARE_ROUND..=BARE_ROUND)
+            .flat_map(|dy| (-BARE_ROUND..=BARE_ROUND).map(move |dx| (dx, dy)));
+        square.all(|(dx, dy)| picture.at(x + dx, y + dy) == PANEL)
+    };
+    ground
+        .into_iter()
+        .filter(|&point| round(point))
+        .min_by_key(|&(x, y)| (x - aim.0).pow(2) + (y - aim.1).pow(2))
+}
+
 #[test]
 fn the_menu_comes_onto_the_screen_over_the_time_the_theme_gives() {
     let theme = "menu { transition: 100ms linear; }\n";
-    let mut session = Session::with_config(&[("menu.yaml", MENU), ("theme.css", theme)]);
+    let files = [("menu.yaml", MENU), ("theme.css", theme)];
+    let (x, y) = bare_ground(&files).unwrap();
+    let mut session = Session::with_config(&files);
     open_menu(&mut session);
     session.step();
-    assert_eq!(session.draw().at(510, 255), BACKGROUND, "not there yet");
+    assert_eq!(session.draw().at(x, y), BACKGROUND, "not there yet");
 
     session.advance(Duration::from_millis(50));
-    let half = session.draw().at(510, 255);
+    let half = session.draw().at(x, y);
     assert!(between(half, BACKGROUND, PANEL), "{half:#x}");
 
     session.advance(Duration::from_millis(50));
-    assert_eq!(session.draw().at(510, 255), PANEL);
+    assert_eq!(session.draw().at(x, y), PANEL);
     session.step();
     assert!(!session.draw().damaged, "and not drawn again");
 }
@@ -264,11 +302,13 @@ fn the_menu_comes_onto_the_screen_over_the_time_the_theme_gives() {
 #[test]
 fn the_menu_goes_from_the_screen_over_the_time_the_theme_gives() {
     let theme = "menu { transition: 100ms linear; }\n";
-    let mut session = Session::with_config(&[("menu.yaml", MENU), ("theme.css", theme)]);
+    let files = [("menu.yaml", MENU), ("theme.css", theme)];
+    let (x, y) = bare_ground(&files).unwrap();
+    let mut session = Session::with_config(&files);
     open_menu(&mut session);
     session.step();
     session.advance(Duration::from_millis(100));
-    assert_eq!(session.draw().at(510, 255), PANEL);
+    assert_eq!(session.draw().at(x, y), PANEL);
 
     for pressed in [true, false] {
         let code = key::ESCAPE;
@@ -277,14 +317,14 @@ fn the_menu_goes_from_the_screen_over_the_time_the_theme_gives() {
             .input(Input::Key { code, pressed }, 0);
     }
     session.step();
-    assert_eq!(session.draw().at(510, 255), PANEL, "still all there");
+    assert_eq!(session.draw().at(x, y), PANEL, "still all there");
 
     session.advance(Duration::from_millis(50));
-    let half = session.draw().at(510, 255);
+    let half = session.draw().at(x, y);
     assert!(between(half, BACKGROUND, PANEL), "{half:#x}");
 
     session.advance(Duration::from_millis(50));
-    assert_eq!(session.draw().at(510, 255), BACKGROUND, "gone");
+    assert_eq!(session.draw().at(x, y), BACKGROUND, "gone");
     session.step();
     assert!(!session.draw().damaged, "and not drawn again");
 }
