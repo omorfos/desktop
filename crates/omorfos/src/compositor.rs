@@ -1390,7 +1390,10 @@ impl Compositor {
             self.interim.deadline(),
             self.animation
                 .epoch
-                .zip(self.withholding.due())
+                .zip(
+                    self.withholding
+                        .due(!self.keyboard.pressed_keys().is_empty()),
+                )
                 .map(|(epoch, due)| epoch + due),
             self.cards.leave.deadline(),
             match self.on_demand.ending {
@@ -1425,6 +1428,7 @@ impl Compositor {
         }
         let epoch = *self.animation.epoch.get_or_insert(now);
         self.animation.clock = now.saturating_duration_since(epoch);
+        self.hold_until_shown();
         let down = !self.keyboard.pressed_keys().is_empty();
         self.withholding.settle(down, self.animation.clock);
         if self

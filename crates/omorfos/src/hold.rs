@@ -161,9 +161,10 @@ impl Compositor {
             // before ended unasked, whoever was typing goes on: into a box
             // that asked for a password, which may not be up again yet, or
             // not at all. What is typed goes nowhere until half a second
-            // has gone by with no key, as after a box withdrawn (ADR 48).
+            // has gone by with no key, as after a box withdrawn (ADR 48),
+            // counted from when the session is first shown.
             if again {
-                self.withholding.hold_from(self.clock());
+                self.withholding.hold();
             }
             if older {
                 let older = self.words.say("older", &[]);
@@ -283,6 +284,15 @@ impl Compositor {
         // A relay is handed over only by the holder.
         let holder = self.holder.iter_mut();
         holder.for_each(|holder| holder.showing = Showing::Shown);
+    }
+
+    /// Holds the keyboard back, started again, until the session is shown:
+    /// the half second it is held back for is counted from then, as what
+    /// typing would reach is not seen until it is (ADR 48).
+    pub(crate) fn hold_until_shown(&mut self) {
+        if self.started_again() && !self.showing() {
+            self.withholding.hold();
+        }
     }
 
     /// Shows the session as of `now` if the relay has been waited for as

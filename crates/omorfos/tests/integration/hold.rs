@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use omorfos_config::Action;
 use omorfos_ipc::hold::{self, Heard, Told, Word};
+use omorfos_ipc::relay::{self, Hand};
 
 use omorfos::Input;
 
@@ -467,4 +468,60 @@ fn started_again_it_holds_the_keyboard_back_for_half_a_second() {
 fn the_first_compositor_of_a_login_holds_nothing_back() {
     let (mut session, _holder, mut app) = typed_as_it_comes_up(&Told::default());
     assert!(keyed(&mut session, &mut app).0);
+}
+
+#[test]
+fn started_again_a_late_turn_does_not_end_the_hold_on_keys_typed_before_it() {
+    let told = Told {
+        again: true,
+        ..Told::default()
+    };
+    // The first turn is taken, and a window kept comes back.
+    let (mut session, _holder, mut app) = typed_as_it_comes_up(&told);
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "held back");
+    // The next turn comes 700 ms later, as a compositor coming up is busy;
+    // whoever was typing went on meanwhile.
+    session.now += Duration::from_millis(700);
+    tap_a(&mut session);
+    tap_a(&mut session);
+    session.step();
+    // And goes on.
+    tap_a(&mut session);
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert!(
+        !key && !entered,
+        "typed until the turn before, and the next key reached the window: \
+         key={key} entered={entered}"
+    );
+}
+
+#[test]
+fn started_again_under_a_relay_it_holds_the_keyboard_back_from_when_the_session_is_shown() {
+    let mut session = Session::new();
+    let path = session.config.path().join("wayland-relayed");
+    let socket = UnixListener::bind(&path).unwrap();
+    let (relays, compositor) = relay::pair().unwrap();
+    let told = Told {
+        again: true,
+        relayed: true,
+        ..Told::default()
+    };
+    let mut holder = hold_with(&mut session, &told, &[compositor.as_fd(), socket.as_fd()]);
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    // What the relay kept takes 800 ms to be made again, and nothing of
+    // the session is shown meanwhile.
+    session.advance(Duration::from_millis(800));
+    assert!(!holder.said().contains(&Word::Shown), "not shown yet");
+    relay::send(relays.as_fd(), &Hand::Ready, &[]).unwrap();
+    session.step();
+    assert!(holder.said().contains(&Word::Shown));
+    tap_a(&mut session);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "typed into a window as it is first seen"
+    );
+    session.advance(Duration::from_millis(500));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
 }

@@ -85,6 +85,9 @@ pub(crate) struct Withholding {
     /// While the keyboard is held back: when a key last went down or up,
     /// or the prompt went, by the compositor's clock.
     since: Option<Duration>,
+    /// Whether it is to be held back from the compositor's next turn: a key
+    /// went down or up since the last, whose clock may be long before.
+    stirred: bool,
 }
 
 impl Withholding {
@@ -105,7 +108,7 @@ impl Withholding {
         // last no longer counts.
         if up && !self.up {
             self.answered = Answer::None;
-            self.since = None;
+            self.release();
         }
         self.up = up;
     }
@@ -120,22 +123,30 @@ impl Withholding {
         self.since.is_some()
     }
 
-    /// Holds the keyboard back from `now`: as a key goes down or up while it
-    /// is held back, and as a compositor takes over a session another left,
-    /// whose user may have been typing a secret into it as it went.
-    pub(crate) const fn hold_from(&mut self, now: Duration) {
-        self.since = Some(now);
+    /// Holds the keyboard back from the compositor's next turn: as a key
+    /// goes down or up while it is held back, and as a compositor takes
+    /// over a session another left, whose user may have been typing a
+    /// secret into it as it went. The time is taken at the turn, as the
+    /// clock until then is that of the last, which may be long before.
+    pub(crate) fn hold(&mut self) {
+        self.since.get_or_insert(Duration::ZERO);
+        self.stirred = true;
     }
 
     /// Lets the keyboard go to whoever would have it, as a press of the
     /// pointer does.
     pub(crate) const fn release(&mut self) {
         self.since = None;
+        self.stirred = false;
     }
 
-    /// Lets the keyboard go if no key is `down` and it has been held back
-    /// long enough by `now`.
+    /// Takes in the compositor's turn at `now`: held back from now, if it
+    /// was stirred since the last; let go if no key is `down` and it has
+    /// been held back long enough.
     pub(crate) fn settle(&mut self, down: bool, now: Duration) {
+        if std::mem::take(&mut self.stirred) {
+            self.since = Some(now);
+        }
         let long = self.since.is_some_and(|since| now >= since + HELD_BACK);
         if long && !down {
             self.since = None;
@@ -143,9 +154,11 @@ impl Withholding {
     }
 
     /// When the keyboard is next to be looked at again, by the compositor's
-    /// clock, while it is held back.
-    pub(crate) fn due(&self) -> Option<Duration> {
-        self.since.map(|since| since + HELD_BACK)
+    /// clock, while it is held back: nothing while a key is `down`, as
+    /// nothing is to be done until it is let go, which is a turn of its own.
+    pub(crate) fn due(&self, down: bool) -> Option<Duration> {
+        let since = self.since.filter(|_| !down);
+        since.map(|since| since + HELD_BACK)
     }
 }
 

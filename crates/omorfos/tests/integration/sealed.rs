@@ -394,6 +394,8 @@ fn a_key_typed_while_the_keyboard_is_held_back_holds_it_back_longer() {
         },
         0,
     );
+    // The compositor takes its turn after the key, as after any.
+    session.step();
     session.advance(Duration::from_millis(500));
     assert_eq!(keyed(&mut session, &mut app), (false, true));
 }
@@ -561,4 +563,72 @@ fn enter_at_the_lock_screen_does_not_answer_a_prompt_under_it() {
     answered(&mut session, asking);
     tap(&mut session, key::A);
     assert_eq!(keyed(&mut session, &mut app), (false, false));
+}
+
+/// One key going down or up.
+fn key_going(session: &mut Session, code: smithay::input::keyboard::Keycode, pressed: bool) {
+    session
+        .compositor_mut()
+        .input(Input::Key { code, pressed }, 0);
+}
+
+#[test]
+fn a_turn_taken_late_does_not_end_the_hold_on_keys_typed_before_it() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    answered(&mut session, asking);
+    // The compositor is busy for 600 ms and takes no turn; the user goes
+    // on typing the secret meanwhile. Then one turn takes in what was typed.
+    session.now += Duration::from_millis(600);
+    tap(&mut session, key::A);
+    tap(&mut session, key::A);
+    session.step();
+    // The very next key, typed straight after.
+    tap(&mut session, key::A);
+    let (key, entered) = keyed(&mut session, &mut app);
+    assert!(
+        !key && !entered,
+        "keys were typed until the turn before, and the next reached the window: \
+         key={key} entered={entered}"
+    );
+}
+
+#[test]
+fn a_key_let_go_after_a_quiet_while_holds_the_keyboard_back_from_then() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    // A key of the secret goes down just before the prompt is withdrawn.
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    // Nothing happens for 450 ms: the compositor takes no turn. Then the
+    // key is let go, and a turn is taken.
+    session.now += Duration::from_millis(450);
+    key_going(&mut session, key::A, false);
+    session.step();
+    assert_eq!(keyed(&mut session, &mut app), (false, false));
+    // 60 ms after the key was let go, not half a second.
+    session.advance(Duration::from_millis(60));
+    let (_, entered) = keyed(&mut session, &mut app);
+    assert!(!entered, "handed back 60 ms after the last key, not 500 ms");
+}
+
+#[test]
+fn a_key_held_down_while_the_keyboard_is_held_back_leaves_nothing_due_in_the_past() {
+    let (mut session, _app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, asking);
+    // Held for two seconds more.
+    session.advance(Duration::from_secs(2));
+    let due = session.compositor().deadline();
+    assert!(
+        due.is_none_or(|due| due > session.now),
+        "the deadline is not after now while a key is held: {due:?} vs {:?}",
+        session.now
+    );
 }

@@ -452,7 +452,7 @@ impl Compositor {
             // nothing, and a press lets the keyboard go where it would.
             match event {
                 Input::Key { code, pressed } => {
-                    self.withholding.hold_from(self.clock());
+                    self.withholding.hold();
                     self.withheld_key(code, pressed, time);
                     return;
                 }

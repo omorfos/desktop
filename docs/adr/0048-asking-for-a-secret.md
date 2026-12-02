@@ -132,10 +132,28 @@ all: the rest of the password and Enter went to the window under it.
 
 **A compositor told by the holder that it is started again starts with
 the keyboard held back, as after a prompt withdrawn:** until every key is
-up and half a second has gone by with none pressed, counted from its
-first turn, or until the pointer is pressed. A prompt put up meanwhile
+up and half a second has gone by with none pressed, counted from the
+turn in which the session is first shown, or until the pointer is
+pressed. Under a relay the session is kept from the screens for up to a
+second while what the relay kept is made again, and what typing would
+reach is not seen until then. A prompt put up meanwhile
 has the keyboard, and a session that comes up locked gives it to the lock
 screen, as ever. Nothing new is said to the holder or the relay: the
 compositor knows it is started again, and that is all it needs. The
 first compositor of a login holds nothing back, as no session was in use
 before it.
+
+## Addendum, 2 December 2026: the half second is counted by the turn
+
+A security audit of the work above found that the time a key went down
+or up while the keyboard was held back was taken from the compositor's
+clock as the key was handled, which is that of its last turn, and that
+may be long before: on a quiet desktop, one turn taken late ended the
+hold at once, and the next key went to the window. And a key held down
+past the half second left the compositor woken at once for a moment
+already past, over and over.
+
+**What stirs the hold is timed at the compositor's next turn**, as an
+answer is (above): a key, and the session being taken over, mark it, and
+the turn after takes the time. While a key is down nothing is due: its
+going up is a turn of its own.
