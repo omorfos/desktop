@@ -76,6 +76,19 @@ a known gap.
   > input` or `lock > dialog > input`, and the session goes on with the
   theme before.
 
+- **Unlocked by a finger while typing (#307, ADR 52, addendum of 2
+  December 2026).** With `locker: [omorfos-lock]` and a finger enrolled,
+  lock (`omorfosctl action lock`), start typing the password, and put
+  the finger on the reader before Enter, typing on: nothing reaches the
+  window under it until half a second has gone by with no key, or a
+  click. Lock again and unlock with the password and Enter, keeping the
+  last letter down a moment and typing on at once: nothing reaches the
+  window until every key is up and half a second has gone by, and it is
+  told of no key held. A security key, where there is
+  one, does as the finger does. With `pkexec true` asking, lock over it,
+  type, and unlock by the finger typing on: the box is not typed into
+  until half a second with no key, and then has the keyboard.
+
 - **What the two high findings of #180 left (ADR 48 and 111, addenda of
   2 December 2026).** In a terminal, run
   `(sleep 10; pkill -x pkexec) & pkexec true`, type a wrong password and
@@ -3860,10 +3873,25 @@ to be put right before a release of any kind, and the first release
       as a prompt went said to be held to the next window, the last key
       of a passphrase rolled into Enter handed over with it, an answer
       carried to the next request, and Ctrl+Alt and a function key
-      swallowed meanwhile (ADR 48, addenda of 2 December). Left, as
-      [#307](https://github.com/omorfos/desktop/issues/307): a finger or
-      a security key that unlocks the lock screen while a password is
-      being typed hands the rest to the window.
+      swallowed meanwhile (ADR 48, addenda of 2 December). And, as
+      [#307](https://github.com/omorfos/desktop/issues/307), a finger or
+      a security key that unlocked the lock screen while a password was
+      being typed handed the rest to the window; any unlock now holds the
+      keyboard back as a prompt withdrawn does, from a prompt under it
+      too, the password and Enter's as much as a finger's, as the
+      maintainer decided on 3 December, guessing from the keys whether
+      Enter unlocked having let some of a password through each time
+      (ADR 52, addendum of 2 December); and who has the keyboard is now
+      decided in one step, by one machine, for a prompt as for the lock,
+      after three audits each found another way through the five points
+      it had been decided at (ADR 48, addendum of 3 December). The audit of
+      that work found any program outside a sandbox could unlock the
+      session, with the lock it was refused, as Smithay unlocks after
+      saying it may not; only the lock holding the session unlocks it
+      now (UPSTREAM.md). The means to lock is still offered to programs
+      without the role, to be refused and the user told what to write:
+      the maintainer kept ADR 37's "refused, not hidden" (2 December
+      2026), the unlock refused closing the hole.
 - [ ] Medium: the boxes that ask not answering alike
       ([finding 14](reviews/2026-11-26-accessibility-design-wcag.md#14-the-boxes-that-ask-do-not-answer-alike)).
       The portal's question, the one before leaving, the screens' and
@@ -4454,9 +4482,8 @@ Reaching people:
       Not before the two high findings of the review of 26 November 2026
       are put right (above, under "Accessibility"), and what they left:
       no release of any kind is made while either stands. Both are, and
-      what was found left of them on 2 December 2026 but #307, which is
-      of the lock screen and not of a box that asks; whether it holds the
-      release too is the maintainer's to say.
+      what was found left of them on 2 December 2026, #307 of the lock
+      screen among it.
 - [ ] After the first release: the gates run in CI, and `main` moved on
       by a merge queue only once they pass, so that a push no longer waits
       for the coverage gate on the maintainer's machine; a failure is then
