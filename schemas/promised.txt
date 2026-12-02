@@ -487,12 +487,6 @@ theme.css dialog.question > button :disabled
 theme.css dialog.question > button :focus
 theme.css dialog.question > button :hover
 theme.css dialog.question > detail
-theme.css dialog.question > input
-theme.css dialog.question > input :disabled
-theme.css dialog.question > input :focus
-theme.css dialog.question > input::selection
-theme.css dialog.question > input::selection :disabled
-theme.css dialog.question > input::selection :focus
 theme.css dialog.welcome > button
 theme.css dialog.welcome > button :active
 theme.css dialog.welcome > button :default

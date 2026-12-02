@@ -716,7 +716,6 @@ dialog.welcome > button:default:disabled {
   background: var(--surface-dim);
   color: var(--text-dim);
 }
-dialog.question > input,
 dialog.password > input,
 lock > dialog > input {
   padding: 8px;
@@ -724,15 +723,12 @@ lock > dialog > input {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
 }
-dialog.question > input:focus,
 dialog.password > input:focus,
 lock > dialog > input:focus { border-color: var(--accent); }
 /* And what is typed, while it is checked. */
-dialog.question > input:disabled,
 dialog.password > input:disabled,
 lock > dialog > input:disabled { color: var(--text-dim); }
 /* What is typed, when all of it is chosen, as Ctrl+A chooses it. */
-dialog.question > input::selection,
 dialog.password > input::selection,
 lock > dialog > input::selection {
   background: var(--accent);
@@ -1194,8 +1190,6 @@ before what is in them.
 | `dialog.question` | `:state(closing)` |
 | `dialog.question > detail` | — |
 | `dialog.question > button` | `:default`, `:hover`, `:focus`, `:active`, `:disabled` |
-| `dialog.question > input` | `:focus`, `:disabled` |
-| `dialog.question > input::selection` | `input:focus`, `input:disabled` |
 | `dialog.password` | `:state(closing)` |
 | `dialog.password > detail` | — |
 | `dialog.password > button` | `:default`, `:hover`, `:focus`, `:active`, `:disabled` |
@@ -1255,7 +1249,7 @@ before what is in them.
 - `launcher::backdrop` is what is behind the launcher over the screen,
   and `launcher > input::selection` what is chosen of what is typed in
   its field. Each is in the states of its element, written before it, as
-  `dialog.question > input:focus::selection`; nothing comes after it, and
+  `dialog.password > input:focus::selection`; nothing comes after it, and
   nothing is in it.
 - A state follows the element it is of, which may be any further out:
   `window:focus-within > titlebar` is a titlebar whose window has the

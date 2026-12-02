@@ -214,12 +214,6 @@ pub enum Part {
     QuestionDetail,
     /// A button of the question. The one that gives is [`State::Active`].
     QuestionButton,
-    /// Where a question asks for a secret to be typed, such as a password:
-    /// [`State::Focused`] while it is typed into.
-    QuestionInput,
-    /// What is chosen of what is typed where a question asks for a secret:
-    /// its colour, and its background behind it, in its field's states.
-    QuestionSelection,
     /// The box that asks for a password, as `omorfos-ask` and the pinentry
     /// draw it, over the dim of the session: drawn as a question is, the
     /// compositor drawing its glass and shadow under it.
@@ -384,7 +378,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 102] = [
+    pub const ALL: [Self; 100] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -439,8 +433,6 @@ impl Part {
         Self::Question,
         Self::QuestionDetail,
         Self::QuestionButton,
-        Self::QuestionInput,
-        Self::QuestionSelection,
         Self::Password,
         Self::PasswordDetail,
         Self::PasswordButton,
@@ -549,8 +541,6 @@ impl Part {
             Self::Question => "question",
             Self::QuestionDetail => "question-detail",
             Self::QuestionButton => "question-button",
-            Self::QuestionInput => "question-input",
-            Self::QuestionSelection => "question-input-selection",
             Self::Password => "password",
             Self::PasswordDetail => "password-detail",
             Self::PasswordButton => "password-button",
@@ -669,10 +659,7 @@ impl Part {
             | Self::NotificationBody
             | Self::NotificationLevel
             | Self::NotificationButton => Some(Self::Notification),
-            Self::QuestionDetail | Self::QuestionButton | Self::QuestionInput => {
-                Some(Self::Question)
-            }
-            Self::QuestionSelection => Some(Self::QuestionInput),
+            Self::QuestionDetail | Self::QuestionButton => Some(Self::Question),
             Self::PasswordDetail | Self::PasswordButton | Self::PasswordInput => {
                 Some(Self::Password)
             }
@@ -974,8 +961,6 @@ impl Part {
             Self::Question => &const { [QUESTION] },
             Self::QuestionDetail => &const { [QUESTION, node("detail")] },
             Self::QuestionButton => &const { [QUESTION, BUTTON] },
-            Self::QuestionInput => &const { [QUESTION, node("input")] },
-            Self::QuestionSelection => &const { [QUESTION, selection("input")] },
             Self::Password => &const { [PASSWORD] },
             Self::PasswordDetail => &const { [PASSWORD, node("detail")] },
             Self::PasswordButton => &const { [PASSWORD, BUTTON] },
@@ -1164,10 +1149,7 @@ impl Part {
             Self::LockButton => &const { question_button(2) },
             // What is chosen in a field is in the field's states, written
             // before it, as `input:focus::selection`.
-            Self::QuestionInput
-            | Self::QuestionSelection
-            | Self::PasswordInput
-            | Self::PasswordSelection => &const { secret(1) },
+            Self::PasswordInput | Self::PasswordSelection => &const { secret(1) },
             Self::LockInput | Self::LockSelection => &const { secret(2) },
             Self::SwitcherItem
             | Self::SwitcherTitle
@@ -1897,7 +1879,7 @@ mod tests {
     }
 
     /// What each part was called before ADR 110, in the order of the parts.
-    const FORMER: [&str; 102] = [
+    const FORMER: [&str; 100] = [
         "desktop",
         "window",
         "tile-line",
@@ -1952,8 +1934,6 @@ mod tests {
         "question",
         "question-detail",
         "question-button",
-        "question-input",
-        "question-input-selection",
         "password",
         "password-detail",
         "password-button",
@@ -2032,7 +2012,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 102] = [
+    const PATHS: [(Part, &str); 100] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -2102,11 +2082,6 @@ mod tests {
         (Part::Question, "dialog.question"),
         (Part::QuestionDetail, "dialog.question > detail"),
         (Part::QuestionButton, "dialog.question > button"),
-        (Part::QuestionInput, "dialog.question > input"),
-        (
-            Part::QuestionSelection,
-            "dialog.question > input::selection",
-        ),
         (Part::Password, "dialog.password"),
         (Part::PasswordDetail, "dialog.password > detail"),
         (Part::PasswordButton, "dialog.password > button"),
@@ -2324,7 +2299,7 @@ mod tests {
         );
         assert_eq!(spelled(Part::LauncherInput), []);
         assert_eq!(
-            spelled(Part::QuestionSelection),
+            spelled(Part::PasswordSelection),
             [
                 (Slot::Own(State::Focused), 1, ":focus"),
                 (Slot::Own(State::Disabled), 1, ":disabled"),

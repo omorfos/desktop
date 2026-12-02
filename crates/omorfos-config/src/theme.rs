@@ -1672,12 +1672,8 @@ mod tests {
                 Part::LockButton,
                 Part::WelcomeButton,
             ],
-            vec![Part::QuestionInput, Part::PasswordInput, Part::LockInput],
-            vec![
-                Part::QuestionSelection,
-                Part::PasswordSelection,
-                Part::LockSelection,
-            ],
+            vec![Part::PasswordInput, Part::LockInput],
+            vec![Part::PasswordSelection, Part::LockSelection],
         ];
         for scheme in [Scheme::Dark, Scheme::Light] {
             let theme = Theme::built_in(scheme, Accent::default());
@@ -2553,7 +2549,6 @@ mod tests {
             Part::LauncherInputKey | Part::LauncherSelection => {
                 Written::In(Some(Part::LauncherInput))
             }
-            Part::QuestionSelection => Written::In(Some(Part::QuestionInput)),
             Part::PasswordDetail | Part::PasswordButton | Part::PasswordInput => {
                 Written::In(Some(Part::Password))
             }
@@ -2567,9 +2562,7 @@ mod tests {
             Part::NotificationTitle | Part::NotificationBody | Part::NotificationButton => {
                 Written::In(Some(Part::Notification))
             }
-            Part::QuestionDetail | Part::QuestionButton | Part::QuestionInput => {
-                Written::In(Some(Part::Question))
-            }
+            Part::QuestionDetail | Part::QuestionButton => Written::In(Some(Part::Question)),
             Part::SwitcherTitle => Written::In(Some(Part::Switcher)),
             Part::AboutHeading
             | Part::AboutSection
@@ -2778,7 +2771,7 @@ mod tests {
         // words, against what it is drawn on.
         let edges = [
             (
-                style(Part::QuestionInput, States::NONE).border.top.color,
+                style(Part::PasswordInput, States::NONE).border.top.color,
                 surface,
             ),
             (

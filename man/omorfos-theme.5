@@ -122,10 +122,6 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBdialog.question > button\fR: \fB:default\fR, \fB:hover\fR, \fB:focus\fR, \fB:active\fR, \fB:disabled\fR
 .PP
-\fBdialog.question > input\fR: \fB:focus\fR, \fB:disabled\fR
-.PP
-\fBdialog.question > input::selection\fR: \fB:focus\fR, \fB:disabled\fR
-.PP
 \fBdialog.password\fR: \fB:state(closing)\fR
 .PP
 \fBdialog.password > detail\fR
@@ -921,7 +917,6 @@ dialog.welcome > button:default:disabled {
   background: var(\-\-surface\-dim);
   color: var(\-\-text\-dim);
 }
-dialog.question > input,
 dialog.password > input,
 lock > dialog > input {
   padding: 8px;
@@ -929,15 +924,12 @@ lock > dialog > input {
   border: 1px solid var(\-\-border\-strong);
   border\-radius: 6px;
 }
-dialog.question > input:focus,
 dialog.password > input:focus,
 lock > dialog > input:focus { border\-color: var(\-\-accent); }
 /* And what is typed, while it is checked. */
-dialog.question > input:disabled,
 dialog.password > input:disabled,
 lock > dialog > input:disabled { color: var(\-\-text\-dim); }
 /* What is typed, when all of it is chosen, as Ctrl+A chooses it. */
-dialog.question > input::selection,
 dialog.password > input::selection,
 lock > dialog > input::selection {
   background: var(\-\-accent);

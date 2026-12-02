@@ -177,18 +177,8 @@ fn why(selector: &Selector) -> Fault {
         }
     }
     let last = compounds.len().saturating_sub(1);
-    // What is behind an element, or chosen in it, has nothing in it, and
-    // is the last of a selector, as CSS has a pseudo-element.
-    let within = compounds[..last].iter().find_map(|one| {
-        let element = one.element.as_deref()?;
-        let kind = one.kind.as_deref().unwrap_or("*");
-        Some((one.at, element, kind))
-    });
-    if let Some((at, element, kind)) = within {
-        return Fault::new(
-            at,
-            format!("nothing is in `{kind}::{element}`, which is the last of a selector"),
-        );
+    if let Some(fault) = within_pseudo(&compounds[..last]) {
+        return fault;
     }
     let further = Part::ALL
         .into_iter()
@@ -237,6 +227,9 @@ fn why(selector: &Selector) -> Fault {
         return Fault::new(at, message);
     }
     let subject = selector.subject();
+    if let Some(fault) = taken_away(&compounds[..last], subject, selector.at) {
+        return fault;
+    }
     // Those of the type styled, those sharing most of the selector's
     // types first.
     let kinds: Vec<&str> = compounds
@@ -270,6 +263,42 @@ fn why(selector: &Selector) -> Fault {
         )
     };
     Fault::new(selector.at, message)
+}
+
+/// What is behind an element, or chosen in it, has nothing in it, and is
+/// the last of a selector, as CSS has a pseudo-element: said of the first
+/// of `before`, the elements of a selector before the one styled, that is
+/// one.
+fn within_pseudo(before: &[&Compound]) -> Option<Fault> {
+    let within = before.iter().find_map(|one| {
+        let element = one.element.as_deref()?;
+        let kind = one.kind.as_deref().unwrap_or("*");
+        Some((one.at, element, kind))
+    });
+    within.map(|(at, element, kind)| {
+        let message = format!("nothing is in `{kind}::{element}`, which is the last of a selector");
+        Fault::new(at, message)
+    })
+}
+
+/// A question's field, `subject` in `before`, taken away when each program
+/// that asks for a secret was given its own (ADR 110, addendum of 2
+/// December): what to write instead, at `at`, if it is one.
+fn taken_away(before: &[&Compound], subject: &Compound, at: usize) -> Option<Fault> {
+    let asked = before
+        .iter()
+        .any(|one| one.classes.iter().any(|class| class == "question"));
+    let field = asked && subject.kind.as_deref() == Some("input");
+    field.then(|| {
+        let chosen = subject.element.as_deref();
+        let chosen = chosen.map_or(String::new(), |element| format!("::{element}"));
+        let message = format!(
+            "a question has no `input` now (ADR 110): write `dialog.password > input{chosen}` for \
+             the box that asks for a password, or `lock > dialog > input{chosen}` for the lock \
+             screen"
+        );
+        Fault::new(at, message)
+    })
 }
 
 /// How the states the last element of `element`, a path from the root,
@@ -479,7 +508,7 @@ mod tests {
         );
         // Every element but what is behind them over the screen, and what
         // is chosen in them.
-        assert_eq!(parts("*").len(), Part::ALL.len() - 7);
+        assert_eq!(parts("*").len(), Part::ALL.len() - 6);
         assert_eq!(
             parts("*::backdrop"),
             [
@@ -492,19 +521,13 @@ mod tests {
             parts("*::selection"),
             [
                 Part::LauncherSelection,
-                Part::QuestionSelection,
                 Part::PasswordSelection,
                 Part::LockSelection
             ]
         );
         assert_eq!(
             parts("input"),
-            [
-                Part::LauncherInput,
-                Part::QuestionInput,
-                Part::PasswordInput,
-                Part::LockInput
-            ]
+            [Part::LauncherInput, Part::PasswordInput, Part::LockInput]
         );
         // Each program's dialog is a `dialog`, the lock screen's of no
         // class, in what covers the screen.
@@ -590,10 +613,10 @@ mod tests {
             (chosen.part, chosen.states),
             (Part::LauncherSelection, States::NONE)
         );
-        let typed = only("dialog.question > input:focus::selection");
+        let typed = only("dialog.password > input:focus::selection");
         assert_eq!(
             (typed.part, typed.states),
-            (Part::QuestionSelection, States::NONE.with(State::Focused))
+            (Part::PasswordSelection, States::NONE.with(State::Focused))
         );
         let both = only("window:focus-within titlebar controls:hover button.close:hover");
         assert_eq!(
@@ -802,6 +825,27 @@ mod tests {
         // One there is not is said first.
         assert_eq!(why_not("menu::selection"), "there is no `menu::selection`");
         assert!(why_not("input.x::selection").contains("no `input` is of the classes `.x`"));
+    }
+
+    #[test]
+    fn a_questions_field_taken_away_is_answered_with_the_fields_there_are() {
+        assert_eq!(
+            why_not("dialog.question > input"),
+            "a question has no `input` now (ADR 110): write `dialog.password > input` for the \
+             box that asks for a password, or `lock > dialog > input` for the lock screen"
+        );
+        let chosen = why_not("dialog.question input:focus::selection");
+        assert!(
+            chosen.contains("`dialog.password > input::selection`"),
+            "{chosen}"
+        );
+        assert!(
+            chosen.contains("`lock > dialog > input::selection`"),
+            "{chosen}"
+        );
+        // Not of another's.
+        assert!(why_not("dialog.about > input").starts_with("this reaches no element"));
+        assert!(why_not("dialog.question > list").starts_with("this reaches no element"));
     }
 
     #[test]
