@@ -3713,9 +3713,12 @@ to be put right before a release of any kind, and the first release
       at once by Escape; a notification held while pointed at, the user's
       timeout the shortest; `mouse.double_click`; the lock screen's
       pointer.
-- [ ] What finding 7 left of times that cannot be changed: the volume
-      shown for a second and a half, a tooltip's half second, a full
-      screen's bar.
+- [ ] What finding 7 left of times that cannot be changed: a tooltip's
+      half second, a full screen's bar. The volume and the brightness
+      shown for a second and a half are not among them: ADR 112 keeps a
+      level's sender's time, as it says what the key just did and is not
+      there to be read, and it is held while the pointer is on it, as
+      every notification is.
 - [ ] A history of notifications, to read again one that has gone: what
       finding 7 found missing, a feature of its own (ADR 112).
 - [x] Medium: which program is taking pictures told only to a pointer at
@@ -3830,10 +3833,21 @@ to be put right before a release of any kind, and the first release
       not chosen by it until it has moved 4 units from where it was.
 - [ ] Low: words that are the house's own, and two spellings
       ([finding 23](reviews/2026-11-26-accessibility-design-wcag.md#23-words)).
-- [ ] Low: fifteen things ACCESSIBILITY.md does not list as not there yet
-      ([finding 24](reviews/2026-11-26-accessibility-design-wcag.md#24-what-is-listed-as-not-there-yet-leaves-out)).
+- [x] Low: fifteen things ACCESSIBILITY.md does not list as not there yet
+      ([finding 24](reviews/2026-11-26-accessibility-design-wcag.md#24-what-is-listed-as-not-there-yet-leaves-out)):
+      each is in its list now, with what there is today; the time for a
+      double click, a setting since, and Caps Lock on the lock screen
+      are under what there is.
 - [ ] Low: documents that say more than is so
       ([finding 25](reviews/2026-11-26-accessibility-design-wcag.md#25-documents-that-say-more-than-is-so)).
+      Done: ACCESSIBILITY.md's Alt and Tab and its menus steered with no
+      key to open them; DESIGN.md's 24 by 24, with the four smaller;
+      ADR 37's `input` that clicks and window marked as wanting
+      attention, by an addendum; the guide's second button that is the
+      third. Not yet looked at again: DESIGN.md's urgent mark, its signs
+      beside words or a tooltip and its 300 ms; ACCESSIBILITY.md's ring in
+      the portal's question and its 6pt to 72pt; and `palette.rs`'s
+      second button, a comment in the code.
 - [ ] The session walked through by hand, which the review could not
       do: the keyboard alone from logging in to logging out; Orca with
       one program of GTK and one of Qt; a screen of 1366 by 768 at a

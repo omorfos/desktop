@@ -335,7 +335,7 @@ washed over while it is held, and let go there the two change places.
 
 Windows that share a workspace keep their titlebars, each across the top
 of its own part, so that which has focus can be seen and each can be
-closed, sent back to the desktop by its second button, or dragged. Only
+closed, sent back to the desktop by its third button, or dragged. Only
 the panels are hidden. A window that has a workspace to itself has
 nothing over it, as fullscreen means.
 
@@ -368,7 +368,7 @@ six tenths of a second, or hold it there and push on against the top a
 good way, and whatever panels are along the top come back at once. A
 quick flick at the top and away brings nothing. Where
 one window has the workspace to itself its titlebar comes back under
-them: its buttons, its menu, and the second button to leave fullscreen. Against the bottom, the panels along the
+them: its buttons, its menu, and the third button to leave fullscreen. Against the bottom, the panels along the
 bottom come back. They slide in from that edge, the titlebar with the
 panels, over the time the theme's `panel` transition gives one to come
 in, and out the same way over the time `panel:state(closing)` gives one to go:

@@ -86,8 +86,15 @@ Everything is a multiple of 4 pixels of layout.
 | A row of the launcher | 56, with icons of 40 |
 | The launcher's top hit | 64, with an icon of 48 |
 
-Nothing that can be clicked is smaller than 24 by 24, however small it is
-drawn: the buttons of a titlebar are 16 across and are hit in 24 by 48.
+Nothing that can be clicked is to be smaller than 24 by 24, however small
+it is drawn: the buttons of a titlebar are 16 across and are hit in 24 by
+48. Four things are smaller today
+([finding 18 of the review of 26 November 2026](reviews/2026-11-26-accessibility-design-wcag.md#18-four-things-are-smaller-than-24-by-24)):
+a part of an arrangement's picture, which is 44 by 30, so that a quarter
+is 21 by 14; a window's edge, taken hold of on its border and 6 outside
+it, 7 with the built-in border, and 24 along it at a corner; the line
+between tiled windows, taken hold of 4 either side; and the mark that
+says what is captured, 16 tall.
 
 ## Corners
 

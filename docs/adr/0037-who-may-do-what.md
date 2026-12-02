@@ -303,3 +303,23 @@ have before this, and for whoever builds on the library.
   capture.
 - What is promised is written in the guide as it is here: a hard line
   round sandboxes, a plain and honest one round everything else.
+
+## Addendum, 2 December 2026: what `input` does, and attention, as built
+
+The accessibility review of 26 November 2026 (#180, findings 13, 11 and
+25) found two lines above that say more than is so.
+
+**`input` types; it does not click.** The table gives it "type and
+click as the user". What it is given is to be an input method
+(`zwp_input_method_manager_v2`) and a virtual keyboard
+(`zwp_virtual_keyboard_manager_v1`); no program, with the role or
+without, is offered a pointer of its own to drive, so a tool that
+clicks for its user cannot be written for omorfos yet. That is finding
+13's, to be an ADR of its own.
+
+**A window refused the keyboard is not marked.** "Otherwise its window
+is marked as wanting attention" is what is meant, not what is built: an
+activation without a press or key of the user's is refused, and nothing
+follows. The desktop has no state for wanting attention, nothing on the
+bar or the titlebar shows one, and an X11 window's hint that it is
+urgent is not read. That is finding 11's.

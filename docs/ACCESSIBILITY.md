@@ -59,12 +59,17 @@ is, what is not there yet, and how to tell us what stands in your way.
 - In the boxes that ask, for a password or about what a program wants,
   the button the keyboard is on has a ring of the accent round it as
   well as its colour.
-- The root menu and a window's menu are steered with the arrows, Enter
-  and Escape; windows are switched with Alt and Tab; the launcher is
-  typed into.
+- The root menu and a window's menu, once open, are steered with the
+  arrows, Enter and Escape. Neither has a key as built in: they are
+  opened by a right click, on the desktop and on a titlebar, or by the
+  actions `show_menu` and `window_menu` on keys of your own. Programs are
+  switched with Super and Tab, and one program's windows with Super and
+  the key above Tab; with `defaults: ordinary` in `keys.yaml`, windows
+  are switched with Alt and Tab. The launcher is typed into.
 - The lock screen and the administrator's prompt are used with Tab,
   Shift and Tab, Enter and Escape. On the lock screen, a question that
   would end the session is answered no by Enter unless you move to yes.
+  Under its field, a line says so while Caps Lock is on.
 - "About", the card of the keys and the welcome card are used with Tab
   and Shift and Tab, which walk the button that closes each first, then
   Copy on "About", the list where it scrolls and a row cut short, or the
@@ -86,6 +91,8 @@ is, what is not there yet, and how to tell us what stands in your way.
 
 - A mouse and a touchpad are set apart: speed, acceleration, the way they
   scroll, and tapping to click.
+- Two presses count as a double click within as long as you set, from
+  200 to 2000 milliseconds (`mouse.double_click`, 400 unless set).
 
 ## What is not there yet
 
@@ -104,11 +111,46 @@ others:
   writing a theme, as reduced motion is. High contrast is to be black and
   white surfaces, `--border-strong` for every edge, a ring on the window
   with focus, and signs on the titlebar's buttons always.
+- **Text larger in programs, and high contrast, told to them.** The
+  settings portal tells programs the font, the pointer's size and
+  reduced motion, but no factor to scale text by, and its `contrast` is
+  always 0, whatever the theme.
 - **A magnifier**, **sticky keys** and **slow keys**.
+- **Keys struck twice passed over** (bounce keys), for a hand that
+  shakes: every press is taken.
+- **The pointer moved by keys** (mouse keys), for anyone with no
+  pointing device: the desktop's own parts can be worked from the
+  keyboard, but nothing moves the pointer.
+- **A press made by resting the pointer**, for anyone who cannot press
+  a button: nothing makes one, and no program may make one either, as
+  no program is offered a pointer of its own to drive.
+- **The buttons changed over, and a drag locked**, for one hand or a
+  hand that cannot hold a button down: a mouse and a touchpad are given
+  their speed, acceleration, the way they scroll and tapping, and none
+  of the other settings libinput has.
+- **Caps Lock and Num Lock said.** Only the lock screen says Caps Lock
+  is on, in words; the boxes that ask for a password do not, nothing
+  says Num Lock, and nothing is said aloud.
+- **Where the pointer is, shown on asking**, for low vision: it can be
+  made larger, up to 128 pixels, and nothing else.
+- **Colours told apart without colour, and filters for them**: nothing
+  of omorfos's changes the colours of the screen but the night light.
+- **A text cursor that is thicker**: it is one unit wide; it blinks
+  unless motion is reduced.
+- **The bell, seen or heard.** A program's bell, a terminal's among
+  them, is not shown, and programs are not offered a way to ring one
+  (`xdg-system-bell`). omorfos makes no sound of its own at all, as when
+  the session is ready, is locked or asks something.
+- **Notifications held back for a while**, for attention: they can only
+  be turned off altogether (`notifications.enabled`).
+- **Before logging in.** omorfos has no screen of its own to log in at,
+  so none of the above can be had before logging in, and none of it can
+  be changed from the lock screen.
 - **An on-screen keyboard.**
 - **Everything from the keyboard**: notifications are reached through the
   action `focus_notifications`, which no key is bound to until the
-  defaults are reviewed.
+  defaults are reviewed; the root menu and a window's menu have no key
+  either (above).
 - **A window's focus shown by more than colour and shadow.** The window
   with focus has its titlebar, its text and its buttons in other colours,
   and its shadow deeper; its edge is the same as every window's. A ring
