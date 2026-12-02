@@ -1717,11 +1717,15 @@ mod tests {
              dialog.about > kbd { font-size: 22pt }",
         )
         .unwrap();
-        assert_eq!(about_row(&large), 36);
+        // The version's pill takes the card's size too, as it is in the
+        // card and given none of its own (ADR 110), and is a line with its
+        // hairline over and under, the tallest of "About"'s lines, and so
+        // of a titled card's head.
+        assert_eq!(about_row(&large), 36 + 2);
         assert_eq!(keys_row(&large), 36 + 2 + CAPS_APART);
         assert_eq!(
             (about.tall(&large), Head::Titled("Keys").tall(&large)),
-            (56 + 8 + 72, 36)
+            (56 + 8 + 2 * 38, 38)
         );
         // The keys alone larger: their rows grow, the rest stay.
         let keys = Theme::parse("dialog.about > kbd { font-size: 22pt }").unwrap();

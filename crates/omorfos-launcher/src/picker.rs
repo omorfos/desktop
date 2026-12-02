@@ -4461,9 +4461,10 @@ mod tests {
         // edge of the one the keyboard is on makes that one the tallest.
         assert_eq!(Layout::new(&modes).modes, 36 + 16 + 4 + 8);
         // The row lit written larger than the rest: every row as tall as
-        // it, so that neither of its lines is cut.
+        // it, so that neither of its lines is cut; what the program says of
+        // itself, given no size of its own, takes its row's (ADR 110).
         let lit = "launcher > list > item:checked { font-size: 22pt }";
-        assert_eq!(Layout::new(&Theme::parse(lit).unwrap()).pitch, 36 + 18 + 16);
+        assert_eq!(Layout::new(&Theme::parse(lit).unwrap()).pitch, 36 + 36 + 16);
         // A mode's key written larger: its chip, and the row, as tall as a
         // line of it.
         let key = "launcher > modes > button > kbd { font-size: 18pt }";
@@ -4493,7 +4494,7 @@ mod tests {
                       launcher > list > item:checked { margin: 8px 0 }";
         assert_eq!(
             Layout::new(&Theme::parse(margin).unwrap()).pitch,
-            36 + 18 + 16 + 16
+            36 + 36 + 16 + 16
         );
         let tiles = Theme::parse("launcher > grid > item:checked { margin: 8px }").unwrap();
         let wider = Layout::of(&tiles, true).pitch - Layout::of(&theme, true).pitch;

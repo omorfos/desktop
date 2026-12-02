@@ -1149,10 +1149,12 @@ fn what_about_says_at_its_foot_is_at_its_left_under_a_hairline_from_edge_to_edge
 
 #[test]
 fn an_arrow_scrolls_about_by_a_line_as_tall_as_its_words_make_it() {
-    // A line is 20 units at the built-in size, and 36 at 22pt (ADR 123):
-    // on a screen 240 units tall, and at 22pt on one 480 tall, as on one
-    // 240 tall the line at its foot, held whole, leaves no room to list.
-    for (font, line, scale) in [("", 20.0, 2), ("font-size: 22pt;", 36.0, 1)] {
+    // A line is 20 units at the built-in size, and 38 at 22pt (ADR 123),
+    // the version's pill, which takes the card's size (ADR 110), being 36
+    // with its hairline over and under: on a screen 240 units tall, and at
+    // 22pt on one 480 tall, as on one 240 tall the line at its foot, held
+    // whole, leaves no room to list.
+    for (font, line, scale) in [("", 20.0, 2), ("font-size: 22pt;", 38.0, 1)] {
         let theme = format!("dialog.about {{ backdrop-filter: none; box-shadow: none; {font} }}\n");
         let config = format!("output: {{ scale: {scale} }}\n");
         let files = [

@@ -1609,9 +1609,11 @@ mod tests {
              :root { font-style: italic }",
         )
         .unwrap();
-        // The desktop, at the root, has no colour of its own; a menu has.
+        // The desktop, at the root, has no colour of its own, nor a menu;
+        // the line between its rows has.
         assert_eq!(theme.style(Part::Desktop, States::NONE).color, RED);
-        assert_ne!(theme.style(Part::Menu, States::NONE).color, RED);
+        assert_eq!(theme.style(Part::MenuItem, States::NONE).color, RED);
+        assert_eq!(theme.style(Part::MenuSeparator, States::NONE).color, BORDER);
         // Down to what is in what is in it.
         let keys = theme.font(Part::MenuKeys, States::NONE);
         assert_eq!((keys.weight, keys.italic), (700, true));
@@ -1623,10 +1625,10 @@ mod tests {
         // an earlier.
         let later = Theme::parse(":root { color: #00f } :root { color: #f00 }").unwrap();
         assert_eq!(later.style(Part::Sealed, States::NONE).color, RED);
+        // The built-in theme says its colour once, there.
         assert_eq!(
             Theme::default().style(Part::Sealed, States::NONE).color,
-            CLEAR,
-            "the built-in root is given no colour yet"
+            TEXT
         );
     }
 
@@ -3079,6 +3081,7 @@ mod tests {
                 Part::LauncherModeKey
                 | Part::LauncherItemKey
                 | Part::LauncherLegend
+                | Part::LauncherLegendSeparator
                 | Part::LauncherLegendKey
                 | Part::LauncherLegendCount
                 | Part::LauncherInputKey
@@ -3132,13 +3135,15 @@ mod tests {
         let plain = States::NONE;
         assert_eq!(font(Part::Menu, plain), ("DejaVu Sans", 11, 400, false));
         assert_eq!(font(Part::Panel, plain), ("DejaVu Sans", 9, 400, false));
-        assert_eq!(font(Part::Clock, plain), ("monospace", 11, 700, false));
+        // What is on the panel is written at its size, which it inherits,
+        // unless it is given its own.
+        assert_eq!(font(Part::Clock, plain), ("monospace", 9, 700, false));
         assert_eq!(
             font(Part::NoticeHeading, plain),
             ("DejaVu Sans", 11, 600, true)
         );
-        assert_eq!(font(Part::Task, plain), ("DejaVu Sans", 11, 400, false));
-        assert_eq!(font(Part::Task, ACTIVE), ("DejaVu Sans", 11, 400, true));
+        assert_eq!(font(Part::Task, plain), ("DejaVu Sans", 9, 400, false));
+        assert_eq!(font(Part::Task, ACTIVE), ("DejaVu Sans", 9, 400, true));
         assert_eq!(font(Part::Tab, plain), ("DejaVu Sans", 11, 400, false));
         assert_eq!(font(Part::Tab, ACTIVE).1, 14);
     }

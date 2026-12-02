@@ -88,16 +88,18 @@ it.
   /* What programs are told to write code and terminals in, at the size of
    * the rest; and what omorfos writes the name of a key drawn as a key in. */
   --font-monospace: JetBrains Mono, monospace;
+
+  /* What everything is written in, and the colour of what is written,
+   * which every element has unless it is given its own (ADR 110). */
+  color: var(--text);
+  font-family: Inter, sans-serif; /* Inter where it is installed */
+  font-size: 11pt;
 }
 
 /* Colours take a moment to change when a part's state does. To have them
  * change at once, write `*, *::backdrop { transition: none; }` in your
  * theme. */
-*, *::backdrop {
-  font-family: Inter, sans-serif; /* Inter where it is installed */
-  font-size: 11pt;
-  transition: 120ms ease-out;
-}
+*, *::backdrop { transition: 120ms ease-out; }
 
 /* What comes onto the screen takes a little longer than a colour does to
  * change, and leaves quicker than it came, so that what has been dismissed
@@ -269,7 +271,6 @@ window > titlebar > controls:hover > button.maximize {
 menu {
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: var(--edge);
   border-radius: 10px;
   box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
@@ -279,7 +280,6 @@ menu {
 menu > item {
   height: 32px;
   padding: 0 12px 0 8px;
-  color: var(--text);
 }
 menu > item:hover { background: var(--surface-raised); }
 /* The row the pointer's button is held on, chosen as it is let go there
@@ -291,7 +291,6 @@ menu > separator { color: var(--border); }
 menu > item > icon {
   padding: 3px;
   border-radius: 6px;
-  color: var(--text);
 }
 /* A sign that is on is in the accent, on nothing of its own: a square of
  * the accent behind it left it under 3 to 1 over glass at its worst. */
@@ -321,7 +320,6 @@ notice {
   padding: 12px;
   background: var(--glass-sealed);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: 1px solid var(--danger);
   border-radius: 10px;
   box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
@@ -332,7 +330,6 @@ tooltip {
   padding: 4px 8px;
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: var(--edge);
   border-radius: 10px;
   box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
@@ -357,22 +354,18 @@ panel {
   height: 28px;
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
 }
 panel > workspace, panel > task {
   padding: 0 12px;
-  color: var(--text);
 }
 panel > workspace { min-width: 28px; }
 panel > task { max-width: 240px; }
 panel > workspace:checked, panel > task:checked {
   background: var(--surface-raised);
-  color: var(--text);
   border-bottom: 2px solid var(--accent);
 }
 panel > clock {
   padding: 0 12px;
-  color: var(--text);
 }
 /* What the keyboard rings on the bar, given it by `focus_panel`: a ring
  * inside it, the padding narrowed by as much, so that its label stays. */
@@ -390,13 +383,11 @@ popover {
   padding: 8px;
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: var(--edge);
   border-radius: 10px;
   box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 popover > item {
-  color: var(--text);
   border-radius: 6px;
 }
 popover > item:hover { background: var(--surface-raised); }
@@ -404,7 +395,6 @@ popover > calendar > day, popover > calendar > day.outside {
   height: 32px;
   min-width: 32px;
   margin: 2px;
-  color: var(--text);
   border: 1px solid var(--border-faint);
   border-radius: 6px;
 }
@@ -438,7 +428,6 @@ launcher {
   padding: 12px;
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: var(--edge);
   /* With nothing typed, a bar with half circles for ends, round about
    * its field's: half as tall as the two of them, its field and its
@@ -457,7 +446,6 @@ launcher > input {
   height: 56px;
   margin: 0 0 8px 0;
   padding: 0 8px;
-  color: var(--text);
   font-size: 20pt;
   border-radius: 28px;
 }
@@ -471,7 +459,6 @@ launcher > input::selection {
 launcher > list > item {
   height: 56px;
   padding: 8px 14px;
-  color: var(--text);
   border-radius: 28px;
 }
 /* The row lit, by the arrows or the pointer: a tint of the accent behind
@@ -482,7 +469,6 @@ launcher > list > item {
 launcher > list > item:checked {
   padding: 6px 12px;
   background: var(--accent-tint);
-  color: var(--text);
   border: 2px solid var(--accent);
 }
 /* What a program says of itself, where the launcher is set to show it. */
@@ -493,13 +479,11 @@ launcher > list > item:checked > description { color: var(--text); }
 launcher > grid > item {
   min-width: 112px;
   padding: 8px;
-  color: var(--text);
   border-radius: 16px;
 }
 launcher > grid > item:checked {
   padding: 6px;
   background: var(--accent-tint);
-  color: var(--text);
   border: 2px solid var(--accent);
 }
 /* The best of all, alone at the top of what is found: outlined while
@@ -508,7 +492,6 @@ launcher > grid > item:checked {
 launcher > list > item.top {
   height: 64px;
   padding: 7px 14px;
-  color: var(--text);
   font-weight: 600;
   border: 1px solid var(--accent);
   border-radius: 32px;
@@ -516,7 +499,6 @@ launcher > list > item.top {
 launcher > list > item.top:checked {
   padding: 6px 13px;
   background: var(--accent-tint);
-  color: var(--text);
   border: 2px solid var(--accent);
 }
 /* A key drawn as a key, the same wherever it is (ADR 123): small and
@@ -566,7 +548,6 @@ launcher > modes {
 }
 launcher > modes > button {
   padding: 6px 12px;
-  color: var(--text);
   border: var(--edge);
   border-radius: 16px;
 }
@@ -608,9 +589,7 @@ launcher > legend > separator { color: var(--text-faint); }
 /* How many are found, at the right of the line at the foot, in the
  * monospaced font, so that its figures stand in columns (ADR 123). */
 launcher > legend > status {
-  color: var(--text-dim);
   font-family: var(--font-monospace);
-  font-size: 9pt;
 }
 /* The rest of the screen while the launcher is open. A click on it closes
  * the launcher. Give it a see-through colour to dim what is behind. */
@@ -625,7 +604,6 @@ notification {
   padding: 12px;
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: var(--edge);
   border-radius: 10px;
   box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
@@ -634,7 +612,6 @@ notification:hover { border-color: var(--border-strong); }
 notification:focus { border-color: var(--accent); }
 notification:state(urgent) { border-color: var(--danger); }
 notification > title {
-  color: var(--text);
   font-weight: 600;
 }
 notification > body { color: var(--text-dim); }
@@ -653,7 +630,6 @@ notification > meter {
 dialog.question {
   padding: 20px;
   background: var(--surface);
-  color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   box-shadow: var(--shadow-float);
@@ -663,7 +639,6 @@ dialog.question > button {
   height: 36px;
   padding: 0 20px;
   background: var(--surface-dim);
-  color: var(--text);
   border-radius: 6px;
 }
 dialog.question > button:hover { background: var(--surface-raised); }
@@ -700,7 +675,6 @@ dialog.question > button:default:disabled {
 dialog.question > input {
   padding: 8px;
   background: var(--surface-raised);
-  color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
 }
@@ -736,7 +710,6 @@ switcher > item:checked {
   background: var(--surface-raised);
   border-color: var(--accent);
 }
-switcher > item > title { color: var(--text); }
 /* On a diagonal, each window in the switcher: its border round its picture,
  * its padding away. The one picked is :checked. */
 switcher > thumbnail {
@@ -765,7 +738,6 @@ overview > thumbnail:checked { border-color: var(--accent); }
 overview > title {
   padding: 4px 10px;
   background: var(--surface);
-  color: var(--text);
   border-radius: 6px;
 }
 overview > workspace {
@@ -777,7 +749,6 @@ overview > workspace:checked { border-color: var(--accent); }
 overview > button.add {
   border: 2px solid var(--border);
   border-radius: 6px;
-  color: var(--text);
 }
 overview > button.add:hover { border-color: var(--text); }
 /* The button on a window, or a workspace, in the overview that closes it:
@@ -818,13 +789,11 @@ dialog.about {
   padding: 20px;
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: var(--edge);
   border-radius: 12px;
   box-shadow: var(--shadow-float), inset 0 1px var(--glass-rim);
 }
 dialog.about > heading {
-  color: var(--text);
   font-weight: 600;
 }
 /* The heading over a section of what it lists, as a section's heading in
@@ -854,7 +823,6 @@ dialog.about > button {
   padding: 2px 8px;
   font-size: 9pt;
   background: var(--surface-dim);
-  color: var(--text);
   border-radius: 6px;
 }
 dialog.about > button:hover { background: var(--surface-raised); }
@@ -917,7 +885,6 @@ dialog.about > item {
   border-top: var(--edge);
 }
 dialog.about > value {
-  color: var(--text);
   font-family: var(--font-monospace);
 }
 /* The shade at an edge of a card's list past which there is more: a glow
@@ -953,7 +920,6 @@ dialog.about > item:focus {
  * the launcher is, and heavy as a heading is (ADR 123). The rest of the
  * card is drawn in "About"'s parts (ADR 126). */
 dialog.welcome > heading {
-  color: var(--text);
   font-size: 20pt;
   font-weight: 600;
 }
@@ -982,7 +948,6 @@ dialog.move {
   padding: 16px 20px;
   background: var(--glass-thick);
   backdrop-filter: blur(var(--blur));
-  color: var(--text);
   border: var(--edge);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);

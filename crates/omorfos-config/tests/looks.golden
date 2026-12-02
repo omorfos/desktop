@@ -1,5 +1,5 @@
-Dark-Cyan Desktop f190089a3ce79e60 04482c4447474325
-Dark-Cyan Window 36da46c6342aeb0c 04482c4447474325
+Dark-Cyan Desktop f190089a3ce79e60 c8a304596331af25
+Dark-Cyan Window 36da46c6342aeb0c 679c324a58a9a225
 Dark-Cyan TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Cyan Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Cyan Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
@@ -16,7 +16,7 @@ Dark-Cyan MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Cyan Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Cyan NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Cyan Capture 1d9331b5a1973c60 e28507969dd77425
-Dark-Cyan CaptureBorder fe33d89602ba5960 04482c4447474325
+Dark-Cyan CaptureBorder fe33d89602ba5960 c8a304596331af25
 Dark-Cyan Tooltip bd416d83b0ef2c8c 679c324a58a9a225
 Dark-Cyan Panel f7fd96cdc55bc88c 679c324a58a9a225
 Dark-Cyan Workspace f3eaa7c9477d3e60 c8a304596331af25
@@ -40,7 +40,7 @@ Dark-Cyan LauncherMode ecb64db3570df260 263ebc9389c86b25
 Dark-Cyan LauncherModeKey b302a2cc7e53f060 91556eeb7d14de25
 Dark-Cyan LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Cyan LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Cyan LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
+Dark-Cyan LauncherLegendSeparator 75cb334360f7db60 80b2ea9be3615d25
 Dark-Cyan LauncherLegendCount 75cb334360f7db60 e623d22361240a25
 Dark-Cyan LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Cyan Notification b71a0ff46cd8feac 679c324a58a9a225
@@ -51,19 +51,19 @@ Dark-Cyan Question e096492dbe26f98c 679c324a58a9a225
 Dark-Cyan QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Cyan QuestionButton 60a06748294d4490 8ba0f382e8316225
 Dark-Cyan QuestionInput f27f3c7c24213ae0 1bd770a3ca121525
-Dark-Cyan Switcher 326979a48ed7888c 04482c4447474325
-Dark-Cyan SwitcherItem 9a88c8c6bfcd6360 04482c4447474325
+Dark-Cyan Switcher 326979a48ed7888c 679c324a58a9a225
+Dark-Cyan SwitcherItem 9a88c8c6bfcd6360 c8a304596331af25
 Dark-Cyan SwitcherTitle 75cb334360f7db60 c8a304596331af25
-Dark-Cyan SwitcherWindow 9fcaaaefb13f5b60 04482c4447474325
-Dark-Cyan SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Dark-Cyan OverviewWindow 9fcaaaefb13f5b60 04482c4447474325
+Dark-Cyan SwitcherWindow 9fcaaaefb13f5b60 c8a304596331af25
+Dark-Cyan SwitcherBackdrop f5dd12f0da1e0f60 c8a304596331af25
+Dark-Cyan OverviewWindow 9fcaaaefb13f5b60 c8a304596331af25
 Dark-Cyan OverviewTitle f72cc15041b13a60 c8a304596331af25
-Dark-Cyan OverviewWorkspace a217526fed0d04e0 04482c4447474325
+Dark-Cyan OverviewWorkspace a217526fed0d04e0 c8a304596331af25
 Dark-Cyan OverviewAdd 9a6cbb8d583acc60 c8a304596331af25
 Dark-Cyan OverviewClose aaa166739c476760 e28507969dd77425
-Dark-Cyan OverviewBackdrop aae102d209f12e60 04482c4447474325
-Dark-Cyan Picker fdfb099f761e2060 04482c4447474325
-Dark-Cyan Sealed b59950df0813a060 04482c4447474325
+Dark-Cyan OverviewBackdrop aae102d209f12e60 c8a304596331af25
+Dark-Cyan Picker fdfb099f761e2060 c8a304596331af25
+Dark-Cyan Sealed b59950df0813a060 c8a304596331af25
 Dark-Cyan About 919641e0a06c658c 679c324a58a9a225
 Dark-Cyan AboutHeading 75cb334360f7db60 20f33ebc5b848325
 Dark-Cyan AboutSection d56515e8612cb660 dcc1f27943e6bb25
@@ -84,9 +84,9 @@ Dark-Cyan Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Cyan MovingDetail 75cb334360f7db60 dc54450369127725
 Dark-Cyan MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Cyan WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
-Dark-Cyan WelcomeThumbnail 9cefc5bd3ba5ff00 04482c4447474325
-Dark-Blue Desktop f190089a3ce79e60 04482c4447474325
-Dark-Blue Window 36da46c6342aeb0c 04482c4447474325
+Dark-Cyan WelcomeThumbnail 9cefc5bd3ba5ff00 c8a304596331af25
+Dark-Blue Desktop f190089a3ce79e60 c8a304596331af25
+Dark-Blue Window 36da46c6342aeb0c 679c324a58a9a225
 Dark-Blue TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Blue Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Blue Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
@@ -103,7 +103,7 @@ Dark-Blue MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Blue Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Blue NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Blue Capture 1d9331b5a1973c60 e28507969dd77425
-Dark-Blue CaptureBorder fe33d89602ba5960 04482c4447474325
+Dark-Blue CaptureBorder fe33d89602ba5960 c8a304596331af25
 Dark-Blue Tooltip bd416d83b0ef2c8c 679c324a58a9a225
 Dark-Blue Panel f7fd96cdc55bc88c 679c324a58a9a225
 Dark-Blue Workspace 32154554efbf2b20 c8a304596331af25
@@ -127,7 +127,7 @@ Dark-Blue LauncherMode c1dfcfe30955f360 263ebc9389c86b25
 Dark-Blue LauncherModeKey b302a2cc7e53f060 b3d1a88a0f23d325
 Dark-Blue LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Blue LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Blue LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
+Dark-Blue LauncherLegendSeparator 75cb334360f7db60 80b2ea9be3615d25
 Dark-Blue LauncherLegendCount 75cb334360f7db60 e623d22361240a25
 Dark-Blue LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Blue Notification c556fc27c12e58ac 679c324a58a9a225
@@ -138,19 +138,19 @@ Dark-Blue Question e096492dbe26f98c 679c324a58a9a225
 Dark-Blue QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Blue QuestionButton 9fe419fb97e20840 8ba0f382e8316225
 Dark-Blue QuestionInput 78c36dcaf78994e0 1bd770a3ca121525
-Dark-Blue Switcher 326979a48ed7888c 04482c4447474325
-Dark-Blue SwitcherItem 0e3155b90563eb60 04482c4447474325
+Dark-Blue Switcher 326979a48ed7888c 679c324a58a9a225
+Dark-Blue SwitcherItem 0e3155b90563eb60 c8a304596331af25
 Dark-Blue SwitcherTitle 75cb334360f7db60 c8a304596331af25
-Dark-Blue SwitcherWindow b6758f6deb86fa60 04482c4447474325
-Dark-Blue SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Dark-Blue OverviewWindow b6758f6deb86fa60 04482c4447474325
+Dark-Blue SwitcherWindow b6758f6deb86fa60 c8a304596331af25
+Dark-Blue SwitcherBackdrop f5dd12f0da1e0f60 c8a304596331af25
+Dark-Blue OverviewWindow b6758f6deb86fa60 c8a304596331af25
 Dark-Blue OverviewTitle f72cc15041b13a60 c8a304596331af25
-Dark-Blue OverviewWorkspace db2817b996c5c2e0 04482c4447474325
+Dark-Blue OverviewWorkspace db2817b996c5c2e0 c8a304596331af25
 Dark-Blue OverviewAdd 9a6cbb8d583acc60 c8a304596331af25
 Dark-Blue OverviewClose aaa166739c476760 e28507969dd77425
-Dark-Blue OverviewBackdrop aae102d209f12e60 04482c4447474325
-Dark-Blue Picker a66568e338579260 04482c4447474325
-Dark-Blue Sealed b59950df0813a060 04482c4447474325
+Dark-Blue OverviewBackdrop aae102d209f12e60 c8a304596331af25
+Dark-Blue Picker a66568e338579260 c8a304596331af25
+Dark-Blue Sealed b59950df0813a060 c8a304596331af25
 Dark-Blue About 919641e0a06c658c 679c324a58a9a225
 Dark-Blue AboutHeading 75cb334360f7db60 20f33ebc5b848325
 Dark-Blue AboutSection d56515e8612cb660 dcc1f27943e6bb25
@@ -171,9 +171,9 @@ Dark-Blue Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Blue MovingDetail 75cb334360f7db60 dc54450369127725
 Dark-Blue MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Blue WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
-Dark-Blue WelcomeThumbnail 86e8e440fb74b440 04482c4447474325
-Dark-Teal Desktop f190089a3ce79e60 04482c4447474325
-Dark-Teal Window 36da46c6342aeb0c 04482c4447474325
+Dark-Blue WelcomeThumbnail 86e8e440fb74b440 c8a304596331af25
+Dark-Teal Desktop f190089a3ce79e60 c8a304596331af25
+Dark-Teal Window 36da46c6342aeb0c 679c324a58a9a225
 Dark-Teal TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Teal Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Teal Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
@@ -190,7 +190,7 @@ Dark-Teal MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Teal Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Teal NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Teal Capture 1d9331b5a1973c60 e28507969dd77425
-Dark-Teal CaptureBorder fe33d89602ba5960 04482c4447474325
+Dark-Teal CaptureBorder fe33d89602ba5960 c8a304596331af25
 Dark-Teal Tooltip bd416d83b0ef2c8c 679c324a58a9a225
 Dark-Teal Panel f7fd96cdc55bc88c 679c324a58a9a225
 Dark-Teal Workspace 010f47aa51ebfaa0 c8a304596331af25
@@ -214,7 +214,7 @@ Dark-Teal LauncherMode 03c10424d1d3f4e0 263ebc9389c86b25
 Dark-Teal LauncherModeKey b302a2cc7e53f060 e1fedaecba1ab325
 Dark-Teal LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Teal LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Teal LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
+Dark-Teal LauncherLegendSeparator 75cb334360f7db60 80b2ea9be3615d25
 Dark-Teal LauncherLegendCount 75cb334360f7db60 e623d22361240a25
 Dark-Teal LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Teal Notification 51679f7f318c61ac 679c324a58a9a225
@@ -225,19 +225,19 @@ Dark-Teal Question e096492dbe26f98c 679c324a58a9a225
 Dark-Teal QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Teal QuestionButton f7b280338f4c9b60 8ba0f382e8316225
 Dark-Teal QuestionInput 104f2b81101e71e0 1bd770a3ca121525
-Dark-Teal Switcher 326979a48ed7888c 04482c4447474325
-Dark-Teal SwitcherItem 4401b8532c620a60 04482c4447474325
+Dark-Teal Switcher 326979a48ed7888c 679c324a58a9a225
+Dark-Teal SwitcherItem 4401b8532c620a60 c8a304596331af25
 Dark-Teal SwitcherTitle 75cb334360f7db60 c8a304596331af25
-Dark-Teal SwitcherWindow 607ba0d469102a60 04482c4447474325
-Dark-Teal SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Dark-Teal OverviewWindow 607ba0d469102a60 04482c4447474325
+Dark-Teal SwitcherWindow 607ba0d469102a60 c8a304596331af25
+Dark-Teal SwitcherBackdrop f5dd12f0da1e0f60 c8a304596331af25
+Dark-Teal OverviewWindow 607ba0d469102a60 c8a304596331af25
 Dark-Teal OverviewTitle f72cc15041b13a60 c8a304596331af25
-Dark-Teal OverviewWorkspace 80060ce7a8876fe0 04482c4447474325
+Dark-Teal OverviewWorkspace 80060ce7a8876fe0 c8a304596331af25
 Dark-Teal OverviewAdd 9a6cbb8d583acc60 c8a304596331af25
 Dark-Teal OverviewClose aaa166739c476760 e28507969dd77425
-Dark-Teal OverviewBackdrop aae102d209f12e60 04482c4447474325
-Dark-Teal Picker 1b44fc020782ee60 04482c4447474325
-Dark-Teal Sealed b59950df0813a060 04482c4447474325
+Dark-Teal OverviewBackdrop aae102d209f12e60 c8a304596331af25
+Dark-Teal Picker 1b44fc020782ee60 c8a304596331af25
+Dark-Teal Sealed b59950df0813a060 c8a304596331af25
 Dark-Teal About 919641e0a06c658c 679c324a58a9a225
 Dark-Teal AboutHeading 75cb334360f7db60 20f33ebc5b848325
 Dark-Teal AboutSection d56515e8612cb660 dcc1f27943e6bb25
@@ -258,9 +258,9 @@ Dark-Teal Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Teal MovingDetail 75cb334360f7db60 dc54450369127725
 Dark-Teal MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Teal WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
-Dark-Teal WelcomeThumbnail 206b0d7820822ac0 04482c4447474325
-Dark-Purple Desktop f190089a3ce79e60 04482c4447474325
-Dark-Purple Window 36da46c6342aeb0c 04482c4447474325
+Dark-Teal WelcomeThumbnail 206b0d7820822ac0 c8a304596331af25
+Dark-Purple Desktop f190089a3ce79e60 c8a304596331af25
+Dark-Purple Window 36da46c6342aeb0c 679c324a58a9a225
 Dark-Purple TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Purple Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Purple Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
@@ -277,7 +277,7 @@ Dark-Purple MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Purple Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Purple NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Purple Capture 1d9331b5a1973c60 e28507969dd77425
-Dark-Purple CaptureBorder fe33d89602ba5960 04482c4447474325
+Dark-Purple CaptureBorder fe33d89602ba5960 c8a304596331af25
 Dark-Purple Tooltip bd416d83b0ef2c8c 679c324a58a9a225
 Dark-Purple Panel f7fd96cdc55bc88c 679c324a58a9a225
 Dark-Purple Workspace 85d7767312f2b660 c8a304596331af25
@@ -301,7 +301,7 @@ Dark-Purple LauncherMode f2b1c57f8bdae860 263ebc9389c86b25
 Dark-Purple LauncherModeKey b302a2cc7e53f060 2297a1e3633d42a5
 Dark-Purple LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Purple LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Purple LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
+Dark-Purple LauncherLegendSeparator 75cb334360f7db60 80b2ea9be3615d25
 Dark-Purple LauncherLegendCount 75cb334360f7db60 e623d22361240a25
 Dark-Purple LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Purple Notification e3cc6b1c31d04fac 679c324a58a9a225
@@ -312,19 +312,19 @@ Dark-Purple Question e096492dbe26f98c 679c324a58a9a225
 Dark-Purple QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Purple QuestionButton bf19d50137068ab0 8ba0f382e8316225
 Dark-Purple QuestionInput 2039b900df559460 1bd770a3ca121525
-Dark-Purple Switcher 326979a48ed7888c 04482c4447474325
-Dark-Purple SwitcherItem 3a6bbd3f1b649c60 04482c4447474325
+Dark-Purple Switcher 326979a48ed7888c 679c324a58a9a225
+Dark-Purple SwitcherItem 3a6bbd3f1b649c60 c8a304596331af25
 Dark-Purple SwitcherTitle 75cb334360f7db60 c8a304596331af25
-Dark-Purple SwitcherWindow b4cb6df24cdbf260 04482c4447474325
-Dark-Purple SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Dark-Purple OverviewWindow b4cb6df24cdbf260 04482c4447474325
+Dark-Purple SwitcherWindow b4cb6df24cdbf260 c8a304596331af25
+Dark-Purple SwitcherBackdrop f5dd12f0da1e0f60 c8a304596331af25
+Dark-Purple OverviewWindow b4cb6df24cdbf260 c8a304596331af25
 Dark-Purple OverviewTitle f72cc15041b13a60 c8a304596331af25
-Dark-Purple OverviewWorkspace 6d1233ca4f3f01e0 04482c4447474325
+Dark-Purple OverviewWorkspace 6d1233ca4f3f01e0 c8a304596331af25
 Dark-Purple OverviewAdd 9a6cbb8d583acc60 c8a304596331af25
 Dark-Purple OverviewClose aaa166739c476760 e28507969dd77425
-Dark-Purple OverviewBackdrop aae102d209f12e60 04482c4447474325
-Dark-Purple Picker 91bc34fcc4b25e60 04482c4447474325
-Dark-Purple Sealed b59950df0813a060 04482c4447474325
+Dark-Purple OverviewBackdrop aae102d209f12e60 c8a304596331af25
+Dark-Purple Picker 91bc34fcc4b25e60 c8a304596331af25
+Dark-Purple Sealed b59950df0813a060 c8a304596331af25
 Dark-Purple About 919641e0a06c658c 679c324a58a9a225
 Dark-Purple AboutHeading 75cb334360f7db60 20f33ebc5b848325
 Dark-Purple AboutSection d56515e8612cb660 dcc1f27943e6bb25
@@ -345,9 +345,9 @@ Dark-Purple Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Purple MovingDetail 75cb334360f7db60 dc54450369127725
 Dark-Purple MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Purple WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
-Dark-Purple WelcomeThumbnail a92820a7d51264c0 04482c4447474325
-Dark-Pink Desktop f190089a3ce79e60 04482c4447474325
-Dark-Pink Window 36da46c6342aeb0c 04482c4447474325
+Dark-Purple WelcomeThumbnail a92820a7d51264c0 c8a304596331af25
+Dark-Pink Desktop f190089a3ce79e60 c8a304596331af25
+Dark-Pink Window 36da46c6342aeb0c 679c324a58a9a225
 Dark-Pink TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Pink Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Pink Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
@@ -364,7 +364,7 @@ Dark-Pink MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Pink Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Pink NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Pink Capture 1d9331b5a1973c60 e28507969dd77425
-Dark-Pink CaptureBorder fe33d89602ba5960 04482c4447474325
+Dark-Pink CaptureBorder fe33d89602ba5960 c8a304596331af25
 Dark-Pink Tooltip bd416d83b0ef2c8c 679c324a58a9a225
 Dark-Pink Panel f7fd96cdc55bc88c 679c324a58a9a225
 Dark-Pink Workspace d284888ea1a81560 c8a304596331af25
@@ -388,7 +388,7 @@ Dark-Pink LauncherMode 11e75795790e1860 263ebc9389c86b25
 Dark-Pink LauncherModeKey b302a2cc7e53f060 ba37f2d0b1f4dea5
 Dark-Pink LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Pink LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Pink LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
+Dark-Pink LauncherLegendSeparator 75cb334360f7db60 80b2ea9be3615d25
 Dark-Pink LauncherLegendCount 75cb334360f7db60 e623d22361240a25
 Dark-Pink LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Pink Notification 92881ed431d8b96c 679c324a58a9a225
@@ -399,19 +399,19 @@ Dark-Pink Question e096492dbe26f98c 679c324a58a9a225
 Dark-Pink QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Pink QuestionButton 50a01f53edb26590 8ba0f382e8316225
 Dark-Pink QuestionInput dff49cfdd295bd60 1bd770a3ca121525
-Dark-Pink Switcher 326979a48ed7888c 04482c4447474325
-Dark-Pink SwitcherItem 72016c1294800860 04482c4447474325
+Dark-Pink Switcher 326979a48ed7888c 679c324a58a9a225
+Dark-Pink SwitcherItem 72016c1294800860 c8a304596331af25
 Dark-Pink SwitcherTitle 75cb334360f7db60 c8a304596331af25
-Dark-Pink SwitcherWindow 54dd6555897c9660 04482c4447474325
-Dark-Pink SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Dark-Pink OverviewWindow 54dd6555897c9660 04482c4447474325
+Dark-Pink SwitcherWindow 54dd6555897c9660 c8a304596331af25
+Dark-Pink SwitcherBackdrop f5dd12f0da1e0f60 c8a304596331af25
+Dark-Pink OverviewWindow 54dd6555897c9660 c8a304596331af25
 Dark-Pink OverviewTitle f72cc15041b13a60 c8a304596331af25
-Dark-Pink OverviewWorkspace ae7ee550c3bacfe0 04482c4447474325
+Dark-Pink OverviewWorkspace ae7ee550c3bacfe0 c8a304596331af25
 Dark-Pink OverviewAdd 9a6cbb8d583acc60 c8a304596331af25
 Dark-Pink OverviewClose aaa166739c476760 e28507969dd77425
-Dark-Pink OverviewBackdrop aae102d209f12e60 04482c4447474325
-Dark-Pink Picker fcd68a7955851a60 04482c4447474325
-Dark-Pink Sealed b59950df0813a060 04482c4447474325
+Dark-Pink OverviewBackdrop aae102d209f12e60 c8a304596331af25
+Dark-Pink Picker fcd68a7955851a60 c8a304596331af25
+Dark-Pink Sealed b59950df0813a060 c8a304596331af25
 Dark-Pink About 919641e0a06c658c 679c324a58a9a225
 Dark-Pink AboutHeading 75cb334360f7db60 20f33ebc5b848325
 Dark-Pink AboutSection d56515e8612cb660 dcc1f27943e6bb25
@@ -432,9 +432,9 @@ Dark-Pink Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Pink MovingDetail 75cb334360f7db60 dc54450369127725
 Dark-Pink MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Pink WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
-Dark-Pink WelcomeThumbnail 595f1198da6617c0 04482c4447474325
-Dark-Orange Desktop f190089a3ce79e60 04482c4447474325
-Dark-Orange Window 36da46c6342aeb0c 04482c4447474325
+Dark-Pink WelcomeThumbnail 595f1198da6617c0 c8a304596331af25
+Dark-Orange Desktop f190089a3ce79e60 c8a304596331af25
+Dark-Orange Window 36da46c6342aeb0c 679c324a58a9a225
 Dark-Orange TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Orange Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Orange Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
@@ -451,7 +451,7 @@ Dark-Orange MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Orange Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Orange NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Orange Capture 1d9331b5a1973c60 e28507969dd77425
-Dark-Orange CaptureBorder fe33d89602ba5960 04482c4447474325
+Dark-Orange CaptureBorder fe33d89602ba5960 c8a304596331af25
 Dark-Orange Tooltip bd416d83b0ef2c8c 679c324a58a9a225
 Dark-Orange Panel f7fd96cdc55bc88c 679c324a58a9a225
 Dark-Orange Workspace 87ded212cd077b60 c8a304596331af25
@@ -475,7 +475,7 @@ Dark-Orange LauncherMode 7aa0a16504fd67e0 263ebc9389c86b25
 Dark-Orange LauncherModeKey b302a2cc7e53f060 b1d949afc76d3325
 Dark-Orange LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Orange LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Orange LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
+Dark-Orange LauncherLegendSeparator 75cb334360f7db60 80b2ea9be3615d25
 Dark-Orange LauncherLegendCount 75cb334360f7db60 e623d22361240a25
 Dark-Orange LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Orange Notification dae379b2e2ef4c2c 679c324a58a9a225
@@ -486,19 +486,19 @@ Dark-Orange Question e096492dbe26f98c 679c324a58a9a225
 Dark-Orange QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Orange QuestionButton 7cd3ff56259ff710 8ba0f382e8316225
 Dark-Orange QuestionInput 775c9e4dd09ee6e0 1bd770a3ca121525
-Dark-Orange Switcher 326979a48ed7888c 04482c4447474325
-Dark-Orange SwitcherItem 2cc71bb404854260 04482c4447474325
+Dark-Orange Switcher 326979a48ed7888c 679c324a58a9a225
+Dark-Orange SwitcherItem 2cc71bb404854260 c8a304596331af25
 Dark-Orange SwitcherTitle 75cb334360f7db60 c8a304596331af25
-Dark-Orange SwitcherWindow a0280cbbcb2e2f60 04482c4447474325
-Dark-Orange SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Dark-Orange OverviewWindow a0280cbbcb2e2f60 04482c4447474325
+Dark-Orange SwitcherWindow a0280cbbcb2e2f60 c8a304596331af25
+Dark-Orange SwitcherBackdrop f5dd12f0da1e0f60 c8a304596331af25
+Dark-Orange OverviewWindow a0280cbbcb2e2f60 c8a304596331af25
 Dark-Orange OverviewTitle f72cc15041b13a60 c8a304596331af25
-Dark-Orange OverviewWorkspace 9e04e664ee2ce7e0 04482c4447474325
+Dark-Orange OverviewWorkspace 9e04e664ee2ce7e0 c8a304596331af25
 Dark-Orange OverviewAdd 9a6cbb8d583acc60 c8a304596331af25
 Dark-Orange OverviewClose aaa166739c476760 e28507969dd77425
-Dark-Orange OverviewBackdrop aae102d209f12e60 04482c4447474325
-Dark-Orange Picker b98c10b8f351b460 04482c4447474325
-Dark-Orange Sealed b59950df0813a060 04482c4447474325
+Dark-Orange OverviewBackdrop aae102d209f12e60 c8a304596331af25
+Dark-Orange Picker b98c10b8f351b460 c8a304596331af25
+Dark-Orange Sealed b59950df0813a060 c8a304596331af25
 Dark-Orange About 919641e0a06c658c 679c324a58a9a225
 Dark-Orange AboutHeading 75cb334360f7db60 20f33ebc5b848325
 Dark-Orange AboutSection d56515e8612cb660 dcc1f27943e6bb25
@@ -519,9 +519,9 @@ Dark-Orange Moving de0091f96f4a7e8c 679c324a58a9a225
 Dark-Orange MovingDetail 75cb334360f7db60 dc54450369127725
 Dark-Orange MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Orange WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
-Dark-Orange WelcomeThumbnail 31d1dffab22e4d80 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop f190089a3ce79e60 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window 36da46c6342aeb0c 04482c4447474325
+Dark-Orange WelcomeThumbnail 31d1dffab22e4d80 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop f190089a3ce79e60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window 36da46c6342aeb0c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer ca9f3bfaa173fb60 d7b6f67b714bef25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
@@ -538,7 +538,7 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 75cb334360
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Capture 1d9331b5a1973c60 e28507969dd77425
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) CaptureBorder fe33d89602ba5960 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) CaptureBorder fe33d89602ba5960 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tooltip bd416d83b0ef2c8c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Panel f7fd96cdc55bc88c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Workspace d2b36787ed130160 c8a304596331af25
@@ -562,7 +562,7 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 920e81
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey 4b3c584208f7cc60 59984e89f2dc1d25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegend 0863595ebe5d1460 66912c1e37b8c325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendKey 70cb7a44812d8060 8783539edf333f25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendSeparator 75cb334360f7db60 949f2f2a559de325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendSeparator 75cb334360f7db60 80b2ea9be3615d25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendCount 75cb334360f7db60 e623d22361240a25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop e1c4e5f27074ea18 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification 9304c54a37819bec 679c324a58a9a225
@@ -573,19 +573,19 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Question e096492dbe
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail 75cb334360f7db60 dc54450369127725
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionButton 127e91f68c36ea50 a28ccb9b27921325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput 364907b77202a8e0 f8ac29aee20d6925
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher 326979a48ed7888c 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem 1c1e257d56791360 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher 326979a48ed7888c 679c324a58a9a225
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem 1c1e257d56791360 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherTitle 75cb334360f7db60 c8a304596331af25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherWindow a8e0f417e70eab60 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWindow a8e0f417e70eab60 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherWindow a8e0f417e70eab60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherBackdrop f5dd12f0da1e0f60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWindow a8e0f417e70eab60 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewTitle f72cc15041b13a60 c8a304596331af25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWorkspace 7a0703ac4116c4e0 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWorkspace 7a0703ac4116c4e0 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewAdd 9a6cbb8d583acc60 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewClose aaa166739c476760 e28507969dd77425
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewBackdrop aae102d209f12e60 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Picker a9fc2ad033646c60 04482c4447474325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sealed b59950df0813a060 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewBackdrop aae102d209f12e60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Picker a9fc2ad033646c60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sealed b59950df0813a060 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) About 919641e0a06c658c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutHeading 75cb334360f7db60 20f33ebc5b848325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutSection d56515e8612cb660 dcc1f27943e6bb25
@@ -606,9 +606,9 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving de0091f96f4a
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 75cb334360f7db60 dc54450369127725
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail 2bf6138eb0868080 04482c4447474325
-Light-Cyan Desktop 29114e8c768aba60 04482c4447474325
-Light-Cyan Window aa7e7acc8206bf0c 04482c4447474325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail 2bf6138eb0868080 c8a304596331af25
+Light-Cyan Desktop 29114e8c768aba60 2f799004883c9f25
+Light-Cyan Window aa7e7acc8206bf0c 76c433dba613c325
 Light-Cyan TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Cyan Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Cyan Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
@@ -625,7 +625,7 @@ Light-Cyan MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Cyan Notice fed150014602e60c 76c433dba613c325
 Light-Cyan NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Cyan Capture e7d09e2f758b7660 ee716341c817df25
-Light-Cyan CaptureBorder 3ad1749ab4766960 04482c4447474325
+Light-Cyan CaptureBorder 3ad1749ab4766960 2f799004883c9f25
 Light-Cyan Tooltip 8e6f1ce74131110c 76c433dba613c325
 Light-Cyan Panel c45f2dc50f784f8c 76c433dba613c325
 Light-Cyan Workspace 9a33479644d2d260 2f799004883c9f25
@@ -649,7 +649,7 @@ Light-Cyan LauncherMode 901a1498e4ee17e0 616fda714b05d125
 Light-Cyan LauncherModeKey 2dde989abfe743e0 e2c94f673605ee25
 Light-Cyan LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Cyan LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Cyan LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
+Light-Cyan LauncherLegendSeparator 75cb334360f7db60 2eca6def704c7e25
 Light-Cyan LauncherLegendCount 75cb334360f7db60 10f34a822709e125
 Light-Cyan LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Cyan Notification 86d71424f391ba2c 76c433dba613c325
@@ -660,19 +660,19 @@ Light-Cyan Question d06c5424506d870c 76c433dba613c325
 Light-Cyan QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Cyan QuestionButton 79bba62f7a7ef1a0 8f8e707da19900a5
 Light-Cyan QuestionInput c0c6b79ae63a56e0 5f00befaab143da5
-Light-Cyan Switcher caba600994b8780c 04482c4447474325
-Light-Cyan SwitcherItem f7bdfa2667affd60 04482c4447474325
+Light-Cyan Switcher caba600994b8780c 76c433dba613c325
+Light-Cyan SwitcherItem f7bdfa2667affd60 2f799004883c9f25
 Light-Cyan SwitcherTitle 75cb334360f7db60 2f799004883c9f25
-Light-Cyan SwitcherWindow a69cc1ee61663f60 04482c4447474325
-Light-Cyan SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Light-Cyan OverviewWindow a69cc1ee61663f60 04482c4447474325
+Light-Cyan SwitcherWindow a69cc1ee61663f60 2f799004883c9f25
+Light-Cyan SwitcherBackdrop f5dd12f0da1e0f60 2f799004883c9f25
+Light-Cyan OverviewWindow a69cc1ee61663f60 2f799004883c9f25
 Light-Cyan OverviewTitle 6d5a8303d9c55360 2f799004883c9f25
-Light-Cyan OverviewWorkspace 04e0c8ca7c999160 04482c4447474325
+Light-Cyan OverviewWorkspace 04e0c8ca7c999160 2f799004883c9f25
 Light-Cyan OverviewAdd 95535457f30dfd60 2f799004883c9f25
 Light-Cyan OverviewClose 98290a9ac6fd2060 e28507969dd77425
-Light-Cyan OverviewBackdrop aae102d209f12e60 04482c4447474325
-Light-Cyan Picker 2a97c2bb208b5860 04482c4447474325
-Light-Cyan Sealed b59950df0813a060 04482c4447474325
+Light-Cyan OverviewBackdrop aae102d209f12e60 2f799004883c9f25
+Light-Cyan Picker 2a97c2bb208b5860 2f799004883c9f25
+Light-Cyan Sealed b59950df0813a060 2f799004883c9f25
 Light-Cyan About 5b4c1aa73b9a6b0c 76c433dba613c325
 Light-Cyan AboutHeading 75cb334360f7db60 85ee27cb6c754525
 Light-Cyan AboutSection d56515e8612cb660 aa5a77bb70bccc25
@@ -693,9 +693,9 @@ Light-Cyan Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Cyan MovingDetail 75cb334360f7db60 31143def183d4925
 Light-Cyan MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Cyan WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
-Light-Cyan WelcomeThumbnail 1bc1b0fc4abb1b00 04482c4447474325
-Light-Blue Desktop 29114e8c768aba60 04482c4447474325
-Light-Blue Window aa7e7acc8206bf0c 04482c4447474325
+Light-Cyan WelcomeThumbnail 1bc1b0fc4abb1b00 2f799004883c9f25
+Light-Blue Desktop 29114e8c768aba60 2f799004883c9f25
+Light-Blue Window aa7e7acc8206bf0c 76c433dba613c325
 Light-Blue TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Blue Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Blue Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
@@ -712,7 +712,7 @@ Light-Blue MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Blue Notice fed150014602e60c 76c433dba613c325
 Light-Blue NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Blue Capture e7d09e2f758b7660 ee716341c817df25
-Light-Blue CaptureBorder 3ad1749ab4766960 04482c4447474325
+Light-Blue CaptureBorder 3ad1749ab4766960 2f799004883c9f25
 Light-Blue Tooltip 8e6f1ce74131110c 76c433dba613c325
 Light-Blue Panel c45f2dc50f784f8c 76c433dba613c325
 Light-Blue Workspace e5ffd463078e43e0 2f799004883c9f25
@@ -736,7 +736,7 @@ Light-Blue LauncherMode 33977fa460212560 616fda714b05d125
 Light-Blue LauncherModeKey 2dde989abfe743e0 6877cf2f07cfc6a5
 Light-Blue LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Blue LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Blue LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
+Light-Blue LauncherLegendSeparator 75cb334360f7db60 2eca6def704c7e25
 Light-Blue LauncherLegendCount 75cb334360f7db60 10f34a822709e125
 Light-Blue LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Blue Notification 2be7944a260887ec 76c433dba613c325
@@ -747,19 +747,19 @@ Light-Blue Question d06c5424506d870c 76c433dba613c325
 Light-Blue QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Blue QuestionButton fc74ea7560ebf300 8f8e707da19900a5
 Light-Blue QuestionInput 22f391345d625560 5f00befaab143da5
-Light-Blue Switcher caba600994b8780c 04482c4447474325
-Light-Blue SwitcherItem 918d872c51ed6460 04482c4447474325
+Light-Blue Switcher caba600994b8780c 76c433dba613c325
+Light-Blue SwitcherItem 918d872c51ed6460 2f799004883c9f25
 Light-Blue SwitcherTitle 75cb334360f7db60 2f799004883c9f25
-Light-Blue SwitcherWindow 2dc2ac3761f6f660 04482c4447474325
-Light-Blue SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Light-Blue OverviewWindow 2dc2ac3761f6f660 04482c4447474325
+Light-Blue SwitcherWindow 2dc2ac3761f6f660 2f799004883c9f25
+Light-Blue SwitcherBackdrop f5dd12f0da1e0f60 2f799004883c9f25
+Light-Blue OverviewWindow 2dc2ac3761f6f660 2f799004883c9f25
 Light-Blue OverviewTitle 6d5a8303d9c55360 2f799004883c9f25
-Light-Blue OverviewWorkspace d278a2ac33094960 04482c4447474325
+Light-Blue OverviewWorkspace d278a2ac33094960 2f799004883c9f25
 Light-Blue OverviewAdd 95535457f30dfd60 2f799004883c9f25
 Light-Blue OverviewClose 98290a9ac6fd2060 e28507969dd77425
-Light-Blue OverviewBackdrop aae102d209f12e60 04482c4447474325
-Light-Blue Picker 92763f65a18c6a60 04482c4447474325
-Light-Blue Sealed b59950df0813a060 04482c4447474325
+Light-Blue OverviewBackdrop aae102d209f12e60 2f799004883c9f25
+Light-Blue Picker 92763f65a18c6a60 2f799004883c9f25
+Light-Blue Sealed b59950df0813a060 2f799004883c9f25
 Light-Blue About 5b4c1aa73b9a6b0c 76c433dba613c325
 Light-Blue AboutHeading 75cb334360f7db60 85ee27cb6c754525
 Light-Blue AboutSection d56515e8612cb660 aa5a77bb70bccc25
@@ -780,9 +780,9 @@ Light-Blue Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Blue MovingDetail 75cb334360f7db60 31143def183d4925
 Light-Blue MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Blue WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
-Light-Blue WelcomeThumbnail caf0c513e0a70540 04482c4447474325
-Light-Teal Desktop 29114e8c768aba60 04482c4447474325
-Light-Teal Window aa7e7acc8206bf0c 04482c4447474325
+Light-Blue WelcomeThumbnail caf0c513e0a70540 2f799004883c9f25
+Light-Teal Desktop 29114e8c768aba60 2f799004883c9f25
+Light-Teal Window aa7e7acc8206bf0c 76c433dba613c325
 Light-Teal TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Teal Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Teal Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
@@ -799,7 +799,7 @@ Light-Teal MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Teal Notice fed150014602e60c 76c433dba613c325
 Light-Teal NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Teal Capture e7d09e2f758b7660 ee716341c817df25
-Light-Teal CaptureBorder 3ad1749ab4766960 04482c4447474325
+Light-Teal CaptureBorder 3ad1749ab4766960 2f799004883c9f25
 Light-Teal Tooltip 8e6f1ce74131110c 76c433dba613c325
 Light-Teal Panel c45f2dc50f784f8c 76c433dba613c325
 Light-Teal Workspace a758064b74b1fa60 2f799004883c9f25
@@ -823,7 +823,7 @@ Light-Teal LauncherMode c1c1851ac89a47e0 616fda714b05d125
 Light-Teal LauncherModeKey 2dde989abfe743e0 615362c2c165a125
 Light-Teal LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Teal LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Teal LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
+Light-Teal LauncherLegendSeparator 75cb334360f7db60 2eca6def704c7e25
 Light-Teal LauncherLegendCount 75cb334360f7db60 10f34a822709e125
 Light-Teal LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Teal Notification 27145ffad5b250ec 76c433dba613c325
@@ -834,19 +834,19 @@ Light-Teal Question d06c5424506d870c 76c433dba613c325
 Light-Teal QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Teal QuestionButton c29d8631dbbc2ba0 8f8e707da19900a5
 Light-Teal QuestionInput 9a112243b8d4cae0 5f00befaab143da5
-Light-Teal Switcher caba600994b8780c 04482c4447474325
-Light-Teal SwitcherItem 973d736b6e405060 04482c4447474325
+Light-Teal Switcher caba600994b8780c 76c433dba613c325
+Light-Teal SwitcherItem 973d736b6e405060 2f799004883c9f25
 Light-Teal SwitcherTitle 75cb334360f7db60 2f799004883c9f25
-Light-Teal SwitcherWindow 6fe1f1407607f760 04482c4447474325
-Light-Teal SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Light-Teal OverviewWindow 6fe1f1407607f760 04482c4447474325
+Light-Teal SwitcherWindow 6fe1f1407607f760 2f799004883c9f25
+Light-Teal SwitcherBackdrop f5dd12f0da1e0f60 2f799004883c9f25
+Light-Teal OverviewWindow 6fe1f1407607f760 2f799004883c9f25
 Light-Teal OverviewTitle 6d5a8303d9c55360 2f799004883c9f25
-Light-Teal OverviewWorkspace 71fc1bff8ed29a60 04482c4447474325
+Light-Teal OverviewWorkspace 71fc1bff8ed29a60 2f799004883c9f25
 Light-Teal OverviewAdd 95535457f30dfd60 2f799004883c9f25
 Light-Teal OverviewClose 98290a9ac6fd2060 e28507969dd77425
-Light-Teal OverviewBackdrop aae102d209f12e60 04482c4447474325
-Light-Teal Picker 3fdb8f8482668c60 04482c4447474325
-Light-Teal Sealed b59950df0813a060 04482c4447474325
+Light-Teal OverviewBackdrop aae102d209f12e60 2f799004883c9f25
+Light-Teal Picker 3fdb8f8482668c60 2f799004883c9f25
+Light-Teal Sealed b59950df0813a060 2f799004883c9f25
 Light-Teal About 5b4c1aa73b9a6b0c 76c433dba613c325
 Light-Teal AboutHeading 75cb334360f7db60 85ee27cb6c754525
 Light-Teal AboutSection d56515e8612cb660 aa5a77bb70bccc25
@@ -867,9 +867,9 @@ Light-Teal Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Teal MovingDetail 75cb334360f7db60 31143def183d4925
 Light-Teal MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Teal WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
-Light-Teal WelcomeThumbnail b592c729e3bf9e80 04482c4447474325
-Light-Purple Desktop 29114e8c768aba60 04482c4447474325
-Light-Purple Window aa7e7acc8206bf0c 04482c4447474325
+Light-Teal WelcomeThumbnail b592c729e3bf9e80 2f799004883c9f25
+Light-Purple Desktop 29114e8c768aba60 2f799004883c9f25
+Light-Purple Window aa7e7acc8206bf0c 76c433dba613c325
 Light-Purple TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Purple Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Purple Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
@@ -886,7 +886,7 @@ Light-Purple MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Purple Notice fed150014602e60c 76c433dba613c325
 Light-Purple NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Purple Capture e7d09e2f758b7660 ee716341c817df25
-Light-Purple CaptureBorder 3ad1749ab4766960 04482c4447474325
+Light-Purple CaptureBorder 3ad1749ab4766960 2f799004883c9f25
 Light-Purple Tooltip 8e6f1ce74131110c 76c433dba613c325
 Light-Purple Panel c45f2dc50f784f8c 76c433dba613c325
 Light-Purple Workspace 3bfb185a32150360 2f799004883c9f25
@@ -910,7 +910,7 @@ Light-Purple LauncherMode 21660421e78b96e0 616fda714b05d125
 Light-Purple LauncherModeKey 2dde989abfe743e0 89dca25784d0ee25
 Light-Purple LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Purple LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Purple LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
+Light-Purple LauncherLegendSeparator 75cb334360f7db60 2eca6def704c7e25
 Light-Purple LauncherLegendCount 75cb334360f7db60 10f34a822709e125
 Light-Purple LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Purple Notification f8aaf2863e40a82c 76c433dba613c325
@@ -921,19 +921,19 @@ Light-Purple Question d06c5424506d870c 76c433dba613c325
 Light-Purple QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Purple QuestionButton ef64e37f90a96ca0 8f8e707da19900a5
 Light-Purple QuestionInput c7602ebc1bfe06e0 5f00befaab143da5
-Light-Purple Switcher caba600994b8780c 04482c4447474325
-Light-Purple SwitcherItem 45e0c76418482060 04482c4447474325
+Light-Purple Switcher caba600994b8780c 76c433dba613c325
+Light-Purple SwitcherItem 45e0c76418482060 2f799004883c9f25
 Light-Purple SwitcherTitle 75cb334360f7db60 2f799004883c9f25
-Light-Purple SwitcherWindow 9ada6dbd561fcf60 04482c4447474325
-Light-Purple SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Light-Purple OverviewWindow 9ada6dbd561fcf60 04482c4447474325
+Light-Purple SwitcherWindow 9ada6dbd561fcf60 2f799004883c9f25
+Light-Purple SwitcherBackdrop f5dd12f0da1e0f60 2f799004883c9f25
+Light-Purple OverviewWindow 9ada6dbd561fcf60 2f799004883c9f25
 Light-Purple OverviewTitle 6d5a8303d9c55360 2f799004883c9f25
-Light-Purple OverviewWorkspace e70eaa044e51f660 04482c4447474325
+Light-Purple OverviewWorkspace e70eaa044e51f660 2f799004883c9f25
 Light-Purple OverviewAdd 95535457f30dfd60 2f799004883c9f25
 Light-Purple OverviewClose 98290a9ac6fd2060 e28507969dd77425
-Light-Purple OverviewBackdrop aae102d209f12e60 04482c4447474325
-Light-Purple Picker 4fe5dfb5a325d060 04482c4447474325
-Light-Purple Sealed b59950df0813a060 04482c4447474325
+Light-Purple OverviewBackdrop aae102d209f12e60 2f799004883c9f25
+Light-Purple Picker 4fe5dfb5a325d060 2f799004883c9f25
+Light-Purple Sealed b59950df0813a060 2f799004883c9f25
 Light-Purple About 5b4c1aa73b9a6b0c 76c433dba613c325
 Light-Purple AboutHeading 75cb334360f7db60 85ee27cb6c754525
 Light-Purple AboutSection d56515e8612cb660 aa5a77bb70bccc25
@@ -954,9 +954,9 @@ Light-Purple Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Purple MovingDetail 75cb334360f7db60 31143def183d4925
 Light-Purple MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Purple WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
-Light-Purple WelcomeThumbnail 6ab69f5bd8a20080 04482c4447474325
-Light-Pink Desktop 29114e8c768aba60 04482c4447474325
-Light-Pink Window aa7e7acc8206bf0c 04482c4447474325
+Light-Purple WelcomeThumbnail 6ab69f5bd8a20080 2f799004883c9f25
+Light-Pink Desktop 29114e8c768aba60 2f799004883c9f25
+Light-Pink Window aa7e7acc8206bf0c 76c433dba613c325
 Light-Pink TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Pink Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Pink Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
@@ -973,7 +973,7 @@ Light-Pink MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Pink Notice fed150014602e60c 76c433dba613c325
 Light-Pink NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Pink Capture e7d09e2f758b7660 ee716341c817df25
-Light-Pink CaptureBorder 3ad1749ab4766960 04482c4447474325
+Light-Pink CaptureBorder 3ad1749ab4766960 2f799004883c9f25
 Light-Pink Tooltip 8e6f1ce74131110c 76c433dba613c325
 Light-Pink Panel c45f2dc50f784f8c 76c433dba613c325
 Light-Pink Workspace 86b1eebf32d60060 2f799004883c9f25
@@ -997,7 +997,7 @@ Light-Pink LauncherMode fa2d8b0ec2be6ce0 616fda714b05d125
 Light-Pink LauncherModeKey 2dde989abfe743e0 4e50cce4de158c25
 Light-Pink LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Pink LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Pink LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
+Light-Pink LauncherLegendSeparator 75cb334360f7db60 2eca6def704c7e25
 Light-Pink LauncherLegendCount 75cb334360f7db60 10f34a822709e125
 Light-Pink LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Pink Notification cd3e0ef83906dd2c 76c433dba613c325
@@ -1008,19 +1008,19 @@ Light-Pink Question d06c5424506d870c 76c433dba613c325
 Light-Pink QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Pink QuestionButton 411baf9c3c95b0e0 8f8e707da19900a5
 Light-Pink QuestionInput 528a468563507ee0 5f00befaab143da5
-Light-Pink Switcher caba600994b8780c 04482c4447474325
-Light-Pink SwitcherItem 0c206554c72c3060 04482c4447474325
+Light-Pink Switcher caba600994b8780c 76c433dba613c325
+Light-Pink SwitcherItem 0c206554c72c3060 2f799004883c9f25
 Light-Pink SwitcherTitle 75cb334360f7db60 2f799004883c9f25
-Light-Pink SwitcherWindow 05829421f7e69760 04482c4447474325
-Light-Pink SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Light-Pink OverviewWindow 05829421f7e69760 04482c4447474325
+Light-Pink SwitcherWindow 05829421f7e69760 2f799004883c9f25
+Light-Pink SwitcherBackdrop f5dd12f0da1e0f60 2f799004883c9f25
+Light-Pink OverviewWindow 05829421f7e69760 2f799004883c9f25
 Light-Pink OverviewTitle 6d5a8303d9c55360 2f799004883c9f25
-Light-Pink OverviewWorkspace 7511b93c7fb8ac60 04482c4447474325
+Light-Pink OverviewWorkspace 7511b93c7fb8ac60 2f799004883c9f25
 Light-Pink OverviewAdd 95535457f30dfd60 2f799004883c9f25
 Light-Pink OverviewClose 98290a9ac6fd2060 e28507969dd77425
-Light-Pink OverviewBackdrop aae102d209f12e60 04482c4447474325
-Light-Pink Picker 6ea4bc30fb47b060 04482c4447474325
-Light-Pink Sealed b59950df0813a060 04482c4447474325
+Light-Pink OverviewBackdrop aae102d209f12e60 2f799004883c9f25
+Light-Pink Picker 6ea4bc30fb47b060 2f799004883c9f25
+Light-Pink Sealed b59950df0813a060 2f799004883c9f25
 Light-Pink About 5b4c1aa73b9a6b0c 76c433dba613c325
 Light-Pink AboutHeading 75cb334360f7db60 85ee27cb6c754525
 Light-Pink AboutSection d56515e8612cb660 aa5a77bb70bccc25
@@ -1041,9 +1041,9 @@ Light-Pink Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Pink MovingDetail 75cb334360f7db60 31143def183d4925
 Light-Pink MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Pink WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
-Light-Pink WelcomeThumbnail 6eb8579b57f82880 04482c4447474325
-Light-Orange Desktop 29114e8c768aba60 04482c4447474325
-Light-Orange Window aa7e7acc8206bf0c 04482c4447474325
+Light-Pink WelcomeThumbnail 6eb8579b57f82880 2f799004883c9f25
+Light-Orange Desktop 29114e8c768aba60 2f799004883c9f25
+Light-Orange Window aa7e7acc8206bf0c 76c433dba613c325
 Light-Orange TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Orange Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Orange Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
@@ -1060,7 +1060,7 @@ Light-Orange MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Orange Notice fed150014602e60c 76c433dba613c325
 Light-Orange NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Orange Capture e7d09e2f758b7660 ee716341c817df25
-Light-Orange CaptureBorder 3ad1749ab4766960 04482c4447474325
+Light-Orange CaptureBorder 3ad1749ab4766960 2f799004883c9f25
 Light-Orange Tooltip 8e6f1ce74131110c 76c433dba613c325
 Light-Orange Panel c45f2dc50f784f8c 76c433dba613c325
 Light-Orange Workspace 5a55283e4fb9f1e0 2f799004883c9f25
@@ -1084,7 +1084,7 @@ Light-Orange LauncherMode 21504b136d5c5da0 616fda714b05d125
 Light-Orange LauncherModeKey 2dde989abfe743e0 d823991af2240b25
 Light-Orange LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Orange LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Orange LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
+Light-Orange LauncherLegendSeparator 75cb334360f7db60 2eca6def704c7e25
 Light-Orange LauncherLegendCount 75cb334360f7db60 10f34a822709e125
 Light-Orange LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Orange Notification de43d38a63ad4c6c 76c433dba613c325
@@ -1095,19 +1095,19 @@ Light-Orange Question d06c5424506d870c 76c433dba613c325
 Light-Orange QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Orange QuestionButton f0ff181ad14d9de0 8f8e707da19900a5
 Light-Orange QuestionInput 5f41ac5486d21ae0 5f00befaab143da5
-Light-Orange Switcher caba600994b8780c 04482c4447474325
-Light-Orange SwitcherItem f4016b7118871c60 04482c4447474325
+Light-Orange Switcher caba600994b8780c 76c433dba613c325
+Light-Orange SwitcherItem f4016b7118871c60 2f799004883c9f25
 Light-Orange SwitcherTitle 75cb334360f7db60 2f799004883c9f25
-Light-Orange SwitcherWindow db0f274cdfd05360 04482c4447474325
-Light-Orange SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Light-Orange OverviewWindow db0f274cdfd05360 04482c4447474325
+Light-Orange SwitcherWindow db0f274cdfd05360 2f799004883c9f25
+Light-Orange SwitcherBackdrop f5dd12f0da1e0f60 2f799004883c9f25
+Light-Orange OverviewWindow db0f274cdfd05360 2f799004883c9f25
 Light-Orange OverviewTitle 6d5a8303d9c55360 2f799004883c9f25
-Light-Orange OverviewWorkspace a52419b66ed8ce60 04482c4447474325
+Light-Orange OverviewWorkspace a52419b66ed8ce60 2f799004883c9f25
 Light-Orange OverviewAdd 95535457f30dfd60 2f799004883c9f25
 Light-Orange OverviewClose 98290a9ac6fd2060 e28507969dd77425
-Light-Orange OverviewBackdrop aae102d209f12e60 04482c4447474325
-Light-Orange Picker 1044818bb6f43060 04482c4447474325
-Light-Orange Sealed b59950df0813a060 04482c4447474325
+Light-Orange OverviewBackdrop aae102d209f12e60 2f799004883c9f25
+Light-Orange Picker 1044818bb6f43060 2f799004883c9f25
+Light-Orange Sealed b59950df0813a060 2f799004883c9f25
 Light-Orange About 5b4c1aa73b9a6b0c 76c433dba613c325
 Light-Orange AboutHeading 75cb334360f7db60 85ee27cb6c754525
 Light-Orange AboutSection d56515e8612cb660 aa5a77bb70bccc25
@@ -1128,9 +1128,9 @@ Light-Orange Moving 1eac7cc48d221e0c 76c433dba613c325
 Light-Orange MovingDetail 75cb334360f7db60 31143def183d4925
 Light-Orange MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Orange WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
-Light-Orange WelcomeThumbnail e3b482d13a2cd340 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop 29114e8c768aba60 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window aa7e7acc8206bf0c 04482c4447474325
+Light-Orange WelcomeThumbnail e3b482d13a2cd340 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop 29114e8c768aba60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window aa7e7acc8206bf0c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer e1a1c4db8bd00a60 aa261d3e00a25c25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
@@ -1147,7 +1147,7 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 75cb33436
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notice fed150014602e60c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Capture e7d09e2f758b7660 ee716341c817df25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) CaptureBorder 3ad1749ab4766960 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) CaptureBorder 3ad1749ab4766960 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tooltip 8e6f1ce74131110c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Panel c45f2dc50f784f8c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Workspace 61edef8155dba660 2f799004883c9f25
@@ -1171,7 +1171,7 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherMode 80093
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherModeKey 2dde989abfe743e0 eab513ace3b9bb25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegend 041724f64a4a7660 8067222929f97c25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendKey 5f8d92a18abb3e60 8de057aad2a20325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendSeparator 75cb334360f7db60 7d4fb14df6f2b325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendSeparator 75cb334360f7db60 2eca6def704c7e25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherLegendCount 75cb334360f7db60 10f34a822709e125
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) LauncherBackdrop e1c4e5f27074ea18 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notification c24919067225342c 76c433dba613c325
@@ -1182,19 +1182,19 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Question d06c54245
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionDetail 75cb334360f7db60 31143def183d4925
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionButton 5ad0ee88001ded80 8f8e707da19900a5
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) QuestionInput 77643f13415244e0 5f00befaab143da5
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher caba600994b8780c 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem 9f3d2bc377a46860 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Switcher caba600994b8780c 76c433dba613c325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherItem 9f3d2bc377a46860 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherTitle 75cb334360f7db60 2f799004883c9f25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherWindow a8e0f417e70eab60 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherBackdrop f5dd12f0da1e0f60 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWindow a8e0f417e70eab60 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherWindow a8e0f417e70eab60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SwitcherBackdrop f5dd12f0da1e0f60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWindow a8e0f417e70eab60 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewTitle 6d5a8303d9c55360 2f799004883c9f25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWorkspace 0c5512671e74f260 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewWorkspace 0c5512671e74f260 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewAdd 95535457f30dfd60 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewClose 98290a9ac6fd2060 e28507969dd77425
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewBackdrop aae102d209f12e60 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Picker a9fc2ad033646c60 04482c4447474325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sealed b59950df0813a060 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) OverviewBackdrop aae102d209f12e60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Picker a9fc2ad033646c60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sealed b59950df0813a060 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) About 5b4c1aa73b9a6b0c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutHeading 75cb334360f7db60 85ee27cb6c754525
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) AboutSection d56515e8612cb660 aa5a77bb70bccc25
@@ -1215,4 +1215,4 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Moving 1eac7cc48d2
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingDetail 75cb334360f7db60 31143def183d4925
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail 455d3ab74bc02080 04482c4447474325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail 455d3ab74bc02080 2f799004883c9f25
