@@ -106,3 +106,32 @@ new default has been; the gesture was asked for as it is.
   open, every window of the screen is told to keep drawing.
 - On a workspace not shown, which window is over which is the order they
   were made in, which the desktop model keeps for none but the one shown.
+
+## Addendum, 1 December 2026: every workspace in the strip
+
+A workspace made for a window in full screen, or for windows side by
+side (ADR 39), was not in the strip, so it could not be seen or gone to
+from there (#271). Decided with the maintainer:
+
+- **The strip is every workspace of the screen**, in the order the
+  screen has them: each desktop, and directly after it the workspaces
+  made from it, as ADR 121 keeps them. A click goes to one as to a
+  desktop.
+- **It goes with its desktop.** It is not carried along the strip by
+  itself; a desktop carried takes those made from it along, beside it
+  where it would land, and after it once let go.
+- **A window let go on one goes there if there is room**: in a part
+  with nothing in it, or beside a window in full screen, which gives up
+  half, as "Send to workspace" in a titlebar's menu has it, the model
+  deciding both alike. Where there is none it glides back, and the
+  workspace shown stays, as for a desktop.
+- **It has no button to close it.** Closing takes a desktop away and
+  gives its windows to the one beside it; the windows of a workspace
+  made for them leave it as they leave full screen or their parts.
+
+It is still not numbered, so no key counts to it (ADR 36). The
+maintainer asked for it to be, its number kept for the session alone
+and not written into the configuration, as the order is; that changes
+what `number` says over the IPC socket, and what a rule's or a key's
+number reaches, so it is decided in an ADR of its own before it is
+built (#300).

@@ -71,8 +71,8 @@ pub struct Overviewed {
     pub windows: Vec<(WindowId, Rect)>,
     /// The window picked.
     pub picked: Option<WindowId>,
-    /// Each desktop of the screen, in the strip, and whether it is the one
-    /// shown.
+    /// Each workspace of the screen, in the strip, and whether it is the
+    /// one shown.
     pub workspaces: Vec<(Rect, bool)>,
     /// The workspace under the pointer, by its place in the strip, or, one
     /// past the last, the button that makes a new one.
@@ -118,10 +118,13 @@ pub(crate) struct Overview {
 
 /// A workspace of the strip pressed, and the pointer since: where it went
 /// down and where it is, and whether it has gone far enough to carry the
-/// workspace rather than go to it.
+/// workspace rather than go to it. One made for windows is not carried,
+/// but gone that far it is not gone to either, as a desktop is not.
 #[derive(Debug, Clone, Copy)]
 struct Lift {
     workspace: WorkspaceId,
+    /// Whether it is a desktop, which alone is carried along the strip.
+    desktop: bool,
     from: DomainPoint,
     at: DomainPoint,
     carried: bool,
@@ -176,6 +179,47 @@ fn shuffled(count: usize, from: usize, to: usize) -> Vec<usize> {
     let mut order: Vec<usize> = (0..count).filter(|at| *at != from).collect();
     order.insert(to.min(order.len()), from);
     let mut places = vec![0; count];
+    for (place, at) in order.into_iter().enumerate() {
+        places[at] = place;
+    }
+    places
+}
+
+/// A workspace in the overview's strip.
+#[derive(Debug, Clone, Copy)]
+struct InStrip {
+    /// Its place among its screen's workspaces.
+    index: usize,
+    /// Which of its screen's desktops it is, from zero; none for one made
+    /// for windows, which comes after the desktop it was made from.
+    desktop: Option<usize>,
+    /// Whether its screen is showing it.
+    shown: bool,
+    /// What it is known by.
+    id: WorkspaceId,
+}
+
+/// The desktop each of `places` is, or comes after, as a desktop's
+/// workspaces made for windows do.
+fn groups(places: &[InStrip]) -> Vec<usize> {
+    let mut desktops = 0_usize;
+    let each = places.iter().map(|place| {
+        desktops += usize::from(place.desktop.is_some());
+        desktops.saturating_sub(1)
+    });
+    each.collect()
+}
+
+/// The place of each workspace in the strip, each in the group of the
+/// desktop `groups` says, the group of desktop `from` taken out and put at
+/// `to`, the others closing up and moving aside, each group's workspaces
+/// staying together in their order.
+fn regrouped(groups: &[usize], from: usize, to: usize) -> Vec<usize> {
+    let count = groups.last().map_or(0, |last| last + 1);
+    let moved = shuffled(count, from, to);
+    let mut order: Vec<usize> = (0..groups.len()).collect();
+    order.sort_by_key(|at| moved.get(groups[*at]).copied());
+    let mut places = vec![0; groups.len()];
     for (place, at) in order.into_iter().enumerate() {
         places[at] = place;
     }
@@ -301,8 +345,8 @@ enum Target {
     Close(Closing),
     /// The button after the strip, that makes a new workspace.
     Add,
-    /// A workspace in the strip, by which desktop it is.
-    Strip(usize),
+    /// A workspace in the strip.
+    Strip(WorkspaceId),
     /// A window, or nothing, which closes the overview.
     Elsewhere(Option<WindowId>),
 }
@@ -312,9 +356,9 @@ enum Target {
 enum Closing {
     /// A window, as its titlebar's button would.
     Window(WindowId),
-    /// A workspace, by which desktop it is, its windows given to the one
+    /// A desktop, by what it is known by, its windows given to the one
     /// beside it.
-    Workspace(usize),
+    Workspace(WorkspaceId),
 }
 
 /// Where the button that closes what is at `place` in the overview, or
@@ -619,7 +663,7 @@ impl Compositor {
             picked: looking.picked,
             workspaces: strip
                 .iter()
-                .map(|(rect, _, _, shown)| (*rect, *shown))
+                .map(|(rect, place)| (*rect, place.shown))
                 .collect(),
             hovered: looking.hovered,
             add: self.adder(looking),
@@ -708,62 +752,60 @@ impl Compositor {
         windows.collect()
     }
 
-    /// The desktops of screen `output`, in order: where each is among the
-    /// screen's workspaces, which desktop it is, and whether it is shown. A
-    /// workspace made for one fullscreen window is not among them.
-    fn overview_desktops(&self, output: usize) -> Vec<(usize, usize, bool)> {
-        let places = self.strip_places(output).into_iter();
-        let desktops = places.map(|(index, desktop, shown, _)| (index, desktop, shown));
-        desktops.collect()
-    }
-
-    /// The desktops of screen `output` as [`Compositor::overview_desktops`]
-    /// has them, each with what it is known by.
-    fn strip_places(&self, output: usize) -> Vec<(usize, usize, bool, WorkspaceId)> {
+    /// The workspaces of screen `output`, in order, as its strip has them:
+    /// each desktop, and after it those made from it for windows.
+    fn strip_places(&self, output: usize) -> Vec<InStrip> {
         let places = self
             .desktop
             .workspaces()
             .filter(|place| place.output == output);
-        let desktops = places.filter_map(|place| {
-            let id = place.id;
-            place
-                .desktop
-                .map(|desktop| (place.index, desktop, place.shown, id))
+        let places = places.map(|place| InStrip {
+            index: place.index,
+            desktop: place.desktop,
+            shown: place.shown,
+            id: place.id,
         });
-        desktops.collect()
+        places.collect()
     }
 
-    /// Each desktop in the overview's strip: where it is shown, where it is
-    /// among the screen's workspaces, which desktop it is, and whether it
-    /// is shown.
+    /// How many desktops screen `output` has in its strip.
+    fn strip_desktops(&self, output: usize) -> usize {
+        let places = self.strip_places(output).into_iter();
+        places.filter(|place| place.desktop.is_some()).count()
+    }
+
+    /// Each workspace in the overview's strip, and where it is shown.
     ///
-    /// While one is carried along it, each is where it would be were that
-    /// let go where the pointer is, and the one carried with the pointer, a
+    /// While a desktop is carried along it, each is where it would be were
+    /// that let go where the pointer is, the workspaces made from it for
+    /// windows going with it, and the one carried with the pointer, a
     /// little larger; each glides to where it is to be from where it was
     /// drawn as that last changed, or is there at once with motion reduced
     /// (ADR 121).
-    fn strip(&self, looking: &Looking) -> Vec<(Rect, usize, usize, bool)> {
-        let desktops = self.strip_places(looking.output);
+    fn strip(&self, looking: &Looking) -> Vec<(Rect, InStrip)> {
+        let places = self.strip_places(looking.output);
+        let groups = groups(&places);
         let slots = self.strip_slots(looking);
         let clock = self.clock();
         let still = self.config().general.appearance.reduce_motion;
         let overview = &self.cards.overview;
         let lift = overview.lifting.filter(|lift| lift.carried);
         let from = lift.and_then(|lift| {
-            let lifted = |(_, _, _, id): &(usize, usize, bool, WorkspaceId)| *id == lift.workspace;
-            desktops.iter().position(lifted).map(|from| (lift, from))
+            let lifted = |place: &InStrip| place.id == lift.workspace;
+            places.iter().position(lifted).map(|from| (lift, from))
         });
-        let places = match from {
+        let order = match from {
             Some((lift, from)) => {
-                let to = landing(&slots[..desktops.len().min(slots.len())], lift.at);
-                let to = to.unwrap_or(from);
-                shuffled(desktops.len(), from, to)
+                let to = self.landing_in(looking, lift.at);
+                let to = to.unwrap_or(groups[from]);
+                regrouped(&groups, groups[from], to)
             }
-            None => (0..desktops.len()).collect(),
+            None => (0..places.len()).collect(),
         };
         let growing = |since: Duration| if still { 1.0 } else { glided(since, clock) };
-        let strip = desktops.into_iter().zip(places).enumerate();
-        let strip = strip.map(|(at, ((index, desktop, shown, id), place))| {
+        let strip = places.into_iter().zip(order).enumerate();
+        let strip = strip.map(|(at, (in_strip, place))| {
+            let id = in_strip.id;
             let mut to = exact(slots[place]);
             if let Some((lift, _)) = from.filter(|(_, from)| *from == at) {
                 to = lifted(exact(slots[at]), (lift.from, lift.at), growing(lift.since));
@@ -774,7 +816,7 @@ impl Compositor {
             let now = sliding.map_or(to, |(_, was, since)| {
                 between(*was, to, glided(*since, clock))
             });
-            (rounded(now), index, desktop, shown)
+            (rounded(now), in_strip)
         });
         strip.collect()
     }
@@ -792,20 +834,19 @@ impl Compositor {
         let clock = self.clock();
         let looking = self.cards.overview.open.as_ref();
         let sliding = looking.into_iter().flat_map(|looking| {
-            let ids = self.strip_places(looking.output).into_iter();
             let drawn = self.strip(looking).into_iter();
-            ids.zip(drawn)
-                .map(move |((.., id), (rect, ..))| (id, exact(rect), clock))
+            drawn.map(move |(rect, place)| (place.id, exact(rect), clock))
         });
         let sliding: Vec<(WorkspaceId, Exact, Duration)> = sliding.collect();
         self.cards.overview.sliding = sliding;
     }
 
-    /// How many places the strip has: one for each desktop, and one after
-    /// them for the button that makes a new one, while one can be made.
+    /// How many places the strip has: one for each workspace, and one
+    /// after them for the button that makes a new one, while one can be
+    /// made.
     fn strip_tiles(&self, looking: &Looking) -> usize {
-        let desktops = self.overview_desktops(looking.output).len();
-        desktops + usize::from(self.desktop.makes_another(looking.output))
+        let workspaces = self.strip_places(looking.output).len();
+        workspaces + usize::from(self.desktop.makes_another(looking.output))
     }
 
     /// Where the button after the strip that makes a new workspace is, while
@@ -968,22 +1009,20 @@ impl Compositor {
         under.map(|card| card.window)
     }
 
-    /// The workspace in the overview's strip at `at`, if one is there: its
-    /// place in the strip, and which desktop it is.
-    fn overview_strip_under(&self, at: DomainPoint) -> Option<(usize, usize)> {
+    /// The workspace in the overview's strip at `at`, if one is there, and
+    /// its place in the strip.
+    fn overview_strip_under(&self, at: DomainPoint) -> Option<(usize, InStrip)> {
         let looking = self.cards.overview.open.as_ref()?;
         let strip = self.strip(looking).into_iter().enumerate();
-        let mut under = strip.filter(|(_, (rect, _, _, _))| rect.contains(at));
-        under
-            .next()
-            .map(|(place, (_, _, desktop, _))| (place, desktop))
+        let mut under = strip.filter(|(_, (rect, _))| rect.contains(at));
+        under.next().map(|(place, (_, in_strip))| (place, in_strip))
     }
 
     /// The button that makes a new workspace, by its place after the strip,
     /// if it is at `at`.
     fn overview_adder_under(&self, at: DomainPoint) -> Option<usize> {
         let looking = self.cards.overview.open.as_ref()?;
-        let place = self.overview_desktops(looking.output).len();
+        let place = self.strip_places(looking.output).len();
         self.adder(looking)
             .filter(|add| add.contains(at))
             .map(|_| place)
@@ -1044,7 +1083,9 @@ impl Compositor {
         };
         let far = (at.x - lift.from.x).abs().max((at.y - lift.from.y).abs());
         if !lift.carried && far >= crate::compositor::MENU_DRAG {
-            lift.carried = true;
+            // A desktop alone is carried, those made from it for windows
+            // going with it (ADR 121).
+            lift.carried = lift.desktop;
             lift.since = clock;
             self.cards.overview.pressing.forget();
         }
@@ -1060,12 +1101,15 @@ impl Compositor {
         self.cards.overview.lifting = Some(lift);
     }
 
-    /// Where a workspace carried along the strip of `looking` would land
-    /// were it let go at `at`: see [`landing`].
+    /// Which desktop a desktop carried along the strip of `looking` would
+    /// take the place of were it let go at `at`: that of the workspace
+    /// whose place is nearest, as [`landing`] finds it, or of the desktop
+    /// it was made from.
     fn landing_in(&self, looking: &Looking, at: DomainPoint) -> Option<usize> {
-        let desktops = self.strip_places(looking.output).len();
+        let places = self.strip_places(looking.output);
         let slots = self.strip_slots(looking);
-        landing(&slots[..desktops.min(slots.len())], at)
+        let landed = landing(&slots[..places.len().min(slots.len())], at)?;
+        groups(&places).get(landed).copied()
     }
 
     /// The button that closes something under `at`, if one is there: on
@@ -1082,14 +1126,15 @@ impl Compositor {
         let side = self.config().general.appearance.buttons;
         let window = window.filter(|card| close_of(card.place, side).contains(at));
         let window = window.map(|card| Closing::Window(card.window)).next();
-        let others = self.overview_desktops(looking.output).len() > 1;
+        let others = self.strip_desktops(looking.output) > 1;
         let strip = self.strip(looking).into_iter().enumerate();
         let strip = strip.filter(|(place, _)| still && others && looking.hovered == Some(*place));
-        let workspace = strip.filter(|(_, (rect, _, _, _))| close_of(*rect, side).contains(at));
-        let workspace = workspace
-            .map(|(_, (_, _, desktop, _))| Closing::Workspace(desktop))
-            .next();
-        window.or(workspace)
+        // A desktop alone: the windows of a workspace made for them leave
+        // it as they leave full screen or their parts.
+        let strip = strip.filter(|(_, (_, place))| place.desktop.is_some());
+        let mut workspace = strip.filter(|(_, (rect, _))| close_of(*rect, side).contains(at));
+        let workspace = workspace.next();
+        window.or(workspace.map(|(_, (_, place))| Closing::Workspace(place.id)))
     }
 
     /// What a press at `at` is on while the overview is open.
@@ -1103,7 +1148,7 @@ impl Compositor {
         let strip = self.overview_strip_under(at);
         strip.map_or_else(
             || Target::Elsewhere(self.overview_under(at)),
-            |(_, desktop)| Target::Strip(desktop),
+            |(_, place)| Target::Strip(place.id),
         )
     }
 
@@ -1129,15 +1174,16 @@ impl Compositor {
                 carried: false,
                 since,
             });
-            let desktop = match target {
-                Target::Strip(desktop) => Some(desktop),
+            let workspace = match target {
+                Target::Strip(workspace) => Some(workspace),
                 _ => None,
             };
             let looking = self.cards.overview.open.as_ref().into_iter();
             let mut places = looking.flat_map(|looking| self.strip_places(looking.output));
-            let pressed = places.find(|place| Some(place.1) == desktop);
-            self.cards.overview.lifting = pressed.map(|(.., workspace)| Lift {
-                workspace,
+            let pressed = places.find(|place| Some(place.id) == workspace);
+            self.cards.overview.lifting = pressed.map(|place| Lift {
+                workspace: place.id,
+                desktop: place.desktop.is_some(),
                 from: at,
                 at,
                 carried: false,
@@ -1191,9 +1237,9 @@ impl Compositor {
                     .into_iter()
                     .for_each(|mapped| mapped.role.close());
             }
-            Target::Close(Closing::Workspace(desktop)) => {
+            Target::Close(Closing::Workspace(workspace)) => {
                 self.desktop.turn_to(screen.unwrap_or_default().origin);
-                self.desktop.close_workspace(desktop);
+                self.desktop.close_desktop(workspace);
             }
             // Made at the end, and gone to, empty, for windows to come.
             Target::Add => {
@@ -1201,30 +1247,36 @@ impl Compositor {
                 self.desktop.new_workspace();
             }
             // Gone to at once, its windows gliding in from where they are.
-            Target::Strip(desktop) => {
+            Target::Strip(workspace) => {
                 self.desktop.turn_to(screen.unwrap_or_default().origin);
-                self.desktop.switch_workspace(desktop);
+                self.desktop.show_workspace(workspace);
             }
             Target::Elsewhere(under) => self.close_overview(under),
         }
     }
 
     /// Takes the window carried being let go on `target`: on a workspace
-    /// in the strip it goes there, on the button after the strip to a new
-    /// workspace of its own, and anywhere else back where it was, gliding
-    /// from where it was `left`. The workspace shown does not change, and
-    /// the overview stays open.
+    /// in the strip it goes there, if there is room for it there, on the
+    /// button after the strip to a new workspace of its own, and anywhere
+    /// else back where it was, gliding from where it was `left`. The
+    /// workspace shown does not change, and the overview stays open.
     fn drop_carried(
         &mut self,
         window: WindowId,
         target: Target,
         left: Option<(WindowId, Exact, Duration)>,
     ) {
+        // Let go where it is already, as on its own desktop, it goes back
+        // there too.
+        let was = self.desktop.workspace_of(window);
         match target {
-            Target::Strip(desktop) => self.desktop.move_to_workspace(window, desktop),
+            Target::Strip(workspace) => self.desktop.send_to(window, workspace),
             Target::Add => self.desktop.move_to_new_workspace(window),
-            // Back where it was, gliding from where it was let go.
-            Target::Close(_) | Target::Elsewhere(_) => self.cards.overview.returning = left,
+            Target::Close(_) | Target::Elsewhere(_) => {}
+        }
+        // Back where it was, gliding from where it was let go.
+        if self.desktop.workspace_of(window) == was {
+            self.cards.overview.returning = left;
         }
     }
 
@@ -1241,7 +1293,7 @@ impl Compositor {
         theme: &omorfos_config::Theme,
     ) -> Vec<(Closing, f32)> {
         let still = looking.still(self.clock());
-        let others = self.overview_desktops(looking.output).len() > 1;
+        let others = self.strip_desktops(looking.output) > 1;
         // Not on a window being carried, which is not to be closed in
         // passing.
         let carried = self.cards.overview.carrying.filter(|carry| carry.carried);
@@ -1251,9 +1303,10 @@ impl Compositor {
             (Closing::Window(card.window), wanted)
         });
         let strip = self.strip(looking).into_iter().enumerate();
-        let workspaces = strip.map(|(at, (_, index, _, _))| {
-            let wanted = still && others && looking.hovered == Some(at);
-            (Closing::Workspace(index), wanted)
+        let workspaces = strip.map(|(at, (_, place))| {
+            let desktop = place.desktop.is_some();
+            let wanted = still && others && desktop && looking.hovered == Some(at);
+            (Closing::Workspace(place.id), wanted)
         });
         let wanted: Vec<(Closing, bool)> = windows.chain(workspaces).collect();
         let motion = &mut self.animation.motion;
@@ -1295,7 +1348,7 @@ impl Compositor {
             .collect();
         self.size_solids(&looking, &cards, &config);
         let strip = self.strip(&looking);
-        let strip = strip.first().map_or((1, 1), |(rect, _, _, _)| {
+        let strip = strip.first().map_or((1, 1), |(rect, _)| {
             (rect.size.width.max(1), rect.size.height.max(1))
         });
         let picked = cards
@@ -1513,12 +1566,20 @@ impl Compositor {
         R::TextureId: Clone + Texture + Send + 'static,
     {
         let lift = self.cards.overview.lifting.filter(|lift| lift.carried);
-        let ids = self.strip_places(looking.output).into_iter();
-        let lifted = ids.map(|(.., id)| lift.is_some_and(|lift| lift.workspace == id));
-        let strip = self.strip(looking).into_iter().enumerate().zip(lifted);
-        let strip = strip.filter(|(_, lifted)| *lifted == carried);
-        for ((at, (rect, index, _, shown)), _) in strip {
-            let closing = Closing::Workspace(index);
+        let lifted = |place: &InStrip| lift.is_some_and(|lift| lift.workspace == place.id);
+        let strip = self.strip(looking).into_iter().enumerate();
+        let strip = strip.filter(|(_, (_, place))| lifted(place) == carried);
+        for (
+            at,
+            (
+                rect,
+                InStrip {
+                    index, shown, id, ..
+                },
+            ),
+        ) in strip
+        {
+            let closing = Closing::Workspace(id);
             let seen = looking.close_seen(closing);
             if seen > 0.0 {
                 let side = drawn.config.general.appearance.buttons;
@@ -1545,7 +1606,7 @@ impl Compositor {
         let Some(add) = add else {
             return;
         };
-        let hovered = looking.hovered == Some(self.overview_desktops(looking.output).len());
+        let hovered = looking.hovered == Some(self.strip_places(looking.output).len());
         let add_at =
             Point::<f64, Logical>::from((f64::from(add.origin.x), f64::from(add.origin.y)));
         let size = (add.size.width.cast_signed(), add.size.height.cast_signed());
@@ -1863,9 +1924,10 @@ impl Compositor {
         let mut blanks: Vec<(Blank, Exact)> =
             laid.map(|card| ((None, card.window), card.now)).collect();
         let screen = (Some(looking.output), looking.screen);
-        for (at, (rect, index, _, shown)) in strip.iter().enumerate() {
+        for (at, (rect, in_strip)) in strip.iter().enumerate() {
             let place = exact(*rect);
-            let windows = self.miniature_windows(screen, (*index, *shown), place);
+            let shown = (in_strip.index, in_strip.shown);
+            let windows = self.miniature_windows(screen, shown, place);
             let blank = windows
                 .into_iter()
                 .filter(|(window, _)| self.blank(*window));
@@ -1875,7 +1937,7 @@ impl Compositor {
         overview
             .grounds
             .resize_with(strip.len(), SolidColorBuffer::default);
-        for (buffer, (rect, _, _, _)) in overview.grounds.iter_mut().zip(&strip) {
+        for (buffer, (rect, _)) in overview.grounds.iter_mut().zip(&strip) {
             buffer.update(size(exact(*rect)), ground);
         }
         let mut had = std::mem::take(&mut overview.blanks);

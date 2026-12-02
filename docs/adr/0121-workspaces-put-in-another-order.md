@@ -82,8 +82,9 @@ starts from the configuration's order again.**
   to go once it is empty, as a made one does.
 - **Named or made, any may go anywhere.** ADR 36 has the named ones come
   first; this lets that be undone by hand, for the session. A solo is not
-  in the strip and is not moved by itself: it stays directly after the
-  workspace it came from, wherever that goes.
+  moved by itself: it stays directly after the workspace it came from,
+  wherever that goes. (It is in the strip since the addendum of 1
+  December 2026 to ADR 76, carried with its desktop.)
 - **The bar and the state.** The bar is told the workspaces again, in
   their new order, as when one is made or goes; each keeps its identity,
   so a bar that follows them by it sees them move. `omorfosctl state`

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use omorfos::Input;
-use omorfos_config::{Action, Along, Part, State, States, Theme};
+use omorfos_config::{Action, Along, Part, State, States, Theme, WorkspaceNumber};
 use omorfos_core::WindowId;
 use omorfos_core::geometry::{Point, Rect};
 use smithay::input::keyboard::Keycode;
@@ -1945,4 +1945,162 @@ fn a_press_on_a_window_goes_to_it_as_it_is_let_go_and_not_if_let_go_off_it() {
     session.advance(GLIDE);
     assert_eq!(session.compositor().overview_layout(), None);
     assert_eq!(focused(&session).as_deref(), Some("one"));
+}
+
+/// Four desktops, `one` and `two` on the first and `video` full screen on
+/// a workspace of its own after it, the first shown, and the overview
+/// open on it.
+fn beside_a_fullscreen_window() -> (Session, Client) {
+    let mut session = Session::with_config(&[UNBLURRED, ("config.yaml", FOUR_WORKSPACES)]);
+    let mut client = session.connect();
+    session.open(&mut client, "one", (180, 120), RED);
+    session.open(&mut client, "two", (180, 120), GREEN);
+    session.open(&mut client, "video", (180, 120), BLUE);
+    session.compositor_mut().perform(&Action::Fullscreen);
+    session.settle();
+    let first = WorkspaceNumber::clamped(1);
+    session.compositor_mut().perform(&Action::Workspace(first));
+    session.advance(Duration::from_secs(1));
+    open(&mut session);
+    (session, client)
+}
+
+/// The workspace of the overview's screen at `at` in the strip: whether
+/// it is a desktop, and the windows it was made for.
+fn strip_entry(session: &Session, at: usize) -> (bool, Vec<String>) {
+    let desktop = session.compositor().desktop();
+    let place = desktop
+        .workspaces()
+        .filter(|place| place.output == 0)
+        .nth(at);
+    place.map_or_default(|place| {
+        let tiles = place.tiles.iter().map(|id| name(session, *id));
+        (place.desktop.is_some(), tiles.collect())
+    })
+}
+
+#[test]
+fn a_fullscreen_windows_workspace_is_in_the_strip_after_the_one_it_came_from_and_gone_to_by_a_click()
+ {
+    let (mut session, _client) = beside_a_fullscreen_window();
+    let strip = session.compositor().overview_layout().unwrap().workspaces;
+    assert_eq!(strip.len(), 5, "four desktops and the video's");
+    assert_eq!(strip_entry(&session, 1), (false, vec!["video".to_owned()]));
+    // Drawn with its window filling it.
+    let (x, y) = middle(strip[1].0);
+    assert_eq!(session.draw().at(x, y), BLUE);
+
+    click(&mut session, (x, y));
+    assert_eq!(session.compositor().desktop().active_workspace(), 1);
+    let (places, _) = shown(&session).unwrap();
+    let names: Vec<&str> = places.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["video"], "still open, on the video's");
+    // The desktop after it is the second still.
+    click(&mut session, middle(strip[2].0));
+    let desktop = session.compositor().desktop();
+    assert_eq!(desktop.active_workspace(), 2);
+    assert_eq!(strip_entry(&session, 2), (true, vec![]));
+}
+
+#[test]
+fn a_fullscreen_windows_workspace_has_no_button_to_close_it_and_a_press_there_goes_to_it() {
+    let (mut session, _client) = beside_a_fullscreen_window();
+    let strip = session.compositor().overview_layout().unwrap().workspaces;
+    // Where a desktop's would be, past its corner, what was there before.
+    let (x, y) = corner(strip[1].0);
+    let before = session.draw().at(x - 6, y - 6);
+    point(&mut session, middle(strip[1].0));
+    session.advance(GLIDE);
+    assert_eq!(session.draw().at(x - 6, y - 6), before, "no button drawn");
+    click(&mut session, (x + 2, y + 2));
+    let desktop = session.compositor().desktop();
+    assert_eq!(desktop.active_workspace(), 1, "gone to, not closed");
+    assert_eq!(strip_entry(&session, 1), (false, vec!["video".to_owned()]));
+}
+
+#[test]
+fn a_fullscreen_windows_workspace_is_not_carried_along_the_strip_but_goes_with_its_desktop() {
+    let (mut session, _client) = beside_a_fullscreen_window();
+    let strip = session.compositor().overview_layout().unwrap().workspaces;
+    // Pressed and carried to the last desktop's place, nothing moves.
+    pointer(&mut session, middle(strip[1].0), Some(true));
+    pointer(&mut session, middle(strip[4].0), None);
+    session.advance(GLIDE);
+    assert_eq!(
+        strip_now(&session),
+        strip.iter().map(|(rect, _)| *rect).collect::<Vec<_>>()
+    );
+    pointer(&mut session, middle(strip[4].0), Some(false));
+    assert_eq!(strip_entry(&session, 1), (false, vec!["video".to_owned()]));
+    // Nor is it gone to, carried away and back, as a desktop is not.
+    pointer(&mut session, middle(strip[1].0), Some(true));
+    pointer(&mut session, middle(strip[4].0), None);
+    pointer(&mut session, middle(strip[1].0), Some(false));
+    assert_eq!(session.compositor().desktop().active_workspace(), 0);
+
+    // The first carried to the third's place: the video's goes with it,
+    // drawn beside it as it would be, and after it once let go.
+    pointer(&mut session, middle(strip[0].0), Some(true));
+    pointer(&mut session, middle(strip[3].0), None);
+    session.advance(GLIDE);
+    let now = strip_now(&session);
+    assert_eq!(
+        now[1], strip[3].0,
+        "the video's after the place it would go"
+    );
+    assert_eq!(now[2], strip[0].0, "the second aside");
+    pointer(&mut session, middle(strip[3].0), Some(false));
+    let desktop = session.compositor().desktop();
+    let kinds: Vec<bool> = (0..5).map(|at| strip_entry(&session, at).0).collect();
+    assert_eq!(kinds, [true, true, true, false, true]);
+    assert_eq!(strip_entry(&session, 3).1, ["video"]);
+    assert_eq!(
+        desktop
+            .windows()
+            .filter(|listed| listed.workspace == 2)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn a_window_dropped_on_a_fullscreen_windows_workspace_takes_half_while_there_is_room() {
+    let (mut session, _client) = beside_a_fullscreen_window();
+    let strip = session.compositor().overview_layout().unwrap().workspaces;
+    // On the desktop it is on, it goes back there, gliding.
+    let one = place(&session, "one");
+    drag(&mut session, middle(one), middle(strip[0].0));
+    let (x, y) = middle(one);
+    assert_ne!(
+        session.draw().at(x, y),
+        RED,
+        "gliding back from where it was let go"
+    );
+    session.advance(GLIDE);
+    assert_eq!(session.draw().at(x, y), RED, "back where it was");
+
+    let one = middle(one);
+    drag(&mut session, one, middle(strip[1].0));
+    assert_eq!(strip_entry(&session, 1).1, ["video", "one"]);
+    let desktop = session.compositor().desktop();
+    assert_eq!(desktop.active_workspace(), 0, "what is shown stays");
+    assert!(
+        session.compositor().overview_layout().is_some(),
+        "still open"
+    );
+
+    // Both halves taken: the next goes back where it was.
+    session.advance(GLIDE);
+    let two = place(&session, "two");
+    drag(&mut session, middle(two), middle(strip[1].0));
+    assert_eq!(workspace_of(&session, "two"), 0);
+    let (x, y) = middle(two);
+    assert_ne!(
+        session.draw().at(x, y),
+        GREEN,
+        "gliding back from where it was let go"
+    );
+    session.advance(GLIDE);
+    assert_eq!(place(&session, "two"), two);
+    assert_eq!(session.draw().at(x, y), GREEN, "back where it was");
 }

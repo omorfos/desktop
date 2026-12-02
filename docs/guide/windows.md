@@ -149,15 +149,18 @@ titlebar's close button has with the pointer on it. Clicked, it asks the program
 window, as the titlebar's button would, so a program with work unsaved
 still asks, and the overview stays open on what is left.
 
-The strip has each desktop of the screen as a small picture of itself,
+The strip has each workspace of the screen as a small picture of itself,
 its wallpaper and its windows where they stand, the one shown in the
-accent. Point at one and it is lit; click it and the overview shows its
-windows, which glide in from where they are. The plus after the last
+accent: each desktop, and after it the workspaces made from it for a
+window in full screen or for windows side by side. Point at one and it
+is lit; click it and the overview shows its windows, which glide in from
+where they are. The plus after the last
 makes a new workspace and goes to it, empty, for windows to come; it is
 there only while the last desktop has a window on it, so that there is
 never more than one empty one, and back once a window comes to the new
 one. A
-desktop under the pointer has the same close button, while there are others:
+desktop under the pointer has the same close button, while there are
+others, and a workspace made for windows none:
 as a Mac's on a Space, it takes the desktop away and gives its windows to
 the one before it, or after it if it is the first, as they are, nothing
 closed; one in full screen or tiled that came from it goes back to that
@@ -170,23 +173,27 @@ once the pointer has gone a few units from where it was pressed, and
 shrinks about the pointer to a little less than a desktop in the strip,
 seen through, so that where it is to go can be seen past it; with
 `appearance.reduce_motion` it is small at once. Let go on a desktop in
-the strip, it goes there, the desktop you are looking at staying; on the
-plus, it goes to a new desktop of its own, made for it, and the plus
-stays, as that one is not empty; anywhere else, it glides back where it
-was, at its size again. A window in full screen or tiled leaves that to go,
-as it does sent by a key. Pressed and let go where it was pressed, give
-or take those few units, it is gone to, as ever. A private window is
-shown to you as any other is; in a picture of the
-screen it is blank or blurred, as its rule says, without its title.
+the strip, it goes there, the desktop you are looking at staying; on a
+workspace made for windows, in full screen or side by side, it takes a
+part with nothing in it, or half of one window's, as "Send to workspace"
+in a titlebar's menu would put it; on the plus, it goes to a new desktop
+of its own, made for it, and the plus stays, as that one is not empty.
+Anywhere else, on the workspace it is on, or where there is no room, it
+glides back where it was, at its size again. A window in full screen or
+tiled leaves that to go, as it does sent by a key. Pressed and let go
+where it was pressed, give or take those few units, it is gone to, as
+ever. A private window is shown to you as any other is; in a picture of
+the screen it is blank or blurred, as its rule says, without its title.
 
 A desktop in the strip dragged the same few units goes along the strip
 with the pointer, a little larger and over the others, which glide aside
-to show where it would go, as Mission Control lets spaces be dragged;
-with `appearance.reduce_motion` they are there at once. Let go on the
-strip, it takes that place, and the one you are looking at stays shown;
-let go off the strip, or press Escape, and it goes back where it was.
-`Super+Ctrl+Shift+Left` and `Right` move the one shown, lit in the strip,
-the same way (see [Workspaces](#workspaces)).
+to show where it would go, the workspaces made from it going with it, as
+Mission Control lets spaces be dragged; with `appearance.reduce_motion`
+they are there at once. Let go on the strip, it takes that place, and
+the one you are looking at stays shown; let go off the strip, or press
+Escape, and it goes back where it was. `Super+Ctrl+Shift+Left` and
+`Right` move the one shown, lit in the strip, the same way (see
+[Workspaces](#workspaces)).
 
 How it looks is `overview > thumbnail` (the border round the window picked,
 `:checked`), `overview > title`, `overview > workspace` (the one shown is

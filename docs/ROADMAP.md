@@ -2126,13 +2126,25 @@ the first than on the last.
       always has, and the order makes it longer; a bar other than
       omorfos's own learns of the order only once `ext-workspace` is
       spoken (below); and the strip cannot be gone along by keys.
+- [x] Every workspace in the overview's strip (#271, ADR 76, addendum of
+      1 December 2026): those made for a window in full screen or for
+      windows side by side, after the desktop each came from, gone to by
+      a click, carried with that desktop and not alone, and taking a
+      window let go on them where there is room, as the titlebar's "Send
+      to workspace" does; no button closes one.
+- [ ] Workspaces made for windows numbered (#300), as the maintainer
+      asked on 1 December 2026: a key's number counting them, kept for the
+      session and not written into the configuration, as the order is.
+      It changes what `number` says over the IPC socket, which is 0 for
+      them, and what a rule's and `move_to_workspace`'s number reach, so
+      an ADR first, for the maintainer to accept.
 - [ ] Known gaps in the overview: the windows of a workspace left in it
       go at once rather than glide out; which window is over which on a
       workspace not shown is the order they were made in; a window's
       titlebar is back only once it has glided home; the miniatures show
-      windows without their frames; a fullscreen window's workspace is not
-      in the strip; `Super+Right` while it is open goes along the row of
-      the screen the pointer is on, not the overview's; three fingers
+      windows without their frames; `Super+Right` while it is open goes
+      along the row of the screen the pointer is on, not the overview's;
+      three fingers
       swiped across do nothing while it is open; and a screenshot taken
       while it is open is of the window with focus, not of the overview,
       as the maintainer found on 15 November 2026.

@@ -2786,6 +2786,29 @@ impl Desktop {
     /// there is no such workspace, its parts are all taken, or the window
     /// fills one of them already.
     pub fn join(&mut self, id: WindowId, workspace: WorkspaceId) {
+        self.fill(id, workspace, true);
+    }
+
+    /// Sends a window's frame to the workspace of its output known by
+    /// `workspace`, as one dropped on it in the overview's strip is: to a
+    /// desktop as [`Desktop::move_to_workspace`] sends it, and to one made
+    /// for windows as [`Desktop::join`] puts it, where it has room. The
+    /// workspace being shown does not change. Does nothing if there is no
+    /// such workspace, or no room in it.
+    pub fn send_to(&mut self, id: WindowId, workspace: WorkspaceId) {
+        let Some(at) = self.locate(id) else { return };
+        let set = &self.sets[at.set];
+        let desktops = set.desktops().into_iter();
+        let mut desktops = desktops.map(|index| set.workspaces[index].id);
+        match desktops.position(|desktop| desktop == workspace) {
+            Some(desktop) => self.move_to_workspace(id, desktop),
+            None => self.fill(id, workspace, false),
+        }
+    }
+
+    /// Puts a window's frame in a workspace made for windows, as
+    /// [`Desktop::join`] says, and shows that workspace if `show`.
+    fn fill(&mut self, id: WindowId, workspace: WorkspaceId, show: bool) {
         let Some(at) = self.locate(id) else { return };
         let set = &self.sets[at.set];
         let wanted =
@@ -2808,7 +2831,9 @@ impl Desktop {
         onto.solo = Some(roomy.filled(group.serial));
         onto.focused = Some(group.serial);
         onto.groups.push(group);
-        set.active = to;
+        if show {
+            set.active = to;
+        }
         set.settle();
     }
 
@@ -3304,6 +3329,18 @@ impl Desktop {
         set.settle();
     }
 
+    /// Takes away the current output's desktop known by `id`, as
+    /// [`Desktop::close_workspace`] does, as its button in the overview's
+    /// strip does. A workspace made for windows, or one of another output,
+    /// or none, is not taken away.
+    pub fn close_desktop(&mut self, id: WorkspaceId) {
+        let set = &self.sets[self.current];
+        let mut desktops = set.desktops().into_iter();
+        if let Some(desktop) = desktops.position(|at| set.workspaces[at].id == id) {
+            self.close_workspace(desktop);
+        }
+    }
+
     /// Makes a workspace at the end of the current output's and shows it.
     /// It goes again once it is empty and another is shown.
     pub fn new_workspace(&mut self) {
@@ -3599,6 +3636,16 @@ impl Desktop {
     fn workspace_mut(&mut self, id: WorkspaceId) -> Option<&mut Workspace> {
         let mut workspaces = self.sets.iter_mut().flat_map(|set| &mut set.workspaces);
         workspaces.find(|workspace| workspace.id == id)
+    }
+
+    /// Shows the workspace of the current output known by `id`, whatever
+    /// kind it is, as one is gone to from the overview's strip. One of
+    /// another output, or none, does nothing.
+    pub fn show_workspace(&mut self, id: WorkspaceId) {
+        let set = &self.sets[self.current];
+        if let Some(to) = set.workspaces.iter().position(|on| on.id == id) {
+            self.turn(self.current, to);
+        }
     }
 
     /// Shows a workspace on the current output. One past the last is made
@@ -5668,6 +5715,112 @@ mod tests {
         desktop.activate(chat);
         assert_eq!(part(&desktop, chat), part(&before, chat));
         assert_eq!(part(&desktop, browser), part(&before, browser));
+    }
+
+    #[test]
+    fn a_workspace_is_shown_by_what_it_is_known_by_whatever_kind_it_is() {
+        let mut desktop = desktop();
+        open(&mut desktop, "editor");
+        let video = open(&mut desktop, "video");
+        desktop.set_fullscreen(video, true);
+        let first = desktop.workspaces().next().unwrap().id;
+        let made = desktop.workspaces().nth(1).unwrap().id;
+        desktop.switch_workspace(0);
+
+        desktop.show_workspace(made);
+        assert_eq!(desktop.active_workspace(), 1, "the fullscreen window's");
+        assert_eq!(desktop.focused(), Some(video));
+        desktop.show_workspace(first);
+        assert_eq!(desktop.active_workspace(), 0);
+        desktop.show_workspace(WorkspaceId::from_raw(999));
+        assert_eq!(desktop.active_workspace(), 0, "one there is not");
+    }
+
+    #[test]
+    fn a_desktop_is_taken_away_by_what_it_is_known_by_and_nothing_else_is() {
+        let mut desktop = desktop();
+        let editor = open(&mut desktop, "editor");
+        let video = open(&mut desktop, "video");
+        let other = open(&mut desktop, "other");
+        desktop.move_to_new_workspace(other);
+        desktop.set_fullscreen(video, true);
+        let made = desktop_made(&desktop);
+        let others = desktop.workspace_of(other);
+        let second = desktop
+            .workspaces()
+            .find(|place| Some(place.index) == others);
+        let second = second.map(|place| place.id).unwrap();
+
+        let (workspaces, desktops) = (desktop.workspaces().count(), desktop.workspace_count());
+
+        desktop.close_desktop(made);
+        desktop.close_desktop(WorkspaceId::from_raw(999));
+        assert_eq!(
+            desktop.workspaces().count(),
+            workspaces,
+            "neither taken away"
+        );
+        desktop.close_desktop(second);
+        assert_eq!(desktop.workspace_count(), desktops - 1);
+        assert!(desktop.workspaces().all(|place| place.id != second));
+        let before = desktop
+            .workspaces()
+            .find(|place| place.desktop == Some(desktops - 2));
+        let before = before.map(|place| place.index);
+        assert_eq!(
+            desktop.workspace_of(other),
+            before,
+            "given to the one before"
+        );
+        assert_eq!(desktop.workspace_of(editor), Some(0));
+    }
+
+    #[test]
+    fn a_workspace_of_another_screen_is_not_shown_by_what_it_is_known_by() {
+        let mut desktop = desktop();
+        desktop.set_outputs(vec![SCREEN, SECOND_SCREEN]);
+        let video = desktop.add_window("video", "", SIZE, Point::new(10, 10), true);
+        desktop.set_fullscreen(video, true);
+        let other = desktop.workspaces().find(|place| place.output == 1);
+        let other = other.map(|place| place.id).unwrap();
+        desktop.turn_to(Point::new(10, 10));
+
+        desktop.show_workspace(other);
+        let shown: Vec<usize> = desktop.shown_workspaces().collect();
+        assert_eq!(shown, [1, 0], "neither screen's changed");
+    }
+
+    #[test]
+    fn a_window_sent_to_a_workspace_by_what_it_is_known_by_goes_there_and_what_is_shown_stays() {
+        let mut desktop = desktop();
+        let editor = open(&mut desktop, "editor");
+        let browser = open(&mut desktop, "browser");
+        let chat = open(&mut desktop, "chat");
+        let late = open(&mut desktop, "late");
+        let other = open(&mut desktop, "other");
+        desktop.set_fullscreen(editor, true);
+        desktop.switch_workspace(0);
+        desktop.move_to_new_workspace(other);
+        let second = desktop.workspaces().find(|place| place.desktop == Some(1));
+        let second = second.map(|place| place.id).unwrap();
+        let made = desktop_made(&desktop);
+
+        // To a desktop, as a key would send it.
+        desktop.send_to(browser, second);
+        assert_eq!(desktop.workspace_of(browser), Some(2));
+        assert_eq!(desktop.active_workspace(), 0, "what is shown stays");
+
+        // Beside a fullscreen window, which gives up half, as joining it.
+        desktop.send_to(chat, made);
+        let shared = desktop.workspaces().find(|place| place.id == made);
+        assert_eq!(shared.unwrap().tiles, [editor, chat]);
+        assert_eq!(desktop.active_workspace(), 0, "what is shown stays");
+
+        // Not where every part is taken, nor anywhere that is not.
+        desktop.send_to(late, made);
+        desktop.send_to(late, WorkspaceId::from_raw(999));
+        desktop.send_to(WindowId(999), second);
+        assert_eq!(desktop.workspace_of(late), Some(0));
     }
 
     #[test]
