@@ -48,6 +48,22 @@ a known gap.
   > input` or `lock > dialog > input`, and the session goes on with the
   theme before.
 
+- **What the two high findings of #180 left (ADR 48 and 111, addenda of
+  2 December 2026).** In a terminal, run
+  `(sleep 10; pkill -x pkexec) & pkexec true`, type a wrong password and
+  Enter, and wait without typing; as the prompt goes, type into the
+  terminal: nothing reaches it until half a second has gone by with no
+  key, or a click. Run `pkexec true` and answer with the right password:
+  the terminal has the keyboard at once. Run `omorfosctl action
+  restart_compositor` and type at once as it comes up: nothing reaches a
+  window until half a second has gone by with no key. Ask for a
+  screenshot from a browser in a sandbox: Tab to Take picture, Shift+Tab
+  brings the ring back to Cancel; Tab, then a letter, brings it back to
+  Cancel too, and Enter refuses; Tab, Shift alone, and Enter a moment
+  after takes the picture. The question before leaving (`shut_down`) and
+  the screens' question (the display key) do the same with a letter,
+  the letter still reaching the window.
+
 - **The modes coming out of the launcher (#302, ADR 123).** Open the
   launcher and press Up: All, then Programs 70 ms on, each a button of
   glass of its own, 8 apart and 8 over the launcher's top, each fading
@@ -3594,14 +3610,31 @@ to be put right before a release of any kind, and the first release
       it: the keyboard starts on what refuses, shown; what gives waits
       half a second after the box is up; a key counts as it is let go,
       having gone down while it was up, and a press as it is let go on
-      what it went down on.
+      what it went down on. What it left, found on 2 December 2026, is
+      put right too: the portal took no modifiers, so Shift+Tab read as
+      Tab and left the keyboard on Share; and the keyboard stayed on the
+      button that gives whatever was typed after, so Tab, letters and
+      Enter meant for a form said yes. Shift+Tab now goes back, and any
+      other key but a modifier takes the keyboard back to what refuses,
+      in every box that asks (ADR 111, addendum of 2 December).
 - [x] **High: a box for a secret that is withdrawn hands the keyboard
       straight back**
       ([finding 26](reviews/2026-11-26-accessibility-design-wcag.md#26-a-box-for-a-secret-that-is-withdrawn-hands-the-keyboard-straight-back)):
       the rest of a password was typed into the window under it. A prompt
       that goes unanswered now leaves the keyboard to nothing until every
       key is up and half a second has gone by with none pressed, or until
-      the pointer is pressed (ADR 48, addendum).
+      the pointer is pressed (ADR 48, addendum). What it left, found on 2
+      December 2026, is put right too: an answer counted however long
+      before the prompt went, so a withdrawal while the next password was
+      typed after a wrong one handed the keyboard back, and Enter at a
+      lock screen over a prompt answered it; an answer now counts for a
+      second, and a lock screen's keys answer nothing under it. And a
+      compositor that takes a session over, after a crash or a restart,
+      holds the keyboard back as it comes up (ADR 48, addenda of 2
+      December). Left, as
+      [#307](https://github.com/omorfos/desktop/issues/307): a finger or
+      a security key that unlocks the lock screen while a password is
+      being typed hands the rest to the window.
 - [ ] Medium: the boxes that ask not answering alike
       ([finding 14](reviews/2026-11-26-accessibility-design-wcag.md#14-the-boxes-that-ask-do-not-answer-alike)).
       The portal's question, the one before leaving, the screens' and
@@ -4118,8 +4151,11 @@ Reaching people:
       a first release 1.0.0. What is left is the maintainer's: merging
       release-please's pull request, and watching the workflow build it.
       Not before the two high findings of the review of 26 November 2026
-      are put right (above, under "Accessibility"): no release of any
-      kind is made while either stands.
+      are put right (above, under "Accessibility"), and what they left:
+      no release of any kind is made while either stands. Both are, and
+      what was found left of them on 2 December 2026 but #307, which is
+      of the lock screen and not of a box that asks; whether it holds the
+      release too is the maintainer's to say.
 - [ ] After the first release: the gates run in CI, and `main` moved on
       by a merge queue only once they pass, so that a push no longer waits
       for the coverage gate on the maintainer's machine; a failure is then
