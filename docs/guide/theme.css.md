@@ -1242,7 +1242,11 @@ wins, then the one naming more types, then the later, as CSS counts them.
 rule gives one of them has it from the element it is in, in the states
 that element is in, so `window:focus-within > titlebar { color: … }`
 reaches the titlebar's controls too; what is behind an element,
-`::backdrop`, has them from the element. A value given to an element,
+`::backdrop`, has them from the element. Above every element is
+`:root`, as a page's root is in CSS, which is given only these, and
+declares the variables: `:root { color: #e0e0e0; font-family: Inter; }`
+reaches whatever has no colour or font of its own. It is named alone,
+in no state and with nothing nested in it. A value given to an element,
 by the built-in theme or by yours, wins over one it would inherit: the
 built-in theme dims what a program in the launcher says of itself, so
 `launcher { color: red; }` leaves it dim, and `launcher > list > item >
@@ -1267,9 +1271,9 @@ for are written as CSS writes a state of one's own, `:state(name)`:
 `:state(closing)` (it is going from the screen), `:state(today)`,
 `:state(in-line)` (a day in the week or on the weekday of today) and
 `:state(copied)`. `:checked` is, as in CSS, pressed, which nothing is
-drawn as yet. Two are not quite the web's yet: `::selection` is a state
+drawn as yet. One is not quite the web's yet: `::selection` is a state
 of its field, so that what reaches the field reaches what is chosen in
-it; and `:root` declares variables alone (ADR 110, step 3).
+it (ADR 110, step 3).
 
 **Coming and going.** A part that comes and goes, as a window, the menu,
 the notice or a component's panel, notification or launcher does, comes

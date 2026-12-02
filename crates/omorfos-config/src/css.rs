@@ -112,7 +112,7 @@ const MOST_SELECTORS: usize = 256;
 const MOST_IN_ALL: usize = 4096;
 
 /// The states a tree fixed while omorfos runs cannot answer.
-const STRUCTURAL: [&str; 13] = [
+const STRUCTURAL: [&str; 12] = [
     "first-child",
     "last-child",
     "only-child",
@@ -124,7 +124,6 @@ const STRUCTURAL: [&str; 13] = [
     "nth-of-type",
     "nth-last-of-type",
     "empty",
-    "root",
     "scope",
 ];
 
@@ -158,6 +157,9 @@ pub(crate) struct Rule {
 pub(crate) struct Sheet {
     /// What `:root` rules declare: names beginning `--` and their values.
     pub(crate) variables: Vec<Declaration>,
+    /// What `:root` rules give the root, above every element, which what
+    /// it inherits is inherited from (ADR 110).
+    pub(crate) root: Vec<Declaration>,
     pub(crate) rules: Vec<Rule>,
     /// What `@starting-style` gives: how parts look as they arrive, from
     /// which they change to how they look once there.
@@ -179,8 +181,11 @@ impl Sheet {
                 return Ok(sheet);
             }
             if reader.take(":root") {
-                let declared = reader.block()?;
-                sheet.variables.extend(variables(declared)?);
+                reader.alone()?;
+                let declared = reader.block()?.into_iter();
+                let (variables, given): (Vec<_>, Vec<_>) = declared.partition(variable);
+                sheet.variables.extend(variables);
+                sheet.root.extend(given);
             } else if reader.rest().starts_with('@') {
                 reader.starting(&mut sheet.starting)?;
             } else {
@@ -190,20 +195,15 @@ impl Sheet {
     }
 }
 
-/// Checks that everything a `:root` rule declares is a variable.
-fn variables(declared: Vec<Declaration>) -> Result<Vec<Declaration>, Fault> {
-    let stray = declared.iter().find(|one| !one.name.starts_with("--"));
-    match stray {
-        Some(stray) => Err(Fault::new(
-            stray.offset,
-            format!(
-                "`:root` only declares variables, whose names begin `--`, not `{}`",
-                stray.name
-            ),
-        )),
-        None => Ok(declared),
-    }
+/// Whether what a `:root` rule declares is a variable, whose name begins
+/// `--`, rather than something given to the root.
+fn variable(declared: &Declaration) -> bool {
+    declared.name.starts_with("--")
 }
+
+/// What is said of `:root` written anywhere but alone before its rule.
+const ROOT_ALONE: &str = "`:root` is named alone, at the top of a stylesheet, as `:root { … }`: \
+                          it is above every element, in no state, and holds no rules";
 
 /// A place in the text being read.
 struct Reader<'a> {
@@ -351,9 +351,20 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// Steps over the `{` that begins a rule's properties.
-    fn open(&mut self) -> Result<(), Fault> {
+    /// That `:root`, just read, is named alone, its `{` next, which it
+    /// steps over.
+    fn alone(&mut self) -> Result<(), Fault> {
         self.skip_blank()?;
+        if self.take("{") {
+            Ok(())
+        } else {
+            Err(self.fault(ROOT_ALONE))
+        }
+    }
+
+    /// Steps over the `{` that begins a rule's properties, the blanks
+    /// before it stepped over with its selectors.
+    fn open(&mut self) -> Result<(), Fault> {
         if self.take("{") {
             Ok(())
         } else {
@@ -532,6 +543,9 @@ impl<'a> Reader<'a> {
             return Err(Fault::new(here, "expected a state after `:`"));
         }
         if !self.take("(") {
+            if name == "root" {
+                return Err(Fault::new(here, ROOT_ALONE));
+            }
             if STRUCTURAL.contains(&name) {
                 let message = format!(
                     "`:{name}` is not read: the theme's elements are in a tree fixed as omorfos \
@@ -588,14 +602,17 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Reads what is between `{` and `}`: properties and their values.
+    /// Reads what is after the `{` of `:root` up to its `}`: properties and
+    /// their values, and no rules.
     fn block(&mut self) -> Result<Vec<Declaration>, Fault> {
-        self.open()?;
         let mut declarations = Vec::new();
         loop {
             self.skip_blank()?;
             if self.take("}") {
                 return Ok(declarations);
+            }
+            if self.nested_next() {
+                return Err(self.fault(ROOT_ALONE));
             }
             declarations.push(self.declaration()?);
         }
@@ -966,10 +983,30 @@ mod tests {
             declared,
             [("--accent", "#5b9cf5"), ("--text", "var(--accent)")]
         );
-        let (line, column, message) = fault(":root {\n  color: #fff;\n}");
-        assert_eq!((line, column), (2, 10));
-        assert!(message.contains("only declares variables"), "{message}");
-        assert!(message.contains("`color`"), "{message}");
+        // What is not a variable is given to the root, for the theme to
+        // say whether it may be.
+        let sheet = Sheet::parse(":root {\n  color: #fff; --a: 1px;\n}").unwrap();
+        let given: Vec<&str> = sheet.root.iter().map(|one| one.name.as_str()).collect();
+        assert_eq!(given, ["color"]);
+        assert_eq!(sheet.variables[0].name, "--a");
+    }
+
+    #[test]
+    fn root_is_named_alone_above_every_element() {
+        let cases = [
+            (":root, menu { }", 6, "`:root` is named alone"),
+            (":root:hover { }", 6, "`:root` is named alone"),
+            (":root > menu { }", 7, "`:root` is named alone"),
+            (":root { menu { } }", 9, "holds no rules"),
+            ("menu :root { }", 6, "`:root` is named alone"),
+            ("menu { :root { } }", 8, "`:root` is named alone"),
+            ("*:root { }", 2, "at the top of a stylesheet"),
+        ];
+        for (source, column, expected) in cases {
+            let (line, at, message) = fault(source);
+            assert!(message.contains(expected), "{source:?}: {message}");
+            assert_eq!((line, at), (1, column), "{source:?}");
+        }
     }
 
     #[test]

@@ -310,8 +310,9 @@ fn theme(built_in: &str) -> String {
          CSS, and then the later one. A selector that reaches no element is a mistake. What \
          no rule gives a colour or a font, `color`, `font-family`, `font-size`, `font-weight` \
          and `font-style`, takes them from the element it is in, in the states that element \
-         is in, as in CSS. It is read again as soon as it is saved, and kept as it was before \
-         if it has a mistake.",
+         is in, as in CSS, and at the top from `:root`, which is given only these, and \
+         declares the variables. It is read again as soon as it is saved, and kept as it was \
+         before if it has a mistake.",
     );
     page.section("Elements");
     page.paragraph(

@@ -574,6 +574,8 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
     let rules = [(false, &built_in.starting[..]), (true, &own.starting[..])];
     let arriving = understand(rules, &variables, true)?;
     let (resting, arriving) = (ranked(&resting), ranked(&arriving));
+    let roots = [(false, &built_in.root[..]), (true, &own.root[..])];
+    let root = rooted(roots, &variables)?;
 
     let every = States::COMBINATIONS;
     let held = Part::HELD.len() * HOLDER_COMBINATIONS;
@@ -582,10 +584,6 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
     // inherited from it, as opacity is not.
     let mut inks = Vec::with_capacity(looks.capacity());
     let mut starting = Vec::with_capacity(Part::ALL.len());
-    let root = Look {
-        style: Style::NONE,
-        font: Font::default(),
-    };
     let look = |part: Part, (states, holder), (looks, inks): (&[Look], &[Color])| {
         // What it is in, in those of its states that are that one's, has
         // been worked out already (`Part::parent`), or it is in the root.
@@ -638,6 +636,48 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
         starting,
         monospace,
     })
+}
+
+/// The look of `:root`, which every element at the root inherits from
+/// (ADR 110): what each stylesheet gives it, the user's last, of which only
+/// what is inherited may be given, as it is drawn as nothing.
+fn rooted(sheets: [(bool, &[Declaration]); 2], variables: &Variables) -> Result<Look, Problem> {
+    let mut root = Look {
+        style: Style::NONE,
+        font: Font::default(),
+    };
+    let mut opacity = u8::MAX;
+    for (by_user, given) in sheets {
+        for declaration in given {
+            let settings = settings(declaration, by_user, variables)?;
+            if !settings.iter().all(inherited) {
+                let message = format!(
+                    "`:root` is given only what is inherited, `color`, `font-family`, \
+                     `font-size`, `font-weight` and `font-style`, and declares variables; \
+                     `{}` is given to an element",
+                    declaration.name
+                );
+                return Err((by_user.then_some(declaration.at), message));
+            }
+            for setting in &settings {
+                root.set(setting, &mut opacity);
+            }
+        }
+    }
+    Ok(root)
+}
+
+/// Whether what a setting gives is inherited by what is in a part, as CSS
+/// has `color` and the font inherited (ADR 110).
+const fn inherited(setting: &Setting) -> bool {
+    matches!(
+        setting,
+        Setting::Color(_)
+            | Setting::FontFamily(_)
+            | Setting::FontSize(_)
+            | Setting::FontWeight(_)
+            | Setting::FontItalic(_)
+    )
 }
 
 /// Understands the rules of each stylesheet, the user's or not, those of
@@ -1560,6 +1600,49 @@ mod tests {
         // A state of an element further out comes with what is in it.
         let urgent = (Part::NotificationTitle, Part::Notification);
         assert_eq!(passed(urgent.0, urgent.1, (URGENT, States::NONE)), URGENT);
+    }
+
+    #[test]
+    fn what_root_is_given_is_inherited_by_everything_that_has_none_of_its_own() {
+        let theme = Theme::parse(
+            ":root { --ink: #f00; color: var(--ink); font-weight: 700 }\n\
+             :root { font-style: italic }",
+        )
+        .unwrap();
+        // The desktop, at the root, has no colour of its own; a menu has.
+        assert_eq!(theme.style(Part::Desktop, States::NONE).color, RED);
+        assert_ne!(theme.style(Part::Menu, States::NONE).color, RED);
+        // Down to what is in what is in it.
+        let keys = theme.font(Part::MenuKeys, States::NONE);
+        assert_eq!((keys.weight, keys.italic), (700, true));
+        assert_eq!(
+            theme.font(Part::NotificationTitle, States::NONE).weight,
+            600
+        );
+        // The user's root is laid over the built-in one, a later rule over
+        // an earlier.
+        let later = Theme::parse(":root { color: #00f } :root { color: #f00 }").unwrap();
+        assert_eq!(later.style(Part::Sealed, States::NONE).color, RED);
+        assert_eq!(
+            Theme::default().style(Part::Sealed, States::NONE).color,
+            CLEAR,
+            "the built-in root is given no colour yet"
+        );
+    }
+
+    #[test]
+    fn root_is_given_only_what_is_inherited() {
+        let said = problem(":root {\n  --a: 4px;\n  padding: var(--a);\n}");
+        assert!(said.starts_with("3:3: "), "{said}");
+        assert!(
+            said.contains("`:root` is given only what is inherited"),
+            "{said}"
+        );
+        assert!(said.contains("`padding` is given to an element"), "{said}");
+        // What is wrong with a value is said where it is, as anywhere.
+        let said = problem(":root { color: nothing }");
+        assert!(said.starts_with("1:16: "), "{said}");
+        assert!(problem(":root { colour: red }").contains("is not a property"));
     }
 
     #[test]
