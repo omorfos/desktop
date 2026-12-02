@@ -92,7 +92,8 @@ types the end of one into a terminal where nothing ill is meant.
 nothing until every key is up and half a second has gone by with none
 pressed, or until the pointer is pressed; what is typed meanwhile goes
 nowhere, no binding and no program seeing it.** An answer is the last
-thing done to the prompt being Enter, Escape or a press of the pointer;
+thing done to the prompt being Enter, Escape or a press of the pointer,
+no more than a second before it goes (amended 2 December 2026, below);
 the compositor sees only the prompt go, and takes it as answered by that.
 A withdrawal that comes just after Enter leaks nothing, the whole secret
 having gone with it. A prompt put up meanwhile has the keyboard, and ends
@@ -101,3 +102,20 @@ answered by what was meant for something else (Chromium, Firefox); no
 desktop was found to hold the keyboard back in this case, GNOME's polkit
 agent and KDE's handing it back as the prompt goes.
 
+
+**Amended, 2 December 2026: an answer counts for a second.** Taken
+as it was, an answer counted however long before the prompt went: a
+prompt asking again after a wrong password stays up, the last thing done
+to it Enter, and a withdrawal while the user had yet to type the next
+handed the keyboard back at once (#180). A press of the pointer on the
+prompt, to put the caret in its field, was the same. And Enter at a lock
+screen over a prompt counted as the prompt's answer. Now the compositor
+keeps when the answer was given, at the turn it took after it, by its
+own clock, and a prompt that goes more than a second after it goes
+unanswered; Enter and Escape behind a lock are the lock screen's and
+answer nothing under it. A second is longer than a password takes to be
+checked as a rule, and short enough that the next is not yet typed; a
+right password whose check is slower than that, as one asked of a
+server may be, costs half a second of held keys once the prompt goes,
+or a press of the pointer: the maintainer chose that over handing the
+keyboard back.

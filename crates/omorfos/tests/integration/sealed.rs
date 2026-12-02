@@ -448,3 +448,117 @@ fn a_prompt_put_up_while_the_keyboard_is_held_back_has_it_and_answered_gives_it_
         "answered, it is given back"
     );
 }
+
+/// Presses and lets go of the pointer's first button.
+fn click(session: &mut Session) {
+    for pressed in [true, false] {
+        session.compositor_mut().input(
+            Input::Button {
+                button: 0x110,
+                pressed,
+            },
+            0,
+        );
+    }
+}
+
+/// A prompt into which a secret is typed and Enter pressed, the compositor
+/// taking its turn after it as it does after any key, which is then taken
+/// down `after` that: whether the window under it was told of a key typed
+/// at once, or of having the keyboard again.
+fn answered_and_gone(after: Duration) -> (bool, bool) {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.step();
+    session.advance(after);
+    answered(&mut session, asking);
+    tap(&mut session, key::A);
+    keyed(&mut session, &mut app)
+}
+
+#[test]
+fn an_enter_long_before_a_prompt_is_withdrawn_does_not_hand_the_keyboard_back() {
+    // The password was wrong, and the prompt asks again; the user has not
+    // typed the next one when what asked gives up.
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.step();
+    session.advance(Duration::from_secs(2));
+    answered(&mut session, asking);
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "the next password was typed into the window"
+    );
+    // Held back as after any withdrawal.
+    session.advance(Duration::from_millis(500));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+}
+
+#[test]
+fn a_click_long_before_a_prompt_is_withdrawn_does_not_hand_the_keyboard_back() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 60.0, y: 60.0 }, 0);
+    click(&mut session);
+    session.step();
+    session.advance(Duration::from_secs(2));
+    answered(&mut session, asking);
+    tap(&mut session, key::A);
+    assert_eq!(keyed(&mut session, &mut app), (false, false));
+}
+
+#[test]
+fn an_answer_hands_the_keyboard_back_for_a_second_and_no_longer() {
+    assert!(
+        answered_and_gone(Duration::from_secs(1)).1,
+        "a second after Enter, the prompt going is its answer"
+    );
+    assert_eq!(
+        answered_and_gone(Duration::from_millis(1001)),
+        (false, false),
+        "and after that it is withdrawn"
+    );
+}
+
+#[test]
+fn an_answer_after_a_pause_counts_from_when_it_was_typed() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    tap(&mut session, key::A);
+    session.step();
+    // The user stops to think, and nothing happens meanwhile: the
+    // compositor takes no turn until Enter.
+    session.now += Duration::from_secs(2);
+    tap(&mut session, key::RETURN);
+    session.step();
+    answered(&mut session, asking);
+    assert!(keyed(&mut session, &mut app).1, "the window has it");
+}
+
+#[test]
+fn enter_at_the_lock_screen_does_not_answer_a_prompt_under_it() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    tap(&mut session, key::A);
+    // The session locks over the prompt, and is unlocked with a password
+    // and Enter, which were the lock screen's.
+    let (mut locker, lock, _surface) = crate::lock::lock(&mut session);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.step();
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    session.step();
+    // The prompt was not answered, and goes.
+    answered(&mut session, asking);
+    tap(&mut session, key::A);
+    assert_eq!(keyed(&mut session, &mut app), (false, false));
+}

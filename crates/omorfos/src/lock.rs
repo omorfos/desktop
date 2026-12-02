@@ -435,8 +435,9 @@ impl Compositor {
         let serial = SERIAL_COUNTER.next_serial();
         keyboard.input(self, code, state, serial, time, |compositor, _, key| {
             // Enter and Escape answer a prompt; any other key is more of
-            // what is being typed into it.
-            if pressed {
+            // what is being typed into it. Behind a lock, they are the
+            // lock screen's.
+            if pressed && !compositor.is_locked() {
                 let sym = key.modified_sym();
                 let answer = matches!(sym, Keysym::Return | Keysym::KP_Enter | Keysym::Escape);
                 compositor.withholding.typed(answer);

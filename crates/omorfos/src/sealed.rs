@@ -47,6 +47,25 @@ pub(crate) struct Seal {
 /// answered by what was meant for something else.
 pub(crate) const HELD_BACK: Duration = Duration::from_millis(500);
 
+/// How long an answer to a prompt that asks for a secret counts for: a
+/// prompt that goes longer than this after it was last answered goes
+/// unanswered. A prompt asked again after a wrong password stays up, and
+/// what asked may give up while the next is being typed (ADR 48).
+pub(crate) const ANSWER_LASTS: Duration = Duration::from_secs(1);
+
+/// The last thing done to a prompt that asks for a secret.
+#[derive(Debug, Default, Clone, Copy)]
+enum Answer {
+    /// Nothing, or more of what is typed into it.
+    #[default]
+    None,
+    /// Enter or Escape, or a press of the pointer, the compositor not yet
+    /// having taken its turn after it: given at that turn.
+    Just,
+    /// An answer, at this time by the compositor's clock.
+    At(Duration),
+}
+
 /// What becomes of the keyboard as a prompt that asks for a secret goes
 /// (#180, finding 26). A prompt goes when the user answers it, and also
 /// when what asked gives up, as polkit does when the program that asked
@@ -60,25 +79,32 @@ pub(crate) const HELD_BACK: Duration = Duration::from_millis(500);
 pub(crate) struct Withholding {
     /// Whether a prompt was up as the keyboard was last given out.
     up: bool,
-    /// Whether the last thing done to it was an answer: Enter or Escape,
-    /// or a press of the pointer.
-    answered: bool,
+    /// Whether the last thing done to it was an answer, Enter or Escape
+    /// or a press of the pointer, and when.
+    answered: Answer,
     /// While the keyboard is held back: when a key last went down or up,
     /// or the prompt went, by the compositor's clock.
     since: Option<Duration>,
 }
 
 impl Withholding {
-    /// Takes in that a prompt is `up` or not, at `now`: one that has gone
-    /// unanswered holds the keyboard back.
+    /// Takes in that a prompt is `up` or not, at `now`, the compositor's
+    /// turn: one that has gone unanswered holds the keyboard back. An
+    /// answer given since the last turn was given now, the clock being
+    /// that of the last turn until this one, which may have been long
+    /// before; and it counts for [`ANSWER_LASTS`] only.
     pub(crate) fn seen(&mut self, up: bool, now: Duration) {
-        if self.up && !up && !self.answered {
+        if let Answer::Just = self.answered {
+            self.answered = Answer::At(now);
+        }
+        let answered = matches!(self.answered, Answer::At(at) if now <= at + ANSWER_LASTS);
+        if self.up && !up && !answered {
             self.since = Some(now);
         }
         // A prompt put up anew has the keyboard, and what became of the
         // last no longer counts.
         if up && !self.up {
-            self.answered = false;
+            self.answered = Answer::None;
             self.since = None;
         }
         self.up = up;
@@ -86,7 +112,7 @@ impl Withholding {
 
     /// Takes in a key pressed in the prompt, `answer` if it answers it.
     pub(crate) const fn typed(&mut self, answer: bool) {
-        self.answered = answer;
+        self.answered = if answer { Answer::Just } else { Answer::None };
     }
 
     /// Whether the keyboard is held back from everything.

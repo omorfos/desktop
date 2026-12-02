@@ -31,7 +31,14 @@ box goes, and the keyboard reaches nothing until every key is up and half
 a second has gone by with none pressed, or until you click where you
 mean to type: the rest of the password, and Enter, go nowhere rather than
 into the window under it. Answered by you, with Enter, Escape or a click,
-the box gives the keyboard back at once. The dim is the theme's `sealed` part, blurred as
+the box gives the keyboard back at once, if it goes within a second of
+it; a box that stays up longer, as one asking again after a wrong
+password does, has not been answered by then, and if it goes later the
+keyboard is held back as above. So a password that takes longer than a
+second to be checked costs half a second of held keys once the box has
+gone, and a click where you mean to type gives them back at once. Enter
+on the lock screen answers the lock screen only, though a box is under
+it. The dim is the theme's `sealed` part, blurred as
 far as its `backdrop-filter` says, and the box
 is drawn as `dialog.password`, its field as `dialog.password > input`, and what
 is chosen in it as `dialog.password > input::selection`; until your theme says
