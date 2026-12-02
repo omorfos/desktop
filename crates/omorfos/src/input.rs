@@ -2,7 +2,7 @@
 
 use omorfos_config::{Action, Modifiers};
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
-use omorfos_core::{Button, Edges, Home, MenuKey, MenuOutcome, Part, Pattern, WindowId, resize};
+use omorfos_core::{Button, Edges, Home, MenuKey, MenuOutcome, Part, WindowId, resize};
 use smithay::backend::input::{Axis, ButtonState, KeyState};
 use smithay::desktop::{LayerSurface, WindowSurfaceType, layer_map_for_output};
 use smithay::input::keyboard::{FilterResult, KeyboardTarget, Keycode, Keysym, ModifiersState};
@@ -147,27 +147,24 @@ pub enum Gesture {
 pub(crate) struct Taken {
     /// Keys whose press was consumed, so their release is consumed too.
     pub(crate) suppressed: Vec<Keycode>,
-    /// Keys pressed with Super that went to the program as something else,
-    /// as what, whose release goes the same way (ADR 78).
-    pub(crate) as_ctrl: Vec<(Keycode, Handed)>,
+    /// Arrows pressed with Super that went to the program as Home or End,
+    /// as which, whose release goes the same way (ADR 125).
+    pub(crate) arrows: Vec<(Keycode, Handed)>,
     /// A key the keyboard has taken that is to go to the program as
     /// something else, and whether it was pressed or let go of.
     pub(crate) handing: Option<(Handed, bool)>,
 }
 
-/// What a key pressed with Super, which nothing binds, goes to the program
-/// as (ADR 78): itself with Ctrl in Super's place, or, for an arrow, Home
-/// or End, as a Mac's Cmd with the arrows goes to the ends of the line and
-/// of the text (#155).
+/// What an arrow pressed with Super, which nothing binds, goes to the
+/// program as: Home or End, with Ctrl for the ends of the text, as a Mac's
+/// Cmd with the arrows goes to the ends of the line and of the text (#155,
+/// ADR 125). The one way a chord with Super reaches a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Handed {
     /// The key sent.
     code: Keycode,
     /// Whether Ctrl is said to be held with it.
     ctrl: bool,
-    /// Whether it is an arrow made Home or End, which a terminal is sent as
-    /// it is, Shift being for choosing.
-    arrow: bool,
 }
 
 impl Handed {
@@ -176,24 +173,16 @@ impl Handed {
     const HOME: Keycode = Keycode::new(110);
     const END: Keycode = Keycode::new(115);
 
-    /// What `code`, which is `keysym`, goes to the program as.
-    fn of(code: Keycode, keysym: Keysym) -> Self {
-        let arrow = |code, ctrl| Self {
-            code,
-            ctrl,
-            arrow: true,
+    /// What `keysym` goes to the program as, if it is an arrow.
+    const fn of(keysym: Keysym) -> Option<Self> {
+        let (code, ctrl) = match keysym {
+            Keysym::Left => (Self::HOME, false),
+            Keysym::Right => (Self::END, false),
+            Keysym::Up => (Self::HOME, true),
+            Keysym::Down => (Self::END, true),
+            _ => return None,
         };
-        match keysym {
-            Keysym::Left => arrow(Self::HOME, false),
-            Keysym::Right => arrow(Self::END, false),
-            Keysym::Up => arrow(Self::HOME, true),
-            Keysym::Down => arrow(Self::END, true),
-            _ => Self {
-                code,
-                ctrl: true,
-                arrow: false,
-            },
-        }
+        Some(Self { code, ctrl })
     }
 }
 
@@ -577,27 +566,16 @@ impl Compositor {
         }
     }
 
-    /// Whether a chord with Super that nothing binds reaches the program
-    /// with the keyboard as Ctrl (ADR 78): unless the configuration says
-    /// not, or the bindings are the ordinary way's, where it is the
-    /// program's as it is, or the program is one of the shell's with fields
-    /// of its own, which read Super as a Mac's read Command (ADR 101).
-    fn super_as_ctrl(&self) -> bool {
-        self.config().super_as_ctrl() && !self.shell_focused()
-    }
-
     /// Whether `code`, pressed with `held`, is one of the launcher's modes,
     /// Super with a digit, while it has the keyboard (ADR 109), rather than
     /// a workspace's: by the key's place on the number row, as the
     /// launcher reads it. Super alone, so that a chord with Shift or Ctrl
     /// beside it, as the pictures of the screen are, is still its
-    /// binding's; and in the Mac's way, as in the ordinary way the modes
-    /// are on Ctrl, which no binding takes.
+    /// binding's.
     fn launchers_mode_key(&self, held: &ModifiersState, code: Keycode) -> bool {
         let row = (10..=19).contains(&code.raw());
         let alone = bridge::modifiers(held) == Modifiers::SUPER;
-        let ordinary = self.config().keys.ordinary();
-        alone && row && !ordinary && self.overlay_focused()
+        alone && row && self.overlay_focused()
     }
 
     /// The surface that has the keyboard, if one does that is not an X11
@@ -664,17 +642,6 @@ impl Compositor {
         let surface = surface.filter(|surface| !window(surface));
         let roles = Self::roles(surface.and_then(|surface| surface.client()).as_ref());
         roles.has(Roles::OVERLAY)
-    }
-
-    /// Whether what has the keyboard is one of the shell's programs with
-    /// fields: the launcher, the boxes that ask for a secret and the lock
-    /// screen, by the roles the compositor started them with.
-    fn shell_focused(&self) -> bool {
-        let surface = self.focused_surface();
-        let roles = Self::roles(surface.and_then(|surface| surface.client()).as_ref());
-        [Roles::OVERLAY, Roles::ASK, Roles::LOCK]
-            .into_iter()
-            .any(|role| roles.has(role))
     }
 
     /// Takes Escape, if it is the desktop's: closing an open menu, or with
@@ -828,12 +795,11 @@ impl Compositor {
             if compositor.launchers_mode_key(held, code) {
                 return FilterResult::Forward;
             }
-            // Super is the desktop's: a chord with it that nothing binds
-            // is the program's as Ctrl (ADR 78), unless it is not to be.
-            let as_ctrl = held.logo && compositor.super_as_ctrl();
             let action = match compositor.bindings.press(chord) {
-                KeyOutcome::Unbound if !about && as_ctrl => {
-                    return compositor.take_to_hand_on(code, keysym);
+                // Super is the desktop's alone (ADR 125): a chord with it
+                // that nothing binds reaches no program, but for an arrow.
+                KeyOutcome::Unbound if !about && held.logo => {
+                    return compositor.unbound_with_super(code, keysym);
                 }
                 KeyOutcome::Unbound if !about => return FilterResult::Forward,
                 KeyOutcome::Unbound | KeyOutcome::Pending | KeyOutcome::Cancelled => None,
@@ -845,7 +811,7 @@ impl Compositor {
             FilterResult::Intercept(action)
         });
         if let Some((handed, pressed)) = self.taken.handing.take() {
-            self.hand_on_as_ctrl(handed, pressed, serial, time);
+            self.hand_on(handed, pressed, serial, time);
         }
         if let Some(action) = action.flatten() {
             self.perform(&action);
@@ -854,7 +820,7 @@ impl Compositor {
     }
 
     /// What becomes of `code`, pressed with `held` as `keysym`, if what
-    /// has the keyboard was given every key (ADR 78): `Super+Escape` takes
+    /// has the keyboard was given every key (ADR 125): `Super+Escape` takes
     /// them back from it, until it asks again, and anything else is its
     /// own. Nothing, if it was given none.
     fn every_key(
@@ -878,29 +844,34 @@ impl Compositor {
         Some(FilterResult::Forward)
     }
 
-    /// Takes `code`, pressed with Super as `keysym`, to go to the program as
-    /// something else once the keyboard has done with it, and its release
-    /// after it.
-    fn take_to_hand_on(&mut self, code: Keycode, keysym: Keysym) -> FilterResult<Option<Action>> {
-        let handed = Handed::of(code, keysym);
-        self.taken.as_ctrl.push((code, handed));
-        self.taken.handing = Some((handed, true));
+    /// Takes `code`, pressed with Super as `keysym` and bound to nothing:
+    /// an arrow, to go to the program as Home or End once the keyboard has
+    /// done with it, and its release after it; anything else, and its
+    /// release, to go nowhere.
+    fn unbound_with_super(
+        &mut self,
+        code: Keycode,
+        keysym: Keysym,
+    ) -> FilterResult<Option<Action>> {
+        match Handed::of(keysym) {
+            Some(handed) => {
+                self.taken.arrows.push((code, handed));
+                self.taken.handing = Some((handed, true));
+            }
+            None => self.taken.suppressed.push(code),
+        }
         FilterResult::Intercept(None)
     }
 
     /// What becomes of `code` let go of with `held`: the switcher it was
-    /// held open by chooses, a key that went to the program as Ctrl is let
-    /// go of so, and the release of a key whose press was swallowed is
-    /// swallowed too.
+    /// held open by chooses, an arrow that went to the program as Home or
+    /// End is let go of so, and the release of a key whose press was
+    /// swallowed is swallowed too.
     fn let_go(&mut self, code: Keycode, held: &ModifiersState) -> FilterResult<Option<Action>> {
         self.switcher_let_go(held);
-        let handed = self
-            .taken
-            .as_ctrl
-            .iter()
-            .position(|(held, _)| *held == code);
+        let handed = self.taken.arrows.iter().position(|(held, _)| *held == code);
         if let Some(index) = handed {
-            let (_, handed) = self.taken.as_ctrl.remove(index);
+            let (_, handed) = self.taken.arrows.remove(index);
             self.taken.handing = Some((handed, false));
             return FilterResult::Intercept(None);
         }
@@ -915,13 +886,12 @@ impl Compositor {
         }
     }
 
-    /// Hands the program with the keyboard a key pressed or let go of with
-    /// Super held, as `handed` says: as though Ctrl were held in Super's
-    /// place, and Shift with it in a terminal, where Ctrl alone is the
-    /// shell's (ADR 78); or an arrow as Home or End. The program is told
-    /// the modifiers so for that key alone, and told them as they are once
-    /// it is let go of.
-    fn hand_on_as_ctrl(&mut self, handed: Handed, pressed: bool, serial: Serial, time: u32) {
+    /// Hands the program with the keyboard an arrow pressed or let go of
+    /// with Super held as Home or End, as `handed` says, Super not held and
+    /// Ctrl held for the ends of the text; Shift, held to choose, as it is.
+    /// The program is told the modifiers so for that key alone, and told
+    /// them as they are once it is let go of.
+    fn hand_on(&mut self, handed: Handed, pressed: bool, serial: Serial, time: u32) {
         let code = handed.code;
         let keyboard = self.keyboard.clone();
         let focus = keyboard.current_focus();
@@ -930,7 +900,6 @@ impl Compositor {
             let mut told = held;
             told.logo = false;
             told.ctrl |= handed.ctrl;
-            told.shift |= !handed.arrow && self.terminal_focused();
             // What is sent of them is made from the keymap: they are set
             // so, read back, and set as they were before anything else.
             keyboard.set_modifier_state(told);
@@ -951,20 +920,6 @@ impl Compositor {
             let seat = self.seat.clone();
             focus.modifiers(&seat, self, modifiers, serial);
         }
-    }
-
-    /// Whether the window with focus is a terminal, as `keyboard.terminals`
-    /// says.
-    fn terminal_focused(&self) -> bool {
-        let window = self
-            .desktop
-            .focused()
-            .and_then(|id| self.desktop.window(id));
-        let app_id = window.map_or("", |window| window.app_id.as_str());
-        let terminals = &self.config().general.keyboard.terminals;
-        terminals
-            .iter()
-            .any(|terminal| Pattern::new(terminal.as_str()).matches(app_id))
     }
 
     fn motion(&mut self, x: f64, y: f64, time: u32) {
@@ -1946,7 +1901,7 @@ impl Compositor {
 
 /// A program may have every key, those the desktop keeps among them, while
 /// its window has the keyboard, as a virtual machine or a remote desktop
-/// asks to (ADR 78). It is given them at once, and the user told so, and
+/// asks to (ADR 125). It is given them at once, and the user told so, and
 /// how to have them back.
 impl KeyboardShortcutsInhibitHandler for Compositor {
     fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {

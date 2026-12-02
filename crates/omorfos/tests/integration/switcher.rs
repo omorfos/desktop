@@ -14,9 +14,8 @@ const LEFT_BUTTON: u32 = 0x110;
 /// The switcher in rows, which most of these are about.
 const FLAT: (&str, &str) = ("config.yaml", "switcher: { style: flat }\n");
 
-/// The switcher of windows on Alt+Tab, as the ordinary way has it, which
-/// these are about: the Mac's way has programs on Super+Tab, and Alt is the
-/// programs' (ADR 101).
+/// The switcher of windows on Alt+Tab, which these are about, where the
+/// built-in bindings have the switcher of programs (ADR 125).
 pub(crate) const ALT_TAB: (&str, &str) = (
     "keys.yaml",
     "bindings:\n  - { keys: Alt+Tab, action: switch_windows }\n  \
@@ -156,9 +155,15 @@ fn while_alt_is_held_tab_walks_every_window_and_the_order_stands_still() {
 }
 
 #[test]
-fn super_tab_is_the_switcher_too_and_letting_go_of_super_chooses() {
-    let (mut session, _client) = three();
-    press(&mut session, key::SUPER, true);
+fn alt_tab_is_the_switcher_of_programs_and_letting_go_of_alt_chooses() {
+    // The built-in bindings: programs on Alt+Tab (ADR 125).
+    let mut session = Session::with_config(&[FLAT]);
+    let mut client = session.connect();
+    for (name, colour) in [("one", RED), ("two", BLUE), ("three", GREEN)] {
+        session.open(&mut client, name, (200, 100), colour);
+    }
+    session.step();
+    press(&mut session, key::ALT, true);
     tap(&mut session, key::TAB);
     tap(&mut session, key::TAB);
     session.step();
@@ -166,12 +171,19 @@ fn super_tab_is_the_switcher_too_and_letting_go_of_super_chooses() {
     assert_eq!(
         shown(&session).map(|(_, picked)| picked).as_deref(),
         Some("one"),
-        "open while Super is held"
+        "open while Alt is held"
     );
-    press(&mut session, key::SUPER, false);
+    press(&mut session, key::ALT, false);
     session.step();
     assert_eq!(focused(&session).as_deref(), Some("one"));
     assert_eq!(shown(&session), None);
+    // Super+Tab is no longer bound.
+    press(&mut session, key::SUPER, true);
+    tap(&mut session, key::TAB);
+    press(&mut session, key::SUPER, false);
+    session.step();
+    assert_eq!(focused(&session).as_deref(), Some("one"));
+    drop(client);
 }
 
 #[test]
@@ -1614,16 +1626,16 @@ fn a_program_of_two(files: &[(&str, &str)]) -> (Session, Client) {
     (session, client)
 }
 
-/// Holds Super and taps Tab, for the switcher of programs, shown.
-fn super_tab(session: &mut Session) {
-    press(session, key::SUPER, true);
+/// Holds Alt and taps Tab, for the switcher of programs, shown.
+fn programs_tab(session: &mut Session) {
+    press(session, key::ALT, true);
     tap(session, key::TAB);
     session.step();
     session.advance(SHOWN_AFTER);
 }
 
 #[test]
-fn with_the_programs_switcher_open_super_grave_goes_through_the_program_s_windows_in_it() {
+fn with_the_programs_switcher_open_alt_grave_goes_through_the_program_s_windows_in_it() {
     let (mut session, _client) = a_program_of_two(&[]);
     let red = session
         .compositor()
@@ -1634,10 +1646,10 @@ fn with_the_programs_switcher_open_super_grave_goes_through_the_program_s_window
         .window
         .id;
     let front = session.compositor().desktop().focused();
-    super_tab(&mut session);
+    programs_tab(&mut session);
     let layout = session.compositor().switcher_layout().unwrap();
     assert_eq!(layout.program.len(), 2, "the program's windows, below");
-    // Super+`: the other window of the program picked, in the switcher,
+    // Alt+`: the other window of the program picked, in the switcher,
     // and nothing on the desktop behind it.
     tap(&mut session, GRAVE);
     session.step();
@@ -1700,8 +1712,8 @@ fn with_the_programs_switcher_open_super_grave_goes_through_the_program_s_window
     assert!(!ringed(&mut session), "gone");
     tap(&mut session, GRAVE);
     session.step();
-    // Let go of Super: the one gone to.
-    press(&mut session, key::SUPER, false);
+    // Let go of Alt: the one gone to.
+    press(&mut session, key::ALT, false);
     session.step();
     assert_eq!(session.compositor().desktop().focused(), Some(red));
 }
@@ -1709,7 +1721,7 @@ fn with_the_programs_switcher_open_super_grave_goes_through_the_program_s_window
 #[test]
 fn in_rows_the_program_s_other_windows_are_stacked_behind_it() {
     let (mut session, _client) = a_program_of_two(&[FLAT]);
-    super_tab(&mut session);
+    programs_tab(&mut session);
     let layout = session.compositor().switcher_layout().unwrap();
     let front = layout.items.iter().find(|item| item.picked).unwrap().place;
     let behind = layout.program[0].place;
@@ -1718,7 +1730,7 @@ fn in_rows_the_program_s_other_windows_are_stacked_behind_it() {
     let picture = session.draw();
     let peeks = (behind.origin.y..front.origin.y).any(|y| (picture.at(x, y) >> 16) & 0xff > 0x80);
     assert!(peeks);
-    // Super+`: the red one in front, and the green behind it.
+    // Alt+`: the red one in front, and the green behind it.
     tap(&mut session, GRAVE);
     session.step();
     let layout = session.compositor().switcher_layout().unwrap();
@@ -1761,7 +1773,7 @@ fn a_window_of_the_program_in_a_frame_of_ours_is_pictured_in_it_behind() {
     session.open_decorated(&mut client, "files", (400, 250), GREEN);
     session.open(&mut client, "other", (400, 250), BLUE);
     session.step();
-    super_tab(&mut session);
+    programs_tab(&mut session);
     let layout = session.compositor().switcher_layout().unwrap();
     let front = layout.items.iter().find(|item| item.picked).unwrap().place;
     let behind = layout.program[0].place;
@@ -1771,13 +1783,13 @@ fn a_window_of_the_program_in_a_frame_of_ours_is_pictured_in_it_behind() {
     let picture = session.draw();
     let red = (behind.origin.y..front.origin.y).filter(|y| (picture.at(x, *y) >> 16) & 0xff > 0x80);
     assert_eq!(red.count(), 0);
-    press(&mut session, key::SUPER, false);
+    press(&mut session, key::ALT, false);
 }
 
 #[test]
 fn the_program_s_row_comes_up_as_it_is_picked_and_goes_down_as_another_is() {
     let (mut session, _client) = a_program_of_two(&[]);
-    super_tab(&mut session);
+    programs_tab(&mut session);
     session.advance(std::time::Duration::from_millis(300));
     let layout = session.compositor().switcher_layout().unwrap();
     let peeking = layout.program[0].place;
@@ -1801,11 +1813,11 @@ fn the_program_s_row_comes_up_as_it_is_picked_and_goes_down_as_another_is() {
     session.advance(std::time::Duration::from_millis(300));
     let up = session.compositor().switcher_layout().unwrap().program[0].place;
     assert_eq!(up, peeking);
-    press(&mut session, key::SUPER, false);
+    press(&mut session, key::ALT, false);
 }
 
 #[test]
-fn super_grave_goes_back_to_the_program_s_window_used_before_and_held_shows_them() {
+fn alt_grave_goes_back_to_the_program_s_window_used_before_and_held_shows_them() {
     let mut session = Session::with_config(&[]);
     let mut client = session.connect();
     for (name, colour) in [("other", BLUE), ("files", RED), ("files", GREEN)] {
@@ -1822,9 +1834,9 @@ fn super_grave_goes_back_to_the_program_s_window_used_before_and_held_shows_them
     let focused = |session: &Session| session.compositor().desktop().focused();
     assert_eq!(focused(&session), Some(green));
     let quick = |session: &mut Session| {
-        press(session, key::SUPER, true);
+        press(session, key::ALT, true);
         tap(session, GRAVE);
-        press(session, key::SUPER, false);
+        press(session, key::ALT, false);
         session.step();
     };
     // A quick press: the program's window used before, and back again.
@@ -1835,7 +1847,7 @@ fn super_grave_goes_back_to_the_program_s_window_used_before_and_held_shows_them
     assert_eq!(focused(&session), Some(green));
 
     // Held: the switcher, of the program's windows alone, gone through.
-    press(&mut session, key::SUPER, true);
+    press(&mut session, key::ALT, true);
     tap(&mut session, GRAVE);
     session.step();
     session.advance(SHOWN_AFTER);
@@ -1865,7 +1877,7 @@ fn super_grave_goes_back_to_the_program_s_window_used_before_and_held_shows_them
         Some(green)
     );
     tap(&mut session, GRAVE);
-    press(&mut session, key::SUPER, false);
+    press(&mut session, key::ALT, false);
     session.step();
     assert_eq!(focused(&session), Some(red));
 }
@@ -1880,9 +1892,9 @@ fn each_window_s_ring_in_the_row_is_as_large_as_its_own_picture() {
     session.open(&mut client, "files", (200, 250), GREEN);
     session.open(&mut client, "other", (400, 250), BLUE);
     session.step();
-    super_tab(&mut session);
+    programs_tab(&mut session);
     session.advance(std::time::Duration::from_millis(300));
-    // Super+`, the wide one gone to, the row risen; and again, the narrow
+    // Alt+`, the wide one gone to, the row risen; and again, the narrow
     // one gone to, the wide one's ring fading, just set out, round its own
     // picture, which fills its place.
     tap(&mut session, GRAVE);
@@ -1900,7 +1912,7 @@ fn each_window_s_ring_in_the_row_is_as_large_as_its_own_picture() {
     let pixel = session.draw().at(x, y);
     let near = |shift: u32| ((pixel >> shift) & 0xff).abs_diff((line >> shift) & 0xff) < 0x20;
     assert!(near(0) && near(8) && near(16), "{pixel:#x} for {line:#x}");
-    press(&mut session, key::SUPER, false);
+    press(&mut session, key::ALT, false);
 }
 
 #[test]
@@ -1914,7 +1926,7 @@ fn the_window_gone_to_within_a_program_is_kept_while_another_is_picked_and_back(
         .unwrap()
         .window
         .id;
-    super_tab(&mut session);
+    programs_tab(&mut session);
     // The red one gone to, another program picked, and back: the red one.
     tap(&mut session, GRAVE);
     tap(&mut session, key::TAB);
@@ -1924,7 +1936,7 @@ fn the_window_gone_to_within_a_program_is_kept_while_another_is_picked_and_back(
     session.step();
     let layout = session.compositor().switcher_layout().unwrap();
     assert_eq!(layout.items[0].window, red, "in front again");
-    press(&mut session, key::SUPER, false);
+    press(&mut session, key::ALT, false);
     session.step();
     assert_eq!(session.compositor().desktop().focused(), Some(red));
 }
@@ -1939,7 +1951,7 @@ fn a_window_gone_to_within_a_program_alone_comes_forward_and_shows_on_its_card()
         .map(|listed| listed.window.id)
         .collect();
     let (red, green, blue) = (windows[0], windows[1], windows[2]);
-    super_tab(&mut session);
+    programs_tab(&mut session);
     // The red one gone to, another program picked: the program's card in
     // the queue shows the red one.
     tap(&mut session, GRAVE);
@@ -1953,7 +1965,7 @@ fn a_window_gone_to_within_a_program_alone_comes_forward_and_shows_on_its_card()
     press(&mut session, key::SHIFT, true);
     tap(&mut session, key::TAB);
     press(&mut session, key::SHIFT, false);
-    press(&mut session, key::SUPER, false);
+    press(&mut session, key::ALT, false);
     session.step();
     let stack: Vec<_> = session
         .compositor()

@@ -614,9 +614,9 @@ const SUPER_CODE: u32 = 125;
 const C_CODE: u32 = 46;
 
 /// What `app`'s window is sent of Super, then Shift if `shifted`, then C,
-/// each let go again in turn, under `config`.
-fn chord_with_super(app: &str, shifted: bool, config: &[(&str, &str)]) -> Vec<(u32, bool, u32)> {
-    let mut session = Session::with_config(config);
+/// each let go again in turn.
+fn chord_with_super(app: &str, shifted: bool) -> Vec<(u32, bool, u32)> {
+    let mut session = Session::new();
     let mut client = session.connect_plain();
     session.open(&mut client, app, (200, 100), RED);
     session.roundtrip(&mut client);
@@ -644,17 +644,13 @@ fn chord_with_super(app: &str, shifted: bool, config: &[(&str, &str)]) -> Vec<(u
 }
 
 #[test]
-fn a_chord_with_super_that_nothing_binds_reaches_the_program_as_ctrl() {
-    let chords = chord_with_super("app", false, &[]);
-    // Pressed and let go of with Ctrl in place of Super: it is told Super
-    // is held again only after.
-    assert_eq!(chords, [(C_CODE, true, CTRL), (C_CODE, false, CTRL)]);
-    let shifted = chord_with_super("app", true, &[]);
-    assert_eq!(
-        shifted[0],
-        (C_CODE, true, CTRL | SHIFT),
-        "Super+Shift is Ctrl+Shift"
-    );
+fn a_chord_with_super_that_nothing_binds_reaches_no_program_in_any_way() {
+    // ADR 125: Super is the desktop's alone, in a terminal as anywhere.
+    for app in ["app", "com.mitchellh.ghostty"] {
+        for shifted in [false, true] {
+            assert_eq!(chord_with_super(app, shifted), [], "{app} {shifted}");
+        }
+    }
 }
 
 /// The numbers of Home and End, as programs are sent them.
@@ -715,7 +711,8 @@ fn super_with_the_arrows_reaches_the_program_as_home_and_end_as_a_macs_cmd_does(
             "{arrow:?}"
         );
     }
-    // With Shift, choosing as it goes, in a terminal too.
+    // With Shift, choosing as it goes, in a terminal too, as the same keys
+    // do in every program.
     for app in ["app", "com.mitchellh.ghostty"] {
         let chords = arrow_with_super(app, key::RIGHT, true, false, &[]);
         assert_eq!(chords[0], (END_CODE, true, SHIFT), "{app}");
@@ -735,38 +732,6 @@ fn super_with_the_arrows_reaches_the_program_as_home_and_end_as_a_macs_cmd_does(
         arrow_with_super("app", key::LEFT, false, false, &config),
         []
     );
-    // In the ordinary way they are the desktop's, or the program's as they
-    // are.
-    let ordinary = [("keys.yaml", "defaults: ordinary\n")];
-    assert_eq!(
-        arrow_with_super("app", key::LEFT, false, false, &ordinary),
-        []
-    );
-    let chords = arrow_with_super("app", key::DOWN, false, false, &ordinary);
-    assert_eq!(chords[0].0, 108, "Down itself");
-}
-
-#[test]
-fn in_a_terminal_a_chord_with_super_is_ctrl_and_shift_so_ctrl_c_still_interrupts() {
-    let chords = chord_with_super("com.mitchellh.ghostty", false, &[]);
-    assert_eq!(chords[0], (C_CODE, true, CTRL | SHIFT));
-    // Which programs are terminals is for the configuration to say.
-    let config = [("config.yaml", "keyboard: { terminals: ['my-*'] }\n")];
-    assert_eq!(
-        chord_with_super("my-term", false, &config)[0],
-        (C_CODE, true, CTRL | SHIFT)
-    );
-    assert_eq!(
-        chord_with_super("foot", false, &config)[0],
-        (C_CODE, true, CTRL)
-    );
-}
-
-#[test]
-fn with_super_as_ctrl_off_a_chord_with_super_reaches_the_program_as_it_is() {
-    let config = [("config.yaml", "keyboard: { super_as_ctrl: false }\n")];
-    let chords = chord_with_super("app", false, &config);
-    assert_eq!(chords, [(C_CODE, true, LOGO), (C_CODE, false, LOGO)]);
 }
 
 #[test]
@@ -775,6 +740,9 @@ fn a_chord_with_super_reaches_nothing_when_no_program_has_the_keyboard() {
     press(&mut session, key::SUPER);
     press(&mut session, key::C);
     release(&mut session, key::C);
+    // Nor does an arrow, which goes to a program as Home.
+    press(&mut session, key::LEFT);
+    release(&mut session, key::LEFT);
     release(&mut session, key::SUPER);
     // Nothing to tell, and nothing held over for whatever comes next.
     let mut client = session.connect();
@@ -783,8 +751,19 @@ fn a_chord_with_super_reaches_nothing_when_no_program_has_the_keyboard() {
     client.state.chords.clear();
     press(&mut session, key::C);
     release(&mut session, key::C);
+    press(&mut session, key::LEFT);
+    release(&mut session, key::LEFT);
     session.roundtrip(&mut client);
-    assert_eq!(client.state.chords, [(C_CODE, true, 0), (C_CODE, false, 0)]);
+    let left = 105;
+    assert_eq!(
+        client.state.chords,
+        [
+            (C_CODE, true, 0),
+            (C_CODE, false, 0),
+            (left, true, 0),
+            (left, false, 0)
+        ]
+    );
 }
 
 const ESCAPE_CODE: u32 = 1;
@@ -859,7 +838,8 @@ fn a_program_given_every_key_has_the_desktops_keys_too_while_it_has_focus() {
     assert!(!events.contains(&Event::Close), "not asked to close");
     assert!(client.state.chords.contains(&(Q_CODE, true, LOGO)));
 
-    // Another window that has not asked has the desktop's keys as ever.
+    // Another window that has not asked has the desktop's keys as ever,
+    // and a chord with Super that nothing binds reaches it not at all.
     let mut other = session.connect_plain();
     session.open(&mut other, "app", (200, 100), BLUE);
     session.roundtrip(&mut other);
@@ -869,7 +849,8 @@ fn a_program_given_every_key_has_the_desktops_keys_too_while_it_has_focus() {
     release(&mut session, key::C);
     release(&mut session, key::SUPER);
     session.roundtrip(&mut other);
-    assert!(other.state.chords.contains(&(C_CODE, true, CTRL)));
+    assert!(other.state.chords.iter().all(|chord| chord.0 != C_CODE));
+    assert!(other.state.chords.contains(&(SUPER_CODE, true, 0)));
 }
 
 #[test]
@@ -900,15 +881,6 @@ fn super_escape_takes_every_key_back_from_the_program_that_has_them() {
     super_tap(&mut session, key::Q);
     session.roundtrip(&mut client);
     assert!(client.take_events().contains(&Event::Close));
-}
-
-#[test]
-fn in_the_ordinary_way_a_chord_with_super_reaches_the_program_as_it_is() {
-    // ADR 101: there, a chord with Super that nothing binds is the
-    // program's as typed, whatever `super_as_ctrl` says.
-    let config = [("keys.yaml", "defaults: ordinary\n")];
-    let chords = chord_with_super("app", false, &config);
-    assert_eq!(chords, [(C_CODE, true, LOGO), (C_CODE, false, LOGO)]);
 }
 
 #[test]

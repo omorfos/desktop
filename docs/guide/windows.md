@@ -23,21 +23,21 @@ rather, such as Visual Studio Code, are left alone; a rule with
 
 ## Switching windows
 
-`Super+Tab` opens the switcher in the middle of the screen the pointer is
+`Alt+Tab` opens the switcher in the middle of the screen the pointer is
 on, as Cmd+Tab does on a Mac: every program once, on every workspace and
 minimized or not, by a picture of its window used last, in the order
 they were last used; the program chosen comes forward with all its
 windows on that workspace, in the order they stood, the one chosen in
-front. `switch_windows`, which `Alt+Tab` has in the
-ordinary way, shows every window instead. A window smaller than its
+front. `switch_windows`, which no key has until you bind one, shows
+every window instead. A window smaller than its
 place is shown as large as it is, not made larger. It opens at the
-program used before the one you are in, so one `Super+Tab` goes back to
-it and another comes back again. `Super+grave`, the key above Tab, does
+program used before the one you are in, so one `Alt+Tab` goes back to
+it and another comes back again. `Alt+grave`, the key above Tab, does
 the same with the windows of the program you are in: a quick press goes
 back to the one you used before, and held, the switcher shows only that
-program's windows, in the order they were last used, for `Super+grave` to
-go through. It is shown once Super has
-been held for 200 ms, so that a quick `Super+Tab` goes back without the switcher
+program's windows, in the order they were last used, for `Alt+grave` to
+go through. It is shown once Alt has
+been held for 200 ms, so that a quick `Alt+Tab` goes back without the switcher
 showing for a moment; opened by something other than keys, it is shown
 at once. Shown, it fades in over 120 ms, with the dim and blur behind
 it, and goes at once. A click before it is shown closes it, choosing
@@ -61,26 +61,25 @@ diagonal, all of them side by side in a row under its title, in the order
 they were last used, mostly below the bottom of the screen so that a
 little of each is seen, coming up as the program is picked and going down
 again as another is; in rows, its others stacked behind its picture, each
-smaller and a little higher. With the switcher open, `Super+grave` goes
+smaller and a little higher. With the switcher open, `Alt+grave` goes
 through them there, not on the desktop behind it: the one it is at comes
 to the front, and in the row it has a ring round it, the ring round the
 one before fading as it comes, and the others fainter, the row rising
 into view, and the queue with it to make room, as it first does. A row
 longer than the screen slides along to keep the ring in sight, those
-towards its ends fainter still. Letting go of Super goes to the one it is
+towards its ends fainter still. Letting go of Alt goes to the one it is
 at, alone, the program's others staying where they stood, and
-`Super+Shift+grave` goes back. Picking another program and coming back
+`Alt+Shift+grave` goes back. Picking another program and coming back
 finds the program at the window you went to, and its place in the queue
 shows it meanwhile.
-The switcher of every window takes `Super+grave` and does nothing.
+The switcher of every window takes `Alt+grave` and does nothing.
 
 While Super, or Alt, is held, Tab goes on to the next window and
 `Shift+Tab` back, as do the arrows; letting go of it goes to the window
 picked, bringing
 it back if it was minimized and showing its workspace. Enter does the
 same, Escape closes the switcher where you were, and a click on a window
-goes to it. `Super+Shift+Tab`, or `Alt+Shift+Tab`, opens it at the
-window used longest ago.
+goes to it. `Alt+Shift+Tab` opens it at the window used longest ago.
 
 The order stands still while the switcher is open: a window passed over
 on the way has not been used. Each window's icon is beside its title:
@@ -117,8 +116,8 @@ pointer is over, as clicking it would; the windows of the program in
 front, which fingers swiped down show, close the same way, swiped up. With `appearance.reduce_motion` the
 fingers carry nothing, and it opens or not as they lift. The Mission
 Control key of a Mac's keyboard (`XF86LaunchA`, F3 on a MacBook) opens
-it and closes it, and so does `Super+Ctrl+Up`, as Ctrl+Up on a Mac
-(`Super+Up` in the ordinary way). To have it on another key, bind the
+it and closes it, and so does `Super+Ctrl+Up`, as Ctrl+Up on a Mac. To
+have it on another key, bind the
 `overview` action in `keys.yaml`:
 
 ```yaml
@@ -131,8 +130,7 @@ bindings:
 the windows of the program in front alone, the `show_program_windows`
 action; with no window in front it does nothing. The other programs'
 windows fade where they stand as it opens, and back as it closes. Either key closes the
-overview again, whichever windows it shows. The ordinary way has no key
-for it until you bind one.
+overview again, whichever windows it shows.
 
 Opened, each window glides from where it is to its place, and the screen
 behind dims and blurs; closed, each glides back. With
@@ -142,7 +140,7 @@ fades in where it goes. The window under the pointer, or reached with the
 arrows, is picked: a border round it and its title under it. Enter or a
 click goes to it, once the overview has closed; Escape, or a click where
 nothing is, closes it where you were. Any other key is a binding as
-ever, so `Super+Tab` opens the switcher in its stead. The window picked
+ever, so `Alt+Tab` opens the switcher in its stead. The window picked
 has a close button on its top left corner, where a titlebar's buttons
 stand, or its top right with `appearance.buttons: right`: on glass, as a menu is, a ring and a small cross in the colour the
 titlebar's close button has with the pointer on it. Clicked, it asks the program to close that

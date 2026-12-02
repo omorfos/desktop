@@ -1,11 +1,12 @@
 # Sleep, restart and shut down
 
 Whatever puts the machine to sleep, the lid, the sleep key or a command,
-omorfos locks the screen first with the `locker` you named, and the
+omorfos locks the screen first with the `locker`, `omorfos-lock` unless
+you named another, and the
 machine sleeps only once nothing of the session is on any screen, so
 that it never wakes unlocked. logind waits a few seconds for that, five
 unless it is set otherwise; a locker that has not locked by then is let
-be, and you are told when the machine wakes. With no `locker` named the
+be, and you are told when the machine wakes. With `locker: null` the
 machine sleeps at once. `loginctl lock-session` locks the same way;
 `loginctl unlock-session` does nothing, since only your password opens a
 locked screen.

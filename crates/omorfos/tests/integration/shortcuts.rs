@@ -126,20 +126,6 @@ fn only_what_is_bound_is_shown_and_it_follows_the_bindings_while_shown() {
     assert!(many > few * 2, "{few} rows of ink, then {many}");
 }
 
-#[test]
-fn in_the_ordinary_way_copying_with_super_is_not_said() {
-    // In the ordinary way Super with C reaches the program as it is (ADR
-    // 78), as it does with Super as Ctrl turned off: the card is the same.
-    let ordinary = ("keys.yaml", "defaults: ordinary\n");
-    let mut session = session(&[ordinary]);
-    keys(&mut session);
-    let said = inked(&seen(&mut session));
-    let off = ("config.yaml", "keyboard: { super_as_ctrl: false }\n");
-    let mut without = self::session(&[ordinary, off]);
-    keys(&mut without);
-    assert_eq!(said, inked(&seen(&mut without)));
-}
-
 /// How many pixels of `rows` are `colour`.
 fn counted(rows: &[Vec<u32>], colour: u32) -> usize {
     rows.iter()
@@ -148,9 +134,8 @@ fn counted(rows: &[Vec<u32>], colour: u32) -> usize {
         .count()
 }
 
-/// Keys named in words, and Super kept from being Ctrl, so that nothing is
-/// said of copying.
-const WORDS: &str = "keyboard: { super_as_ctrl: false }\nappearance: { key_names: words }\n";
+/// Keys named in words.
+const WORDS: &str = "appearance: { key_names: words }\n";
 
 #[test]
 fn each_key_is_drawn_as_a_key_in_a_box_the_theme_gives_its_own_look() {
@@ -171,28 +156,28 @@ fn each_key_is_drawn_as_a_key_in_a_box_the_theme_gives_its_own_look() {
     let seen = self::seen(&mut themed);
     assert!(counted(&seen, RED) > 1000, "the boxes");
     assert!(counted(&seen, GREEN) > 100, "and what is on them");
-    // With one key bound that is all signs, Super and Up, and nothing said
-    // of copying, what is on the keys is signs alone.
+    // With one key bound that is all signs, Super and Up, beside copying,
+    // Ctrl and four letters, which every program has (ADR 125).
     let signed_config = [
         ("theme.css", theme.as_str()),
         (
             "keys.yaml",
             "defaults: false\nbindings:\n  - { keys: Super+Up, action: maximize }\n",
         ),
-        ("config.yaml", "keyboard: { super_as_ctrl: false }\n"),
     ];
     let mut signed = Session::with_config(&signed_config);
     keys(&mut signed);
     let seen = self::seen(&mut signed);
-    assert!(counted(&seen, RED) > 100, "two boxes");
+    assert!(counted(&seen, RED) > 100, "the boxes");
     assert!(counted(&seen, GREEN) > 20, "each with its sign");
-    // Where words are asked for, the same keys are named, "Super" and "Up",
-    // each in a box wider than its sign's (#272).
+    // Where words are asked for, the same keys are named, "Super", "Up"
+    // and "Ctrl", each in a box wider than its sign's (#272).
     let named = [signed_config[0], signed_config[1], ("config.yaml", WORDS)];
     let mut named = Session::with_config(&named);
     keys(&mut named);
     let boxes = (counted(&seen, RED), counted(&self::seen(&mut named), RED));
-    assert!(boxes.1 > boxes.0 * 5 / 4, "{boxes:?}");
+    // Copying's letters, the same either way, are among them.
+    assert!(boxes.1 > boxes.0 * 9 / 8, "{boxes:?}");
     // And so does the card shown as the configuration asks for words.
     signed.write_config("config.yaml", WORDS);
     signed.compositor_mut().reload_config();

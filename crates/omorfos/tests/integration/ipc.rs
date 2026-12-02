@@ -198,7 +198,8 @@ fn locking_with_nothing_set_to_lock_with_is_refused_and_with_a_locker_starts_it(
     let lock = Request::Perform {
         action: json!("lock"),
     };
-    let mut session = Session::new();
+    // None, as `null` says, where omorfos-lock would be.
+    let mut session = Session::with_config(&[("config.yaml", "locker: null\n")]);
     let mut peer = Client::connect(&session.listen()).unwrap();
     let Reply::Error { message } = session.ask(&mut peer, &lock) else {
         unreachable!("expected an error")

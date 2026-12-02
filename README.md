@@ -33,7 +33,7 @@ agree one.
   accent colour. `reduce_transparency` makes it all solid.
 - **Arranging windows**: drag one to an edge for a half or a quarter of
   the screen, or pick a layout from its titlebar; an overview of every
-  window, and a switcher on `Super+Tab`.
+  window, and a switcher on `Alt+Tab`.
 - **Workspaces made as you need them**, per screen, and gone when they
   are empty. A fullscreen window gets one to itself; rest the pointer
   against the top of the screen to get its titlebar back.
@@ -113,9 +113,9 @@ A few keys to begin with:
 |---|---|
 | `Super+Return` | A terminal (`foot`) |
 | `Super+Space` | The launcher |
-| `Super+Escape` | The menu |
-| `Super+Tab` | The window before, or hold Super to choose one |
-| `Super+q` | Close the window |
+| `Alt+Tab` | The program before, or hold Alt to choose one |
+| `Super+w` | Close the window |
+| `Super+q` | Quit the program |
 | `Super+m` | Maximize the window, and back |
 | `Super+h` | Hide the window |
 | `Super+Ctrl+f` | Fullscreen, and back |

@@ -226,16 +226,8 @@ impl JsonSchema for crate::keys::Defaults {
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({
-            "oneOf": [
-                {
-                    "description": "Whether the built-in bindings are kept: a Mac's, with Super for Command, if true; none if false.",
-                    "type": "boolean",
-                },
-                {
-                    "description": "`ordinary`: the ordinary way's, with Ctrl and Alt as Windows, GNOME and KDE have them.",
-                    "enum": ["ordinary"],
-                },
-            ],
+            "description": "Whether the built-in bindings are kept: all of them if true, none if false.",
+            "type": "boolean",
         })
     }
 }

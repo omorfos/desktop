@@ -193,9 +193,9 @@ pub(crate) struct About {
     /// goes, where it has one: on the heading of what it copies, scrolled
     /// with it (ADR 123).
     copy: Option<Area>,
-    /// The bindings it lists the keys that matter as, how copying was
-    /// typed, and how keys were named, where it lists them (ADR 120).
-    keys: Option<(omorfos_config::Keys, Option<&'static str>, KeyNames)>,
+    /// The bindings it lists the keys that matter as, and how keys were
+    /// named, where it lists them (ADR 120).
+    keys: Option<(omorfos_config::Keys, KeyNames)>,
     pixels: Painted,
     /// The button that closes it, always shown, in its top corner on the
     /// side a titlebar's buttons stand (ADR 123): where on the screen a
@@ -277,11 +277,7 @@ impl About {
                     list,
                     cards::Head::Titled(&heading),
                     None,
-                    Some((
-                        config.keys.clone(),
-                        config.copying(),
-                        config.general.appearance.key_names,
-                    )),
+                    Some((config.keys.clone(), config.general.appearance.key_names)),
                 )
             }
         };
@@ -598,17 +594,12 @@ impl Compositor {
         if let Some(about) = closed {
             self.about_goes(about);
         }
-        // As the keyboard has it: with Ctrl in the ordinary way, where Super
-        // with C is the program's as it is (ADR 78).
-        let copy_keys = config.copying();
         let keys = self.cards.about.keys;
         // The keys that matter are worked out from the bindings as they
         // are now, and painted again as soon as they change (ADR 120).
         let shows = |about: &About| match &about.keys {
-            Some((bound, was, named)) => {
-                keys && *bound == config.keys
-                    && *was == copy_keys
-                    && *named == config.general.appearance.key_names
+            Some((bound, named)) => {
+                keys && *bound == config.keys && *named == config.general.appearance.key_names
             }
             None => !keys,
         };

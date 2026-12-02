@@ -2095,13 +2095,14 @@ impl Compositor {
     }
 
     /// Starts the program the configuration names to lock the session,
-    /// which is let lock by having been started for it. With none named
-    /// there is nothing to lock with, which the user is told.
+    /// `omorfos-lock` unless it names another, which is let lock by having
+    /// been started for it. With `null` named there is nothing to lock
+    /// with, which the user is told.
     pub(crate) fn start_locker(&mut self) {
         // Locked by hand, the session is not kept awake any longer.
         self.presence.awake = None;
         let config = Arc::clone(self.store.current());
-        if let Some(locker) = &config.general.locker {
+        if let Some(locker) = config.general.locker.command() {
             // Kept by the relay as programs are, where there is one, so that
             // a lock outlives the compositor (ADR 61).
             let program: &OsStr = locker.program().as_ref();

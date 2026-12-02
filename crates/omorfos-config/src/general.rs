@@ -79,9 +79,10 @@ pub struct General {
     /// What the `restart` and `shut_down` actions do before they act.
     pub power: Power,
     /// The program that locks the session, and its arguments, such as
-    /// `[swaylock, -f]`. The `lock` action starts it, and it alone is let
-    /// lock. Without one there is nothing to lock with.
-    pub locker: Option<Command>,
+    /// `[swaylock, -f]`: `omorfos-lock` unless another is named. The `lock`
+    /// action starts it, and it alone is let lock. `null` names none, and
+    /// there is then nothing to lock with.
+    pub locker: Locker,
     /// How `omorfos-lock` may be unlocked, besides the password, and what
     /// else it offers.
     pub lock: Lock,
@@ -775,7 +776,7 @@ pub enum Placement {
     Pointer,
 }
 
-/// Keyboard layout, key repeat, and what Super does for programs.
+/// Keyboard layout and key repeat.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
@@ -790,16 +791,27 @@ pub struct Keyboard {
     pub repeat_delay: u16,
     /// Repeats per second once repeating starts. `0` disables key repeat.
     pub repeat_rate: u16,
-    /// Whether a chord with Super that nothing is bound to reaches the
-    /// program as the same chord with Ctrl, as Super+C copies and Super+V
-    /// pastes, as Cmd does on macOS. Turn it off for such a chord to reach
-    /// the program as it is.
-    pub super_as_ctrl: bool,
-    /// The programs that are terminals, by their application identifier,
-    /// where `*` stands for any run of characters. A chord with Super
-    /// reaches one as Ctrl+Shift, which terminals copy and paste with, so
-    /// that Ctrl+C still interrupts.
-    pub terminals: Vec<String>,
+}
+
+/// The program that locks the session, if there is one: `omorfos-lock`
+/// unless another is named, and none where `null` is (ADR 125).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(transparent)]
+pub struct Locker(Option<Command>);
+
+impl Locker {
+    /// The program, and its arguments; none, where none is to lock with.
+    #[must_use]
+    pub const fn command(&self) -> Option<&Command> {
+        self.0.as_ref()
+    }
+}
+
+impl Default for Locker {
+    fn default() -> Self {
+        Self(Command::new("omorfos-lock", Vec::<String>::new()))
+    }
 }
 
 impl Default for Keyboard {
@@ -810,23 +822,6 @@ impl Default for Keyboard {
             options: String::new(),
             repeat_delay: 400,
             repeat_rate: 30,
-            super_as_ctrl: true,
-            terminals: [
-                "foot",
-                "footclient",
-                "com.mitchellh.ghostty",
-                "kitty",
-                "Alacritty",
-                "org.wezfurlong.wezterm",
-                "org.gnome.Terminal",
-                "org.gnome.Ptyxis",
-                "org.gnome.Console",
-                "org.kde.konsole",
-                "com.gexperts.Tilix",
-                "XTerm",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
         }
     }
 }
@@ -1747,9 +1742,16 @@ autostart:
     }
 
     #[test]
-    fn a_program_can_be_named_to_lock_the_session_with() {
-        assert_eq!(General::default().locker, None);
-        let locker = parse("locker: [swaylock, -f]").unwrap().locker.unwrap();
+    fn the_session_is_locked_with_omorfos_lock_unless_another_or_none_is_named() {
+        let locker = General::default().locker.command().cloned().unwrap();
+        assert_eq!(
+            (locker.program(), locker.arguments()),
+            ("omorfos-lock", [].as_slice())
+        );
+        assert_eq!(parse("locker: null").unwrap().locker.command(), None);
+        assert_eq!(parse("{}").unwrap().locker, General::default().locker);
+        let locker = parse("locker: [swaylock, -f]").unwrap().locker;
+        let locker = locker.command().cloned().unwrap();
         assert_eq!(
             (locker.program(), locker.arguments()),
             ("swaylock", ["-f".to_owned()].as_slice())
@@ -2250,7 +2252,7 @@ autostart:
 workspaces: [web, code]
 focus: { model: sloppy, raise_on_focus: false }
 placement: pointer
-keyboard: { layout: 'gb,pl', variant: dvorak, options: 'caps:escape', repeat_delay: 250, repeat_rate: 0, super_as_ctrl: false, terminals: ['st-*'] }
+keyboard: { layout: 'gb,pl', variant: dvorak, options: 'caps:escape', repeat_delay: 250, repeat_rate: 0 }
 touchpad: { tap_to_click: false, natural_scroll: true, speed: -0.5, acceleration: flat }
 ";
         let general = parse(yaml).unwrap();
@@ -2271,8 +2273,6 @@ touchpad: { tap_to_click: false, natural_scroll: true, speed: -0.5, acceleration
                 options: "caps:escape".to_owned(),
                 repeat_delay: 250,
                 repeat_rate: 0,
-                super_as_ctrl: false,
-                terminals: vec!["st-*".to_owned()],
             }
         );
         assert_eq!(
@@ -2284,6 +2284,14 @@ touchpad: { tap_to_click: false, natural_scroll: true, speed: -0.5, acceleration
                 acceleration: Acceleration::Flat,
             }
         );
+    }
+
+    #[test]
+    fn super_as_ctrl_and_terminals_are_gone_with_super_handed_on() {
+        for written in ["super_as_ctrl: true", "terminals: [st]"] {
+            let error = parse(&format!("keyboard: {{ {written} }}")).unwrap_err();
+            assert!(error.contains("unknown field"), "{written}: {error}");
+        }
     }
 
     #[test]

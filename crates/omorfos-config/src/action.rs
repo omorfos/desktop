@@ -239,7 +239,8 @@ pub enum Action {
     /// "About" is shown on, in its place. Asked again while they are shown,
     /// they go.
     ShowKeys,
-    /// Lock the session, with the program `locker` in config.yaml names.
+    /// Lock the session, with `omorfos-lock` unless `locker` in config.yaml
+    /// names another program.
     Lock,
     /// Put the machine to sleep, as `omorfos-session sleep` does.
     Sleep,

@@ -124,8 +124,7 @@ impl Launcher {
                 connection,
                 queue,
                 shell: Shell::new(config.theme.clone(), commands, picker, icons)
-                    .blinking(blinks(config))
-                    .reading_as(config.keys.ordinary()),
+                    .blinking(blinks(config)),
                 typed: None,
                 forget: config.general.launcher.forget.get(),
             }
@@ -744,15 +743,6 @@ struct Face {
 }
 
 impl Shell {
-    /// The same, its field reading copying, pasting and the rest from Ctrl
-    /// if the keys are the `ordinary` way's, or else from Super (ADR 101),
-    /// and the row of modes showing that key for each.
-    fn reading_as(mut self, ordinary: bool) -> Self {
-        self.typing.read_as(ordinary);
-        self.picker.hold_for_modes(ordinary);
-        self
-    }
-
     fn new(theme: Theme, commands: Ipc, mut picker: Picker, icons: Icons) -> Self {
         let words = Words::of(&LAUNCHER);
         picker.speak(&words);

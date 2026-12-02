@@ -244,7 +244,7 @@ pub enum Part {
     LockSelection,
     /// The time on the lock screen, written large in its colour and font.
     LockClock,
-    /// The switcher on `Super+Tab`: the box the windows are shown in, in the
+    /// The switcher on `Alt+Tab`: the box the windows are shown in, in the
     /// middle of the screen, or under them where they stand on a diagonal,
     /// with the title of the one picked.
     Switcher,

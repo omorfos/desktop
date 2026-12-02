@@ -12,8 +12,6 @@ keyboard:
   options: ""             # e.g. "caps:escape"
   repeat_delay: 400       # milliseconds
   repeat_rate: 30         # per second; 0 disables repeat
-  super_as_ctrl: true     # Super+C reaches programs as Ctrl+C
-  terminals: [foot, footclient, com.mitchellh.ghostty, kitty, Alacritty, org.wezfurlong.wezterm, org.gnome.Terminal, org.gnome.Ptyxis, org.gnome.Console, org.kde.konsole, com.gexperts.Tilix, XTerm]
 touchpad:
   tap_to_click: true
   natural_scroll: true    # content follows the fingers

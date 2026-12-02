@@ -1126,7 +1126,7 @@ fn backspace_held_takes_out_one_character_after_another_as_keys_repeat() {
 }
 
 #[test]
-fn super_and_a_chooses_all_that_is_typed_to_take_out_and_ctrl_and_a_does_not() {
+fn ctrl_and_a_chooses_all_that_is_typed_to_take_out_and_super_and_a_does_not() {
     let mut session = Session::new();
     let asker = start(&mut session);
     let cookie = asker.directory.path().join("asked");
@@ -1143,18 +1143,18 @@ fn super_and_a_chooses_all_that_is_typed_to_take_out_and_ctrl_and_a_does_not() {
         tap(session, key::A);
         key_down(session, held, false);
     };
-    // Chosen with Super, as a Mac's Cmd, and taken out at once by
-    // Backspace. Ctrl and A, left for the line (ADR 101), chooses nothing:
-    // what is typed after it goes after what is there, and not over it.
+    // Chosen with Ctrl, as in every program (ADR 125), and taken out at
+    // once by Backspace. Super and A, the desktop's, chooses nothing: what
+    // is typed after it goes after what is there, and not over it.
     for code in [key::Q, key::Q] {
         tap(&mut session, code);
     }
-    chosen(&mut session, key::SUPER);
+    chosen(&mut session, key::CONTROL);
     tap(&mut session, key::BACKSPACE);
     for code in [key::A, key::T] {
         tap(&mut session, code);
     }
-    chosen(&mut session, key::CONTROL);
+    chosen(&mut session, key::SUPER);
     for code in [key::X, key::RETURN] {
         tap(&mut session, code);
     }
@@ -1168,7 +1168,7 @@ fn super_and_a_chooses_all_that_is_typed_to_take_out_and_ctrl_and_a_does_not() {
 }
 
 #[test]
-fn super_and_a_chooses_all_that_is_typed_for_what_is_typed_next_to_take_its_place() {
+fn ctrl_and_a_chooses_all_that_is_typed_for_what_is_typed_next_to_take_its_place() {
     let mut session = Session::new();
     let asker = start(&mut session);
     let cookie = asker.directory.path().join("asked");
@@ -1185,11 +1185,11 @@ fn super_and_a_chooses_all_that_is_typed_for_what_is_typed_next_to_take_its_plac
         tap(session, key::A);
         key_down(session, held, false);
     };
-    // Chosen with Super, as a Mac's Cmd, and typed over.
+    // Chosen with Ctrl, and typed over.
     for code in [key::Q, key::Q] {
         tap(&mut session, code);
     }
-    chosen(&mut session, key::SUPER);
+    chosen(&mut session, key::CONTROL);
     for code in [key::A, key::T, key::X, key::RETURN] {
         tap(&mut session, code);
     }

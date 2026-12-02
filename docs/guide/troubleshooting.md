@@ -19,8 +19,9 @@ said to be, not passed over.
 What each key does before you write any is in the table of
 [the built-in bindings](keys.yaml.md#built-in-bindings); `omorfosctl
 action` lists every action there is. A chord with Super that nothing is
-bound to reaches the program with the keyboard as Ctrl, so it does what
-that program does with Ctrl (see [Super](keys.yaml.md#super)). A program
+bound to does nothing, and reaches no program, and a chord with Ctrl or
+Alt reaches the program as typed (see [Super, Ctrl and
+Alt](keys.yaml.md#super-ctrl-and-alt)). A program
 that asked for every key, as a virtual machine may, has the desktop's too
 while its window has the keyboard: `Super+Escape` takes them back.
 

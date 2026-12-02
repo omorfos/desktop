@@ -179,8 +179,9 @@ fn a_program_the_configuration_starts_with_a_role_is_handed_its_connection() {
 
 #[test]
 fn the_lock_action_starts_the_program_named_to_lock_with() {
-    // With none named, the user is told how to name one, and only once.
-    let mut session = Session::new();
+    // With none, as `null` says where omorfos-lock would be, the user is
+    // told how to have one, and only once.
+    let mut session = Session::with_config(&[("config.yaml", "locker: null\n")]);
     let lock = omorfos_config::Action::Lock;
     session.compositor_mut().perform(&lock);
     session.compositor_mut().perform(&lock);

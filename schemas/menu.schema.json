@@ -310,7 +310,7 @@
         },
         {
           "const": "lock",
-          "description": "Lock the session, with the program `locker` in config.yaml names.",
+          "description": "Lock the session, with `omorfos-lock` unless `locker` in config.yaml\nnames another program.",
           "type": "string"
         },
         {

@@ -406,11 +406,10 @@ fn what_is_typed_is_edited_as_in_any_text_field() {
     press(&mut session, L);
     settle(&mut session, &mut launcher);
     assert_eq!(matched(&mut session, &mut launcher), None);
-    // Super and Backspace, as Ctrl and Backspace, take out the word before
-    // the cursor, which Right leaves at the end; all is listed, and typed
-    // again.
+    // Ctrl and Backspace take out the word before the cursor, which Right
+    // leaves at the end; all is listed, and typed again.
     press(&mut session, key::RIGHT);
-    chord(&mut session, &[key::SUPER], key::BACKSPACE);
+    chord(&mut session, &[key::CONTROL], key::BACKSPACE);
     settle(&mut session, &mut launcher);
     assert_eq!(
         matched(&mut session, &mut launcher),
@@ -424,10 +423,10 @@ fn what_is_typed_is_edited_as_in_any_text_field() {
     settle(&mut session, &mut launcher);
     assert_eq!(matched(&mut session, &mut launcher), Some(1), "Files");
     // Undone, and done again.
-    chord(&mut session, &[key::SUPER], Z);
+    chord(&mut session, &[key::CONTROL], Z);
     settle(&mut session, &mut launcher);
     assert_eq!(matched(&mut session, &mut launcher), None, "fl");
-    chord(&mut session, &[key::SUPER, key::SHIFT], Z);
+    chord(&mut session, &[key::CONTROL, key::SHIFT], Z);
     settle(&mut session, &mut launcher);
     assert_eq!(matched(&mut session, &mut launcher), Some(1), "fil");
     // The first character taken out from in front: "il", in Files still.
@@ -436,13 +435,13 @@ fn what_is_typed_is_edited_as_in_any_text_field() {
     settle(&mut session, &mut launcher);
     assert_eq!(matched(&mut session, &mut launcher), Some(1));
     // All of it chosen and copied, the launcher staying; then cut.
-    chord(&mut session, &[key::SUPER], key::A);
-    chord(&mut session, &[key::SUPER], key::C);
+    chord(&mut session, &[key::CONTROL], key::A);
+    chord(&mut session, &[key::CONTROL], key::C);
     assert!(!settle(&mut session, &mut launcher), "still open");
-    chord(&mut session, &[key::SUPER], key::X);
+    chord(&mut session, &[key::CONTROL], key::X);
     assert!(!settle(&mut session, &mut launcher), "still open");
     // A word chosen back from the end, with Shift and Ctrl, and typed over.
-    chord(&mut session, &[key::SUPER], Z);
+    chord(&mut session, &[key::CONTROL], Z);
     press(&mut session, key::END);
     chord(&mut session, &[key::CONTROL, key::SHIFT], key::LEFT);
     press(&mut session, L);
@@ -452,63 +451,62 @@ fn what_is_typed_is_edited_as_in_any_text_field() {
 }
 
 #[test]
-fn super_a_or_in_the_ordinary_way_ctrl_a_chooses_all_that_is_typed_for_the_next_key_to_take_its_place()
- {
-    // Super, as a Mac's Cmd, or Ctrl where the keys are the ordinary way's
-    // (ADR 101).
-    let ordinary: &[(&str, &str)] = &[("keys.yaml", "defaults: ordinary\n")];
-    for (chooser, files) in [(key::SUPER, &[][..]), (key::CONTROL, ordinary)] {
-        let mut session = Session::with_config(files);
-        let mut launcher = launcher(&mut session);
-        settle(&mut session, &mut launcher);
-        press(&mut session, F);
-        press(&mut session, I);
-        hold(&mut session, chooser, true);
-        press(&mut session, key::A);
-        hold(&mut session, chooser, false);
-        // "l" in place of "fi": Lens first, as its name begins with it.
-        press(&mut session, L);
-        press(&mut session, key::RETURN);
-        assert!(settle(&mut session, &mut launcher));
-        session.eventually(|session| mark(session, "lens") == "x");
-        assert_eq!(mark(&session, "files"), "");
-    }
-}
-
-#[test]
-fn super_with_backspace_takes_out_to_the_start_and_with_the_arrows_goes_to_the_ends() {
-    // As a Mac's Cmd (#155): what is typed is taken out, and "f" goes in
-    // before "i", to make "fi", as Files begins.
+fn ctrl_a_chooses_all_that_is_typed_for_the_next_key_to_take_its_place_and_super_a_nothing() {
+    // Ctrl, as every program reads it (ADR 125); Super with A reaches the
+    // field not at all.
     let mut session = Session::new();
     let mut launcher = launcher(&mut session);
     settle(&mut session, &mut launcher);
-    press(&mut session, L);
-    command(&mut session, key::BACKSPACE);
-    press(&mut session, I);
-    command(&mut session, key::LEFT);
-    command(&mut session, key::RIGHT);
-    command(&mut session, key::UP);
     press(&mut session, F);
-    command(&mut session, key::DOWN);
+    press(&mut session, I);
+    chord(&mut session, &[key::SUPER], key::A);
+    press(&mut session, L);
+    // "fil": Files.
+    assert_eq!(matched(&mut session, &mut launcher), Some(1));
+    ctrl(&mut session, key::A);
+    // "l" in place of "fil": Lens first, as its name begins with it.
+    press(&mut session, L);
+    press(&mut session, key::RETURN);
+    assert!(settle(&mut session, &mut launcher));
+    session.eventually(|session| mark(session, "lens") == "x");
+    assert_eq!(mark(&session, "files"), "");
+}
+
+#[test]
+fn super_with_the_arrows_goes_to_the_ends_and_with_backspace_takes_out_nothing() {
+    // Super with the arrows reaches the field as Home and End, as it does
+    // every program (ADR 125): "f" goes in before "i", to make "fi", as
+    // Files begins. Super with Backspace is no command, and takes out
+    // nothing.
+    let mut session = Session::new();
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    press(&mut session, I);
+    chord(&mut session, &[key::SUPER], key::RIGHT);
+    chord(&mut session, &[key::SUPER], key::LEFT);
+    press(&mut session, F);
+    chord(&mut session, &[key::SUPER], key::UP);
+    chord(&mut session, &[key::SUPER], key::DOWN);
+    chord(&mut session, &[key::SUPER], key::BACKSPACE);
     press(&mut session, key::RETURN);
     assert!(settle(&mut session, &mut launcher));
     session.eventually(|session| mark(session, "files") == "x");
     assert_eq!(mark(&session, "lens"), "");
 }
 
-/// Presses Super and `code` together, as a Mac's Cmd, which copies and
-/// pastes in the shell's fields (ADR 101).
-fn command(session: &mut Session, code: Keycode) {
-    hold(session, key::SUPER, true);
+/// Presses Ctrl and `code` together, which copies and pastes in the
+/// shell's fields as in every program (ADR 125).
+fn ctrl(session: &mut Session, code: Keycode) {
+    hold(session, key::CONTROL, true);
     press(session, code);
-    hold(session, key::SUPER, false);
+    hold(session, key::CONTROL, false);
 }
 
-/// Pastes with Super and V, letting the launcher, the compositor and the
+/// Pastes with Ctrl and V, letting the launcher, the compositor and the
 /// program that copied, if one did, talk until what was pasted has
 /// arrived, and presses Enter.
 fn paste_and_enter(session: &mut Session, launcher: &mut Launcher, from: Option<&mut Client>) {
-    command(session, V);
+    ctrl(session, V);
     let mut from = from;
     for _ in 0..20 {
         launcher.turn(Duration::ZERO).unwrap();
@@ -526,7 +524,7 @@ fn paste_and_enter(session: &mut Session, launcher: &mut Launcher, from: Option<
 }
 
 #[test]
-fn what_is_copied_is_pasted_into_the_launcher_with_super_v_its_first_line_in_place_of_what_is_chosen()
+fn what_is_copied_is_pasted_into_the_launcher_with_ctrl_v_its_first_line_in_place_of_what_is_chosen()
  {
     let mut session = Session::new();
     let mut editor = session.connect();
@@ -538,7 +536,7 @@ fn what_is_copied_is_pasted_into_the_launcher_with_super_v_its_first_line_in_pla
     // "fi" typed and chosen, for what is pasted to take its place.
     press(&mut session, F);
     press(&mut session, I);
-    command(&mut session, key::A);
+    ctrl(&mut session, key::A);
     paste_and_enter(&mut session, &mut launcher, Some(&mut editor));
     session.eventually(|session| mark(session, "lens") == "x");
     assert_eq!(mark(&session, "files"), "");
@@ -553,11 +551,11 @@ fn what_the_launcher_copied_itself_is_pasted_back() {
     // in its place, which would start Lens, and "fi" pasted over that.
     press(&mut session, F);
     press(&mut session, I);
-    command(&mut session, key::A);
-    command(&mut session, key::C);
+    ctrl(&mut session, key::A);
+    ctrl(&mut session, key::C);
     settle(&mut session, &mut launcher);
     press(&mut session, L);
-    command(&mut session, key::A);
+    ctrl(&mut session, key::A);
     paste_and_enter(&mut session, &mut launcher, None);
     session.eventually(|session| mark(session, "files") == "x");
     assert_eq!(mark(&session, "lens"), "");
@@ -2413,15 +2411,22 @@ fn with_the_launcher_up_super_with_shift_and_a_digit_is_still_its_binding() {
 }
 
 #[test]
-fn in_the_ordinary_way_super_and_a_digit_bound_is_its_binding_with_the_launcher_up() {
-    // There the launcher's modes are on Ctrl, and Super is the system's.
-    let keys = "defaults: ordinary\nbindings:\n  - { keys: Super+2, action: { workspace: 2 } }\n";
+fn with_the_launcher_up_super_and_a_digit_bound_by_the_user_is_still_its_mode() {
+    // The launcher's modes are on Super and a digit alone (ADR 125), over a
+    // binding of one's own on them.
+    let keys = "bindings:\n  - { keys: Super+1, action: { workspace: 2 } }\n";
     let mut session = Session::with_config(&[("keys.yaml", keys)]);
     let mut launcher = launcher(&mut session);
     settle(&mut session, &mut launcher);
-    chord(&mut session, &[key::SUPER], key::TWO);
-    settle(&mut session, &mut launcher);
-    assert_eq!(session.compositor().desktop().active_workspace(), 1);
+    chord(&mut session, &[key::SUPER], key::ONE);
+    assert!(!settle(&mut session, &mut launcher), "still open");
+    assert_eq!(session.compositor().desktop().active_workspace(), 0);
+    // The programs' grid, the first mode, where the arrows walk across.
+    press(&mut session, key::RIGHT);
+    press(&mut session, key::RIGHT);
+    press(&mut session, key::RETURN);
+    assert!(settle(&mut session, &mut launcher));
+    session.eventually(|session| mark(session, "firefox") == "x");
 }
 
 #[test]

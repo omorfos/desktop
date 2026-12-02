@@ -1,12 +1,13 @@
 # Locking the screen
 
-omorfos does not lock by itself; it starts a screen locker to. Name the
-locker in `config.yaml`, and the `lock` action starts it, as the one
+omorfos does not lock by itself; it starts a screen locker to:
+`omorfos-lock`, which comes with it, unless `locker` in `config.yaml`
+names another. `Super+l` and the `lock` action start it, as the one
 program let lock, as does being away for `idle.lock` seconds:
 
 ```yaml
 # config.yaml
-locker: [swaylock, -f]
+locker: [swaylock, -f]    # null for none, and nothing to lock with
 idle:
   lock: 300
 ```
@@ -50,12 +51,11 @@ locked, as one that crashed does, omorfos starts it again, up to three
 times in a minute; after that the screen stays black and locked, and
 `omorfosctl action lock` from another virtual terminal starts it again.
 
-omorfos comes with a lock screen of its own, `omorfos-lock`. Name it as
-the locker to use it:
+omorfos comes with a lock screen of its own, `omorfos-lock`, the
+locker unless you name another:
 
 ```yaml
 # config.yaml
-locker: [omorfos-lock]
 lock:
   fingerprint: true
   key: true
@@ -66,8 +66,7 @@ button. Then the rest comes into view: your face, your name, a field for
 your password and what each way of unlocking says. The key that wakes it
 types nothing, so start typing your password after it. Backspace held
 down goes on taking out, at the pace of `keyboard.repeat_rate` and
-`repeat_delay`, and Super+A, as Cmd+A on a Mac, chooses all of what you
-typed (Ctrl+A with `defaults: ordinary` in `keys.yaml`),
+`repeat_delay`, and Ctrl+A chooses all of what you typed,
 which `lock > dialog > input::selection` marks, for Backspace to take it out at once
 or what you type next to take its place. Escape, or being
 left alone for 30 seconds, empties the field and shows only the time

@@ -4,8 +4,8 @@
 bindings:
   - keys: Super+Return     # in place of the built-in terminal
     action: { spawn: [foot] }
-  - keys: Super+l
-    action: lock
+  - keys: Super+e
+    action: show_menu
   - keys: Super+x t        # a chain: Super+x, then t
     action: { workspace: 2 }
 unbind: [Super+h]          # a built-in binding done without
@@ -16,10 +16,8 @@ working on every key you leave alone. One you write on keys a built-in
 binding uses takes its place, and so does a chain that begins with them,
 as `Super+Return t` would. `unbind` lists built-in bindings to do without,
 by their keys; one that names no built-in binding is a mistake, and said
-to be. The built-in bindings are a Mac's, with Super for Command; to have
-the ordinary way's, as Windows, GNOME and KDE have them, say `defaults:
-ordinary` (see [The ordinary way](#the-ordinary-way)); to have none of
-them and only your own, say `defaults: false`.
+to be. To have none of the built-in bindings and only your own, say
+`defaults: false`.
 
 A chord is zero or more modifiers and a key, joined by `+`. Modifiers are
 `Ctrl`, `Alt`, `Shift` and `Super` (case does not matter; `Control`, `Mod1`
@@ -31,62 +29,37 @@ ignored and reported.
 Two of your bindings may not use the same keys, and a chain of yours may
 not begin with keys you have bound on their own.
 
-## Super
+## Super, Ctrl and Alt
 
-Super is the desktop's: a program never sees a key pressed while it is
-held. A chord with Super that is bound does what it is bound to; any
-other reaches the program with the keyboard as the same chord with Ctrl
-in its place, as Cmd does on macOS: `Super+c` copies, `Super+v` pastes,
-`Super+z` undoes, `Super+f` finds, `Super+Shift+t` is `Ctrl+Shift+t`. In
-a terminal, where `Ctrl+c` interrupts, it is Ctrl and Shift together,
-which terminals copy, paste and open tabs with. Super with the arrows
-goes to the ends of the line and of the text, as Cmd does: `Super+Left`
-reaches the program as `Home`, `Super+Right` as `End`, `Super+Up` as
-`Ctrl+Home` and `Super+Down` as `Ctrl+End`, and with Shift chooses as it
-goes; in a terminal too, without Shift added. Which programs are
-terminals is `keyboard.terminals` in `config.yaml`, by their `app_id`,
-where `*` stands for any run of characters; `keyboard.super_as_ctrl:
-false`, or the ordinary way, has a chord with Super that nothing binds
-reach the program as it is. A chord you bind with Super is no longer the
-program's: `Super+s` bound is no longer save anywhere.
+Super is the desktop's alone, and Ctrl and Alt are the programs'. A
+chord with Super does what it is bound to, and one that nothing binds
+does nothing: no program sees it. A chord with Ctrl or Alt reaches the
+program as you type it, but for the few the desktop binds, switching on
+`Alt+Tab` and `Alt+grave` among them, so `Ctrl+c` copies where the
+program copies with it, and stops a command in a terminal, as the
+program decides.
+
+The one way a chord with Super reaches a program is Super with the
+arrows, which go to the ends of the line and of the text, as Cmd does on
+a Mac: `Super+Left` reaches the program as `Home`, `Super+Right` as
+`End`, `Super+Up` as `Ctrl+Home` and `Super+Down` as `Ctrl+End`, and with
+Shift they choose as they go. omorfos does the moving, by keys that move
+so in every program, a terminal too.
 
 The shell's own fields, in the launcher, the boxes that ask for a
-password and the lock screen, are given Super as it is, and read it as a
-Mac's read Command: `Super+c`, `x`, `v`, `a` and `z` copy, cut, paste,
-choose all and undo, and Ctrl with those letters does nothing there;
-`Super` with the arrows goes to the ends of what is typed, and
-`Super+BackSpace` takes out all before the cursor. In the ordinary way
-they read Ctrl instead, as everything else does. Super with a digit,
-while the launcher is open, goes to its modes, not to a workspace
+password and the lock screen, read Ctrl as every program does: `Ctrl+c`,
+`x`, `v`, `a` and `z` copy, cut, paste, choose all and undo. Super with a
+digit, while the launcher is open, goes to its modes, not to a workspace
 ([Modes](launcher.md#modes)).
+
+Nothing hands a key on to a program as another, so `Super+c` cannot be
+made to copy: copying is `Ctrl+c`, or what the program says.
 
 A program that needs every key, as a virtual machine, a remote desktop
 or a game may, can ask for them (`keyboard-shortcuts-inhibit`), and is
 given them while its window has the keyboard, the desktop's bindings and
 Super among them; a notice says so. `Super+Escape` always takes them
 back, until the program asks again.
-
-## The ordinary way
-
-With `defaults: ordinary`, the built-in bindings are those of the way
-Windows, GNOME and KDE have keys, with Ctrl and Alt, and a chord with
-Super that nothing binds reaches the program as it is:
-
-| Keys | What they do |
-|---|---|
-| `Alt+Tab` | Switch windows; `Alt+Shift+Tab` back |
-| `Alt+F4` | Close the window |
-| `Alt+F10` | Maximize the window, or restore it |
-| `Super+Left` | Have the window take the left half; `Super+Right` the right |
-| `Super+Page_Down` | Go to the next workspace; `Super+Page_Up` the one before |
-| `Super+Ctrl+Shift+Right` | Move the workspace one place to the right; `Super+Ctrl+Shift+Left` to the left |
-| `Super+l` | Lock the screen |
-| `Ctrl+Alt+Delete` | Log out, asking first |
-| `Super+space` | Open the launcher; `Super+Up` the overview |
-
-and the `Print` keys, and those for the volume, the brightness and what
-is playing. Super holds nothing else: `Super+Tab`, `Super+1` or
-`Super+Return` reach the program unless you bind them in `keys.yaml`.
 
 ## Built-in bindings
 
@@ -99,6 +72,7 @@ as `overview` or `lock`, has no key until you bind one.
 |---|---|---|
 | `Super+Return` | `{ open: terminal }` | Open the default application of KIND |
 | `Super+space` | `show_launcher` | Open the launcher |
+| `Super+w` | `close` | Ask the focused window to close |
 | `Super+q` | `close_program` | Ask the focused program's windows to close |
 | `Super+m` | `minimize` | Hide the focused window |
 | `Super+h` | `hide_program` | Hide the focused program's windows |
@@ -107,10 +81,10 @@ as `overview` or `lock`, has no key until you bind one.
 | `Alt+Super+Up` | `maximize` | Maximize the focused window, or restore it |
 | `Alt+Super+Left` | `{ tile: left }` | Tile the focused window to that half |
 | `Alt+Super+Right` | `{ tile: right }` | Tile the focused window to that half |
-| `Super+Tab` | `switch_programs` | Switch programs, or go on to the next |
-| `Shift+Super+Tab` | `switch_programs_back` | The same, going back |
-| `Super+grave` | `next_window` | Focus the focused program's next window |
-| `Shift+Super+grave` | `previous_window` | Focus the focused program's window before |
+| `Alt+Tab` | `switch_programs` | Switch programs, or go on to the next |
+| `Alt+Shift+Tab` | `switch_programs_back` | The same, going back |
+| `Alt+grave` | `next_window` | Focus the focused program's next window |
+| `Alt+Shift+grave` | `previous_window` | Focus the focused program's window before |
 | `Ctrl+Super+Tab` | `next_tab` | Show the next tab of the focused window |
 | `Ctrl+Shift+Super+Tab` | `previous_tab` | Show the previous tab of the focused window |
 | `Ctrl+Super+Up` | `overview` | Open the overview of the workspace, or close it |
@@ -121,7 +95,7 @@ as `overview` or `lock`, has no key until you bind one.
 | `Ctrl+Shift+Super+Left` | `{ move_workspace: left }` | Move the workspace shown one place along the row |
 | `Ctrl+Super+n` | `new_workspace` | Make a workspace after the last, and show it |
 | `Ctrl+Shift+Super+n` | `move_to_new_workspace` | Send the focused window to a new workspace |
-| `Ctrl+Super+q` | `lock` | Lock the session |
+| `Super+l` | `lock` | Lock the session |
 | `XF86ScreenSaver` | `lock` | Lock the session |
 | `Shift+Super+q` | `log_out` | End the session, once the user says so |
 | `Shift+Super+slash` | `show_keys` | Show the keys that matter, or hide them |
@@ -130,7 +104,6 @@ as `overview` or `lock`, has no key until you bind one.
 | `Alt+Print` | `{ spawn: { run: [omorfos-screenshot, --window], may: [capture, clipboard, panel] } }` | Start a program, with no shell |
 | `Shift+Super+3` | `{ spawn: { run: [omorfos-screenshot], may: [capture, clipboard] } }` | Start a program, with no shell |
 | `Shift+Super+4` | `{ spawn: { run: [omorfos-screenshot, --pick], may: [capture, clipboard, panel, overlay] } }` | Start a program, with no shell |
-| `Shift+Super+5` | `{ spawn: { run: [omorfos-screenshot, --pick], may: [capture, clipboard, panel, overlay] } }` | Start a program, with no shell |
 | `Ctrl+Shift+Super+3` | `{ spawn: { run: [omorfos-screenshot, --to, clipboard], may: [capture, clipboard] } }` | Start a program, with no shell |
 | `Ctrl+Shift+Super+4` | `{ spawn: { run: [omorfos-screenshot, --pick, --to, clipboard], may: [capture, clipboard, panel, overlay] } }` | Start a program, with no shell |
 | `XF86Display` | `next_screens` | Arrange the screens the next way |
@@ -216,7 +189,7 @@ it takes and what it does.
 | `join_workspace: ID` | Put the focused window beside those sharing a workspace made for windows, and show it. The `ID` is the one `omorfosctl state` gives the workspace. The titlebar's menu offers the same by name. |
 | `move_to_next_output` | Send the focused window to the next screen. |
 | `show_menu` | Open the root menu. |
-| `lock` | Lock the session, with the program `locker` in `config.yaml` names. |
+| `lock` | Lock the session, with `omorfos-lock` unless `locker` in `config.yaml` names another program. |
 | `stay_awake` | Keep the session from locking, the screens from going off and the machine from sleeping when you are away, until it is chosen again, the session is locked by hand, or you log out. The panel says so while it lasts, and a click there ends it. The root menu offers it. |
 | `stay_awake_for: N` | The same for N seconds at most, up to a day (86400). |
 | `show_capturing` | A menu, at the pointer, of the programs taking pictures of the screen, each with a row that stops it; nothing while none is. The red mark opens it too, and the root menu has it while one is (ADR 114). |
@@ -231,7 +204,7 @@ it takes and what it does.
 | `focus_notifications` | Give the notifications the keyboard, the newest first: Tab and the arrow keys go through it and its buttons, Enter chooses, as a click does, and Escape dismisses it. No key is bound to it yet. |
 | `focus_panel` | Give the panel's bar on the screen with the pointer the keyboard: Tab and the arrow keys ring what is on it, which shows its tooltip at once, Enter or space press it, as a click does, and Escape gives the keyboard back, as Enter on a workspace or a window does. A click on the bar never takes the keyboard. No key is bound to it (ADR 117). |
 | `show_welcome` | Show the welcome card, which is shown by itself at the first login: a step at a time, what the keys that matter do, light or dark, the wallpapers that come with omorfos, and the applications that open what. The root menu offers it. |
-| `show_keys` | Show the keys that matter, as they are bound, in groups: programs and windows, workspaces, the screen, the session; each drawn as a key, in a box the theme gives as `dialog.about > kbd`: Super, Ctrl, Alt, Shift, the arrows, Enter, Tab, Backspace and the space bar by their signs as the menus show them, and the rest by the name printed on the key, as Esc or Page Down, or every key by its name with `appearance.key_names: words` in `config.yaml`, the space bar and the arrows in your language, with what it does, and of two ways to the same the one with Super. It is "About"'s card, shown and put away as that is, in its place if that is shown, and drawn again as soon as the bindings change. `Super+Shift+slash`, which is `Super+?` on a US or Polish keyboard, shows it; in the ordinary way no key or menu offers it until you give it one. |
+| `show_keys` | Show the keys that matter, as they are bound, in groups: programs and windows, workspaces, the screen, the session; each drawn as a key, in a box the theme gives as `dialog.about > kbd`: Super, Ctrl, Alt, Shift, the arrows, Enter, Tab, Backspace and the space bar by their signs as the menus show them, and the rest by the name printed on the key, as Esc or Page Down, or every key by its name with `appearance.key_names: words` in `config.yaml`, the space bar and the arrows in your language, with what it does, and of a chord and a key of the keyboard's own to the same, the chord. It is "About"'s card, shown and put away as that is, in its place if that is shown, and drawn again as soon as the bindings change. `Super+Shift+slash`, which is `Super+?` on a US or Polish keyboard, shows it. |
 | `about` | Show "About omorfos" in the middle of the screen the pointer is on: its version and licence; what the computer is, its processor, memory, graphics cards, disks, system and kernel, and screens, as they were when it opened, with a small Copy button at the right of their heading, scrolled with it, that puts that on the clipboard as text, for a bug report, and turns green with a tick for a moment once it has, and which Enter presses too; and what it is made with that is someone else's, as `CREDITS.md` lists it. Escape, a click beside it, its button that closes, a bead with a cross always shown in its top corner on the side `appearance.buttons` puts a titlebar's, or `about` again puts it away, as a faint line at its foot says. On a screen too short for all of it, what it lists scrolls, by the wheel or the touchpad, the arrows, Page Up and Page Down, space, Home and End. While it is shown it has the keyboard: no window sees a key, though a binding still does what it is bound to; Tab and Shift+Tab walk its button that closes, Copy, and the list where it scrolls, with a ring, and Enter or space presses what the ring is on. It is glass, as the theme's `about` has it. The root menu offers it. |
 | `reload_config` | Re-read the configuration. |
 | `restart_compositor` | Start the compositor again without logging out, with the newest version installed. Programs stay open through it, their windows where and as they were, those in a sandbox and those started with a role among them, as do the panel, the wallpaper, the notifications and the portal, but for programs written for X11, which close with their X server; the session stays locked if it was, programs written for X11 started again find their X server under the same number, and what starts with the session is not started a second time. What is typed as it comes up goes nowhere until half a second has gone by with no key pressed, or the pointer is pressed. Only where omorfos is the whole session, under `omorfos-hold`; elsewhere it is refused, with a notice. |

@@ -1201,7 +1201,7 @@ fn backspace_held_takes_out_one_character_after_another_as_keys_repeat() {
 }
 
 #[test]
-fn super_and_a_chooses_all_that_is_typed_to_type_over_or_take_out_and_ctrl_and_a_does_not() {
+fn ctrl_and_a_chooses_all_that_is_typed_to_type_over_or_take_out_and_super_and_a_does_not() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();
     let mut lock = awake(&mut session, there.path(), &[Way::Password]);
@@ -1229,17 +1229,17 @@ fn super_and_a_chooses_all_that_is_typed_to_type_over_or_take_out_and_ctrl_and_a
     typed(&mut session, &[key::X, key::X]);
     settle(&mut session, &mut lock);
     let two = field(&mut session);
-    // Super, as a Mac's Cmd; Ctrl is left for the line (ADR 101).
-    chosen(&mut session, &mut lock, key::CONTROL);
-    assert_eq!(field(&mut session), two, "not with Ctrl");
+    // Ctrl, as in every program; Super is the desktop's (ADR 125).
     chosen(&mut session, &mut lock, key::SUPER);
+    assert_eq!(field(&mut session), two, "not with Super");
+    chosen(&mut session, &mut lock, key::CONTROL);
     assert_ne!(field(&mut session), two, "marked as chosen");
     tap(&mut session, key::BACKSPACE);
     settle(&mut session, &mut lock);
     assert!(caret(&mut session), "empty again, the line at the start");
     // Typed over.
     typed(&mut session, &[key::Q]);
-    chosen(&mut session, &mut lock, key::SUPER);
+    chosen(&mut session, &mut lock, key::CONTROL);
     typed(&mut session, &[key::A, key::T, key::X]);
     entered(&mut session, &mut lock);
     assert!(!session.compositor().is_locked(), "with atx alone");

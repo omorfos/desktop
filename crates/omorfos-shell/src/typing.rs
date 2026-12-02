@@ -37,16 +37,16 @@ pub enum Key {
         /// Whether Shift is held, choosing what it goes over.
         choosing: bool,
     },
-    /// Ctrl and Z, or Super and Z: the last change undone.
+    /// Ctrl and Z: the last change undone.
     Undo,
     /// Ctrl, Shift and Z, or Ctrl and Y: the last change undone done again.
     Redo,
-    /// Ctrl and C, or Super and C: what is chosen copied.
+    /// Ctrl and C: what is chosen copied.
     Copy,
-    /// Ctrl and X, or Super and X: what is chosen copied and taken out.
+    /// Ctrl and X: what is chosen copied and taken out.
     Cut,
-    /// Ctrl and V, or Super and V: what is on the clipboard put in place of
-    /// what is chosen.
+    /// Ctrl and V: what is on the clipboard put in place of what is
+    /// chosen.
     Paste,
     /// Tab: on to what comes next, as a button.
     Next,
@@ -56,12 +56,12 @@ pub enum Key {
     Up,
     /// The arrow down: what is below, in a list.
     Down,
-    /// Ctrl and A, or Super and A as on a Mac: all that is typed chosen,
-    /// for what is typed next to take its place.
+    /// Ctrl and A: all that is typed chosen, for what is typed next to
+    /// take its place.
     All,
-    /// Super and a digit, or Ctrl and a digit in the ordinary way: the
-    /// mode of that number, in the launcher (ADR 109). The digit is the
-    /// key's place on the number row, whatever the layout types on it.
+    /// Super and a digit: the mode of that number, in the launcher (ADR
+    /// 109), as Super is the desktop's (ADR 125). The digit is the key's
+    /// place on the number row, whatever the layout types on it.
     Mode(u8),
     /// Types this.
     Typed(String),
@@ -74,10 +74,6 @@ pub enum Key {
 pub struct Typing {
     layouts: xkb::Context,
     state: Option<xkb::State>,
-    /// Whether the keys are the ordinary way's, as `defaults: ordinary` in
-    /// `keys.yaml` has them, in which Ctrl copies, pastes and the rest; in
-    /// a Mac's way, as by default, Super does (ADR 101).
-    ordinary: bool,
 }
 
 impl Default for Typing {
@@ -85,7 +81,6 @@ impl Default for Typing {
         Self {
             layouts: xkb::Context::new(xkb::CONTEXT_NO_FLAGS),
             state: None,
-            ordinary: false,
         }
     }
 }
@@ -141,13 +136,6 @@ impl Typing {
         keymap.is_some_and(|keymap| keymap.key_repeats(code))
     }
 
-    /// Has the keys read as the ordinary way's if `ordinary`, Ctrl copying,
-    /// pasting and the rest, or as a Mac's, Super doing so, as the bindings
-    /// in force are (`Keys::ordinary`).
-    pub const fn read_as(&mut self, ordinary: bool) {
-        self.ordinary = ordinary;
-    }
-
     /// Whether the keyboard layout is known, so that keys type something.
     #[must_use]
     pub const fn known(&self) -> bool {
@@ -160,13 +148,13 @@ impl Typing {
         // Before the layout is known, no key types anything.
         self.state
             .as_ref()
-            .map_or(Key::Nothing, |state| typed(state, code, self.ordinary))
+            .map_or(Key::Nothing, |state| typed(state, code))
     }
 }
 
 /// What the key the compositor numbers `code` does on the keyboard as it is
-/// in `state`, the keys being the ordinary way's if `ordinary`.
-fn typed(state: &xkb::State, code: u32, ordinary: bool) -> Key {
+/// in `state`.
+fn typed(state: &xkb::State, code: u32) -> Key {
     // The numbers the layout knows keys by are eight higher.
     let code = xkb::Keycode::new(code.saturating_add(8));
     let held = |name| state.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE);
@@ -175,21 +163,20 @@ fn typed(state: &xkb::State, code: u32, ordinary: bool) -> Key {
         held(xkb::MOD_NAME_ALT),
         held(xkb::MOD_NAME_LOGO),
     );
-    // What copies, pastes and the rest: Super, as Cmd on a Mac, or Ctrl in
-    // the ordinary way. The compositor hands Super to the shell's fields as
-    // it is, so that they can tell the two apart (ADR 101).
-    let command = if ordinary { ctrl } else { logo };
+    // What copies, pastes and the rest: Ctrl, as every program reads it
+    // (ADR 125).
+    let command = ctrl;
     let chord = ctrl || logo || alt;
     // The number row by its place, 1 to 9 and then 0, as layouts that put
-    // digits under Shift, or none on it, have it all the same; with the
-    // command alone, as Shift beside it is the pictures of the screen's.
-    let other = if ordinary { logo } else { ctrl } || held(xkb::MOD_NAME_SHIFT);
+    // digits under Shift, or none on it, have it all the same; with Super
+    // alone, as Shift beside it is the pictures of the screen's.
+    let other = ctrl || held(xkb::MOD_NAME_SHIFT);
     let row = code
         .raw()
         .checked_sub(9)
         .filter(|place| (1..=10).contains(place));
     let digit = row.and_then(|place| u8::try_from(place % 10).ok());
-    if let Some(digit) = digit.filter(|_| command && !alt && !other) {
+    if let Some(digit) = digit.filter(|_| logo && !alt && !other) {
         return Key::Mode(digit);
     }
     let sym = state.key_get_one_sym(code);
@@ -211,17 +198,10 @@ fn typed(state: &xkb::State, code: u32, ordinary: bool) -> Key {
     if let Some(found) = found {
         return found;
     }
-    // By a word with Ctrl, as GTK has it, or Alt, as a Mac has it; with
-    // Super, as a Mac's Cmd, to the end of the line, and by a word in the
-    // ordinary way, where Super is no command (#155).
-    let line = logo && !ordinary;
-    let reach = if line {
-        Reach::Line
-    } else if chord {
-        Reach::Word
-    } else {
-        Reach::Character
-    };
+    // By a word with Ctrl, as GTK has it, or Alt, as a Mac has it. Super
+    // with the arrows reaches a field as Home and End, as the compositor
+    // hands them to every program (ADR 125).
+    let reach = if chord { Reach::Word } else { Reach::Character };
     let moved = |way, reach| Key::Move {
         way,
         reach,
@@ -238,10 +218,6 @@ fn typed(state: &xkb::State, code: u32, ordinary: bool) -> Key {
         xkb::Keysym::End | xkb::Keysym::KP_End => moved(Way::On, Reach::Line),
         xkb::Keysym::Tab => Key::Next,
         xkb::Keysym::ISO_Left_Tab => Key::Previous,
-        // With Super, as a Mac's Cmd, to the ends of what is typed, which
-        // is one line.
-        xkb::Keysym::Up if line => moved(Way::Back, Reach::Line),
-        xkb::Keysym::Down if line => moved(Way::On, Reach::Line),
         xkb::Keysym::Up => Key::Up,
         xkb::Keysym::Down => Key::Down,
         _ => {
@@ -371,53 +347,46 @@ mod tests {
 
     #[test]
     fn ctrl_and_the_key_that_is_a_chooses_all_whatever_the_layout_types_on_it() {
-        assert_eq!(typed(&keyboard("us", 0, true), A, true), Key::All);
+        assert_eq!(typed(&keyboard("us", 0, true), A), Key::All);
+        assert_eq!(typed(&keyboard("us,gr", 1, true), A), Key::All, "in Greek");
         assert_eq!(
-            typed(&keyboard("us,gr", 1, true), A, true),
-            Key::All,
-            "in Greek"
-        );
-        assert_eq!(
-            typed(&keyboard("us,ru", 1, true), A, true),
+            typed(&keyboard("us,ru", 1, true), A),
             Key::All,
             "in Russian"
         );
         assert_eq!(
-            typed(&keyboard("us,gr", 1, false), A, false),
+            typed(&keyboard("us,gr", 1, false), A),
             Key::Typed("α".to_owned())
         );
     }
 
     #[test]
-    fn super_with_a_digit_goes_to_a_mode_or_ctrl_in_the_ordinary_way() {
+    fn super_with_a_digit_goes_to_a_mode() {
         // The number row, as the compositor numbers it: 1 is 2, 0 is 11.
         let (one, nine, zero) = (2, 10, 11);
         let logo = holding(&[xkb::MOD_NAME_LOGO]);
-        let ctrl = holding(&[xkb::MOD_NAME_CTRL]);
-        assert_eq!(typed(&logo, one, false), Key::Mode(1));
-        assert_eq!(typed(&logo, nine, false), Key::Mode(9));
-        assert_eq!(typed(&logo, zero, false), Key::Mode(0));
-        assert_eq!(typed(&ctrl, one, false), Key::Nothing);
-        assert_eq!(typed(&ctrl, one, true), Key::Mode(1), "the ordinary way");
-        assert_eq!(typed(&logo, one, true), Key::Nothing, "the ordinary way");
+        assert_eq!(typed(&logo, one), Key::Mode(1));
+        assert_eq!(typed(&logo, nine), Key::Mode(9));
+        assert_eq!(typed(&logo, zero), Key::Mode(0));
+        assert_eq!(typed(&holding(&[xkb::MOD_NAME_CTRL]), one), Key::Nothing);
         let both = holding(&[xkb::MOD_NAME_LOGO, xkb::MOD_NAME_ALT]);
-        assert_eq!(typed(&both, one, false), Key::Nothing, "with Alt too");
+        assert_eq!(typed(&both, one), Key::Nothing, "with Alt too");
         let workspace = holding(&[xkb::MOD_NAME_LOGO, xkb::MOD_NAME_CTRL]);
-        assert_eq!(typed(&workspace, one, false), Key::Nothing, "with Ctrl too");
-        assert_eq!(typed(&holding(&[]), one, false), Key::Typed("1".to_owned()));
+        assert_eq!(typed(&workspace, one), Key::Nothing, "with Ctrl too");
+        assert_eq!(typed(&holding(&[]), one), Key::Typed("1".to_owned()));
         // With Shift too it is no mode, as the pictures of the screen are
         // on Super, Shift and a digit; the key's place on the row is what
         // a layout whose digits are under Shift reaches it by.
         let shifted = holding(&[xkb::MOD_NAME_LOGO, xkb::MOD_NAME_SHIFT]);
-        assert_eq!(typed(&shifted, one, false), Key::Nothing);
+        assert_eq!(typed(&shifted, one), Key::Nothing);
     }
 
     #[test]
     fn the_arrows_go_up_and_down_a_list() {
         // As the compositor numbers them.
         let (up, down) = (103, 108);
-        assert_eq!(typed(&keyboard("us", 0, false), up, false), Key::Up);
-        assert_eq!(typed(&keyboard("us", 0, false), down, false), Key::Down);
+        assert_eq!(typed(&keyboard("us", 0, false), up), Key::Up);
+        assert_eq!(typed(&keyboard("us", 0, false), down), Key::Down);
     }
 
     /// A US keyboard with the modifiers named in `held` held down.
@@ -444,111 +413,68 @@ mod tests {
         };
         let plain = holding(&[]);
         assert_eq!(
-            typed(&plain, left, false),
+            typed(&plain, left),
             moved(Way::Back, Reach::Character, false)
         );
         assert_eq!(
-            typed(&plain, right, false),
+            typed(&plain, right),
             moved(Way::On, Reach::Character, false)
         );
-        assert_eq!(
-            typed(&plain, home, false),
-            moved(Way::Back, Reach::Line, false)
-        );
-        assert_eq!(
-            typed(&plain, end, false),
-            moved(Way::On, Reach::Line, false)
-        );
-        assert_eq!(typed(&plain, backspace, false), Key::Back(Reach::Character));
-        assert_eq!(typed(&plain, delete, false), Key::Delete(Reach::Character));
-        // By a word with Ctrl, as GTK has it, or Alt, as a Mac has it, and
-        // with Super in the ordinary way, where it is no command.
-        for (word, ordinary) in [
-            (xkb::MOD_NAME_CTRL, false),
-            (xkb::MOD_NAME_ALT, false),
-            (xkb::MOD_NAME_LOGO, true),
-        ] {
+        assert_eq!(typed(&plain, home), moved(Way::Back, Reach::Line, false));
+        assert_eq!(typed(&plain, end), moved(Way::On, Reach::Line, false));
+        assert_eq!(typed(&plain, down), Key::Down);
+        assert_eq!(typed(&plain, backspace), Key::Back(Reach::Character));
+        assert_eq!(typed(&plain, delete), Key::Delete(Reach::Character));
+        // By a word with Ctrl, as GTK has it, or Alt, as a Mac has it.
+        for word in [xkb::MOD_NAME_CTRL, xkb::MOD_NAME_ALT] {
             let held = holding(&[word]);
-            assert_eq!(
-                typed(&held, left, ordinary),
-                moved(Way::Back, Reach::Word, false)
-            );
-            assert_eq!(typed(&held, backspace, ordinary), Key::Back(Reach::Word));
-            assert_eq!(typed(&held, delete, ordinary), Key::Delete(Reach::Word));
-            assert_eq!(typed(&held, up, ordinary), Key::Up);
+            assert_eq!(typed(&held, left), moved(Way::Back, Reach::Word, false));
+            assert_eq!(typed(&held, backspace), Key::Back(Reach::Word));
+            assert_eq!(typed(&held, delete), Key::Delete(Reach::Word));
+            assert_eq!(typed(&held, up), Key::Up);
         }
-        // With Super, as a Mac's Cmd, to the ends of the line, and up and
-        // down to those of what is typed; Backspace takes out to the start.
-        let command = holding(&[xkb::MOD_NAME_LOGO]);
-        assert_eq!(
-            typed(&command, left, false),
-            moved(Way::Back, Reach::Line, false)
-        );
-        assert_eq!(
-            typed(&command, right, false),
-            moved(Way::On, Reach::Line, false)
-        );
-        assert_eq!(
-            typed(&command, up, false),
-            moved(Way::Back, Reach::Line, false)
-        );
-        assert_eq!(
-            typed(&command, down, false),
-            moved(Way::On, Reach::Line, false)
-        );
-        assert_eq!(typed(&command, backspace, false), Key::Back(Reach::Line));
-        let choosing = holding(&[xkb::MOD_NAME_LOGO, xkb::MOD_NAME_SHIFT]);
-        assert_eq!(
-            typed(&choosing, down, false),
-            moved(Way::On, Reach::Line, true)
-        );
+        // Super is no command in a field (ADR 125): with the arrows it
+        // comes as Home and End, and with Backspace it takes out a word, as
+        // any chord does, rather than to the start.
+        let logo = holding(&[xkb::MOD_NAME_LOGO]);
+        assert_eq!(typed(&logo, backspace), Key::Back(Reach::Word));
+        assert_eq!(typed(&logo, up), Key::Up);
         // Shift chooses what the cursor goes over.
         let shift = holding(&[xkb::MOD_NAME_SHIFT, xkb::MOD_NAME_CTRL]);
+        assert_eq!(typed(&shift, right), moved(Way::On, Reach::Word, true));
         assert_eq!(
-            typed(&shift, right, false),
-            moved(Way::On, Reach::Word, true)
-        );
-        assert_eq!(
-            typed(&holding(&[xkb::MOD_NAME_SHIFT]), home, false),
+            typed(&holding(&[xkb::MOD_NAME_SHIFT]), home),
             moved(Way::Back, Reach::Line, true)
         );
     }
 
     #[test]
-    fn super_or_in_the_ordinary_way_ctrl_with_z_y_c_x_or_v_undoes_does_again_copies_or_pastes() {
+    fn ctrl_with_z_y_c_x_or_v_undoes_does_again_copies_or_pastes_and_super_does_none() {
         let (key_z, key_y, key_c, key_x, key_b, key_v) = (44, 21, 46, 45, 48, 47);
-        // Super in a Mac's way, as by default; Ctrl in the ordinary way.
-        for (command, other, ordinary) in [
-            (xkb::MOD_NAME_LOGO, xkb::MOD_NAME_CTRL, false),
-            (xkb::MOD_NAME_CTRL, xkb::MOD_NAME_LOGO, true),
-        ] {
-            let typed = |state: &xkb::State, code| typed(state, code, ordinary);
-            let held = holding(&[command]);
-            assert_eq!(typed(&held, key_z), Key::Undo);
-            assert_eq!(typed(&held, key_y), Key::Redo);
-            assert_eq!(typed(&held, key_c), Key::Copy);
-            assert_eq!(typed(&held, key_x), Key::Cut);
-            assert_eq!(typed(&held, key_v), Key::Paste);
-            assert_eq!(typed(&held, key_b), Key::Nothing, "no shortcut");
-            let shifted = holding(&[command, xkb::MOD_NAME_SHIFT]);
-            assert_eq!(typed(&shifted, key_z), Key::Redo);
-            assert_eq!(typed(&shifted, key_c), Key::Nothing, "not with Shift");
-            // The other copies nothing, and types nothing either.
-            assert_eq!(typed(&holding(&[other]), key_c), Key::Nothing, "{other}");
-        }
+        let held = holding(&[xkb::MOD_NAME_CTRL]);
+        assert_eq!(typed(&held, key_z), Key::Undo);
+        assert_eq!(typed(&held, key_y), Key::Redo);
+        assert_eq!(typed(&held, key_c), Key::Copy);
+        assert_eq!(typed(&held, key_x), Key::Cut);
+        assert_eq!(typed(&held, key_v), Key::Paste);
+        assert_eq!(typed(&held, key_b), Key::Nothing, "no shortcut");
+        let shifted = holding(&[xkb::MOD_NAME_CTRL, xkb::MOD_NAME_SHIFT]);
+        assert_eq!(typed(&shifted, key_z), Key::Redo);
+        assert_eq!(typed(&shifted, key_c), Key::Nothing, "not with Shift");
+        // Super copies nothing, and types nothing either (ADR 125).
+        let logo = holding(&[xkb::MOD_NAME_LOGO]);
+        assert_eq!(typed(&logo, key_c), Key::Nothing);
+        assert_eq!(typed(&logo, key_v), Key::Nothing);
         // With Alt as well, none of them: that is another shortcut.
-        let both = holding(&[xkb::MOD_NAME_LOGO, xkb::MOD_NAME_ALT]);
-        assert_eq!(typed(&both, key_z, false), Key::Nothing);
+        let both = holding(&[xkb::MOD_NAME_CTRL, xkb::MOD_NAME_ALT]);
+        assert_eq!(typed(&both, key_z), Key::Nothing);
         // Alone, they type.
-        assert_eq!(
-            typed(&holding(&[]), key_z, false),
-            Key::Typed("z".to_owned())
-        );
+        assert_eq!(typed(&holding(&[]), key_z), Key::Typed("z".to_owned()));
     }
 
     #[test]
     fn with_no_latin_layout_beside_it_there_is_no_a_to_choose_all_by() {
-        assert_eq!(typed(&keyboard("gr", 0, true), A, true), Key::Nothing);
+        assert_eq!(typed(&keyboard("gr", 0, true), A), Key::Nothing);
     }
 
     #[test]

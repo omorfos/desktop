@@ -46,7 +46,8 @@ every binding as it was: `Caps Lock+Return` starts a terminal.
 An option that puts Super on Alt, as `altwin:swap_lalt_lwin`, does so
 too, but is less help than Caps Lock or the Menu key. Windows keeps
 some chords of Alt for itself, `Alt+Tab` among them, and those never
-arrive.
+arrive: to switch programs by keys, bind `switch_programs` to a chord
+of your own in `keys.yaml`.
 
 `Alt+F4` is WSLg's, too: it closes the window it is pressed in, which is
 the whole of omorfos, with every program inside it. `Super+q` quits the
@@ -65,7 +66,7 @@ with omorfos, and none of them is supported:
   `WSL2_WESTON_SHELL_DESKTOP=true` under `[system-distro-env]` in
   `%USERPROFILE%\.wslgconfig`. Full screen, that window is handed the
   chords with the Windows key, but WSLg's own desktop keeps some of them
-  for itself, `Super+Tab` among them, before omorfos is told.
+  for itself before omorfos is told.
 
 The menu opens with a right click on the desktop, with no key at all,
 and `keys.yaml` can bind what Windows takes to other keys.

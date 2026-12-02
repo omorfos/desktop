@@ -27,9 +27,10 @@ impl Keys {
         &self.bindings
     }
 
-    /// The keys bound to `action`, as `keys.yaml` writes them: of two ways
-    /// to it, the one with Super, the desktop's (ADR 78), as Super+Tab
-    /// over Alt+Tab; or none, where nothing is bound to it.
+    /// The keys bound to `action`, as `keys.yaml` writes them: of a chord
+    /// and a key of the keyboard's own to it, the chord with Super, the
+    /// desktop's (ADR 125), as Super+l over the lock key; or none, where
+    /// nothing is bound to it.
     #[must_use]
     pub fn written(&self, action: &Action) -> Option<String> {
         let bindings = self.bindings.iter();
@@ -37,52 +38,23 @@ impl Keys {
         let written = bound.map(|binding| binding.keys.to_string());
         written.min_by_key(|keys| !keys.starts_with("Super"))
     }
-
-    /// Whether the built-in bindings are the ordinary way's, as Windows,
-    /// GNOME and KDE have them, in which a chord with Super that nothing
-    /// binds reaches the program as it is, and not as Ctrl (ADR 101).
-    #[must_use]
-    pub const fn ordinary(&self) -> bool {
-        matches!(self.defaults, Defaults::Ordinary)
-    }
 }
 
-/// Which built-in bindings `keys.yaml` keeps, as `defaults` says: a Mac's,
-/// with Super for Command, as when it says nothing or `true`; the ordinary
-/// way's, with Ctrl and Alt as Windows, GNOME and KDE have them, as
-/// `ordinary`; or none, as `false` (ADR 101).
+/// Whether `keys.yaml` keeps the built-in bindings, as `defaults` says: as
+/// when it says nothing or `true`, or none, as `false`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(try_from = "DefaultsWritten")]
+#[serde(from = "bool")]
 pub(crate) enum Defaults {
-    /// A Mac's keys, with Super for Command.
+    /// The built-in bindings.
     #[default]
-    Super,
-    /// The ordinary way's, with Ctrl and Alt.
-    Ordinary,
+    Kept,
     /// None.
     None,
 }
 
-/// `defaults` as written: yes or no, or which.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum DefaultsWritten {
-    Said(bool),
-    Which(String),
-}
-
-impl TryFrom<DefaultsWritten> for Defaults {
-    type Error = String;
-
-    fn try_from(written: DefaultsWritten) -> Result<Self, Self::Error> {
-        match written {
-            DefaultsWritten::Said(true) => Ok(Self::Super),
-            DefaultsWritten::Said(false) => Ok(Self::None),
-            DefaultsWritten::Which(which) if which == "ordinary" => Ok(Self::Ordinary),
-            DefaultsWritten::Which(which) => Err(format!(
-                "invalid `defaults` `{which}`: expected true, false or `ordinary`"
-            )),
-        }
+impl From<bool> for Defaults {
+    fn from(kept: bool) -> Self {
+        if kept { Self::Kept } else { Self::None }
     }
 }
 
@@ -92,9 +64,8 @@ impl TryFrom<DefaultsWritten> for Defaults {
 #[cfg_attr(feature = "schema", schemars(rename = "Keys"))]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RawKeys {
-    /// Which built-in bindings are kept, on the keys these bindings leave
-    /// alone: a Mac's, with Super for Command, unless this is `ordinary`,
-    /// for the ordinary way's with Ctrl and Alt, or `false`, for none.
+    /// Whether the built-in bindings are kept, on the keys these bindings
+    /// leave alone: `false` for none.
     #[serde(default)]
     defaults: Defaults,
     /// Built-in bindings to do without, by their keys, such as `Super+h`.
@@ -112,8 +83,7 @@ impl TryFrom<RawKeys> for Keys {
     fn try_from(raw: RawKeys) -> Result<Self, Self::Error> {
         let own = Self::checked(raw.bindings.into_iter().map(Binding::from).collect())?;
         let built_in = match raw.defaults {
-            Defaults::Super => super_way(),
-            Defaults::Ordinary => ordinary_way(),
+            Defaults::Kept => built_in(),
             Defaults::None => Vec::new(),
         };
         let unknown = raw.unbind.iter().find(|keys| {
@@ -175,22 +145,21 @@ impl Keys {
 impl Default for Keys {
     fn default() -> Self {
         Self {
-            bindings: super_way(),
-            defaults: Defaults::Super,
+            bindings: built_in(),
+            defaults: Defaults::Kept,
         }
     }
 }
 
-/// The built-in bindings of a Mac's way, with Super for Command, and
-/// Super+Ctrl where a Mac has Ctrl alone for the desktop (ADR 101, as
-/// accepted).
-fn super_way() -> Vec<Binding> {
-    // A chord with
-    // Super that nothing here binds reaches the program as Ctrl (ADR 78):
-    // Super+W closes its tab, Super+F finds, Super+N opens a window.
+/// The built-in bindings (ADR 125): Super holds the desktop's, and Ctrl
+/// and Alt are the programs', but for switching on Alt; one chord to each
+/// action, a key of the keyboard's own aside. A chord with Super that
+/// nothing here binds reaches no program.
+fn built_in() -> Vec<Binding> {
     let mut bindings = vec![
         bind("Super+Return", Action::Open(Application::Terminal)),
         bind("Super+space", Action::ShowLauncher),
+        bind("Super+w", Action::Close),
         bind("Super+q", Action::CloseProgram),
         bind("Super+m", Action::Minimize),
         bind("Super+h", Action::HideProgram),
@@ -199,16 +168,16 @@ fn super_way() -> Vec<Binding> {
         bind("Super+Alt+Up", Action::Maximize),
         bind("Super+Alt+Left", Action::Tile(Half::Left)),
         bind("Super+Alt+Right", Action::Tile(Half::Right)),
-        bind("Super+Tab", Action::SwitchPrograms),
-        bind("Super+Shift+Tab", Action::SwitchProgramsBack),
-        bind("Super+grave", Action::NextWindow),
-        bind("Super+Shift+grave", Action::PreviousWindow),
-        // A Mac goes through its windows' tabs with Ctrl+Tab, which here
-        // is the program's.
+        bind("Alt+Tab", Action::SwitchPrograms),
+        bind("Alt+Shift+Tab", Action::SwitchProgramsBack),
+        bind("Alt+grave", Action::NextWindow),
+        bind("Alt+Shift+grave", Action::PreviousWindow),
+        // Ctrl+Tab goes through a program's own tabs; these, through those
+        // omorfos makes of windows.
         bind("Super+Ctrl+Tab", Action::NextTab),
         bind("Super+Ctrl+Shift+Tab", Action::PreviousTab),
-        // Super with the arrows is for text, as Cmd on a Mac, and with Ctrl
-        // the desktop's, as Ctrl alone on a Mac (#155).
+        // Super with the arrows is for text, its ends (ADR 125), and with
+        // Ctrl the desktop's (#155).
         bind("Super+Ctrl+Up", Action::Overview),
         bind("Super+Ctrl+Down", Action::ShowProgramWindows),
         bind("Super+Ctrl+Right", Action::NextWorkspace),
@@ -222,7 +191,7 @@ fn super_way() -> Vec<Binding> {
         bind("Super+Ctrl+Shift+Left", Action::MoveWorkspace(Along::Left)),
         bind("Super+Ctrl+n", Action::NewWorkspace),
         bind("Super+Ctrl+Shift+n", Action::MoveToNewWorkspace),
-        bind("Super+Ctrl+q", Action::Lock),
+        bind("Super+l", Action::Lock),
         bind("XF86ScreenSaver", Action::Lock),
         bind("Super+Shift+q", Action::LogOut),
         // Super with `?`, which Shift makes of `/` on a US or Polish
@@ -233,7 +202,6 @@ fn super_way() -> Vec<Binding> {
         bind("Alt+Print", Action::Spawn(Started::screenshot_window())),
         bind("Super+Shift+3", Action::Spawn(Started::screenshot())),
         bind("Super+Shift+4", Action::Spawn(Started::screenshot_picked())),
-        bind("Super+Shift+5", Action::Spawn(Started::screenshot_picked())),
         bind(
             "Super+Ctrl+Shift+3",
             Action::Spawn(Started::screenshot_screens_copied()),
@@ -257,7 +225,7 @@ fn super_way() -> Vec<Binding> {
             &format!("Super+{number}"),
             Action::Workspace(workspace),
         ));
-        // Super+Shift with 3, 4 and 5 is for pictures of the screen.
+        // Super+Shift with 3 and 4 is for pictures of the screen.
         bindings.push(bind(
             &format!("Super+Ctrl+{number}"),
             Action::MoveToWorkspace(workspace),
@@ -266,46 +234,8 @@ fn super_way() -> Vec<Binding> {
     bindings
 }
 
-/// The built-in bindings of the ordinary way, with Ctrl and Alt as Windows,
-/// GNOME and KDE have them (ADR 101, as accepted): Super is left to the
-/// launcher and the overview, and to what ADR 101 names beside them, locking,
-/// half the screen and the workspaces; GNOME's keys with Alt and Ctrl where
-/// it names none. A chord with Super that nothing here binds reaches the
-/// program as it is.
-fn ordinary_way() -> Vec<Binding> {
-    let mut bindings = vec![
-        bind("Super+space", Action::ShowLauncher),
-        bind("Super+Up", Action::Overview),
-        bind("XF86LaunchA", Action::Overview),
-        bind("Super+l", Action::Lock),
-        bind("Super+Left", Action::Tile(Half::Left)),
-        bind("Super+Right", Action::Tile(Half::Right)),
-        bind("Super+Page_Up", Action::PreviousWorkspace),
-        bind("Super+Page_Down", Action::NextWorkspace),
-        // As in the Mac's way, which nothing here has (ADR 121).
-        bind(
-            "Super+Ctrl+Shift+Right",
-            Action::MoveWorkspace(Along::Right),
-        ),
-        bind("Super+Ctrl+Shift+Left", Action::MoveWorkspace(Along::Left)),
-        bind("Alt+Tab", Action::SwitchWindows),
-        bind("Alt+Shift+Tab", Action::SwitchWindowsBack),
-        bind("Alt+F4", Action::Close),
-        bind("Alt+F10", Action::Maximize),
-        bind("Ctrl+Alt+Delete", Action::LogOut),
-        bind("XF86ScreenSaver", Action::Lock),
-        bind("Print", Action::Spawn(Started::screenshot())),
-        bind("Shift+Print", Action::Spawn(Started::screenshot_copied())),
-        bind("Alt+Print", Action::Spawn(Started::screenshot_window())),
-        bind("XF86Display", Action::NextScreens),
-        bind("XF86Keyboard", Action::NextLayout),
-    ];
-    media(&mut bindings);
-    bindings
-}
-
 /// The keys a keyboard has for the volume, the brightness and what is
-/// playing, which mean nothing else, as both ways have them.
+/// playing, which mean nothing else.
 fn media(bindings: &mut Vec<Binding>) {
     let session = [
         ("XF86AudioRaiseVolume", "volume up"),
@@ -684,13 +614,13 @@ bindings:
 
     #[test]
     fn a_binding_is_made_beside_the_built_in_ones() {
-        let keys = parse("bindings:\n  - { keys: Super+l, action: lock }\n").unwrap();
-        assert_eq!(action_for(&keys, "Super+l"), Some(Action::Lock));
+        let keys = parse("bindings:\n  - { keys: Super+y, action: lock }\n").unwrap();
+        assert_eq!(action_for(&keys, "Super+y"), Some(Action::Lock));
         assert_eq!(action_for(&keys, "Super+q"), Some(Action::CloseProgram));
         let built_in = Keys::default().bindings().len();
         assert_eq!(keys.bindings().len(), built_in + 1);
         // Written first, and the built-in ones after, as they come.
-        assert_eq!(keys.bindings()[0].keys, chain("Super+l"));
+        assert_eq!(keys.bindings()[0].keys, chain("Super+y"));
         assert_eq!(keys.bindings()[1..], *Keys::default().bindings());
         // A file with nothing in it changes nothing.
         assert_eq!(parse("{}").unwrap(), Keys::default());
@@ -803,100 +733,37 @@ bindings:
     }
 
     #[test]
-    fn the_ordinary_way_has_ctrl_and_alt_as_windows_gnome_and_kde_have_them() {
-        let keys = parse("defaults: ordinary").unwrap();
-        assert!(keys.ordinary());
-        assert!(!Keys::default().ordinary());
-        assert!(!parse("defaults: true").unwrap().ordinary());
-        let action_for = |text: &str| action_for(&keys, text);
-        // As ADR 101 names them.
-        assert_eq!(action_for("Alt+Tab"), Some(Action::SwitchWindows));
-        assert_eq!(action_for("Alt+Shift+Tab"), Some(Action::SwitchWindowsBack));
-        assert_eq!(action_for("Alt+F4"), Some(Action::Close));
-        assert_eq!(action_for("Super+l"), Some(Action::Lock));
-        assert_eq!(action_for("Super+Left"), Some(Action::Tile(Half::Left)));
-        assert_eq!(action_for("Super+Right"), Some(Action::Tile(Half::Right)));
-        assert_eq!(action_for("Super+Page_Up"), Some(Action::PreviousWorkspace));
-        assert_eq!(action_for("Super+Page_Down"), Some(Action::NextWorkspace));
-        assert_eq!(action_for("Super+space"), Some(Action::ShowLauncher));
-        assert_eq!(action_for("Super+Up"), Some(Action::Overview));
-        // And as the Mac's way has them, a workspace carried along (ADR 121).
-        assert_eq!(
-            action_for("Super+Ctrl+Shift+Left"),
-            Some(Action::MoveWorkspace(Along::Left))
-        );
-        assert_eq!(
-            action_for("Super+Ctrl+Shift+Right"),
-            Some(Action::MoveWorkspace(Along::Right))
-        );
-        // And with Alt and Ctrl, as GNOME has them, where it names none.
-        assert_eq!(action_for("Alt+F10"), Some(Action::Maximize));
-        assert_eq!(action_for("Ctrl+Alt+Delete"), Some(Action::LogOut));
-        assert_eq!(
-            action_for("XF86AudioMute"),
-            Some(Action::Spawn(Command::session("volume mute").into()))
-        );
-        // Every other chord with Super is the program's, as it is typed
-        // (#153): none of the Mac way's, nor GNOME's beyond ADR 101's.
-        for chord in [
-            "Super+Tab",
-            "Super+grave",
-            "Super+h",
-            "Super+Return",
-            "Super+3",
-            "Super+Shift+3",
-            "Super+Ctrl+Left",
-            "Super+Ctrl+Tab",
-            "Super+F1",
-        ] {
-            assert_eq!(action_for(chord), None, "{chord}");
+    fn defaults_is_true_or_false() {
+        // `ordinary`, which chose a second way, is gone with it (ADR 125).
+        for written in ["windows", "ordinary"] {
+            let error = parse(&format!("defaults: {written}")).unwrap_err();
+            assert!(error.contains("invalid boolean"), "{error}");
         }
-        let super_held = keys
-            .bindings()
-            .iter()
-            .filter(|binding| {
-                binding
-                    .keys
-                    .chords()
-                    .iter()
-                    .any(|chord| chord.modifiers.contains(Modifiers::SUPER))
-            })
-            .count();
-        assert_eq!(
-            super_held, 9,
-            "only the seven ADR 101 names hold Super, and ADR 121's two"
-        );
-        // Super with a letter is the program's, as it is typed.
-        assert_eq!(action_for("Super+q"), None);
-        assert_eq!(action_for("Super+m"), None);
-        assert_eq!(
-            Keys::checked(keys.bindings().to_vec()),
-            Ok(keys.bindings().to_vec())
-        );
-        // The Mac way's keys are not there to unbind.
-        let error = parse("defaults: ordinary\nunbind: [Super+Ctrl+q]").unwrap_err();
-        assert!(
-            error.contains("there is no built-in binding on it"),
-            "{error}"
-        );
     }
 
     #[test]
-    fn defaults_is_true_false_or_ordinary() {
-        let error = parse("defaults: windows").unwrap_err();
-        assert!(
-            error.contains("invalid `defaults` `windows`: expected true, false or `ordinary`"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn the_built_in_bindings_are_a_macs_with_super_for_command() {
+    fn the_built_in_bindings_hold_super_for_the_desktop_and_one_chord_to_each_action() {
         let keys = Keys::default();
         let action_for = |text: &str| action_for(&keys, text);
-        // ADR 101, as accepted.
+        // ADR 125.
         assert_eq!(action_for("Super+q"), Some(Action::CloseProgram));
-        assert_eq!(action_for("Super+w"), None, "the program's, as Ctrl+W");
+        assert_eq!(action_for("Super+w"), Some(Action::Close));
+        assert_eq!(action_for("Alt+F4"), None, "one chord to closing");
+        assert_eq!(action_for("Alt+Tab"), Some(Action::SwitchPrograms));
+        assert_eq!(
+            action_for("Alt+Shift+Tab"),
+            Some(Action::SwitchProgramsBack)
+        );
+        assert_eq!(action_for("Alt+grave"), Some(Action::NextWindow));
+        assert_eq!(action_for("Alt+Shift+grave"), Some(Action::PreviousWindow));
+        for gone in [
+            "Super+Tab",
+            "Super+Shift+Tab",
+            "Super+grave",
+            "Super+Shift+grave",
+        ] {
+            assert_eq!(action_for(gone), None, "{gone}: switching is on Alt");
+        }
         assert_eq!(action_for("Super+m"), Some(Action::Minimize));
         assert_eq!(action_for("Super+h"), Some(Action::HideProgram));
         assert_eq!(action_for("Super+Alt+h"), Some(Action::HideOthers));
@@ -930,7 +797,8 @@ bindings:
             assert_eq!(action_for(&format!("Super+{arrow}")), None, "{arrow}");
             assert_eq!(action_for(&format!("Super+Shift+{arrow}")), None, "{arrow}");
         }
-        assert_eq!(action_for("Super+Ctrl+q"), Some(Action::Lock));
+        assert_eq!(action_for("Super+l"), Some(Action::Lock));
+        assert_eq!(action_for("Super+Ctrl+q"), None, "one chord to locking");
         assert_eq!(action_for("XF86ScreenSaver"), Some(Action::Lock));
         assert_eq!(action_for("Super+Shift+q"), Some(Action::LogOut));
         assert_eq!(action_for("Super+Shift+slash"), Some(Action::ShowKeys));
@@ -943,8 +811,6 @@ bindings:
             "Super+Escape",
             "Super+Shift+r",
             "Super+Shift+e",
-            "Super+l",
-            "Alt+Tab",
         ] {
             assert_eq!(action_for(none), None, "{none}");
         }
@@ -956,10 +822,7 @@ bindings:
             action_for("Super+Shift+4"),
             spawned(Started::screenshot_picked())
         );
-        assert_eq!(
-            action_for("Super+Shift+5"),
-            spawned(Started::screenshot_picked())
-        );
+        assert_eq!(action_for("Super+Shift+5"), None, "one chord to picking");
         assert_eq!(
             action_for("Super+Ctrl+Shift+3"),
             spawned(Started::screenshot_screens_copied())
@@ -1010,19 +873,10 @@ bindings:
         assert_eq!(action_for("Alt+Print"), Some(Action::Spawn(window.clone())));
         assert_eq!(window.run.arguments(), ["--window"]);
         assert!(window.may.contains(&crate::Role::Panel));
-        // Super is the desktop's (ADR 78): programs on Super+Tab, the
-        // program's windows on the key above Tab, the tabs of a group with
-        // Ctrl, and what macOS leaves to programs on Cmd is theirs, as Ctrl.
-        assert_eq!(action_for("Super+Tab"), Some(Action::SwitchPrograms));
-        assert_eq!(
-            action_for("Super+Shift+Tab"),
-            Some(Action::SwitchProgramsBack)
-        );
-        assert_eq!(action_for("Super+grave"), Some(Action::NextWindow));
-        assert_eq!(
-            action_for("Super+Shift+grave"),
-            Some(Action::PreviousWindow)
-        );
+        // Switching is on Alt (ADR 125): programs on Alt+Tab, the
+        // program's windows on the key above Tab; the tabs of a group are
+        // with Super and Ctrl, and Super with a letter is the desktop's
+        // alone, where nothing here binds it.
         assert_eq!(action_for("Super+Ctrl+Tab"), Some(Action::NextTab));
         assert_eq!(
             action_for("Super+Ctrl+Shift+Tab"),

@@ -80,8 +80,6 @@ config.yaml keyboard.layout
 config.yaml keyboard.options
 config.yaml keyboard.repeat_delay
 config.yaml keyboard.repeat_rate
-config.yaml keyboard.super_as_ctrl
-config.yaml keyboard.terminals
 config.yaml keyboard.variant
 config.yaml launcher
 config.yaml launcher.descriptions
@@ -308,7 +306,6 @@ keys.yaml bindings[].action.tile = "top"
 keys.yaml bindings[].action.workspace
 keys.yaml bindings[].keys
 keys.yaml defaults
-keys.yaml defaults = "ordinary"
 keys.yaml unbind
 menu.yaml items
 menu.yaml items[] = "separator"

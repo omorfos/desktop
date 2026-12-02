@@ -35,11 +35,10 @@ the windows open and the time; notifications come in at the top right.
 `Super+Return` starts a terminal, `Super+space` the launcher, to start
 anything else by name, and a right click on the desktop opens the menu.
 
-Super is the desktop's (see [Super](keys.yaml.md#super)), and its keys
-are a Mac's, with Super for Command: a chord with it that the desktop does
-not use reaches the program as the same chord with Ctrl, so `Super+c`
-copies, `Super+v` pastes, `Super+z` undoes and `Super+w` closes a tab in
-every program, as Cmd does on a Mac.
+Super is the desktop's alone, and Ctrl and Alt are the programs' (see
+[Super, Ctrl and Alt](keys.yaml.md#super-ctrl-and-alt)): `Ctrl+c` copies,
+`Ctrl+v` pastes and `Ctrl+z` undoes in every program as it always has,
+and a chord with Super that the desktop does not use does nothing.
 
 The desktop speaks the language your session is in, as `LANG` says,
 where it has the words: English, and Polish for the panel, the lock
@@ -54,8 +53,8 @@ manual pages and `--help` are in English.
 |---|---|
 | `Super+Return` | Start a terminal |
 | `Super+space` | Open the launcher |
-| `Super+Tab` | Go back to the program before, or hold Super to choose one |
-| `Super+grave` | Go to the program's next window (the key above Tab) |
+| `Alt+Tab` | Go back to the program before, or hold Alt to choose one |
+| `Alt+grave` | Go to the program's next window (the key above Tab) |
 | `Super+q` | Quit the program: close every window of it |
 | `Super+m` | Minimize the window |
 | `Super+h` | Hide the program; `Super+Alt+h` every other |
@@ -69,12 +68,11 @@ manual pages and `--help` are in English.
 | `Super+Ctrl+Right` | Go to the next workspace; `Super+Ctrl+Left` the one before |
 | `Super+Ctrl+Shift+Right` | Move the workspace one place to the right; `Super+Ctrl+Shift+Left` to the left |
 | `Super+Shift+3` | Take a picture of every screen; `Super+Shift+4` pick what of |
-| `Super+Ctrl+q` | Lock the screen |
+| `Super+l` | Lock the screen |
 | `Super+Shift+q` | Log out, asking first |
 
 `Super+Shift+slash`, which is `Super+?` on a US or Polish keyboard, shows
-these, as they are bound now; in the ordinary way, the `show_keys`
-action does, once a key or an entry of `menu.yaml` is given it.
+these, as they are bound now.
 Every key there is before you write any is in the table of
 [the built-in bindings](keys.yaml.md#built-in-bindings), and what windows
 do with the pointer, as moving, resizing and tiling them, in
@@ -138,23 +136,20 @@ For completion and inline validation in editors that use
 
 ## Binding what has no key
 
-Some actions have no key until you give them one: the overview, locking
-the session, tiling a window to one half of the screen. `omorfosctl
-action` lists every action, and `keys.yaml` binds them:
+Some actions have no key until you give them one, as the root menu and
+reloading the configuration. `omorfosctl action` lists every action, and
+`keys.yaml` binds them:
 
 ```yaml
 bindings:
   - keys: Super+F3
     action: overview
-  - keys: Super+l
-    action: lock          # with `locker` set in config.yaml
-  - keys: Super+Alt+Left
-    action: { tile: left }
+  - keys: Super+F5
+    action: show_menu
 ```
 
-A key you bind with Super is the desktop's from then on, and no longer the
-program's as Ctrl: `Super+l` bound is no longer what `Ctrl+l` is in a
-browser.
+Locking, on `Super+l`, starts `omorfos-lock` unless `locker` in
+`config.yaml` names another.
 
 ## Everything else
 

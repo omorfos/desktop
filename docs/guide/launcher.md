@@ -43,8 +43,7 @@ pointer chooses the one it is over, the list staying as it was scrolled.
 Enter starts the chosen one. Escape takes away what is typed, and with
 nothing typed closes the launcher. A click on a program starts it too,
 and a click anywhere beside the launcher, or `Super+Space` again, closes
-it. `Super+A`, as Cmd+A on a Mac, chooses all that is typed (`Ctrl+A`
-with `defaults: ordinary` in `keys.yaml`), for what is typed next to take its place, or Backspace to take it
+it. `Ctrl+A` chooses all that is typed, for what is typed next to take its place, or Backspace to take it
 all out, as in the box that asks for a password. What is typed is edited
 as in any text field, where the cursor blinks, as it does in every field
 of omorfos, for ten seconds after the last key and then stays: Left and
@@ -177,8 +176,7 @@ If the launcher is open already, it is left as it is.
 ## Modes
 
 The launcher has modes, each with what it finds alone, reached with
-Super and a digit while it is open (Ctrl and a digit with `defaults:
-ordinary` in `keys.yaml`): `Super+1` the first, and on; `Super+0`, or
+Super and a digit while it is open: `Super+1` the first, and on; `Super+0`, or
 Escape in a mode, goes back to what it opens onto, which finds everything.
 Their order is `launcher.order` in `config.yaml`:
 

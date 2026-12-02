@@ -73,7 +73,7 @@ not-starting = the new version of omorfos, `{ $program }`, does not start ({ $wh
 # A program that comes with omorfos, the file $program, keeps stopping.
 keeps-stopping = `{ $program }` keeps stopping, and will not be started again until you log in
 locker-keeps-stopping = The locker keeps stopping with the session locked: from another virtual terminal, `omorfosctl action lock` starts it again
-no-locker = nothing is set to lock the session with: name a screen locker as `locker` in config.yaml, such as `locker: [swaylock, -f]`
+no-locker = nothing is set to lock the session with, as `locker` in config.yaml is `null`: take that line away to lock with omorfos-lock, or name another screen locker, such as `locker: [swaylock, -f]`
 # The keyboard's layout in config.yaml, $layout with its $variant and
 # $options, cannot be had, and the one before it is kept.
 keyboard-layout-invalid = config.yaml: keyboard layout `{ $layout }` (variant `{ $variant }`, options `{ $options }`) is not valid; keeping the previous layout
@@ -189,7 +189,7 @@ keys-session = The session
 keys-terminal = Start a terminal
 keys-launcher = Open the launcher
 keys-menu = Open the menu
-keys-switch-programs = Go back to the program before, or hold Super to choose one
+keys-switch-programs = Go back to the program before, or hold Alt to choose one
 keys-next-window = Go to the program's next window
 keys-quit-program = Quit the program: close every window of it
 keys-minimize = Minimize the window
@@ -201,7 +201,7 @@ keys-right-half = Have the window take the right half
 keys-fullscreen = Make the window fullscreen, or not
 keys-overview = See every window of the workspace
 keys-program-windows = See the windows of the program in front alone
-# Super+c, x, v and z, as Cmd does on a Mac.
+# Ctrl+c, x, v and z, as every program has them.
 keys-copy-paste = Copy, cut, paste and undo
 # On the welcome card, the key that shows every one of them.
 keys-every = See every key

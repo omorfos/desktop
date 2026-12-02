@@ -544,6 +544,7 @@ impl Compositor {
                 .config()
                 .general
                 .locker
+                .command()
                 .is_none()
                 .then(|| self.words.say("no-locker", &[])),
             _ => None,

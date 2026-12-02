@@ -198,7 +198,7 @@ fn the_machine_sleeps_only_once_the_session_is_locked() {
 
 #[test]
 fn with_nothing_set_to_lock_with_the_machine_sleeps_at_once() {
-    let mut session = Session::new();
+    let mut session = Session::with_config(&[("config.yaml", "locker: null\n")]);
     let daemon = Daemon::start();
     let logind = Logind::start(&daemon);
     let _running = watching(&mut session, &daemon, &logind);

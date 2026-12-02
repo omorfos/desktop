@@ -29,8 +29,8 @@ impl Group {
     }
 }
 
-/// What a row says, by the name of its message, of copying with Super,
-/// which is the desktop's own and not a binding (ADR 78).
+/// What a row says, by the name of its message, of copying with Ctrl,
+/// which is every program's own and not a binding (ADR 125).
 pub const COPYING: &str = "keys-copy-paste";
 
 /// The keys that matter, each by its action with the name of the message
@@ -100,8 +100,8 @@ pub fn matter() -> [(Group, Vec<(Action, &'static str)>); 4] {
 /// The keys that matter as `config` binds them, written as `keys.yaml`
 /// writes keys, each with the name of the message that says what it does,
 /// in their groups: one bound to nothing is left out, and so is a group
-/// with nothing left in it. Copying is said, among the programs, as it is
-/// typed, where [`Config::copying`] says.
+/// with nothing left in it. Copying is said among the programs, as
+/// [`Config::copying`] says it, as it is every program's (ADR 125).
 #[must_use]
 pub fn bound(config: &Config) -> Vec<(Group, Vec<(String, &'static str)>)> {
     let (keys, copying) = (&config.keys, config.copying());
@@ -111,7 +111,7 @@ pub fn bound(config: &Config) -> Vec<(Group, Vec<(String, &'static str)>)> {
         });
         let mut rows: Vec<_> = rows.collect();
         if group == Group::Programs {
-            rows.extend(copying.map(|keys| (keys.to_owned(), COPYING)));
+            rows.push((copying.to_owned(), COPYING));
         }
         (group, rows)
     });
@@ -142,29 +142,26 @@ pub fn welcomed(config: &Config) -> Vec<(String, &'static str)> {
         .filter(|(action, _)| shown.contains(action));
     let keys = &config.keys;
     let rows = rows.filter_map(|(action, said)| keys.written(&action).map(|keys| (keys, said)));
-    let copying = config.copying().map(|keys| (keys.to_owned(), COPYING));
+    let copying = (config.copying().to_owned(), COPYING);
     let every = keys.written(&Action::ShowKeys).map(|keys| (keys, EVERY));
-    rows.chain(copying).chain(every).collect()
+    rows.chain([copying]).chain(every).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The configuration with `keys` for `keys.yaml`, and Super as Ctrl as
-    /// `super_as_ctrl` says.
-    fn config(keys: &str, super_as_ctrl: bool) -> Config {
-        let mut config = Config {
+    /// The configuration with `keys` for `keys.yaml`.
+    fn config(keys: &str) -> Config {
+        Config {
             keys: serde_saphyr::from_str(keys).unwrap(),
             ..Config::default()
-        };
-        config.general.keyboard.super_as_ctrl = super_as_ctrl;
-        config
+        }
     }
 
     #[test]
     fn the_keys_that_matter_are_said_as_they_are_bound_in_their_groups() {
-        let groups = bound(&config("{}", false));
+        let groups = bound(&config("{}"));
         let named: Vec<Group> = groups.iter().map(|(group, _)| *group).collect();
         assert_eq!(
             named,
@@ -182,8 +179,8 @@ mod tests {
             "as keys.yaml writes them"
         );
         let every: usize = groups.iter().map(|(_, rows)| rows.len()).sum();
-        // All but the menu, which a Mac's way opens by a click alone.
-        assert_eq!(every, 24, "each of them built in");
+        // All but the menu, which is opened by a click alone, and copying.
+        assert_eq!(every, 25, "each of them built in");
     }
 
     #[test]
@@ -191,14 +188,16 @@ mod tests {
         let config = config(
             "defaults: false\nbindings:\n  - { keys: Super+l, action: lock }\n  \
              - { keys: Super+t, action: { open: terminal } }\n",
-            false,
         );
         assert_eq!(
             bound(&config),
             [
                 (
                     Group::Programs,
-                    vec![("Super+t".to_owned(), "keys-terminal")]
+                    vec![
+                        ("Super+t".to_owned(), "keys-terminal"),
+                        ("Ctrl+c, x, v, z".to_owned(), COPYING)
+                    ]
                 ),
                 (Group::Session, vec![("Super+l".to_owned(), "keys-lock")]),
             ]
@@ -206,25 +205,19 @@ mod tests {
     }
 
     #[test]
-    fn copying_is_said_as_it_is_typed_and_only_where_it_is_so() {
-        let copying = |typed: &str| [(Group::Programs, vec![(typed.to_owned(), COPYING)])];
-        let none = "defaults: false\n";
-        assert_eq!(bound(&config(none, true)), copying("Super+c, x, v, z"));
-        assert_eq!(bound(&config(none, false)), []);
-        // In the ordinary way, with Ctrl, whatever Super as Ctrl says.
-        for super_as_ctrl in [true, false] {
-            let ordinary = bound(&config("defaults: ordinary\n", super_as_ctrl));
-            let (group, rows) = &ordinary[0];
-            assert_eq!(*group, Group::Programs);
-            assert_eq!(rows.last(), Some(&copying("Ctrl+c, x, v, z")[0].1[0]));
-            let with_super = rows.iter().filter(|(keys, _)| keys.starts_with("Super+c"));
-            assert_eq!(with_super.count(), 0, "{rows:?}");
-        }
+    fn copying_is_said_with_ctrl_among_the_programs_whatever_is_bound() {
+        let copying = [(
+            Group::Programs,
+            vec![("Ctrl+c, x, v, z".to_owned(), COPYING)],
+        )];
+        assert_eq!(bound(&config("defaults: false\n")), copying);
+        let (_, programs) = &bound(&config("{}"))[0];
+        assert_eq!(programs.last(), Some(&copying[0].1[0]));
     }
 
     #[test]
     fn the_welcome_card_says_a_few_of_them_as_the_card_of_the_keys_does() {
-        let rows = welcomed(&config("{}", false));
+        let rows = welcomed(&config("{}"));
         let messages: Vec<&str> = rows.iter().map(|(_, message)| *message).collect();
         // Each said as the card of the keys says it (finding 9 of the review
         // of 1 December 2026), but the key that shows that card.
@@ -245,9 +238,14 @@ mod tests {
         // One bound to nothing is left out.
         let config = config(
             "defaults: false\nbindings:\n  - { keys: Super+t, action: { open: terminal } }\n",
-            false,
         );
-        assert_eq!(welcomed(&config), [("Super+t".to_owned(), "keys-terminal")]);
+        assert_eq!(
+            welcomed(&config),
+            [
+                ("Super+t".to_owned(), "keys-terminal"),
+                ("Ctrl+c, x, v, z".to_owned(), COPYING)
+            ]
+        );
     }
 
     #[test]

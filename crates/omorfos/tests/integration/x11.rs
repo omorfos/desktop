@@ -381,7 +381,7 @@ fn a_program_written_for_x11_with_nothing_changing_costs_a_turn_nothing_more() {
 }
 
 #[test]
-fn a_chord_with_super_reaches_a_program_written_for_x11_as_ctrl() {
+fn a_chord_with_super_reaches_a_program_written_for_x11_only_as_home_or_end() {
     let (mut session, program) = session();
     open(&mut session, &program, "xapp", (200, 100), 0x00ff_0000);
     let gained = |event: &Told| matches!(event, Told::FocusIn(_)).then_some(());
@@ -392,15 +392,22 @@ fn a_chord_with_super_reaches_a_program_written_for_x11_as_ctrl() {
     };
     press(&mut session, key::SUPER, true);
     told(&mut session, &program, pressed);
+    // Super with C reaches it not at all (ADR 125): the next key it is
+    // told of is the arrow's, as Home, Super not held for it.
     press(&mut session, key::C, true);
+    press(&mut session, key::C, false);
+    press(&mut session, key::LEFT, true);
     let (which, held) = told(&mut session, &program, pressed);
     assert_eq!(
         (u32::from(which), held),
-        (key::C.raw(), KeyButMask::CONTROL)
+        (HOME.raw(), KeyButMask::default())
     );
-    press(&mut session, key::C, false);
+    press(&mut session, key::LEFT, false);
     press(&mut session, key::SUPER, false);
 }
+
+/// Home, as the keyboard numbers it.
+const HOME: smithay::input::keyboard::Keycode = smithay::input::keyboard::Keycode::new(110);
 
 #[test]
 fn what_is_typed_goes_to_the_window_of_a_program_written_for_x11_that_has_focus() {

@@ -310,7 +310,7 @@
         },
         {
           "const": "lock",
-          "description": "Lock the session, with the program `locker` in config.yaml names.",
+          "description": "Lock the session, with `omorfos-lock` unless `locker` in config.yaml\nnames another program.",
           "type": "string"
         },
         {
@@ -509,18 +509,8 @@
       "type": "array"
     },
     "Defaults": {
-      "oneOf": [
-        {
-          "description": "Whether the built-in bindings are kept: a Mac's, with Super for Command, if true; none if false.",
-          "type": "boolean"
-        },
-        {
-          "description": "`ordinary`: the ordinary way's, with Ctrl and Alt as Windows, GNOME and KDE have them.",
-          "enum": [
-            "ordinary"
-          ]
-        }
-      ]
+      "description": "Whether the built-in bindings are kept: all of them if true, none if false.",
+      "type": "boolean"
     },
     "Half": {
       "description": "A half of the screen.",
@@ -638,7 +628,7 @@
     },
     "defaults": {
       "$ref": "#/$defs/Defaults",
-      "description": "Which built-in bindings are kept, on the keys these bindings leave\nalone: a Mac's, with Super for Command, unless this is `ordinary`,\nfor the ordinary way's with Ctrl and Alt, or `false`, for none."
+      "description": "Whether the built-in bindings are kept, on the keys these bindings\nleave alone: `false` for none."
     },
     "unbind": {
       "description": "Built-in bindings to do without, by their keys, such as `Super+h`.",

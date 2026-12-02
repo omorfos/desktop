@@ -179,10 +179,6 @@ pub struct Picker {
     /// The modes' names in the row of modes: everything's and the
     /// programs', in the user's language once it is told it.
     names: [String; 2],
-    /// The key held with a digit to go to a mode, shown by its sign after
-    /// each mode's name: Super, or Ctrl where the keys are the ordinary
-    /// way's.
-    held: Sign,
     /// Whether a key with a sign is drawn by its sign, or by its name.
     key_names: KeyNames,
 }
@@ -653,7 +649,6 @@ impl Picker {
             turned: None,
             faded: None,
             names: [String::new(), String::new()],
-            held: Sign::Super,
             key_names: KeyNames::Signs,
         };
         picker.speak(&Words::in_languages(&omorfos_i18n::LAUNCHER, &[]));
@@ -750,12 +745,6 @@ impl Picker {
     /// says, as `appearance.key_names` does everywhere.
     pub const fn name_keys(&mut self, names: KeyNames) {
         self.key_names = names;
-    }
-
-    /// Shows the key held with a digit for a mode as Ctrl's sign if the
-    /// keys are the `ordinary` way's, and Super's otherwise.
-    pub const fn hold_for_modes(&mut self, ordinary: bool) {
-        self.held = if ordinary { Sign::Ctrl } else { Sign::Super };
     }
 
     /// The name of `view` in the row of modes.
@@ -1922,7 +1911,8 @@ impl Picker {
         // the digit where that is taller than the sign.
         let sign_top = top.saturating_add_unsigned(high.saturating_sub(KEYCAP) / 2);
         let pixels = scale.pixels(KEYCAP.cast_signed()).unsigned_abs();
-        let drawn = icons.sign(self.held, pixels, key.color).into_iter();
+        // Super, held with a digit to go to a mode (ADR 125).
+        let drawn = icons.sign(Sign::Super, pixels, key.color).into_iter();
         drawn.for_each(|image| canvas.draw_image((left, sign_top, KEYCAP, KEYCAP), image));
         let after_sign = left.saturating_add_unsigned(KEYCAP + KEYS_BETWEEN);
         let at = (after_sign, top, inner, high);
@@ -5165,11 +5155,6 @@ mod tests {
         let glass = argb(theme.style(Part::Launcher, States::NONE).background);
         let held = sign(&picker);
         assert!(held.iter().any(|pixel| *pixel != glass), "a sign there");
-        // Ctrl's, where the keys are the ordinary way's.
-        picker.hold_for_modes(true);
-        assert_ne!(sign(&picker), held);
-        picker.hold_for_modes(false);
-        assert_eq!(sign(&picker), held);
         // In a chip of its own: its edge, just past the name, half-way
         // down, is drawn, where a theme with no chip has the glass.
         let (left, top, _, tall) = picker

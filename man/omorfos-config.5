@@ -274,12 +274,6 @@ Milliseconds a key is held before it starts repeating. From 0 to 65535. By defau
 \fBkeyboard.repeat_rate\fR
 Repeats per second once repeating starts. \fB0\fR disables key repeat. From 0 to 65535. By default \fB30\fR.
 .TP
-\fBkeyboard.super_as_ctrl\fR
-Whether a chord with Super that nothing is bound to reaches the program as the same chord with Ctrl, as Super+C copies and Super+V pastes, as Cmd does on macOS. Turn it off for such a chord to reach the program as it is. By default \fBtrue\fR.
-.TP
-\fBkeyboard.terminals\fR
-The programs that are terminals, by their application identifier, where \fB*\fR stands for any run of characters. A chord with Super reaches one as Ctrl+Shift, which terminals copy and paste with, so that Ctrl+C still interrupts. By default \fB["foot","footclient","com.mitchellh.ghostty","kitty","Alacritty","org.wezfurlong.wezterm","org.gnome.Terminal","org.gnome.Ptyxis","org.gnome.Console","org.kde.konsole","com.gexperts.Tilix","XTerm"]\fR.
-.TP
 \fBkeyboard.variant\fR
 XKB variant, such as \fBdvorak\fR. Empty for the default. By default \fB""\fR.
 .TP
@@ -342,7 +336,7 @@ A security key touched, such as a \fBYubiKey\fR, through the \fBomorfos\-lock\-k
 Sleep, Restart, Shut Down and Log Out, without unlocking, each where it may be done without a password. Whoever is at the screen can then end the session, and what is not saved in it; a machine that others use may want them off. By default \fBtrue\fR.
 .TP
 \fBlocker\fR
-The program that locks the session, and its arguments, such as \fB[swaylock, \-f]\fR. The \fBlock\fR action starts it, and it alone is let lock. Without one there is nothing to lock with.
+The program that locks the session, and its arguments, such as \fB[swaylock, \-f]\fR: \fBomorfos\-lock\fR unless another is named. The \fBlock\fR action starts it, and it alone is let lock. \fBnull\fR names none, and there is then nothing to lock with.
 .TP
 \fBmouse\fR
 Mouse behaviour.
@@ -715,8 +709,6 @@ keyboard:
   options: ""             # e.g. "caps:escape"
   repeat_delay: 400       # milliseconds
   repeat_rate: 30         # per second; 0 disables repeat
-  super_as_ctrl: true     # Super+C reaches programs as Ctrl+C
-  terminals: [foot, footclient, com.mitchellh.ghostty, kitty, Alacritty, org.wezfurlong.wezterm, org.gnome.Terminal, org.gnome.Ptyxis, org.gnome.Console, org.kde.konsole, com.gexperts.Tilix, XTerm]
 touchpad:
   tap_to_click: true
   natural_scroll: true    # content follows the fingers
