@@ -738,14 +738,22 @@ impl Stack {
                 canvas.draw_box((track.0, track.1, full, track.3), &filled);
             }
             let row = row(theme, room, shown.offers.buttons.len());
+            // Its buttons are in its urgency as their own, and in its
+            // pointer and keyboard as those of what they are in.
+            let urgent = states.has(State::Urgent);
+            let holder = States::NONE
+                .when(State::Hovered, states.has(State::Hovered))
+                .when(State::Focused, states.has(State::Focused));
             for (index, (act, area)) in shown.offers.buttons.iter().zip(row).enumerate() {
                 let lit = self.under == Some(shown.key) && self.aimed == Some(index);
                 let keyed = self.focused == Some((shown.key, Some(index)));
                 let pressed = self.pressing.held() == Some((shown.key, Some(index)));
-                let states = States::NONE.when(State::Hovered, lit);
-                let states = states.when(State::Pressed, pressed);
-                let states = states.when(State::Focused, keyed);
-                let (style, font) = button_look(theme, Part::QuestionButton, states);
+                let own = States::NONE.when(State::Hovered, lit);
+                let own = own.when(State::Pressed, pressed);
+                let own = own.when(State::Focused, keyed);
+                let own = own.when(State::Urgent, urgent);
+                let style = theme.style_in(Part::NotificationButton, own, holder);
+                let font = theme.font_in(Part::NotificationButton, own, holder);
                 button(&mut canvas, text, (&style, font), (&act.label, area));
             }
             canvas
@@ -779,7 +787,7 @@ impl Stack {
                 0
             } else {
                 BUTTON_GAP.saturating_add(
-                    button_look(theme, Part::QuestionButton, States::NONE)
+                    button_look(theme, Part::NotificationButton, States::NONE)
                         .0
                         .height,
                 )
@@ -803,7 +811,7 @@ impl Stack {
 /// Where `count` buttons go in `room`, the inside of a notification: across
 /// the bottom of it, as wide as each other, with room between them.
 fn row(theme: &Theme, room: Area, count: usize) -> Vec<Area> {
-    let tall = button_look(theme, Part::QuestionButton, States::NONE)
+    let tall = button_look(theme, Part::NotificationButton, States::NONE)
         .0
         .height;
     let count = u32::try_from(count).unwrap_or(0);
@@ -1041,6 +1049,53 @@ mod tests {
         };
         assert_eq!(across(&lit, first), across(&pointed, first));
         assert_ne!(across(&lit, second), across(&pointed, second), "lit");
+    }
+
+    #[test]
+    fn a_notifications_buttons_are_its_own_in_its_states_and_not_a_questions() {
+        // ADR 110: `notification > button`, apart from the portals'
+        // questions', its notification pointed at or not.
+        let theme = Theme::parse(
+            "dialog.question > button { background: #0000ff }\n\
+             notification > button { background: #ff0000 }\n\
+             notification:hover > button { background: #00ff00 }",
+        )
+        .unwrap();
+        let mut stack = Stack::new(5);
+        stack.show(mail(1), START);
+        let key = stack.layout(&theme)[0].key;
+        let first = stack.buttons(&theme, key)[0];
+        let inside =
+            |canvas: &Canvas| canvas.at(first.0.unsigned_abs() + 3, first.1.unsigned_abs() + 3);
+        assert_eq!(inside(&painted(&stack, &theme, 0)), 0xffff_0000, "its own");
+        stack.point(Some(key), START);
+        assert_eq!(
+            inside(&painted(&stack, &theme, 0)),
+            0xff00_ff00,
+            "pointed at"
+        );
+        // And written as its notification's states have it.
+        let theme = Theme::parse(
+            "notification > button { background: #ff0000 }\n\
+             notification:hover > button { font-size: 24pt }",
+        )
+        .unwrap();
+        let inked = |stack: &Stack| {
+            let canvas = painted(stack, &theme, 0);
+            let (left, top, wide, tall) = first;
+            let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+            let columns = (left..left + wide).filter(|x| {
+                (top..top + tall).any(|y| {
+                    let pixel = canvas.at(*x, y);
+                    pixel != 0xffff_0000 && pixel >> 24 == 0xff
+                })
+            });
+            columns.count()
+        };
+        stack.point(None, START);
+        let plain = inked(&stack);
+        stack.point(Some(key), START);
+        assert!(inked(&stack) > plain, "larger: {plain}");
     }
 
     #[test]
