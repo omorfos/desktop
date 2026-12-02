@@ -120,9 +120,10 @@ impl Withholding {
         self.since.is_some()
     }
 
-    /// Takes in a key going down or up while the keyboard is held back, at
-    /// `now`: it is held back from then.
-    pub(crate) const fn touched(&mut self, now: Duration) {
+    /// Holds the keyboard back from `now`: as a key goes down or up while it
+    /// is held back, and as a compositor takes over a session another left,
+    /// whose user may have been typing a secret into it as it went.
+    pub(crate) const fn hold_from(&mut self, now: Duration) {
         self.since = Some(now);
     }
 

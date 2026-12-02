@@ -17,7 +17,9 @@ use std::time::Duration;
 use omorfos_config::Action;
 use omorfos_ipc::hold::{self, Heard, Told, Word};
 
-use crate::common::{HEIGHT, Session, WIDTH, runnable};
+use omorfos::Input;
+
+use crate::common::{Client, Event, HEIGHT, Session, WIDTH, key, runnable};
 use crate::windows::RED;
 
 /// The holder's end of the connection to a compositor it started, with
@@ -407,4 +409,62 @@ fn a_compositor_older_than_the_one_installed_says_the_fix_is_not_in() {
         problems.contains("new version would not start"),
         "{problems}"
     );
+}
+
+/// A session under a holder that tells it `told`, with a window opened at
+/// once, as one the relay kept is shown again; and a key typed into it.
+fn typed_as_it_comes_up(told: &Told) -> (Session, Holder, Client) {
+    let mut session = Session::new();
+    let (holder, _path) = hold(&mut session, told);
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), RED);
+    tap_a(&mut session);
+    (session, holder, app)
+}
+
+/// Presses and lets go of A.
+fn tap_a(session: &mut Session) {
+    for pressed in [true, false] {
+        let code = key::A;
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+}
+
+/// Whether `app` was told of any key, or of having the keyboard.
+fn keyed(session: &mut Session, app: &mut Client) -> (bool, bool) {
+    session.roundtrip(app);
+    let told = app.take_events();
+    let key = told.iter().any(|event| matches!(event, Event::Key { .. }));
+    let entered = told.contains(&Event::KeyboardEnter);
+    (key, entered)
+}
+
+#[test]
+fn started_again_it_holds_the_keyboard_back_for_half_a_second() {
+    // Whoever was typing as the compositor before ended, into a box that
+    // asks for a password among others, goes on typing.
+    let told = Told {
+        again: true,
+        ..Told::default()
+    };
+    let (mut session, _holder, mut app) = typed_as_it_comes_up(&told);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "typed into the window that came up"
+    );
+    session.advance(Duration::from_millis(499));
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "not yet");
+    session.advance(Duration::from_millis(1));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+    tap_a(&mut session);
+    assert!(keyed(&mut session, &mut app).0);
+}
+
+#[test]
+fn the_first_compositor_of_a_login_holds_nothing_back() {
+    let (mut session, _holder, mut app) = typed_as_it_comes_up(&Told::default());
+    assert!(keyed(&mut session, &mut app).0);
 }

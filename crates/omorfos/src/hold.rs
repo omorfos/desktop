@@ -126,6 +126,7 @@ impl Compositor {
         let listened = ipc.into_iter().try_for_each(|path| self.listen_ipc(path));
         listened.map(|()| {
             let Told {
+                again,
                 relayed,
                 locked,
                 older,
@@ -156,6 +157,14 @@ impl Compositor {
                 },
                 before: card,
             });
+            // Started again on a session in use, as after the compositor
+            // before ended unasked, whoever was typing goes on: into a box
+            // that asked for a password, which may not be up again yet, or
+            // not at all. What is typed goes nowhere until half a second
+            // has gone by with no key, as after a box withdrawn (ADR 48).
+            if again {
+                self.withholding.hold_from(self.clock());
+            }
             if older {
                 let older = self.words.say("older", &[]);
                 self.problems.push(older);

@@ -403,7 +403,8 @@ pub struct Compositor {
     /// How the screens stand for now, as the display key has them.
     pub(crate) interim: Interim,
     /// Whether the keyboard is held back from everything, a prompt that
-    /// asked for a secret having gone unanswered.
+    /// asked for a secret having gone unanswered, or the compositor having
+    /// taken over a session another left.
     pub(crate) withholding: crate::sealed::Withholding,
     pub(crate) text: Text,
     /// What it says, in the user's language (ADR 79).

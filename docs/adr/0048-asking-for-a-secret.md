@@ -119,3 +119,23 @@ right password whose check is slower than that, as one asked of a
 server may be, costs half a second of held keys once the prompt goes,
 or a press of the pointer: the maintainer chose that over handing the
 keyboard back.
+
+## Addendum, 2 December 2026: a compositor that takes a session over holds the keyboard back
+
+A compositor started again on a session in use, by `restart_compositor`,
+to take up its new version, or after the one before it ended unasked,
+gave the keyboard to the window the session had last given it to as soon
+as it came up (#180). Whoever was typing a password into the prompt as
+the compositor before ended goes on, and the prompt, its program's
+connection kept by the relay (ADR 61), may come back later or not at
+all: the rest of the password and Enter went to the window under it.
+
+**A compositor told by the holder that it is started again starts with
+the keyboard held back, as after a prompt withdrawn:** until every key is
+up and half a second has gone by with none pressed, counted from its
+first turn, or until the pointer is pressed. A prompt put up meanwhile
+has the keyboard, and a session that comes up locked gives it to the lock
+screen, as ever. Nothing new is said to the holder or the relay: the
+compositor knows it is started again, and that is all it needs. The
+first compositor of a login holds nothing back, as no session was in use
+before it.
