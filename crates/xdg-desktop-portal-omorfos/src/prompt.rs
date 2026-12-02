@@ -300,14 +300,15 @@ pub fn button_at(laid: &Laid<2>, at: (i32, i32)) -> Option<Answer> {
     question::button_at(laid, at).and_then(|index| answers.get(index).copied())
 }
 
-/// What a key is to the question, by what it types (ADR 111).
-fn held(sym: xkb::Keysym) -> Held {
+/// What a key is to the question, by what it types (ADR 111); nothing, if
+/// it is a modifier, which is held with another.
+fn held(sym: xkb::Keysym) -> Option<Held> {
     match sym {
-        xkb::Keysym::Return | xkb::Keysym::KP_Enter | xkb::Keysym::space => Held::Enter,
-        xkb::Keysym::Escape => Held::Escape,
-        xkb::Keysym::Tab | xkb::Keysym::Right => Held::On,
-        xkb::Keysym::ISO_Left_Tab | xkb::Keysym::Left => Held::Back,
-        _ => Held::Other,
+        xkb::Keysym::Return | xkb::Keysym::KP_Enter | xkb::Keysym::space => Some(Held::Enter),
+        xkb::Keysym::Escape => Some(Held::Escape),
+        xkb::Keysym::Tab | xkb::Keysym::Right => Some(Held::On),
+        xkb::Keysym::ISO_Left_Tab | xkb::Keysym::Left => Some(Held::Back),
+        _ => (!sym.is_modifier_key()).then_some(Held::Other),
     }
 }
 
@@ -489,7 +490,7 @@ impl Shell {
         // The numbers the layout knows keys by are eight higher.
         let sym = xkb::Keycode::new(code.saturating_add(8));
         let typing = self.typing.as_ref().filter(|_| up);
-        let Some(held) = typing.map(|typing| held(typing.key_get_one_sym(sym))) else {
+        let Some(held) = typing.and_then(|typing| held(typing.key_get_one_sym(sym))) else {
             return;
         };
         let picking = matches!(self.asked, Some((Asking::Pick(_), _)));

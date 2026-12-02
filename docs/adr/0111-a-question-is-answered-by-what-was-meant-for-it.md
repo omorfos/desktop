@@ -128,3 +128,23 @@ press. Escape puts them back at once, as it refuses everywhere. Space
 alone is left to programs while it is asked, as the maintainer decided:
 it is what goes on with a slide on a screen just mirrored to a
 projector, and would otherwise put the screens back.
+
+## Addendum, 2 December 2026: any other key takes the keyboard back
+
+A review of what #180's fixes left found that the keyboard moved to the
+button that gives stayed there whatever was typed next: Tab meant for a
+form in the program under the box, a few letters, and Enter, more than
+half a second after the Tab, said yes, as the half second after a move
+had gone by. Nothing in this ADR kept it from that, and no other desktop
+was found to: the maintainer decided it.
+
+**Any key that is not the box's, but a modifier, takes the keyboard back
+to the button that refuses as it goes down, and the half second after a
+move starts again from the next move.** A key that is not the box's was
+meant for something else, and so may be what follows it; Shift, Control,
+Alt, Super and the rest are held with another key, Shift with Tab to go
+back among them, and move nothing. It is made once, in `omorfos_ui`'s
+`Answering`, and every box that asks takes it up: the portal's question,
+the question before leaving, and the screens' question, where space,
+left to programs, is such a key. In the compositor's questions the key
+still goes on to the program or the binding it was meant for, as before.

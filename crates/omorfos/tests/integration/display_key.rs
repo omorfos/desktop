@@ -345,3 +345,27 @@ fn space_is_left_to_programs_while_the_screens_are_asked_about() {
     assert!(!said(&session, "back as they were"));
     assert_ne!(session.draw().at(WIDTH / 2, HEIGHT / 2), BACKGROUND);
 }
+
+#[test]
+fn another_key_takes_the_keyboard_back_to_put_back_space_among_them() {
+    for other in [key::A, key::SPACE] {
+        let (mut session, second) = two_screens();
+        next(&mut session);
+        session.advance(Duration::from_secs(1));
+        tap(&mut session, key::TAB);
+        session.advance(Duration::from_millis(300));
+        tap(&mut session, other);
+        session.advance(Duration::from_millis(600));
+        tap(&mut session, key::RETURN);
+        assert_eq!(stand(&session, &second), SIDE_BY_SIDE, "{other:?}");
+    }
+    // Shift on Keep leaves it there.
+    let (mut session, second) = two_screens();
+    next(&mut session);
+    session.advance(Duration::from_secs(1));
+    tap(&mut session, key::TAB);
+    tap(&mut session, key::SHIFT);
+    session.advance(Duration::from_millis(600));
+    tap(&mut session, key::RETURN);
+    assert_eq!(stand(&session, &second), MIRRORED);
+}

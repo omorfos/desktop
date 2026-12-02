@@ -3,7 +3,8 @@
 //! give answer nothing until the box has been on the screen for
 //! [`ARMED_AFTER`], one pressed too soon starting it again, to
 //! [`ARMED_AT_MOST`], and the keyboard moved to one waiting
-//! [`ARMED_AFTER`] there; a key counts as it is let go, and only if it
+//! [`ARMED_AFTER`] there, and taken back to the button that refuses by any
+//! other key; a key counts as it is let go, and only if it
 //! went down while the box was up; a press counts as it is let go on the
 //! button it went down on; and either that went down too soon gives
 //! nothing, however late it is let go. What refuses answers at once.
@@ -46,7 +47,10 @@ pub enum Held {
     /// Shift+Tab or Left: the keyboard to the button before, if there is
     /// one.
     Back,
-    /// Anything else, which answers nothing.
+    /// Anything else but a modifier, which its caller leaves out: it
+    /// answers nothing, and takes the keyboard back to the button that
+    /// refuses as it goes down, as it was meant for something else, and so
+    /// may be what follows it.
     Other,
 }
 
@@ -105,6 +109,10 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
     pub fn key(&mut self, code: u32, held: Held, pressed: bool, now: T) -> Option<usize> {
         let shown = self.shown?;
         if pressed {
+            if held == Held::Other {
+                self.focus = self.refuses;
+                self.rested = None;
+            }
             let early = self.early(shown, now);
             if self.held < HELD_AT_ONCE {
                 self.down[self.held] = (code, early);
@@ -228,9 +236,22 @@ mod tests {
         assert_eq!(answering.focus(), 1, "not round to the first");
         tap(&mut answering, 23, Held::Back, ms(3));
         assert_eq!(answering.focus(), 0);
-        tap(&mut answering, 23, Held::On, ms(3));
-        assert_eq!(tap(&mut answering, 30, Held::Other, ms(4)), None);
-        assert_eq!(answering.focus(), 1);
+    }
+
+    #[test]
+    fn any_other_key_takes_the_keyboard_back_to_refusing() {
+        // Tab and a letter, as a form is filled in the program under the
+        // box: Enter then is meant for the form, and refuses.
+        let mut answering = shown();
+        tap(&mut answering, 15, Held::On, ms(1));
+        assert_eq!(answering.key(30, Held::Other, true, ms(300)), None);
+        assert_eq!(answering.focus(), 0, "as the key goes down");
+        assert_eq!(answering.key(30, Held::Other, false, ms(300)), None);
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(900)), Some(0));
+        // Moved there again, the half second starts again.
+        tap(&mut answering, 15, Held::On, ms(1000));
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(1400)), None);
+        assert_eq!(tap(&mut answering, 28, Held::Enter, ms(1500)), Some(1));
     }
 
     #[test]

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use omorfos_config::{Part, State, States};
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
 use omorfos_ui::question::Asked;
-use omorfos_ui::{Answering, Area, Canvas};
+use omorfos_ui::{Answering, Area, Canvas, Held};
 use smithay::input::keyboard::Keysym;
 
 use omorfos_config::{KeptScreens, KeptWay, NamedOutput, Outputs, Rotation, Stands, Theme};
@@ -311,19 +311,28 @@ impl Compositor {
     /// the one it is on, as it is let go, Keep not until a moment after;
     /// and Escape puts the way before back at once, from wherever the
     /// keyboard is (ADR 111, 112). Space is left to programs, as it goes
-    /// on with a slide on a screen just mirrored to a projector.
+    /// on with a slide on a screen just mirrored to a projector; it and any
+    /// other key, but a modifier, are handed on, and take the keyboard back
+    /// to Put back.
     pub(crate) fn screens_key(&mut self, code: u32, keysym: Keysym, pressed: bool) -> bool {
         let now = self.clock();
         let trying = self.interim.trying();
         let answering = self.interim.answering.as_mut().filter(|_| trying);
-        let held = held(keysym).filter(|_| keysym != Keysym::space);
+        let held = held(keysym);
+        let held = held.map(|held| {
+            if keysym == Keysym::space {
+                Held::Other
+            } else {
+                held
+            }
+        });
         let Some((answering, held)) = answering.zip(held) else {
             return false;
         };
         if let Some(chosen) = answering.key(code, held, pressed, now) {
             self.answer_screens(chosen == KEEP);
         }
-        true
+        held != Held::Other
     }
 
     /// Takes the pointer's button going down or up at `point` while a way

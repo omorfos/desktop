@@ -111,7 +111,9 @@ away from goes on by itself; `wait: 0` has it wait until it is answered,
 counting nothing (ADR 112). The keyboard starts on Cancel, so Enter does not go
 on; Tab, or Right, to its button and, a moment after, Enter, or a
 click on it, does, from half a second after the card is up, a click as
-it is let go on the button (ADR 111). Escape, Cancel or a click elsewhere does not. Set it to `false` to have them act
+it is let go on the button (ADR 111). Any other key but Shift, Control,
+Alt and Super takes the keyboard back to Cancel, and goes on to where it
+was meant. Escape, Cancel or a click elsewhere does not. Set it to `false` to have them act
 at once. `sleep` never asks. What the lock screen offers is
 `lock.power`, apart from this.
 

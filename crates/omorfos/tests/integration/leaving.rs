@@ -462,3 +462,31 @@ fn no_wait_set_while_it_is_asked_leaves_nothing_due_in_the_past() {
     assert_eq!(said(&asked), "", "asked still");
     assert!(asked_on_screen(&mut session));
 }
+
+#[test]
+fn another_key_takes_the_keyboard_back_to_cancel_but_a_modifier_does_not() {
+    let (mut session, _directory, asked) = session("");
+    session.compositor_mut().perform(&Action::ShutDown);
+    session.step();
+    session.advance(Duration::from_secs(1));
+    // Tab, a letter, and Enter, as a form is filled in the program under
+    // it: cancelled.
+    press(&mut session, key::TAB);
+    session.advance(Duration::from_millis(300));
+    press(&mut session, key::A);
+    session.advance(Duration::from_millis(600));
+    press(&mut session, key::RETURN);
+    assert!(!asked_on_screen(&mut session), "cancelled");
+    a_moment();
+    assert_eq!(said(&asked), "", "nothing asked of the machine");
+    // Asked again, Shift and Control on Go on leave it there.
+    session.compositor_mut().perform(&Action::ShutDown);
+    session.step();
+    session.advance(Duration::from_secs(1));
+    press(&mut session, key::TAB);
+    press(&mut session, key::SHIFT);
+    press(&mut session, key::CONTROL);
+    session.advance(Duration::from_millis(600));
+    press(&mut session, key::RETURN);
+    session.eventually(|_| said(&asked) == "shut-down\n");
+}

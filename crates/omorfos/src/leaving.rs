@@ -49,15 +49,16 @@ pub(crate) struct Leave {
 const CANCEL: usize = 0;
 const GO_ON: usize = 1;
 
-/// What a key is to the question, by what it types, if it is the
-/// question's at all.
+/// What a key is to the question, by what it types: [`Held::Other`] if it
+/// is not the question's, which it hands on, and nothing if it is a
+/// modifier, which is held with another.
 pub(crate) fn held(keysym: Keysym) -> Option<Held> {
     match keysym {
         Keysym::Return | Keysym::KP_Enter | Keysym::space => Some(Held::Enter),
         Keysym::Escape => Some(Held::Escape),
         Keysym::Tab | Keysym::Right => Some(Held::On),
         Keysym::ISO_Left_Tab | Keysym::Left => Some(Held::Back),
-        _ => None,
+        _ => (!keysym.is_modifier_key()).then_some(Held::Other),
     }
 }
 
@@ -197,7 +198,9 @@ impl Compositor {
 
     /// Takes a key, by its `code`, going down or up, while the question is
     /// up: says whether the key was the question's. It is answered as the
-    /// key is let go, if it went down while the question was up.
+    /// key is let go, if it went down while the question was up. Another
+    /// key, but a modifier, is handed on, and takes the keyboard back to
+    /// Cancel (ADR 111).
     pub(crate) fn leaving_key(&mut self, code: u32, keysym: Keysym, pressed: bool) -> bool {
         let now = self.clock();
         let leave = &mut self.cards.leave;
@@ -209,7 +212,7 @@ impl Compositor {
         if let Some(button) = chosen {
             self.answer_leaving(button == GO_ON);
         }
-        true
+        held != Held::Other
     }
 
     /// Takes a button pressed, or let go, at `point`, while the question is

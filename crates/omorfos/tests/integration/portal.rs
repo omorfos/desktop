@@ -358,13 +358,15 @@ fn an_application_is_given_a_picture_once_the_user_says_so() {
     let asking = ask(&daemon, "a");
     asked(&mut session);
     assert!(!asking.is_finished(), "it waits for the user");
-    // A key that is neither yes nor no is passed over, and Enter twice, on
-    // the button that gives, is one yes.
+    // A key that is neither yes nor no answers nothing, and keeps the
+    // keyboard on Cancel; Tab moves it to Take picture, where Enter at once
+    // after, twice, gives nothing, too soon after the move (ADR 111).
     press(&mut session, key::A);
     press(&mut session, key::TAB);
     press(&mut session, key::RETURN);
     press(&mut session, key::RETURN);
-    // Then what the picture is of is picked: Enter, every screen.
+    // Enter, once it may, gives, and then picks what the picture is of:
+    // every screen.
     let (response, results) =
         acted_until_answered(&mut session, asking, |session: &mut Session| {
             press(session, key::RETURN);
@@ -1345,4 +1347,40 @@ fn shift_and_tab_take_the_keyboard_back_to_cancel_where_enter_refuses() {
     session.eventually(|session| looks(session) == on_cancel);
     press(&mut session, key::RETURN);
     assert_eq!(answered(&mut session, asking).0, 1);
+}
+
+#[test]
+fn another_key_takes_the_keyboard_back_to_cancel_where_enter_refuses() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "other");
+    asked(&mut session);
+    let on_cancel = looks(&mut session);
+    press(&mut session, key::TAB);
+    session.eventually(|session| looks(session) != on_cancel);
+    // A letter, meant for the program under the question.
+    press(&mut session, key::A);
+    session.eventually(|session| looks(session) == on_cancel);
+    press(&mut session, key::RETURN);
+    assert_eq!(answered(&mut session, asking).0, 1);
+}
+
+#[test]
+fn a_modifier_leaves_the_keyboard_where_it_is() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "modified");
+    asked(&mut session);
+    let on_cancel = looks(&mut session);
+    press(&mut session, key::TAB);
+    session.eventually(|session| looks(session) != on_cancel);
+    press(&mut session, key::SHIFT);
+    press(&mut session, key::CONTROL);
+    // Enter on Take picture, once it may, and then on every screen.
+    let (response, _) = acted_until_answered(&mut session, asking, |session: &mut Session| {
+        press(session, key::RETURN);
+    });
+    assert_eq!(response, 0);
 }
