@@ -466,6 +466,7 @@ mod tests {
                 Part::ButtonMaximize,
                 Part::ButtonMinimize,
                 Part::LauncherMode,
+                Part::NotificationButton,
                 Part::QuestionButton,
                 Part::PasswordButton,
                 Part::LockButton,
@@ -710,8 +711,20 @@ mod tests {
             [
                 Part::NotificationTitle,
                 Part::NotificationBody,
-                Part::NotificationLevel
+                Part::NotificationLevel,
+                Part::NotificationButton
             ]
+        );
+        // A notification's pointer and keyboard are kept apart from its
+        // button's own.
+        let held = only("notification:hover > button:focus");
+        assert_eq!(
+            (held.part, held.states, held.within),
+            (
+                Part::NotificationButton,
+                States::NONE.with(State::Focused),
+                Some(States::NONE.with(State::Hovered))
+            )
         );
         let hovered = only("notification:hover > title");
         assert_eq!(hovered.states, States::NONE.with(State::Hovered));

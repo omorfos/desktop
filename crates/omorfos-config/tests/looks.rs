@@ -71,7 +71,7 @@ fn looks_of_the_built_in_theme() -> String {
                             ..style
                         };
                         write!(boxed, "{uncoloured:?}").unwrap();
-                        let font = theme.font(part, states);
+                        let font = theme.font_in(part, states, *holder);
                         write!(inked, "{:?}{font:?}", style.color).unwrap();
                     }
                 }

@@ -352,10 +352,22 @@ impl Theme {
         }
     }
 
-    /// The font `part` is written in while it is in `states`.
+    /// The font `part` is written in while it is in `states`. A part that
+    /// is in another, as [`Part::holder`] says, is written as it is while
+    /// that one is in no state: see [`Theme::font_in`].
     #[must_use]
     pub fn font(&self, part: Part, states: States) -> &Font {
         let look = self.table.looks.get(index(part, states));
+        look.map_or(&self.table.spare, |look| &look.font)
+    }
+
+    /// The font `part` is written in while it is in `states` and the part
+    /// it is in, [`Part::holder`], is in `holder`, as [`Theme::style_in`]
+    /// has its look. For a part in no other, as [`Theme::font`] says.
+    #[must_use]
+    pub fn font_in(&self, part: Part, states: States, holder: States) -> &Font {
+        let held = index_in(part, states, holder);
+        let look = self.table.looks.get(held.unwrap_or(index(part, states)));
         look.map_or(&self.table.spare, |look| &look.font)
     }
 
@@ -1712,6 +1724,65 @@ mod tests {
     }
 
     #[test]
+    fn a_notifications_button_is_a_questions_in_any_state_of_the_notification_it_is_in() {
+        let theme = Theme::default();
+        let own = [State::Hovered, State::Focused, State::Pressed];
+        let mut buttons = Vec::new();
+        for n in 0..1 << own.len() {
+            let states = own
+                .iter()
+                .enumerate()
+                .fold(States::NONE, |states, (bit, state)| {
+                    states.when(*state, n >> bit & 1 == 1)
+                });
+            buttons.push(states);
+        }
+        let notified = [States::NONE, HOVERED, FOCUSED, HOVERED.with(State::Focused)];
+        for states in buttons {
+            for urgent in [false, true] {
+                let mine = states.when(State::Urgent, urgent);
+                for holder in notified {
+                    assert_eq!(
+                        theme.style_in(Part::NotificationButton, mine, holder),
+                        theme.style(Part::QuestionButton, states),
+                        "{mine:?} {holder:?}"
+                    );
+                    assert_eq!(
+                        theme.font_in(Part::NotificationButton, mine, holder),
+                        theme.font(Part::QuestionButton, states)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_button_in_another_part_is_written_as_rules_naming_that_parts_states_say() {
+        let theme = Theme::parse(
+            "notification:hover > button { color: #f00; font-weight: 700 }\n\
+             notification:focus { font-style: italic }\n\
+             window > titlebar > controls:hover { font-weight: 800 }",
+        )
+        .unwrap();
+        let button = Part::NotificationButton;
+        assert_eq!(theme.style_in(button, States::NONE, HOVERED).color, RED);
+        assert_eq!(theme.font_in(button, States::NONE, HOVERED).weight, 700);
+        // Its own pointer is not its notification's.
+        assert_ne!(theme.style_in(button, HOVERED, States::NONE).color, RED);
+        assert_eq!(theme.font_in(button, HOVERED, States::NONE).weight, 400);
+        assert_eq!(theme.font(button, HOVERED).weight, 400);
+        // What it inherits, in its notification's states.
+        assert!(theme.font_in(button, States::NONE, FOCUSED).italic);
+        assert!(!theme.font_in(button, FOCUSED, States::NONE).italic);
+        let close = Part::ButtonClose;
+        assert_eq!(theme.font_in(close, States::NONE, HOVERED).weight, 800);
+        assert_eq!(theme.font_in(close, HOVERED, States::NONE).weight, 400);
+        // A part in no other is as `font` says.
+        let tab = theme.font_in(Part::Tab, States::NONE, HOVERED);
+        assert_eq!(tab, theme.font(Part::Tab, States::NONE));
+    }
+
+    #[test]
     fn a_colour_is_inherited_as_it_was_given_not_as_faded_with_what_it_is_in() {
         // Opacity is not inherited, as in CSS: what is in a faint part is
         // faded by its own.
@@ -1782,7 +1853,10 @@ mod tests {
     fn the_built_in_buttons_all_show_their_signs_once_the_pointer_is_on_any_of_them() {
         let theme = Theme::default();
         let hovered = States::NONE.with(State::Hovered);
-        for part in Part::HELD {
+        let buttons = Part::HELD.into_iter();
+        // A titlebar's: a notification's are in it too.
+        let buttons = buttons.filter(|part| part.holder() == Some(Part::WindowControls));
+        for part in buttons {
             let among = theme.style_in(part, States::NONE, hovered);
             let on = theme.style_in(part, hovered, hovered);
             let away = theme.style_in(part, States::NONE, States::NONE);
@@ -2490,7 +2564,7 @@ mod tests {
                 Written::In(Some(Part::Lock))
             }
             Part::LockSelection => Written::In(Some(Part::LockInput)),
-            Part::NotificationTitle | Part::NotificationBody => {
+            Part::NotificationTitle | Part::NotificationBody | Part::NotificationButton => {
                 Written::In(Some(Part::Notification))
             }
             Part::QuestionDetail | Part::QuestionButton | Part::QuestionInput => {

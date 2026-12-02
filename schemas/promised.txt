@@ -583,6 +583,13 @@ theme.css notification > body
 theme.css notification > body notification:focus
 theme.css notification > body notification:hover
 theme.css notification > body notification:state(urgent)
+theme.css notification > button
+theme.css notification > button :active
+theme.css notification > button :focus
+theme.css notification > button :hover
+theme.css notification > button notification:focus
+theme.css notification > button notification:hover
+theme.css notification > button notification:state(urgent)
 theme.css notification > meter
 theme.css notification > meter notification:focus
 theme.css notification > meter notification:hover

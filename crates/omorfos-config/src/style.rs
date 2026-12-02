@@ -186,9 +186,8 @@ pub enum Part {
     /// A notification: what a program has to tell the user. It is
     /// [`State::Urgent`] when the program marked it critical,
     /// [`State::Hovered`] under the pointer, and [`State::Focused`] while
-    /// it has the keyboard, and not one of its buttons, which are drawn as
-    /// `question-button`. Its margin is room kept between it, the next one
-    /// and the edges of the screen.
+    /// it has the keyboard, and not one of its buttons. Its margin is room
+    /// kept between it, the next one and the edges of the screen.
     Notification,
     /// The first line of a notification, which says what it is about. It,
     /// and the rest of what is in a notification, is in the notification's
@@ -200,6 +199,13 @@ pub enum Part {
     /// volume: a thin bar under what it says, whose background is the
     /// whole and whose colour is how much of it is full.
     NotificationLevel,
+    /// A button of a notification, which does what its sender offers:
+    /// [`State::Hovered`] under the pointer, [`State::Pressed`] held and
+    /// [`State::Focused`] with the keyboard on it; it is in the
+    /// notification's [`State::Urgent`] as its own, and in its
+    /// notification's pointer and keyboard as those of the part it is in,
+    /// [`Part::holder`].
+    NotificationButton,
     /// The question the portals put to the user, over everything: whether
     /// an application may have what it asks for. Its border is also the
     /// ring of the loupe a colour is picked with.
@@ -378,7 +384,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 101] = [
+    pub const ALL: [Self; 102] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -429,6 +435,7 @@ impl Part {
         Self::NotificationTitle,
         Self::NotificationBody,
         Self::NotificationLevel,
+        Self::NotificationButton,
         Self::Question,
         Self::QuestionDetail,
         Self::QuestionButton,
@@ -538,6 +545,7 @@ impl Part {
             Self::NotificationTitle => "notification-title",
             Self::NotificationBody => "notification-body",
             Self::NotificationLevel => "notification-level",
+            Self::NotificationButton => "notification-button",
             Self::Question => "question",
             Self::QuestionDetail => "question-detail",
             Self::QuestionButton => "question-button",
@@ -592,30 +600,35 @@ impl Part {
         }
     }
 
-    /// The part this one is in, which a rule may name before it, as in
-    /// `windowcontrols:hover button-close`, to give it a look for while
-    /// that part is in some states: the three buttons of a titlebar are in
-    /// [`Part::WindowControls`]. Nothing, for a part in no other.
+    /// The part this one is in whose pointer and keyboard it is drawn in
+    /// apart from its own, as in `controls:hover button.close`, to give it
+    /// a look for while that part is in some states: the three buttons of
+    /// a titlebar are in [`Part::WindowControls`], and a notification's
+    /// buttons in [`Part::Notification`]. Nothing, for a part in no other.
     #[must_use]
     pub const fn holder(self) -> Option<Self> {
         match self {
             Self::ButtonClose | Self::ButtonMaximize | Self::ButtonMinimize => {
                 Some(Self::WindowControls)
             }
+            Self::NotificationButton => Some(Self::Notification),
             _ => None,
         }
     }
 
     /// The parts that are in another, as [`Part::holder`] says, in order.
-    pub const HELD: [Self; 3] = [
+    pub const HELD: [Self; 4] = [
         Self::ButtonClose,
         Self::ButtonMaximize,
         Self::ButtonMinimize,
+        Self::NotificationButton,
     ];
 
-    /// The states a part that holds others, as [`Part::holder`] says, can
-    /// be in: [`Part::WindowControls`] is focused with its frame, and
-    /// hovered with the pointer on any of its buttons, and nothing else.
+    /// The states of a part that holds others, as [`Part::holder`] says,
+    /// that what it holds is drawn in apart from its own: the titlebar's
+    /// controls are focused with their frame, and hovered with the pointer
+    /// on any of their buttons; a notification has the keyboard, or the
+    /// pointer is on it.
     pub const HOLDER_STATES: [State; 2] = [State::Focused, State::Hovered];
 
     /// The part whose colour and font this one inherits where no rule
@@ -652,9 +665,10 @@ impl Part {
             Self::LauncherLegendKey | Self::LauncherLegendSeparator | Self::LauncherLegendCount => {
                 Some(Self::LauncherLegend)
             }
-            Self::NotificationTitle | Self::NotificationBody | Self::NotificationLevel => {
-                Some(Self::Notification)
-            }
+            Self::NotificationTitle
+            | Self::NotificationBody
+            | Self::NotificationLevel
+            | Self::NotificationButton => Some(Self::Notification),
             Self::QuestionDetail | Self::QuestionButton | Self::QuestionInput => {
                 Some(Self::Question)
             }
@@ -819,6 +833,16 @@ const fn own(state: State, node: usize, name: &'static str) -> Spelling {
     }
 }
 
+/// A state of the part it is in, as [`Part::holder`] says, written on
+/// element `node` of its path.
+const fn held(state: State, node: usize, name: &'static str) -> Spelling {
+    Spelling {
+        slot: Slot::Holder(state),
+        node,
+        name,
+    }
+}
+
 const DESKTOP: Node = node("desktop");
 const WINDOW: Node = node("window");
 const TITLEBAR: Node = node("titlebar");
@@ -854,11 +878,7 @@ const TITLEBAR_BUTTON: [Spelling; 4] = [
     WINDOW_FOCUS,
     FULLSCREEN,
     own(State::Hovered, 3, ":hover"),
-    Spelling {
-        slot: Slot::Holder(State::Hovered),
-        node: 2,
-        name: ":hover",
-    },
+    held(State::Hovered, 2, ":hover"),
 ];
 /// A question's button's states, written on element `at` of its path.
 const fn question_button(at: usize) -> [Spelling; 5] {
@@ -950,6 +970,7 @@ impl Part {
             Self::NotificationTitle => &const { [NOTIFICATION, node("title")] },
             Self::NotificationBody => &const { [NOTIFICATION, node("body")] },
             Self::NotificationLevel => &const { [NOTIFICATION, node("meter")] },
+            Self::NotificationButton => &const { [NOTIFICATION, BUTTON] },
             Self::Question => &const { [QUESTION] },
             Self::QuestionDetail => &const { [QUESTION, node("detail")] },
             Self::QuestionButton => &const { [QUESTION, BUTTON] },
@@ -1120,6 +1141,20 @@ impl Part {
                         own(State::Urgent, 0, ":state(urgent)"),
                         own(State::Hovered, 0, ":hover"),
                         own(State::Focused, 0, ":focus"),
+                    ]
+                }
+            }
+            // Its own pointer and keyboard, and its notification's, which
+            // are kept apart, as a titlebar's buttons keep their controls'.
+            Self::NotificationButton => {
+                &const {
+                    [
+                        own(State::Urgent, 0, ":state(urgent)"),
+                        held(State::Hovered, 0, ":hover"),
+                        held(State::Focused, 0, ":focus"),
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Focused, 1, ":focus"),
+                        own(State::Pressed, 1, ":active"),
                     ]
                 }
             }
@@ -1862,7 +1897,7 @@ mod tests {
     }
 
     /// What each part was called before ADR 110, in the order of the parts.
-    const FORMER: [&str; 101] = [
+    const FORMER: [&str; 102] = [
         "desktop",
         "window",
         "tile-line",
@@ -1913,6 +1948,7 @@ mod tests {
         "notification-title",
         "notification-body",
         "notification-level",
+        "notification-button",
         "question",
         "question-detail",
         "question-button",
@@ -1996,7 +2032,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 101] = [
+    const PATHS: [(Part, &str); 102] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -2062,6 +2098,7 @@ mod tests {
         (Part::NotificationTitle, "notification > title"),
         (Part::NotificationBody, "notification > body"),
         (Part::NotificationLevel, "notification > meter"),
+        (Part::NotificationButton, "notification > button"),
         (Part::Question, "dialog.question"),
         (Part::QuestionDetail, "dialog.question > detail"),
         (Part::QuestionButton, "dialog.question > button"),
@@ -2218,6 +2255,11 @@ mod tests {
             (spelled.slot, spelled.node, spelled.name),
             (Slot::Own(State::Hovered), 2, ":hover")
         );
+        let theirs = held(State::Focused, 0, ":focus");
+        assert_eq!(
+            (theirs.slot, theirs.node, theirs.name),
+            (Slot::Holder(State::Focused), 0, ":focus")
+        );
     }
 
     #[test]
@@ -2290,6 +2332,10 @@ mod tests {
             "its field's"
         );
         assert!(spelled(Part::ButtonClose).contains(&(Slot::Holder(State::Hovered), 2, ":hover")));
+        let button = spelled(Part::NotificationButton);
+        assert!(button.contains(&(Slot::Holder(State::Focused), 0, ":focus")));
+        assert!(button.contains(&(Slot::Own(State::Focused), 1, ":focus")));
+        assert!(button.contains(&(Slot::Own(State::Urgent), 0, ":state(urgent)")));
         assert_eq!(
             spelled(Part::LauncherBackdrop),
             [(Slot::Own(State::Closing), 0, ":state(closing)")]

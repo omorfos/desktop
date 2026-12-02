@@ -633,8 +633,8 @@ notification > meter {
 /* What the portals and omorfos ask, whether an application may see the
  * screen or the session is to end, `dialog.question`; the box that asks
  * for a password, `dialog.password`; and what the lock screen asks, in its
- * middle, `lock > dialog`: each alike, as is the welcome card's button,
- * until a theme says otherwise. The button that gives is :default. The
+ * middle, `lock > dialog`: each alike, as are the welcome card's buttons
+ * and a notification's, until a theme says otherwise. The button that gives is :default. The
  * border is also the ring of the loupe a colour on the screen is picked
  * with. */
 dialog.question,
@@ -651,7 +651,8 @@ dialog.password > detail { color: var(--text-dim); }
 dialog.question > button,
 dialog.password > button,
 lock > dialog > button,
-dialog.welcome > button {
+dialog.welcome > button,
+notification > button {
   height: 36px;
   padding: 0 20px;
   background: var(--surface-dim);
@@ -660,7 +661,8 @@ dialog.welcome > button {
 dialog.question > button:hover,
 dialog.password > button:hover,
 lock > dialog > button:hover,
-dialog.welcome > button:hover { background: var(--surface-raised); }
+dialog.welcome > button:hover,
+notification > button:hover { background: var(--surface-raised); }
 dialog.question > button:default,
 dialog.password > button:default,
 lock > dialog > button:default,
@@ -676,7 +678,7 @@ lock > dialog > button:default:hover,
 dialog.welcome > button:default:hover { background: var(--accent-raised); }
 /* A button the pointer's button is held on, which acts as it is let go
  * there (ADR 113), the one that goes on as well, in the ordinary colour
- * on the tint: a notification's draws it so. */
+ * on the tint. */
 dialog.question > button:active,
 dialog.question > button:default:active,
 dialog.password > button:active,
@@ -684,7 +686,8 @@ dialog.password > button:default:active,
 lock > dialog > button:active,
 lock > dialog > button:default:active,
 dialog.welcome > button:active,
-dialog.welcome > button:default:active {
+dialog.welcome > button:default:active,
+notification > button:active {
   background: var(--accent-tint);
   color: var(--text);
 }
@@ -694,7 +697,8 @@ dialog.welcome > button:default:active {
 dialog.question > button:focus,
 dialog.password > button:focus,
 lock > dialog > button:focus,
-dialog.welcome > button:focus {
+dialog.welcome > button:focus,
+notification > button:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1186,6 +1190,7 @@ before what is in them.
 | `notification > title` | `notification:state(urgent)`, `notification:hover`, `notification:focus` |
 | `notification > body` | `notification:state(urgent)`, `notification:hover`, `notification:focus` |
 | `notification > meter` | `notification:state(urgent)`, `notification:hover`, `notification:focus` |
+| `notification > button` | `notification:state(urgent)`, `notification:hover`, `notification:focus`, `:hover`, `:focus`, `:active` |
 | `dialog.question` | `:state(closing)` |
 | `dialog.question > detail` | — |
 | `dialog.question > button` | `:default`, `:hover`, `:focus`, `:active`, `:disabled` |
