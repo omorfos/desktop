@@ -410,12 +410,15 @@ fn tried(turns: &mut u32) -> bool {
 /// the question taken down, which takes nothing more. Whether it is up is
 /// seen with nothing taken in from programs before the press, which would
 /// otherwise reach what came up in its place, the picture to pick from.
+/// Each frame it is seen in is shown, as a screen would show it: one drawn
+/// and not shown is dropped for the next, and the portal told so, which is
+/// not the question seen.
 fn yes(session: &mut Session) {
     tabbed(session);
     let mut turns = 0;
     session.eventually(|session| {
-        question_up(session);
         let up = drawn_up(session);
+        session.present(None, None);
         if up && tried(&mut turns) {
             press(session, key::RETURN);
         }

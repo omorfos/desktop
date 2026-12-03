@@ -316,12 +316,15 @@ fn tried(turns: &mut u32) -> bool {
 /// question: one too soon gives nothing, and one after it gave reaches the
 /// question taken down, which takes nothing more. Whether it is up is seen
 /// with nothing taken in from programs before `act`, which would otherwise
-/// reach what came up in its place, as what a picture is to be of.
+/// reach what came up in its place, as what a picture is to be of. Each
+/// frame it is seen in is shown, as a screen would show it: one drawn and
+/// not shown is dropped for the next, and the portal told so, which is not
+/// the question seen.
 fn until_taken(session: &mut Session, act: impl Fn(&mut Session)) {
     let mut turns = 0;
     session.eventually(|session| {
-        question_up(session);
         let up = drawn_up(session);
+        session.present(None, None);
         if up && tried(&mut turns) {
             act(session);
         }
