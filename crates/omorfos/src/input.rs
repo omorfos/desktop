@@ -474,6 +474,14 @@ impl Compositor {
                 _ => {}
             }
         }
+        self.route(event, time);
+    }
+
+    /// Takes `event`, which happened at `time`, where it goes: behind a
+    /// lock, or a prompt that asks for a secret, to the lock screen or the
+    /// prompt alone; otherwise to the binding, the menu or the program it
+    /// is for.
+    fn route(&mut self, event: Input, time: u32) {
         if self.is_locked() || self.sealed().is_some() {
             // A locked session sees none of what follows, nor one a prompt
             // asks a secret over.

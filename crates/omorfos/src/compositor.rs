@@ -3609,6 +3609,15 @@ impl Compositor {
             }
             return;
         }
+        self.give_keyboard(focused);
+    }
+
+    /// Gives the keyboard to the lock screen, the prompt that asks for a
+    /// secret, the switcher, or else to what of the session should have
+    /// it: what demands it, an open menu, a panel that was clicked, or the
+    /// window that has the focus, `focused`.
+    fn give_keyboard(&mut self, focused: Option<WindowId>) {
+        let sealed = self.sealed().map(|(_, surface, _)| surface);
         if self.is_locked() || sealed.is_some() {
             // The lock surface has the keyboard, or the prompt that asks for
             // a secret, or nothing does. Nothing below is consulted.
