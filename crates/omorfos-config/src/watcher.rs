@@ -260,6 +260,81 @@ impl Watcher {
     }
 }
 
+/// How often the configuration is looked at, at the least, while it cannot
+/// be watched for changes, and watching it tried again.
+pub const UNWATCHED: Duration = Duration::from_secs(1);
+
+/// The configuration followed as it changes: watched where it can be, and
+/// where it cannot be, as when the user may have no more watchers, which
+/// other programs can use up, looked at each time it is refreshed instead,
+/// watching it tried again first, so that nothing changed between the two
+/// goes unseen. Once it can be, it is watched from then on.
+///
+/// A program that sleeps until [`Following::as_fd`] is readable wakes too
+/// after [`Following::longest`], so that it is looked at meanwhile.
+#[derive(Debug)]
+pub struct Following {
+    watcher: Option<Watcher>,
+}
+
+impl Following {
+    /// Starts following the directory `store` loads from, with why it
+    /// cannot be watched, if it cannot, for the program to say. Failing
+    /// again is not said again, as it would be said each second. A
+    /// directory not made yet, as where there is no configuration at all,
+    /// is looked for as one that cannot be watched is, but is nothing to
+    /// say.
+    #[must_use]
+    pub fn of(store: &Store) -> (Self, Option<io::Error>) {
+        match Watcher::of(store) {
+            Ok(watcher) => (
+                Self {
+                    watcher: Some(watcher),
+                },
+                None,
+            ),
+            Err(error) => {
+                let worth = error.kind() != io::ErrorKind::NotFound;
+                (Self { watcher: None }, worth.then_some(error))
+            }
+        }
+    }
+
+    /// As [`Watcher::refresh`] while it is watched. While it is not,
+    /// watching it is tried again, and it is loaded again whatever came of
+    /// that. Returns whether the configuration in effect changed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Watcher::refresh`].
+    pub fn refresh(&mut self, store: &mut Store) -> io::Result<bool> {
+        if let Some(watcher) = self.watcher.as_mut() {
+            return watcher.refresh(store);
+        }
+        // Why it could not be watched was said as it first failed.
+        self.watcher = Watcher::new(store.directory()).ok();
+        let changed = store.reload();
+        if let Some(watcher) = self.watcher.as_mut() {
+            watcher.wake_at(store.due());
+        }
+        Ok(changed)
+    }
+
+    /// What becomes readable when there is something to refresh: nothing
+    /// while it is not watched.
+    #[must_use]
+    pub fn as_fd(&self) -> Option<BorrowedFd<'_>> {
+        self.watcher.as_ref().map(AsFd::as_fd)
+    }
+
+    /// The longest a program following it may sleep before refreshing it:
+    /// [`UNWATCHED`] while it is not watched, and no limit while it is.
+    #[must_use]
+    pub fn longest(&self) -> Option<Duration> {
+        self.watcher.is_none().then_some(UNWATCHED)
+    }
+}
+
 /// What the directory is watched for: its files written, made, taken away
 /// or renamed, and itself moved.
 fn mask() -> WatchMask {
@@ -678,6 +753,72 @@ mod tests {
         let file = directory.path().join("file");
         fs::write(&file, "").unwrap();
         assert!(Watcher::new(&file).is_err());
+    }
+
+    #[test]
+    fn a_configuration_that_can_be_watched_is_followed_by_its_watcher() {
+        let (directory, _parent) = quiet();
+        let mut store = Store::open(directory.path());
+        let (mut following, why) = Following::of(&store);
+        assert!(why.is_none());
+        assert!(following.as_fd().is_some());
+        assert_eq!(following.longest(), None, "it is woken by the watcher");
+        assert!(!following.refresh(&mut store).unwrap());
+        fs::write(
+            directory.path().join("theme.css"),
+            "panel { height: 40px; }",
+        )
+        .unwrap();
+        assert!(following.refresh(&mut store).unwrap());
+    }
+
+    #[test]
+    fn a_configuration_not_yet_made_is_looked_for_without_a_word() {
+        // As with no configuration at all: nothing is wrong to be said.
+        let parent = TempDir::new().unwrap();
+        let mut store = Store::open(parent.path().join("omorfos"));
+        let (mut following, why) = Following::of(&store);
+        assert!(why.is_none(), "{why:?}");
+        assert_eq!(following.longest(), Some(UNWATCHED));
+        fs::create_dir(parent.path().join("omorfos")).unwrap();
+        fs::write(
+            parent.path().join("omorfos/theme.css"),
+            "panel { height: 40px; }",
+        )
+        .unwrap();
+        assert!(following.refresh(&mut store).unwrap(), "found once made");
+        assert_eq!(following.longest(), None);
+    }
+
+    #[test]
+    fn a_configuration_that_cannot_be_watched_is_looked_at_until_it_can_be() {
+        // Where it is is under a file, so that it cannot be watched, as
+        // when the user may have no more watchers (#309).
+        let parent = TempDir::new().unwrap();
+        let above = parent.path().join("above");
+        fs::write(&above, "").unwrap();
+        let mut store = Store::open(above.join("omorfos"));
+        let (mut following, why) = Following::of(&store);
+        assert!(why.is_some(), "why is said");
+        assert!(following.as_fd().is_none());
+        assert_eq!(following.longest(), Some(UNWATCHED));
+        assert!(!following.refresh(&mut store).unwrap(), "nothing yet");
+        assert_eq!(following.longest(), Some(UNWATCHED), "still not");
+
+        fs::remove_file(&above).unwrap();
+        fs::create_dir_all(above.join("omorfos")).unwrap();
+        let auto = "appearance: { scheme: auto }\n";
+        fs::write(above.join("omorfos/config.yaml"), auto).unwrap();
+        assert!(following.refresh(&mut store).unwrap(), "looked at");
+        assert_eq!(following.longest(), None, "and watched from then on");
+        // Woken when the scheme may change, as loaded as it was watched.
+        let watcher = following.watcher.as_ref().unwrap();
+        let alarm = rustix::time::timerfd_gettime(&watcher.timer).unwrap();
+        assert_ne!(alarm.it_value.tv_sec, 0, "woken when due");
+
+        fs::write(above.join("omorfos/theme.css"), "panel { height: 40px; }").unwrap();
+        assert!(readable(watcher, 1000));
+        assert!(following.refresh(&mut store).unwrap());
     }
 
     #[test]

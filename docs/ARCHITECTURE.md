@@ -165,3 +165,7 @@ described in [the guide](guide/README.md).
 Live reload is three small pieces the compositor wires together: `Watcher`
 (an inotify descriptor that wakes the event loop), `Debouncer` (a pure
 timer state machine) and `Store` (the configuration in effect).
+The shell's programs and the portal follow it through `Following`, a
+`Watcher` where one can be made and, where it cannot, as when the user's
+inotify instances have run out, a look at the files at least each second,
+watching tried again before each (#309).

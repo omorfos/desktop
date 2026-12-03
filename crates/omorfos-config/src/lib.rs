@@ -82,4 +82,4 @@ pub use transition::{Easing, Transition};
 pub use wallpaper::{
     Fit, Order, Picture, PicturePlace, ScreenWallpaper, Screens, Shown, Wallpaper,
 };
-pub use watcher::Watcher;
+pub use watcher::{Following, UNWATCHED, Watcher};

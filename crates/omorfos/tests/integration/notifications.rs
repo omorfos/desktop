@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -104,14 +105,19 @@ fn surface() -> u32 {
 
 /// The notifications in the session, hearing of them on `daemon`.
 fn notifier(session: &mut Session, daemon: &Daemon) -> Notifier {
+    let config = session.config.path().to_owned();
+    notifier_in(session, daemon, &config)
+}
+
+/// The same, with its configuration in `config`.
+fn notifier_in(session: &mut Session, daemon: &Daemon, config: &Path) -> Notifier {
     let bus = Bus::open(Some(&daemon.address)).unwrap();
     let (ours, theirs) = UnixStream::pair().unwrap();
     session
         .compositor_mut()
         .insert_client(ours, omorfos::Roles::PANEL)
         .unwrap();
-    let config = session.config.path().to_owned();
-    Notifier::new(theirs, bus, (None, None), (&config, None), Icons::default()).unwrap()
+    Notifier::new(theirs, bus, (None, None), (config, None), Icons::default()).unwrap()
 }
 
 /// Sends a notification as a program would, and returns its number.
@@ -766,6 +772,28 @@ fn notifications_follow_the_theme_and_the_scale_of_their_screen() {
         session.step();
     }
     assert_eq!(session.draw().at(INSIDE.0, 110), 0xff00_00ff);
+}
+
+#[test]
+fn a_theme_saved_where_the_notifications_could_not_watch_is_taken_all_the_same() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    // Where their configuration is is under a file, so that it cannot be
+    // watched, as when the user may have no more watchers (#309).
+    let above = session.config.path().join("above");
+    std::fs::write(&above, "").unwrap();
+    let config = above.join("omorfos");
+    let mut notifier = notifier_in(&mut session, &daemon, &config);
+    notify(&daemon.peer(), "Unwatched", 0, HashMap::new());
+    until(&mut session, &mut notifier, Duration::ZERO, showing);
+
+    std::fs::remove_file(&above).unwrap();
+    std::fs::create_dir_all(&config).unwrap();
+    let theme = "notification { background: #0000ff; }\n";
+    std::fs::write(config.join("theme.css"), theme).unwrap();
+    until(&mut session, &mut notifier, Duration::ZERO, |session| {
+        session.draw().at(INSIDE.0, INSIDE.1) == 0xff00_00ff
+    });
 }
 
 #[test]

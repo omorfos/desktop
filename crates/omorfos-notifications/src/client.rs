@@ -6,13 +6,13 @@
 //! out, clicks come back, and programs are told what became of what they
 //! sent.
 
-use std::io;
+use std::io::{self, Write};
 use std::mem;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use omorfos_config::{Part, States, Store, Watcher};
+use omorfos_config::{Following, Part, States, Store};
 use omorfos_icons::Icons;
 use omorfos_ipc::{Client as Ipc, Reply, Request, Steady};
 use omorfos_shell::sheet::Sheet;
@@ -65,9 +65,9 @@ pub struct Notifier {
     /// shown among the notifications. Absent outside a session that has
     /// it, where the compositor shows that itself.
     news: Option<Steady>,
-    /// Tells when the theme may have changed. Absent when the configuration
-    /// directory cannot be watched, such as when there is none.
-    watcher: Option<Watcher>,
+    /// Tells when the theme may have changed, or has it looked at each
+    /// second while it cannot be watched.
+    following: Following,
 }
 
 impl Notifier {
@@ -102,14 +102,23 @@ impl Notifier {
             let queue = connection.new_event_queue();
             connection.display().get_registry(&queue.handle(), ());
             let store = Store::open(config).starting_from(kept);
-            let watcher = Watcher::of(&store).ok();
+            let (following, why) = Following::of(&store);
+            if let Some(why) = why {
+                // If even that cannot be said, there is nobody to say it to.
+                let _ = writeln!(
+                    io::stderr(),
+                    "omorfos-notifications: {}: looked at each second, as it cannot be watched \
+                     for changes: {why}",
+                    config.display()
+                );
+            }
             Self {
                 connection,
                 queue,
                 shell: Shell::new(store, icons),
                 bus,
                 news,
-                watcher,
+                following,
             }
         })
     }
@@ -183,14 +192,15 @@ impl Notifier {
                 PollFd::new(&self.connection, PollFlags::IN),
                 PollFd::new(&self.bus, PollFlags::IN),
             ];
-            let watcher = self.watcher.iter();
-            sources.extend(watcher.map(|watcher| PollFd::new(watcher, PollFlags::IN)));
+            let following = self.following.as_fd();
+            sources.extend(following.map(|fd| PollFd::from_borrowed_fd(fd, PollFlags::IN)));
             let news = self.news.iter().filter_map(Steady::waited);
             sources.extend(news.map(|news| PollFd::from_borrowed_fd(news, PollFlags::IN)));
             let longest = self.deadline().map(|deadline| deadline.saturating_sub(now));
             // While the compositor is away, until it is tried again.
             let again = self.news.as_ref().and_then(|news| news.until(now));
-            let longest = longest.into_iter().chain(again).min();
+            let unwatched = self.following.longest();
+            let longest = longest.into_iter().chain(again).chain(unwatched).min();
             let longest = longest.and_then(|longest| Timespec::try_from(longest).ok());
             // A wait that is interrupted is a wake-up like any other, and
             // anything worse shows in the turn that follows.
@@ -225,8 +235,7 @@ impl Notifier {
             .gone
             .extend(expired.into_iter().map(|id| (id, Reason::Expired)));
 
-        let watcher = self.watcher.as_mut();
-        let changed = watcher.map_or(Ok(false), |watcher| watcher.refresh(&mut shell.store));
+        let changed = self.following.refresh(&mut shell.store);
         let reloaded = changed.map(|changed| {
             if changed {
                 shell.settle();

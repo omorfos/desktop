@@ -398,6 +398,33 @@ fn the_bar_follows_the_theme_as_it_is_saved() {
 }
 
 #[test]
+fn a_theme_saved_where_the_panel_could_not_watch_is_taken_all_the_same() {
+    let mut session = Session::with_workspaces();
+    // Where its configuration is is under a file, so that it cannot be
+    // watched, as when the user may have no more watchers (#309).
+    let above = session.config.path().join("above");
+    std::fs::write(&above, "").unwrap();
+    let socket = session.listen();
+    let news = Ipc::connect(&socket).unwrap();
+    let commands = Ipc::connect(&socket).unwrap();
+    let config = above.join("omorfos");
+    let mut panel = panel_on(&mut session, news, commands, &config);
+    settle(&mut session, &mut panel);
+
+    std::fs::remove_file(&above).unwrap();
+    std::fs::create_dir_all(&config).unwrap();
+    let theme = "panel { background: #102030; }\n\
+                 panel > workspace, panel > task { background: #102030; }\n";
+    std::fs::write(config.join("theme.css"), theme).unwrap();
+    let panel = RefCell::new(panel);
+    session.eventually(|session| {
+        panel.borrow_mut().turn(TIME, Duration::ZERO).unwrap();
+        session.step();
+        session.draw().at(WIDTH - 1, HEIGHT - 1) == 0xff10_2030
+    });
+}
+
+#[test]
 fn the_bar_turns_from_day_to_night_over_a_minute() {
     use crate::decorations::by_the_sun;
     let mut session = Session::with_config(&[("config.yaml", &by_the_sun(true))]);

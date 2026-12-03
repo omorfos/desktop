@@ -5,13 +5,13 @@
 //! out, clicks go back.
 
 use std::error::Error;
-use std::io;
+use std::io::{self, Write};
 use std::mem;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use omorfos_config::{Store, Theme, Watcher};
+use omorfos_config::{Following, Store, Theme};
 use omorfos_i18n::{PANEL, Value, Words};
 use omorfos_ipc::{Client as Ipc, Reply, Request, State, Steady};
 use omorfos_shell::month::{self, Month};
@@ -68,9 +68,9 @@ pub struct Panel {
     shell: Shell,
     /// The compositor's news of the session.
     news: Steady,
-    /// Tells when the theme may have changed. Absent when the configuration
-    /// directory cannot be watched, such as when there is none.
-    watcher: Option<Watcher>,
+    /// Tells when the theme may have changed, or has it looked at each
+    /// second while it cannot be watched.
+    following: Following,
 }
 
 impl Panel {
@@ -108,13 +108,22 @@ impl Panel {
             let queue = connection.new_event_queue();
             connection.display().get_registry(&queue.handle(), ());
             let store = Store::open(config).starting_from(kept);
-            let watcher = Watcher::of(&store).ok();
+            let (following, why) = Following::of(&store);
+            if let Some(why) = why {
+                // If even that cannot be said, there is nobody to say it to.
+                let _ = writeln!(
+                    io::stderr(),
+                    "omorfos-panel: {}: looked at each second, as it cannot be watched for \
+                     changes: {why}",
+                    config.display()
+                );
+            }
             Self {
                 connection,
                 queue,
                 shell: Shell::new(store, commands),
                 news,
-                watcher,
+                following,
             }
         })
     }
@@ -175,7 +184,8 @@ impl Panel {
             let drawn = self.deadline().map(|due| due.saturating_sub(now));
             // While the compositor is away, until it is tried again.
             let again = [self.news.until(now), self.shell.commands.until(now)];
-            let soonest = [Some(changes), drawn].into_iter().chain(again);
+            let unwatched = self.following.longest();
+            let soonest = [Some(changes), drawn, unwatched].into_iter().chain(again);
             let soonest = soonest.flatten().min();
             self.wait(soonest.unwrap_or(changes));
         }
@@ -205,8 +215,8 @@ impl Panel {
         let steady = [self.news.waited(), self.shell.commands.waited()];
         let steady = steady.into_iter().flatten();
         sources.extend(steady.map(|steady| PollFd::from_borrowed_fd(steady, readable)));
-        let watcher = self.watcher.iter();
-        sources.extend(watcher.map(|watcher| PollFd::new(watcher, readable)));
+        let following = self.following.as_fd();
+        sources.extend(following.map(|following| PollFd::from_borrowed_fd(following, readable)));
         // A wait that is interrupted is a wake-up like any other, and
         // anything worse shows in the turn that follows.
         let longest = Timespec::try_from(longest).ok();
@@ -234,8 +244,7 @@ impl Panel {
         // the time it was asked for is nothing to do anything about.
         let answered = shell.commands.hear(now, drop);
         let sent = mem::replace(&mut shell.sent, Ok(()));
-        let watcher = self.watcher.as_mut();
-        let changed = watcher.map_or(Ok(false), |watcher| watcher.refresh(&mut shell.store));
+        let changed = self.following.refresh(&mut shell.store);
         // Day turning into night, or night into day, changes only colours,
         // a step at a time: the bars are drawn again, not opened anew.
         shell.stale |= shell.store.at(now);

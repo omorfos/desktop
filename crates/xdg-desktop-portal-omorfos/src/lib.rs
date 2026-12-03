@@ -35,7 +35,7 @@ pub use bus::{
 use card::Card;
 pub use feed::{Feed, Seen};
 pub use inhibit::{INHIBIT, Keep, SCREENSAVER};
-use omorfos_config::{Store, Watcher};
+use omorfos_config::{Following, Store};
 use omorfos_ipc::help::About;
 use omorfos_pipewire::{Held, Picture};
 use omorfos_screenshot::Shared;
@@ -271,10 +271,6 @@ const SHARE_WINDOW_HINT: &str = "Click the window or screen you want to share, o
 
 /// How often what is being picked is looked at, while it is.
 const PICKING: Duration = Duration::from_millis(50);
-
-/// How often the configuration is looked at, at the least, while it
-/// cannot be watched for changes, and watching it tried again.
-const UNWATCHED: Duration = Duration::from_secs(1);
 
 /// A picture of each screen, to pick a colour from. None, if they could
 /// not be taken.
@@ -894,8 +890,8 @@ impl Backend<'_> {
 
 /// What the portal watches for the look of the desktop changing, from the
 /// configuration in `config`, starting from what was kept in `kept`: the
-/// configuration, its watcher, and the look it gives now.
-type Watching = (Store, Option<Watcher>, Appearance);
+/// configuration, what follows it, and the look it gives now.
+type Watching = (Store, Following, Appearance);
 
 /// Makes ready what [`Watching`] says.
 fn watching((config, kept): (&Path, Option<&Path>)) -> Watching {
@@ -904,16 +900,14 @@ fn watching((config, kept): (&Path, Option<&Path>)) -> Watching {
     // Its own, for the watcher to wake when the scheme may change, if it
     // goes by the time of day: what it looks is read afresh each time.
     let store = Store::open(config).starting_from(kept);
-    // As when the user may have no more watchers, which other programs
-    // can use up: said once, and tried again as the configuration is
-    // looked at instead.
-    let watcher = Watcher::of(&store).map_err(|error| {
+    let (following, why) = Following::of(&store);
+    if let Some(why) = why {
         note(&format!(
-            "{}: looked at each second, as it cannot be watched for changes: {error}",
+            "{}: looked at each second, as it cannot be watched for changes: {why}",
             config.display()
         ));
-    });
-    (store, watcher.ok(), look((config, kept)))
+    }
+    (store, following, look((config, kept)))
 }
 
 /// Answers what waits on the user, keeps what is shared going, and tells
@@ -922,7 +916,7 @@ fn watching((config, kept): (&Path, Option<&Path>)) -> Watching {
 fn serve(
     portal: &Portal,
     (config, kept): (&Path, Option<&Path>),
-    (desk, (mut store, mut watcher, mut last)): (Desk, Watching),
+    (desk, (mut store, mut following, mut last)): (Desk, Watching),
     (folder, remote, entries, socket): (&Path, Option<String>, Vec<PathBuf>, Option<PathBuf>),
 ) -> Failure {
     let mut backend = Backend {
@@ -953,7 +947,7 @@ fn serve(
         let picking = backend.picking.as_ref().map(|_| PICKING);
         let redraw = backend.desk.due();
         let redraw = redraw.map(|at| at.saturating_duration_since(Instant::now()));
-        let unwatched = watcher.is_none().then_some(UNWATCHED);
+        let unwatched = following.longest();
         let wait = [wait, picking, redraw, unwatched]
             .into_iter()
             .flatten()
@@ -973,9 +967,9 @@ fn serve(
             .map(|pipes| PollFd::new(pipes, PollFlags::IN));
         sources.extend(pipes);
         sources.extend(
-            watcher
-                .as_ref()
-                .map(|watcher| PollFd::new(watcher, PollFlags::IN)),
+            following
+                .as_fd()
+                .map(|fd| PollFd::from_borrowed_fd(fd, PollFlags::IN)),
         );
         // If the wait fails, what there is to do is looked for all the same.
         let wait = wait.and_then(|wait| Timespec::try_from(wait).ok());
@@ -992,21 +986,8 @@ fn serve(
             backend.heard(asked);
         }
         // What is said to have changed is read, so that it is not said
-        // again. Whether anything did is seen by looking; and where it
-        // cannot be watched, by looking each time, watching it tried again
-        // first, so that nothing changed between the two goes unseen.
-        let changed = if let Some(watcher) = watcher.as_mut() {
-            watcher.refresh(&mut store).unwrap_or(false)
-        } else {
-            // Failing again is not said again: it was said as it first
-            // failed, and looking goes on all the same.
-            watcher = Watcher::of(&store).ok();
-            let changed = store.reload();
-            if let Some(watcher) = watcher.as_mut() {
-                watcher.wake_at(store.due());
-            }
-            changed
-        };
+        // again. Whether anything did is seen by looking.
+        let changed = following.refresh(&mut store).unwrap_or(false);
         if changed {
             backend.desk.reread();
         }

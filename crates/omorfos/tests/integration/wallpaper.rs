@@ -338,6 +338,39 @@ fn a_colour_covers_every_screen_and_windows_are_over_it() {
 }
 
 #[test]
+fn a_colour_saved_where_the_wallpaper_could_not_watch_is_taken_all_the_same() {
+    let mut session = Session::new();
+    // Where its configuration is is under a file, so that it cannot be
+    // watched, as when the user may have no more watchers (#309).
+    let above = session.config.path().join("above");
+    std::fs::write(&above, "").unwrap();
+    let config = above.join("omorfos");
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    session
+        .compositor_mut()
+        .insert_client(ours, omorfos::Roles::PANEL)
+        .unwrap();
+    let mut wallpaper = Wallpaper::new(theirs, (&config, None), None, None, None, 0).unwrap();
+    // Said once, as it starts.
+    let said = wallpaper.problems();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("cannot be watched"), "{said:?}");
+    settle(&mut session, &mut wallpaper, Duration::ZERO);
+    assert_eq!(wallpaper.problems(), Vec::<String>::new(), "and not again");
+
+    std::fs::remove_file(&above).unwrap();
+    std::fs::create_dir_all(&config).unwrap();
+    let colour = "wallpaper: { color: '#ff0000' }\n";
+    std::fs::write(config.join("config.yaml"), colour).unwrap();
+    let wallpaper = RefCell::new(wallpaper);
+    session.eventually(|session| {
+        wallpaper.borrow_mut().turn(Duration::ZERO).unwrap();
+        session.step();
+        corners(&session.draw(), (WIDTH, HEIGHT)) == [RED; 4]
+    });
+}
+
+#[test]
 fn a_picture_is_laid_on_every_screen_as_the_configuration_says() {
     let pictures = tempfile::TempDir::new().unwrap();
     let path = pictures.path().join("quarters.png");

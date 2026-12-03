@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use omorfos_config::{
-    Color, Easing, Fit, Part, Picture, Shown, States, Store, Transition, Watcher,
+    Color, Easing, Fit, Following, Part, Picture, Shown, States, Store, Transition,
 };
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::{picture, pixels};
@@ -53,10 +53,9 @@ pub struct Wallpaper {
     connection: Connection,
     queue: EventQueue<Shell>,
     shell: Shell,
-    /// Tells when the configuration may have changed. Absent when the
-    /// configuration directory cannot be watched, such as when there is
-    /// none.
-    watcher: Option<Watcher>,
+    /// Tells when the configuration may have changed, or has it looked at
+    /// each second while it cannot be watched.
+    following: Following,
     /// Hears of the pictures shown changing. Absent when the kernel gives
     /// no more watches; then they change at the next turn.
     pictures: Option<Watch>,
@@ -90,11 +89,19 @@ impl Wallpaper {
             let queue = connection.new_event_queue();
             connection.display().get_registry(&queue.handle(), ());
             let store = Store::open(config).starting_from(kept);
+            let (following, why) = Following::of(&store);
+            let mut shell = Shell::new(store, Cache::new(cache), (home, unnamed), seed);
+            shell.problems.extend(why.map(|why| {
+                format!(
+                    "{}: looked at each second, as it cannot be watched for changes: {why}",
+                    config.display()
+                )
+            }));
             Self {
                 connection,
                 queue,
-                watcher: Watcher::of(&store).ok(),
-                shell: Shell::new(store, Cache::new(cache), (home, unnamed), seed),
+                following,
+                shell,
                 pictures: Watch::new().ok(),
             }
         })
@@ -152,6 +159,7 @@ impl Wallpaper {
                 let _ = writeln!(io::stderr(), "omorfos-wallpaper: {problem}");
             }
             let longest = self.deadline().map(|due| due.saturating_sub(now));
+            let longest = longest.into_iter().chain(self.following.longest()).min();
             self.wait(longest);
         }
     }
@@ -183,8 +191,8 @@ impl Wallpaper {
     fn wait(&self, longest: Option<Duration>) {
         let readable = PollFlags::IN;
         let mut sources = vec![PollFd::new(&self.connection, readable)];
-        let watcher = self.watcher.iter();
-        sources.extend(watcher.map(|watcher| PollFd::new(watcher, readable)));
+        let following = self.following.as_fd();
+        sources.extend(following.map(|following| PollFd::from_borrowed_fd(following, readable)));
         let pictures = self.pictures.iter();
         sources.extend(pictures.map(|watch| PollFd::new(watch, readable)));
         // A wait that is interrupted is a wake-up like any other, and
@@ -232,9 +240,7 @@ impl Wallpaper {
 
     /// Takes in the configuration if it changed.
     fn learn(&mut self) -> io::Result<()> {
-        let watcher = self.watcher.as_mut();
-        let store = &mut self.shell.store;
-        let changed = watcher.map_or(Ok(false), |watcher| watcher.refresh(store));
+        let changed = self.following.refresh(&mut self.shell.store);
         changed.map(|changed| {
             if changed {
                 self.shell.stale = true;
