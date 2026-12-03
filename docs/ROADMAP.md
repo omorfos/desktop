@@ -25,6 +25,27 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **The portal's question in the session's language, and its button
+  lit under the pointer (#320).** With `LANG=pl_PL.UTF-8` for the
+  session, share the screen from a browser: the question, its buttons
+  and the line at the foot of each screen while the screen is picked
+  are in Polish (machine-translated: say what reads wrongly). In any
+  language, the pointer on Cancel or Share lights it, and lights
+  nothing once it is off the box; picking a colour (a colour picker in
+  a browser or GIMP) is as it was, its loupe following the pointer.
+- **A glass titlebar drawn as before, for less (#319).** Nothing about
+  windows' titlebars looks other than it did: glass, its top corners
+  round, over a moving and a still wallpaper, with two screens; and a
+  window ruled `private: blur`, shared or in a screenshot, blurred
+  whole, titlebar and all.
+- **The shell following a configuration it cannot watch (#309).** Hard
+  to bring about by hand: with `fs.inotify.max_user_instances` set low
+  (`sudo sysctl fs.inotify.max_user_instances=16`, then restart the
+  session), `~/.local/state/omorfos/session.log` says the panel, the
+  notifications or the wallpaper cannot watch the configuration, and a
+  change to `theme.css` still shows within a second or so. Set it back
+  afterwards.
+
 - **The volume's bar outlined (#180, finding 11).** Press the keys for
   the volume and the brightness, in the dark scheme and the light, over
   a white window and a black one: the bar under the words has a line of
