@@ -15,6 +15,8 @@ publish.workspace = true
 [dependencies]
 # Connects to the compositor, and hands it the question drawn.
 omorfos-shell = { path = "../omorfos-shell" }
+# What the question says, in the user's language (ADR 79).
+omorfos-i18n = { path = "../omorfos-i18n" }
 # Takes pictures of the screen and saves them as the screenshot tool does.
 omorfos-screenshot = { path = "../omorfos-screenshot" }
 # Lets the user pick which screen to share, as a picture is picked.

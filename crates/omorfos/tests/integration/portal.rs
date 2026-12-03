@@ -113,15 +113,16 @@ fn start_at_home(
     roles: Roles,
     home: &Path,
 ) -> JoinHandle<String> {
-    start_with_pipewire(session, daemon, roles, (home, ""))
+    start_with(session, daemon, roles, (home, "", ""))
 }
 
-/// The same, with PipeWire where `remote` says.
-fn start_with_pipewire(
+/// The same, with PipeWire where `remote` says, and in the locale
+/// `language` names, if it names one.
+fn start_with(
     session: &mut Session,
     daemon: &Daemon,
     roles: Roles,
-    (home, remote): (&Path, &str),
+    (home, remote, language): (&Path, &str, &str),
 ) -> JoinHandle<String> {
     let runtime = session.config.path().to_owned();
     let socket = ListeningSocket::bind_absolute(runtime.join("wayland-portal")).unwrap();
@@ -132,6 +133,7 @@ fn start_with_pipewire(
         ("HOME", home.as_os_str().to_owned()),
         ("DBUS_SESSION_BUS_ADDRESS", OsString::from(&daemon.address)),
         ("PIPEWIRE_REMOTE", OsString::from(remote)),
+        ("LANG", OsString::from(language)),
         // Where a test that wants it says where windows are.
         ("OMORFOS_SOCKET", runtime.join("ipc.sock").into_os_string()),
     ];
@@ -1128,10 +1130,16 @@ fn a_theme_written_where_the_portal_could_not_watch_is_taken_all_the_same() {
 /// The first line of the question, as drawn, from asking it for
 /// `org.example.App` with what `prepare` puts in the program's home first.
 fn first_line(prepare: impl Fn(&Path)) -> Vec<u32> {
+    first_line_in("", prepare)
+}
+
+/// The same, by a portal in the locale `language` names.
+fn first_line_in(language: &str, prepare: impl Fn(&Path)) -> Vec<u32> {
     let daemon = Daemon::start();
     let mut session = Session::new();
     prepare(session.config.path());
-    let _running = start(&mut session, &daemon, ITS_OWN);
+    let home = session.config.path().to_owned();
+    let _running = start_with(&mut session, &daemon, ITS_OWN, (&home, "", language));
     let asking = ask(&daemon, "named");
     asked(&mut session);
     let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
@@ -1154,6 +1162,15 @@ fn the_question_names_an_application_as_its_desktop_entry_does() {
     // What it says differs from what it says of the same application by
     // its identifier alone: written in any font, other words are other ink.
     assert_ne!(first_line(entry), first_line(|_| ()));
+}
+
+#[test]
+fn the_question_is_asked_in_the_language_of_the_session() {
+    // Written in any font, other words are other ink; and a language it
+    // has no words in is English.
+    let english = first_line(|_| ());
+    assert_ne!(first_line_in("pl_PL.UTF-8", |_| ()), english);
+    assert_eq!(first_line_in("xx_XX.UTF-8", |_| ()), english);
 }
 
 #[test]

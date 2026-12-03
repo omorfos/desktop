@@ -4025,6 +4025,7 @@ version = "0.1.0"
 dependencies = [
  "gbm",
  "omorfos-config",
+ "omorfos-i18n",
  "omorfos-icons",
  "omorfos-ipc",
  "omorfos-picker",

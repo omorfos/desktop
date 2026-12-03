@@ -22,6 +22,7 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use omorfos_config::{Color, Part, State, States, Store, Theme};
+use omorfos_i18n::{Value, Words};
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::{picture, whole};
 use omorfos_ui::question::{self, Asked, Laid};
@@ -240,56 +241,57 @@ pub enum Question {
 }
 
 impl Question {
-    /// What it is said to want, what that would let it see, and what the
-    /// button that gives it says.
-    #[must_use]
-    pub const fn words(self) -> (&'static str, &'static str, &'static str) {
+    /// The messages of what it is said to want, of what that would let it
+    /// see, and of what the button that gives it says (ADR 79).
+    const fn messages(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Self::Picture => (
-                "wants a picture of your screen",
-                "It would see everything on every screen.",
-                "Take picture",
-            ),
-            Self::Share => (
-                "wants to share your screen",
-                "It would see everything on it until you stop.",
-                "Share",
-            ),
+            Self::Picture => ("picture-asked", "picture-warning", "picture-give"),
+            Self::Share => ("share-asked", "share-warning", "share-give"),
         }
     }
 }
 
-/// What the box says an application wants: it, by name, or a program if
-/// it has none, as one not in a sandbox has not.
+/// What the box says an application wants, in `words`: it, by name, or a
+/// program if it has none, as one not in a sandbox has not.
 #[must_use]
-pub fn asking(app: &str, question: Question) -> String {
-    let who = if app.is_empty() { "A program" } else { app };
-    format!("{who} {}", question.words().0)
+pub fn asking(words: &Words, app: &str, question: Question) -> String {
+    let who = if app.is_empty() {
+        words.say("a-program", &[])
+    } else {
+        app.to_owned()
+    };
+    words.say(question.messages().0, &[("app", Value::Words(&who))])
 }
 
-/// What a box asking `question` of `app` says: what is asked, the line
-/// that warns, and its buttons, the one that keeps last but one and the
-/// one that gives last.
-fn asked(app: &str, question: Question) -> (String, [&'static str; 2]) {
-    let (_, _, give) = question.words();
-    (asking(app, question), ["Cancel", give])
+/// What a box asking `question` of `app` says in `words`: what is asked,
+/// and its buttons, the one that keeps last but one and the one that gives
+/// last.
+fn asked(words: &Words, app: &str, question: Question) -> (String, [String; 2]) {
+    let (_, _, give) = question.messages();
+    let buttons = [words.say("cancel", &[]), words.say(give, &[])];
+    (asking(words, app, question), buttons)
 }
 
-/// The lines under what is asked: the warning.
-fn lines(question: Question) -> Vec<String> {
-    vec![question.words().1.to_owned()]
+/// The lines under what is asked, in `words`: the warning.
+fn lines(words: &Words, question: Question) -> Vec<String> {
+    vec![words.say(question.messages().1, &[])]
 }
 
-/// How the box asking `question` of `app` is laid out under `theme`.
+/// How the box asking `question` of `app` is laid out under `theme`, in
+/// `words`.
 #[must_use]
-pub(crate) fn laid(theme: &Theme, text: &mut Text, (app, question): (&str, Question)) -> Laid<2> {
-    let lines = lines(question);
-    let (said, buttons) = asked(app, question);
+pub(crate) fn laid(
+    theme: &Theme,
+    (text, words): (&mut Text, &Words),
+    (app, question): (&str, Question),
+) -> Laid<2> {
+    let lines = lines(words, question);
+    let (said, buttons) = asked(words, app, question);
     let asked = Asked {
         question: &said,
         lines: &lines,
         room: 0,
-        buttons,
+        buttons: buttons.each_ref().map(String::as_str),
     };
     question::lay_out(text, theme, WIDTH, &asked)
 }
@@ -319,17 +321,17 @@ fn held(sym: xkb::Keysym) -> Option<Held> {
 #[must_use]
 pub fn paint(
     theme: &Theme,
-    text: &mut Text,
+    (text, words): (&mut Text, &Words),
     (scale, focus): (Scale, usize),
     (app, question): (&str, Question),
 ) -> Canvas {
-    let lines = lines(question);
-    let (said, buttons) = asked(app, question);
+    let lines = lines(words, question);
+    let (said, buttons) = asked(words, app, question);
     let asked = Asked {
         question: &said,
         lines: &lines,
         room: 0,
-        buttons,
+        buttons: buttons.each_ref().map(String::as_str),
     };
     let laid = question::lay_out(text, theme, WIDTH, &asked);
     let mut states = [States::NONE, States::NONE.with(State::Active)];
@@ -417,6 +419,8 @@ struct Shell {
     keyboard: Option<wl_surface::WlSurface>,
     store: Store,
     text: Text,
+    /// What it says, in the user's language (ADR 79).
+    words: Words,
     layouts: xkb::Context,
     typing: Option<xkb::State>,
     /// Whether what is on the screen may not be what should be.
@@ -707,7 +711,8 @@ impl Shell {
             let laid = match asking {
                 Asking::Question(app, question) => {
                     let theme = &self.store.current().theme;
-                    Some(laid(theme, &mut self.text, (app, *question)))
+                    let writing = (&mut self.text, &self.words);
+                    Some(laid(theme, writing, (app, *question)))
                 }
                 Asking::Pick(_) => None,
             };
@@ -721,7 +726,7 @@ impl Shell {
         }
         let theme = &self.store.current().theme;
         let shm = &globals.shm;
-        let text = &mut self.text;
+        let (text, words) = (&mut self.text, &self.words);
         let focus = self.answering.focus();
         // Until the question is seen to be on the screen, the compositor is
         // asked to say when what is put up is.
@@ -734,7 +739,7 @@ impl Shell {
         let painted = ready.map(|(face, shown)| {
             let canvas = match asking {
                 Asking::Question(app, question) => {
-                    paint(theme, text, (face.scale, focus), (app, *question))
+                    paint(theme, (text, words), (face.scale, focus), (app, *question))
                 }
                 Asking::Pick(stills) => {
                     // Each picture's face is made with it, so there is one.
@@ -825,14 +830,20 @@ pub struct Desk {
 }
 
 impl Desk {
+    /// What the message `name` says, in its words.
+    pub(crate) fn say(&self, name: &str) -> String {
+        self.shell.words.say(name, &[])
+    }
+
     /// Speaks to the compositor over `stream`, in the look the
-    /// configuration in `store` gives, once it has said what it offers,
+    /// configuration in `store` gives and in `words`, once it has said
+    /// what it offers,
     /// so that whether a question can be asked is known before any is.
     ///
     /// # Errors
     ///
     /// Returns an error if the connection cannot be used.
-    pub fn new(stream: UnixStream, store: Store) -> Result<Self, Failure> {
+    pub fn new(stream: UnixStream, store: Store, words: Words) -> Result<Self, Failure> {
         let connection = Connection::from_socket(stream).map_err(Failure::from);
         let desk = connection.map(|connection| {
             let queue = connection.new_event_queue();
@@ -857,6 +868,7 @@ impl Desk {
                 keyboard: None,
                 store,
                 text: Text::new(),
+                words,
                 layouts: xkb::Context::new(xkb::CONTEXT_NO_FLAGS),
                 typing: None,
                 stale: false,
@@ -1291,21 +1303,51 @@ delegate_noop!(Shell: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1
 mod tests {
     use super::*;
 
+    /// The portal's words in the language of `code`, or in English.
+    fn words(code: &str) -> Words {
+        Words::in_languages(&omorfos_i18n::PORTAL, &[code.to_owned()])
+    }
+
     #[test]
     fn the_box_says_which_application_asks_or_that_a_program_does() {
+        let english = words("en");
         assert_eq!(
-            asking("org.example.App", Question::Picture),
+            asking(&english, "org.example.App", Question::Picture),
             "org.example.App wants a picture of your screen"
         );
         assert_eq!(
-            asking("", Question::Picture),
+            asking(&english, "", Question::Picture),
             "A program wants a picture of your screen"
         );
         assert_eq!(
-            asking("", Question::Share),
+            asking(&english, "", Question::Share),
             "A program wants to share your screen"
         );
-        assert_eq!(Question::Share.words().2, "Share");
+        let (_, buttons) = asked(&english, "", Question::Share);
+        assert_eq!(buttons, ["Cancel", "Share"]);
+        assert_eq!(
+            lines(&english, Question::Picture),
+            ["It would see everything on every screen."]
+        );
+    }
+
+    #[test]
+    fn the_box_is_in_the_users_language() {
+        let polish = words("pl");
+        assert_eq!(
+            asking(&polish, "org.example.App", Question::Share),
+            "org.example.App chce udostępnić twój ekran"
+        );
+        assert_eq!(
+            asking(&polish, "", Question::Picture),
+            "Program chce zrobić zdjęcie twojego ekranu"
+        );
+        let (_, buttons) = asked(&polish, "", Question::Picture);
+        assert_eq!(buttons, ["Anuluj", "Zrób zdjęcie"]);
+        assert_eq!(
+            lines(&polish, Question::Share),
+            ["Będzie widzieć wszystko na nim, dopóki nie przestaniesz."]
+        );
     }
 
     /// A picture two pixels across and one down: red, then blue.
@@ -1390,7 +1432,7 @@ mod tests {
     /// The layout of the box asking for a picture of the screen.
     fn laid_out(theme: &Theme) -> Laid<2> {
         let asked = ("org.example.App", Question::Picture);
-        laid(theme, &mut Text::new(), asked)
+        laid(theme, (&mut Text::new(), &words("en")), asked)
     }
 
     #[test]
@@ -1417,7 +1459,7 @@ mod tests {
         // The keyboard on neither, as it is on no button but these two.
         let canvas = paint(
             &theme,
-            &mut Text::new(),
+            (&mut Text::new(), &words("en")),
             (Scale::ONE, 2),
             ("org.example.App", Question::Picture),
         );
@@ -1442,7 +1484,11 @@ mod tests {
     fn the_button_the_keyboard_is_on_is_drawn_so() {
         let theme = Theme::default();
         let asked = ("org.example.App", Question::Share);
-        let drawn = |focus| paint(&theme, &mut Text::new(), (Scale::ONE, focus), asked);
+        let english = words("en");
+        let drawn = |focus| {
+            let writing = (&mut Text::new(), &english);
+            paint(&theme, writing, (Scale::ONE, focus), asked)
+        };
         let (on_keep, on_none) = (drawn(KEEP), drawn(2));
         let laid = laid_out(&theme);
         let (left, top, wide, tall) = laid.buttons[KEEP];

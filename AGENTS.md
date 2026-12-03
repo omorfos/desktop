@@ -207,7 +207,8 @@ They hand work over like this:
   other language until it is translated; the tests hold each language to
   the English. The panel, the lock screen, the boxes that ask for
   passwords, `omorfos-session`'s notices, the launcher, the welcome card,
-  the screenshot picker's line of help, and the compositor's menus,
+  the screenshot picker's line of help, the portal's question and what
+  it says while the screen to share is picked, and the compositor's menus,
   tiling pictures, screens' question, notices and About are translated
   so far.
 - **The manual pages in `man/` are made, not written** (ADR 77): from each

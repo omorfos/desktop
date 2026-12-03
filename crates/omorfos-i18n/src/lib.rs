@@ -76,9 +76,19 @@ pub const SCREENSHOT: Program = Program {
     translated: &[("pl", include_str!("../i18n/pl/screenshot.ftl"))],
 };
 
+/// The words of the question the portal asks for an application, and of
+/// what it says while the screen to share is picked.
+pub const PORTAL: Program = Program {
+    name: "portal",
+    english: include_str!("../i18n/en/portal.ftl"),
+    translated: &[("pl", include_str!("../i18n/pl/portal.ftl"))],
+};
+
 /// Every program whose words are here, which the tests hold every
 /// language's files to.
-pub const PROGRAMS: &[Program] = &[PANEL, LOCK, ASK, SESSION, COMPOSITOR, LAUNCHER, SCREENSHOT];
+pub const PROGRAMS: &[Program] = &[
+    PANEL, LOCK, ASK, SESSION, COMPOSITOR, LAUNCHER, SCREENSHOT, PORTAL,
+];
 
 /// What a message is given to say: words, or a number, by which a
 /// message may choose among forms that differ with how many there are.
@@ -101,7 +111,16 @@ impl Words {
     /// C library reads it, or in English.
     #[must_use]
     pub fn of(program: &Program) -> Self {
-        Self::in_languages(program, &wanted(|name| env::var(name).ok()))
+        Self::in_environment(program, |name| env::var(name).ok())
+    }
+
+    /// `program`'s words in the language an environment asks for, as the
+    /// C library reads it, `variable` looking each of its variables up: for
+    /// a program that is given its environment, rather than reading its
+    /// own. In English if none is asked for that it is translated into.
+    #[must_use]
+    pub fn in_environment(program: &Program, variable: impl Fn(&str) -> Option<String>) -> Self {
+        Self::in_languages(program, &wanted(variable))
     }
 
     /// `program`'s words in the language of `locale`, as `pl_PL.UTF-8`, for
@@ -393,6 +412,17 @@ mod tests {
             english.say("hello", &[("name", Value::Words("Ala"))]),
             "Hello, Ala"
         );
+    }
+
+    #[test]
+    fn a_program_given_its_environment_is_in_the_language_it_asks_for() {
+        let polish = |name: &str| (name == "LANG").then(|| "pl_PL.UTF-8".to_owned());
+        let words = Words::in_environment(&TOOL, polish);
+        assert_eq!(words.say("only", &[]), "Only in English");
+        let hello = [("name", Value::Words("Ola"))];
+        assert_eq!(words.say("hello", &hello), "Cześć, Ola");
+        let english = Words::in_environment(&TOOL, |_| None);
+        assert_eq!(english.say("hello", &hello), "Hello, Ola");
     }
 
     #[test]

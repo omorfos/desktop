@@ -507,10 +507,11 @@ calls for them.
       in `xdg-desktop-portal-omorfos`), which only some runs reach. The
       tests are to bring it about for certain. Done: the test waits for
       PipeWire to take the memory back (#191).
-- [ ] The portal's question is said in English whatever the user's
-      language, its words in the code rather than messages, and does not
-      light the button under the pointer, as it is not drawn again as the
-      pointer moves.
+- [x] The portal's question said in the user's language, and what it
+      says while the screen to share is picked, as messages of its own
+      (ADR 79, #320), in English and Polish.
+- [ ] The portal's question does not light the button under the
+      pointer, as it is not drawn again as the pointer moves.
 - [ ] Known gaps in what is private: a notification about a private
       window is in a picture, as is a menu of a program written for X11
       that does not say what process it is of; a program cannot yet say

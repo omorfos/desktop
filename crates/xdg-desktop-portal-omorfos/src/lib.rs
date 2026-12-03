@@ -125,7 +125,12 @@ pub fn start(variable: &dyn Fn(&str) -> Option<OsString>) -> Failure {
     // rather than one still starting.
     let joined = session.and_then(|session| Portal::join(address).map(|bus| (session, bus)));
     let desk = joined.and_then(|(session, bus)| {
-        let desk = Desk::new(session, Store::open(&config).starting_from(kept.as_deref()));
+        let store = Store::open(&config).starting_from(kept.as_deref());
+        // In the language the session asks for (ADR 79).
+        let words = omorfos_i18n::Words::in_environment(&omorfos_i18n::PORTAL, |name| {
+            variable(name).and_then(|value| value.into_string().ok())
+        });
+        let desk = Desk::new(session, store, words);
         desk.map(|desk| (desk, bus))
     });
     let ready = desk.map(|(desk, bus)| ((desk, watching((&config, kept.as_deref()))), bus));
@@ -259,15 +264,6 @@ struct Picking {
     /// Whether the portal no longer wants it, and has been told so.
     withdrawn: bool,
 }
-
-/// What the picker says to do, at the top of each screen, when the screen
-/// to share is picked.
-const SHARE_HINT: &str =
-    "Click the screen you want to share, or drag over the part of it to share. Esc cancels.";
-
-/// What it says when a window may be picked to share as well.
-const SHARE_WINDOW_HINT: &str = "Click the window or screen you want to share, or drag over a part \
-                                 of a screen. Tab reaches a window behind, Esc cancels.";
 
 /// How often what is being picked is looked at, while it is.
 const PICKING: Duration = Duration::from_millis(50);
@@ -532,6 +528,14 @@ impl Backend<'_> {
         let (told, done) = channel();
         let (connection, theme) = (self.desk.connection().clone(), self.desk.theme());
         let socket = self.socket.clone();
+        // What the picker says to do, at the foot of each screen: a window
+        // may be picked as well, or only a screen.
+        let hint = if windows {
+            "share-window-hint"
+        } else {
+            "share-hint"
+        };
+        let hint = self.desk.say(hint);
         let _ = omorfos_ipc::threads::start("xdg-desktop-portal-omorfos: share", move || {
             // Where the windows are is asked as the pictures were taken,
             // and only if a window may be picked.
@@ -540,16 +544,11 @@ impl Backend<'_> {
             } else {
                 Vec::new()
             };
-            let hint = if windows {
-                SHARE_WINDOW_HINT
-            } else {
-                SHARE_HINT
-            };
             let picked = omorfos_screenshot::pick_shared(
                 &connection,
                 &shots,
                 (&placed, windows),
-                hint,
+                &hint,
                 &theme,
             );
             // What cannot be shown to pick from is taken for a no, as the
