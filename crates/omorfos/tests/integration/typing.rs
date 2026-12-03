@@ -167,18 +167,23 @@ fn a_second_input_method_is_refused_and_the_first_stays_the_one() {
 #[test]
 fn an_input_method_started_again_after_it_stopped_is_the_one() {
     let (mut session, mut app, (typist, _method)) = typing();
+    assert!(session.compositor().has_input_method());
     drop(typist);
+    // The compositor hears that the first has stopped only once the last
+    // copy of its connection is closed, which a process another test is
+    // starting may hold a while; while it does, the first is still there,
+    // and one started again would rightly be refused.
+    session.eventually(|session| !session.compositor().has_input_method());
     let mut again = session.connect_as(Roles::INPUT);
     let _method = again.input_method();
     session.roundtrip(&mut again);
+    assert!(!again.take_events().contains(&Event::TypingRefused));
     let field = app.text_input();
     session.roundtrip(&mut app);
     enable(&field, (10, 10, 2, 16));
-    session.eventually(|session| {
-        session.roundtrip(&mut app);
-        session.roundtrip(&mut again);
-        again.state.events.contains(&Event::TypingOn)
-    });
+    session.roundtrip(&mut app);
+    session.roundtrip(&mut again);
+    assert!(again.take_events().contains(&Event::TypingOn));
 }
 
 #[test]

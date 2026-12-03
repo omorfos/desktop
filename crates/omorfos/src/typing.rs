@@ -145,6 +145,16 @@ impl Typing {
     }
 }
 
+impl Compositor {
+    /// Whether a program is the input method, so that another asking to be
+    /// one is refused. One that has gone is no longer once its connection
+    /// is seen closed, which is when the last copy of it is.
+    #[must_use]
+    pub const fn has_input_method(&self) -> bool {
+        self.typing.taken
+    }
+}
+
 impl InputMethodHandler for Compositor {
     // Smithay dismisses a popup before it is shown again, for other text.
     fn new_popup(&mut self, surface: PopupSurface) {
