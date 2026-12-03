@@ -20,6 +20,7 @@ use crate::holding::Held;
 use crate::reveal::Placing;
 use crate::roles::Roles;
 use crate::surfaces;
+use crate::withheld;
 use crate::x11::Focus;
 use omorfos_core::KeyOutcome;
 use smithay::delegate_keyboard_shortcuts_inhibit;
@@ -442,39 +443,46 @@ impl Compositor {
         // (ADR 112): only a machine walked away from goes on by itself.
         self.cards.leave.stirred();
         self.interim.stirred();
-        // A key let go of while it was down, as it was down too long, is
-        // nobody's until it goes up, its repeats and its going up alike: a
-        // repeat handed on would leave it down in whatever had it (#180).
-        if let Input::Key { code, pressed } = event
-            && self.withholding.forgets(code, pressed)
-        {
-            return;
-        }
-        let held = self.sealed().is_none() || self.withholding.holding_everything();
-        if self.withholding.holding() && !self.is_locked() && held {
-            // Held back after a prompt that went unanswered: a key reaches
-            // nothing, and a press lets the keyboard go where it would.
-            match event {
-                Input::Key { code, pressed } => {
-                    // A press of a key already down is it repeating, which
-                    // changes nothing: only a change in which keys are down
-                    // holds the keyboard back longer, so that a key lying on
-                    // the keyboard is still let go of in time.
-                    let repeat = pressed && self.keyboard.pressed_keys().contains(&code);
-                    if !repeat {
-                        self.withholding.touched();
+        // A key reaches nothing while the keyboard is held back, and a
+        // press is where the user means to type next (#180).
+        match event {
+            Input::Key { code, pressed } => match self.keys_key(code, pressed) {
+                // Given; first to what is to have the keyboard now, where
+                // that changed with it, as with a prompt seen gone.
+                withheld::Verdict::Given { moved } => {
+                    if moved {
+                        self.give_keyboard(self.desktop.focused());
                     }
+                    self.route(event, time);
+                }
+                // A key let go of while it was down, as it was down too
+                // long, is nobody's until it goes up, its repeats and its
+                // going up alike: a repeat handed on would leave it down
+                // in whatever had it.
+                withheld::Verdict::Dropped => {}
+                // Held back: it reaches nothing, and whatever is to have
+                // the keyboard once it has, as the last key up, has it
+                // after.
+                withheld::Verdict::Withheld { moved } => {
                     self.withheld_key(code, pressed, time);
-                    return;
+                    if moved {
+                        self.give_keyboard(self.desktop.focused());
+                    }
                 }
-                Input::Button { pressed: true, .. } => {
-                    let down = !self.keyboard.pressed_keys().is_empty();
-                    self.withholding.pressed(down);
+            },
+            // A press lands where it is, and what it chose has the keyboard
+            // after: the window pressed is given it as it is raised, and the
+            // press itself is the surface's without the keyboard yet, as a
+            // question has it (ADR 111).
+            Input::Button { pressed: true, .. } => {
+                let moved = self.keys_click();
+                self.route(event, time);
+                if moved {
+                    self.give_keyboard(self.desktop.focused());
                 }
-                _ => {}
             }
+            _ => self.route(event, time),
         }
-        self.route(event, time);
     }
 
     /// Takes `event`, which happened at `time`, where it goes: behind a
@@ -595,16 +603,6 @@ impl Compositor {
         }
     }
 
-    /// Lets go of every key that is down, to nothing, as they have been down
-    /// too long while the keyboard was held back: nothing is told they are
-    /// held, nor, later, of their going up (#180).
-    pub(crate) fn let_go_of_keys(&mut self) {
-        for code in self.keyboard.pressed_keys() {
-            self.withheld_key(code, false, 0);
-            self.withholding.forget(code);
-        }
-    }
-
     /// Has every question up waits its half second again, as the screens
     /// wake: the compositor's own, directly, and a program's, which the
     /// compositor knows by its being a question on the overlay layer of a
@@ -666,8 +664,9 @@ impl Compositor {
         aside
     }
 
-    /// Takes a key while the keyboard is held back, which nothing has:
-    /// nothing sees it, no binding and no program. A key let go is handed
+    /// Takes a key while the keyboard is held back, which nothing has, the
+    /// keyboard taken from whatever had it first: nothing sees it, no
+    /// binding and no program. A key let go is handed
     /// on, to nothing, so that the keyboard forgets it was held: one that
     /// went down in the prompt would otherwise be said to be held to
     /// whatever has the keyboard next, and so is what it was taken as, an
@@ -675,12 +674,15 @@ impl Compositor {
     /// would say that is held. Switching virtual terminal is still
     /// done, as behind a lock, as it leads to a login prompt and not into
     /// the session.
-    fn withheld_key(&mut self, code: Keycode, pressed: bool, time: u32) {
+    pub(crate) fn withheld_key(&mut self, code: Keycode, pressed: bool, time: u32) {
         let keyboard = self.keyboard.clone();
         // An input method's grab would be handed what is let go.
         if keyboard.is_grabbed() {
             keyboard.unset_grab(self);
         }
+        // Nothing has the keyboard while it is held back, which every
+        // giving of it out says; and nothing is to be handed this key.
+        keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());
         let state = if pressed {
             KeyState::Pressed
         } else {

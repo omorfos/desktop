@@ -1867,3 +1867,179 @@ fn a_click_during_the_hold_after_an_unlock_ends_it() {
         "a click ends the hold after an unlock"
     );
 }
+
+#[test]
+fn a_click_then_a_key_with_no_turn_between_reaches_the_window_clicked() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    unlocked(&mut session, (locker, lock));
+    session.roundtrip(&mut app);
+    app.take_events();
+    // The window, clicked where the user means to type, and a key at once,
+    // before the compositor takes another turn.
+    click(&mut session);
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (true, true),
+        "the key went nowhere, the keyboard given to the window only at the next turn"
+    );
+}
+
+#[test]
+fn a_waiting_prompt_whose_screen_is_turned_off_in_the_turn_the_hold_ends_starts_no_other() {
+    let (mut session, mut app) = busy();
+    let (locker, lock, _surface) = lock(&mut session);
+    let unlocking = session.now;
+    unlocked(&mut session, (locker, lock));
+    // A prompt is put up on a second screen while the keyboard is held
+    // back, and waits.
+    session.add_output((WIDTH, HEIGHT));
+    let there = f64::from(WIDTH + 50);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: there, y: 50.0 }, 0);
+    let (mut asker, _surface, _role) = prompt_up(&mut session);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    // A key 1 ms after the unlock puts the end of the hold at 501 ms.
+    session.now = unlocking + Duration::from_millis(1);
+    tap(&mut session, key::A);
+    session.step();
+    // The configuration turns that screen off, read 350 ms after the
+    // unlock, to be taken up 150 ms later, at 500 ms.
+    session.now = unlocking + Duration::from_millis(350);
+    session.write_config(
+        "config.yaml",
+        "outputs: [{ name: test-1, enabled: false }]\n",
+    );
+    let reload = unlocking + Duration::from_millis(500);
+    for _ in 0..5000 {
+        if session.compositor().deadline() == Some(reload) {
+            break;
+        }
+        session.step();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(
+        session.compositor().deadline(),
+        Some(reload),
+        "the change is read"
+    );
+    session.roundtrip(&mut app);
+    app.take_events();
+    // One turn, at 501 ms: the configuration is taken up, the prompt goes
+    // with its screen, and the hold ends.
+    session.now = unlocking + Duration::from_millis(501);
+    session.step();
+    session.roundtrip(&mut asker);
+    assert!(
+        asker.take_events().contains(&Event::LayerClosed),
+        "the prompt went"
+    );
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (true, true),
+        "SWALLOWED: the prompt that only waited started a hold as its screen went"
+    );
+}
+
+/// Tries the next way the screens can stand, as the display key does.
+fn next_screens(session: &mut Session) {
+    session.compositor_mut().perform(&Action::NextScreens);
+    session.step();
+}
+
+#[test]
+fn a_waiting_prompt_whose_screen_goes_as_a_way_tried_runs_out_in_the_turn_the_hold_ends_starts_no_other()
+ {
+    // Two screens, and a window on the first that has the keyboard.
+    let mut session = Session::new();
+    let second = session.add_output((WIDTH, HEIGHT));
+    session.step();
+    let mut app = session.connect();
+    session.open(&mut app, "app", (200, 100), RED);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.roundtrip(&mut app);
+    app.take_events();
+    // The first screen alone is kept: the way to go back to.
+    next_screens(&mut session);
+    next_screens(&mut session);
+    session.advance(Duration::from_millis(500));
+    for code in [key::TAB, key::RETURN] {
+        tap(&mut session, code);
+        session.step();
+        session.advance(Duration::from_millis(500));
+    }
+    assert!(
+        session.compositor().area_of(&second).is_empty(),
+        "kept alone"
+    );
+    // Both side by side are tried: kept by nobody, they go back as they
+    // were two minutes after they were first tried, however much the user
+    // types meanwhile.
+    let tried = session.now;
+    next_screens(&mut session);
+    next_screens(&mut session);
+    assert!(!session.compositor().area_of(&second).is_empty(), "tried");
+    // Locked on both, and unlocked by a finger.
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let here = locker.lock_surface_on(&lock, 0);
+    let there = locker.lock_surface_on(&lock, 1);
+    session.roundtrip(&mut locker);
+    locker.fill(&here, (WIDTH, HEIGHT), GREEN);
+    locker.fill(&there, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    session.draw_all();
+    session.send_frames(Duration::from_millis(16));
+    session.roundtrip(&mut locker);
+    assert!(locker.take_events().contains(&Event::Locked));
+    unlocked(&mut session, (locker, lock));
+    // A prompt is put up on the second screen while the keyboard is held
+    // back, and waits.
+    let area = session.compositor().area_of(&second);
+    let there = Input::Motion {
+        x: f64::from(area.loc.x + 50),
+        y: f64::from(area.loc.y + 50),
+    };
+    session.compositor_mut().input(there, 0);
+    let (_asker, _surface, _role) = prompt_up(&mut session);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    // Typing goes on, holding the keyboard back, until the last key puts
+    // the end of the hold at the very turn the two minutes run out.
+    let last = tried + Duration::from_millis(119_500);
+    while session.now + Duration::from_millis(400) < last {
+        session.now += Duration::from_millis(400);
+        tap(&mut session, key::A);
+        session.step();
+    }
+    session.now = last;
+    tap(&mut session, key::A);
+    session.step();
+    session.roundtrip(&mut app);
+    app.take_events();
+    // That turn: the hold ends, and the screens go back as they were,
+    // the prompt with the second.
+    session.now = tried + Duration::from_secs(120);
+    session.step();
+    assert!(
+        session.compositor().area_of(&second).is_empty(),
+        "gone back"
+    );
+    // The prompt went with it, its screen dark: the session is no longer
+    // dimmed for it.
+    assert_eq!(session.draw().at(50, 50), RED, "the prompt went");
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (true, true),
+        "SWALLOWED: the prompt given the keyboard in the turn its screen went started a hold"
+    );
+}

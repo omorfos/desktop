@@ -314,3 +314,37 @@ fn a_frame_asked_for_on_one_screen_is_not_awaited_on_another() {
     assert!(awaited(&session), "where the window is");
     assert!(!session.compositor().awaits_frame(&second));
 }
+
+#[test]
+fn a_turn_with_a_key_held_down_allocates_no_more_than_one_with_none() {
+    let mut session = Session::with_config(&[("theme.css", SOLID)]);
+    session.blurring();
+    let mut client = session.connect();
+    let _window = session.open_decorated(&mut client, "app", (200, 100), 0xff00_ff00);
+    session.eventually(|session| !session.render());
+    // A key held down in the window, as Shift is while a capital is
+    // thought of.
+    let held = Input::Key {
+        code: crate::common::key::SHIFT,
+        pressed: true,
+    };
+    session.compositor_mut().input(held, 0);
+    session.eventually(|session| !session.render());
+    for turn in 0..10 {
+        let mut drawn = true;
+        let mut due = None;
+        let made = allocation_counter::measure(|| {
+            session.advance(Duration::from_millis(16));
+            drawn = session.render();
+            due = session.compositor().deadline();
+        });
+        assert!(!drawn, "turn {turn} drew");
+        assert_eq!(due, None, "turn {turn} left something due");
+        assert_eq!(made.count_current, 0, "turn {turn} kept what it made");
+        assert!(
+            made.count_total <= CEILING,
+            "turn {turn} allocated {} times with a key held, more than {CEILING}",
+            made.count_total
+        );
+    }
+}

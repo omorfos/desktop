@@ -397,7 +397,8 @@ impl Compositor {
                 // A press of the pointer on a prompt answers it, or chooses
                 // where to type, which a key does not undo.
                 if pressed && !self.is_locked() {
-                    self.withholding.typed(true);
+                    let now = self.clock();
+                    self.withholding.typed(true, now);
                 }
                 let state = if pressed {
                     ButtonState::Pressed
@@ -453,7 +454,8 @@ impl Compositor {
             if pressed && !compositor.is_locked() {
                 let sym = key.modified_sym();
                 let answer = matches!(sym, Keysym::Return | Keysym::KP_Enter | Keysym::Escape);
-                compositor.withholding.typed(answer);
+                let now = compositor.clock();
+                compositor.withholding.typed(answer, now);
             }
             match virtual_terminal(key.modified_sym()) {
                 Some(terminal) => {

@@ -1005,3 +1005,169 @@ fn shift_held_in_a_prompt_as_the_session_locks_over_it_is_not_let_go_of_at_the_l
         "Shift, held as the session locked, was let go of, and the letter came without it"
     );
 }
+
+#[test]
+fn the_last_key_up_and_another_down_in_the_same_turn_reach_the_window() {
+    let (mut session, mut app) = busy();
+    let asking = ask(&mut session, Roles::ASK);
+    // Answered with a key of the secret still down: the keyboard is held
+    // back until every key is up.
+    key_going(&mut session, key::A, true);
+    key_going(&mut session, key::RETURN, true);
+    session.step();
+    answered(&mut session, asking);
+    session.roundtrip(&mut app);
+    app.take_events();
+    // The last up, and the next key down, before the compositor takes a
+    // turn.
+    key_going(&mut session, key::A, false);
+    key_going(&mut session, key::RETURN, false);
+    tap(&mut session, key::T);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (true, true),
+        "the next key went nowhere, the keyboard given back only at the next turn"
+    );
+}
+
+/// A prompt put up on a second screen, which is plugged in, the pointer
+/// left on the first; the screen.
+fn asked_on_a_second_screen(session: &mut Session) -> (Asking, smithay::output::Output) {
+    let second = session.add_output((WIDTH, HEIGHT));
+    session.step();
+    let area = session.compositor().area_of(&second);
+    let there = Input::Motion {
+        x: f64::from(area.loc.x + 50),
+        y: f64::from(area.loc.y + 50),
+    };
+    session.compositor_mut().input(there, 0);
+    let asking = ask(session, Roles::ASK);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    (asking, second)
+}
+
+#[test]
+fn a_key_after_the_screen_of_a_prompt_is_unplugged_before_a_turn_reaches_nothing() {
+    let (mut session, mut app) = busy();
+    let (_asking, second) = asked_on_a_second_screen(&mut session);
+    // Some of a secret is typed into it.
+    tap(&mut session, key::A);
+    session.step();
+    session.roundtrip(&mut app);
+    app.take_events();
+    // Its screen is unplugged, and keys come before the compositor takes
+    // its turn, as libinput may hand them in the same pass of the loop.
+    session.compositor_mut().remove_output(&second);
+    key_going(&mut session, key::SUPER, true);
+    tap(&mut session, key::TWO);
+    key_going(&mut session, key::SUPER, false);
+    assert_eq!(
+        session.compositor().desktop().active_workspace(),
+        0,
+        "BOUND: the rest of the secret was taken for a binding"
+    );
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "TYPED: the rest of the secret reached the window"
+    );
+}
+
+#[test]
+fn a_key_after_the_screen_of_a_prompt_answered_is_unplugged_reaches_the_window_at_once() {
+    let (mut session, mut app) = busy();
+    let (_asking, second) = asked_on_a_second_screen(&mut session);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.step();
+    session.roundtrip(&mut app);
+    app.take_events();
+    // Answered; its screen is unplugged, and a key comes before a turn.
+    session.compositor_mut().remove_output(&second);
+    tap(&mut session, key::T);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (true, true),
+        "LOST: the key went to the prompt gone"
+    );
+}
+
+#[test]
+fn a_key_after_the_screen_of_a_prompt_typed_into_is_unplugged_reaches_no_other_prompt_up() {
+    let (mut session, mut app) = busy();
+    // A prompt typed into on a second screen, and another up on a third:
+    // the first is the one that has the keyboard.
+    let (typed_into, second) = asked_on_a_second_screen(&mut session);
+    let third = session.add_output((WIDTH, HEIGHT));
+    session.step();
+    let area = session.compositor().area_of(&third);
+    let there = Input::Motion {
+        x: f64::from(area.loc.x + 50),
+        y: f64::from(area.loc.y + 50),
+    };
+    session.compositor_mut().input(there, 0);
+    let (mut other, _surface, _role) = ask(&mut session, Roles::ASK);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    tap(&mut session, key::A);
+    session.step();
+    session.roundtrip(&mut other);
+    other.take_events();
+    other.state.held_on_enter.clear();
+    session.roundtrip(&mut app);
+    app.take_events();
+    // The screen of the one typed into is unplugged, and the rest of the
+    // secret comes before the compositor takes its turn.
+    session.compositor_mut().remove_output(&second);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    assert_eq!(
+        keyed(&mut session, &mut other),
+        (false, false),
+        "TYPED: the rest of the secret went to the other prompt"
+    );
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "nor the window"
+    );
+    // Half a second on with no key, the other prompt has the keyboard,
+    // told of no key held.
+    session.advance(Duration::from_millis(500));
+    assert_eq!(keyed(&mut session, &mut other), (false, true));
+    assert!(other.state.held_on_enter.iter().all(Vec::is_empty));
+    drop(typed_into);
+}
+
+#[test]
+fn a_prompt_put_up_in_place_of_one_typed_into_beside_another_since_gone_has_the_keyboard() {
+    let (mut session, _app) = busy();
+    // A prompt typed into, while another is up on a second screen.
+    let (mut first, surface, role) = ask(&mut session, Roles::ASK);
+    let ((mut other, other_surface, other_role), _second) = asked_on_a_second_screen(&mut session);
+    tap(&mut session, key::A);
+    session.step();
+    // The other goes, then the first is put up again in its own place,
+    // every key up.
+    other_role.destroy();
+    other_surface.destroy();
+    session.roundtrip(&mut other);
+    session.step();
+    role.destroy();
+    surface.destroy();
+    let (mut again, _surface, _role) = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut first);
+    session.step();
+    session.roundtrip(&mut again);
+    again.take_events();
+    tap(&mut session, key::A);
+    session.step();
+    assert_eq!(
+        keyed(&mut session, &mut again),
+        (true, false),
+        "the prompt put up in its place had to wait"
+    );
+}

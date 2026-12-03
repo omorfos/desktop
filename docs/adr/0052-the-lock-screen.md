@@ -253,6 +253,12 @@ in five seconds. A prompt put up after a prompt withdrawn still has the
 keyboard at once (ADR 48), unless a key typed elsewhere is still down,
 when it waits until every key is up.
 
+Since 3 December 2026 who has the keyboard is decided in one step, by
+one machine, for a prompt as for the lock screen (ADR 48, addendum of
+that day). The lock coming always frees the keyboard, the lock screen
+having it, whatever was held back before; the lock going holds it back
+from everything, a prompt too, counted from that step.
+
 What it costs: half a second after every unlock before the first key
 reaches the window, or a click; and typing begun within half a second
 of the unlock goes nowhere, all of it, until there is a pause of half a

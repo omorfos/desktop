@@ -60,7 +60,7 @@ use smithay::desktop::utils::{
 use smithay::desktop::{
     LayerMap, LayerSurface, PopupKind, PopupManager, Space, Window, layer_map_for_output,
 };
-use smithay::input::keyboard::{KeyboardHandle, XkbConfig};
+use smithay::input::keyboard::{KeyboardHandle, Keycode, XkbConfig};
 use smithay::input::pointer::{
     CursorIcon, CursorImageAttributes, CursorImageStatus, PointerHandle,
 };
@@ -142,7 +142,7 @@ use crate::restarts::Restarts;
 use crate::reveal::{Placing, Reveal};
 use crate::roles::{Refused, Roles};
 use crate::scaling::{self, Boxed, Stretch};
-use crate::sealed::{Guard, Seal};
+use crate::sealed::Seal;
 use crate::sent::Way;
 use crate::shadows::{Shades, Shadowing};
 use crate::standing::Interim;
@@ -153,6 +153,7 @@ use crate::tiles::Lines;
 use crate::tips::Tip;
 use crate::typing::Typing;
 use crate::versions::{InUse, Own, Versions};
+use crate::withheld;
 use crate::x11::{Focus, Placed, Role, X11};
 
 /// What the desktop calls itself to programs that behave differently from
@@ -405,7 +406,7 @@ pub struct Compositor {
     /// Whether the keyboard is held back from everything, a prompt that
     /// asked for a secret having gone unanswered, or the compositor having
     /// taken over a session another left.
-    pub(crate) withholding: crate::sealed::Withholding,
+    pub(crate) withholding: withheld::Withholding,
     pub(crate) text: Text,
     /// What it says, in the user's language (ADR 79).
     pub(crate) words: Words,
@@ -626,7 +627,7 @@ impl Compositor {
                     layer_popups: Vec::new(),
                     cards: Cards::default(),
                     interim: Interim::default(),
-                    withholding: crate::sealed::Withholding::default(),
+                    withholding: withheld::Withholding::default(),
                     text: Text::new(),
                     words: Words::of(&COMPOSITOR),
                     called: Called::default(),
@@ -1081,14 +1082,6 @@ impl Compositor {
         }
     }
 
-    /// Whether the keyboard is held back from everything now: not behind a
-    /// lock, whose screen has it, nor while a prompt that asks for a secret
-    /// has it, unless it is held back from that too.
-    fn held_from_everything(&self) -> bool {
-        let prompt = self.sealed().is_some() && !self.withholding.holding_everything();
-        self.withholding.holding() && !self.is_locked() && !prompt
-    }
-
     /// Takes in that it is `now`, as input is about to be handled, so that
     /// what the input does is timed by when it came, and not by when the
     /// compositor last took its turn, which on a quiet desktop may be long
@@ -1413,10 +1406,7 @@ impl Compositor {
             self.interim.deadline(),
             self.animation
                 .epoch
-                .zip(self.withholding.due((
-                    !self.keyboard.pressed_keys().is_empty(),
-                    self.held_from_everything(),
-                )))
+                .zip(self.withholding.ends())
                 .map(|(epoch, due)| epoch + due),
             self.cards.leave.deadline(),
             match self.on_demand.ending {
@@ -1451,17 +1441,6 @@ impl Compositor {
         }
         let epoch = *self.animation.epoch.get_or_insert(now);
         self.animation.clock = now.saturating_duration_since(epoch);
-        self.hold_until_shown();
-        // What is up now is taken in before the hold is settled: a hold
-        // begun as the lock or a prompt went is counted from this turn, not
-        // by what was left of one before, and a prompt that only waited is
-        // seen to go before the hold it waited for ends.
-        self.see_guard();
-        let down = !self.keyboard.pressed_keys().is_empty();
-        let held = (down, self.held_from_everything());
-        if self.withholding.settle(held, self.animation.clock) {
-            self.let_go_of_keys();
-        }
         if self
             .watcher
             .as_mut()
@@ -1528,6 +1507,14 @@ impl Compositor {
         // With the screens off a lock is shown without drawing, and is
         // said to be before the state is.
         self.confirm_lock();
+        // Who has the keyboard is decided last, after everything in the
+        // turn that can put a prompt up or take one down, lock the session
+        // or unlock it: windows put in place, the screens going back as
+        // they were. Decided before any of that, a prompt about to go would
+        // be given the keyboard, and its going taken for one answered or
+        // not.
+        let focused = self.desktop.focused();
+        self.sync_keyboard_focus(focused);
         self.update_seal();
         self.space.refresh();
         self.popups.cleanup();
@@ -3205,7 +3192,6 @@ impl Compositor {
         self.update_pointer();
         self.announce_scale();
         self.update_idle_inhibition();
-        self.sync_keyboard_focus(focused);
     }
 
     /// Whether the space holds the windows of the scene, and nothing else,
@@ -3574,19 +3560,54 @@ impl Compositor {
         })
     }
 
-    /// Takes in what has the keyboard to itself now, the lock screen or a
-    /// prompt that asks for a secret, or neither, for what becomes of the
-    /// keyboard as either goes. Behind a lock the lock screen has it, and
-    /// not a prompt under it: the lock going is what is typed into going.
-    fn see_guard(&mut self) {
-        let guard = if self.is_locked() {
-            Some(Guard::Lock)
+    /// What is so for the keyboard held back: the lock screen or a prompt
+    /// that asks for a secret up, and whether a session taken over is not
+    /// yet shown.
+    fn keys_facts(&self) -> withheld::Facts<WlSurface> {
+        let up_now = if self.is_locked() {
+            Some(withheld::Guard::Lock)
         } else {
-            self.sealed().map(|(_, surface, _)| Guard::Prompt(surface))
+            self.sealed()
+                .map(|(_, surface, _)| withheld::Guard::Prompt(surface))
         };
-        let down = !self.keyboard.pressed_keys().is_empty();
+        // Behind a lock, the lock screen has the keyboard, whatever else
+        // is up under it.
+        let others = !self.is_locked() && self.prompts_up() > 1;
+        let unshown = self.started_again() && !self.showing();
+        withheld::Facts {
+            up_now,
+            others,
+            unshown,
+        }
+    }
+
+    /// Takes in `code` going down, or repeating, or going up, if `pressed`
+    /// is not, with what is so now, a prompt gone between turns among it:
+    /// what becomes of it, which is the caller's to carry out.
+    pub(crate) fn keys_key(&mut self, code: Keycode, pressed: bool) -> withheld::Verdict {
+        let facts = self.keys_facts();
         self.withholding
-            .seen(guard.as_ref(), down, self.animation.clock);
+            .key(code, pressed, facts, self.animation.clock)
+    }
+
+    /// Takes in a press of the pointer, with what is so now: whether what
+    /// is to have the keyboard changed, which is the caller's to give it.
+    pub(crate) fn keys_click(&mut self) -> bool {
+        let facts = self.keys_facts();
+        self.withholding.click(facts, self.animation.clock)
+    }
+
+    /// Takes in the compositor's turn, and decides who has the keyboard,
+    /// by what is so now. Keys let go of, as they were down too long, are
+    /// let go of, to nothing.
+    fn keys_turn(&mut self) {
+        let facts = self.keys_facts();
+        let turned = self.withholding.turn(facts, self.animation.clock);
+        let forgotten = self.withholding.lend_forgotten();
+        for code in forgotten.iter().rev().take(turned.let_go) {
+            self.withheld_key(*code, false, 0);
+        }
+        self.withholding.give_back_forgotten(forgotten);
     }
 
     /// Gives the keyboard to whoever should have it now.
@@ -3596,36 +3617,27 @@ impl Compositor {
         let locked = self.is_locked();
         let keyed = self.keyed.take();
         self.keyed = keyed.filter(|keyed| Some(keyed.window()) == focused && !locked);
-        let sealed = self.sealed().map(|(_, surface, _)| surface);
-        self.see_guard();
-        let held = sealed.is_none() || self.withholding.holding_everything();
-        if self.withholding.holding() && held && !self.is_locked() {
-            // A prompt that asked for a secret has gone unanswered, or the
-            // lock screen has gone, or either with a key down: what is
-            // typed now may be the rest of it, and goes to nothing.
-            let keyboard = self.keyboard.clone();
-            if keyboard.current_focus().is_some() {
-                keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());
-            }
-            return;
-        }
+        self.keys_turn();
         self.give_keyboard(focused);
     }
 
-    /// Gives the keyboard to the lock screen, the prompt that asks for a
-    /// secret, the switcher, or else to what of the session should have
-    /// it: what demands it, an open menu, a panel that was clicked, or the
-    /// window that has the focus, `focused`.
-    fn give_keyboard(&mut self, focused: Option<WindowId>) {
-        let sealed = self.sealed().map(|(_, surface, _)| surface);
-        if self.is_locked() || sealed.is_some() {
+    /// Gives the keyboard to what is to have it: the lock screen, the
+    /// prompt that asks for a secret, nothing while it is held back, the
+    /// switcher, or else to what of the session should have it: what
+    /// demands it, an open menu, a panel that was clicked, or the window
+    /// that has the focus, `focused`.
+    pub(crate) fn give_keyboard(&mut self, focused: Option<WindowId>) {
+        let guarded = match self.withholding.holder() {
+            withheld::Holder::Lock => Some(self.lock_focus().cloned()),
+            withheld::Holder::Prompt => Some(self.sealed().map(|(_, surface, _)| surface)),
+            withheld::Holder::Nothing => Some(None),
+            withheld::Holder::Session => None,
+        };
+        if let Some(guarded) = guarded {
             // The lock surface has the keyboard, or the prompt that asks for
-            // a secret, or nothing does. Nothing below is consulted.
-            let guarded = if self.is_locked() {
-                self.lock_focus().cloned()
-            } else {
-                sealed
-            };
+            // a secret, or nothing does: a prompt that went unanswered, or
+            // the lock screen, has gone, and what is typed now may be the
+            // rest of a secret. Nothing below is consulted.
             let focus = guarded.map(Focus::Surface);
             let keyboard = self.keyboard.clone();
             if keyboard.current_focus() != focus {

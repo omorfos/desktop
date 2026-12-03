@@ -164,7 +164,7 @@ impl Compositor {
             // has gone by with no key, as after a box withdrawn (ADR 48),
             // counted from when the session is first shown.
             if again {
-                self.withholding.hold();
+                self.withholding.take_over();
             }
             if older {
                 let older = self.words.say("older", &[]);
@@ -281,22 +281,9 @@ impl Compositor {
     /// Takes in that the relay has made again all it kept for this
     /// compositor: the session is shown.
     pub fn relay_ready(&mut self) {
-        // Shown in this turn, the keyboard held back as the session was is
-        // held back from it: the turn may come long after the last, whose
-        // time it was held back from (ADR 48).
-        self.hold_until_shown();
         // A relay is handed over only by the holder.
         let holder = self.holder.iter_mut();
         holder.for_each(|holder| holder.showing = Showing::Shown);
-    }
-
-    /// Holds the keyboard back, started again, until the session is shown:
-    /// the half second it is held back for is counted from then, as what
-    /// typing would reach is not seen until it is (ADR 48).
-    pub(crate) fn hold_until_shown(&mut self) {
-        if self.started_again() && !self.showing() {
-            self.withholding.hold();
-        }
     }
 
     /// Shows the session as of `now` if the relay has been waited for as

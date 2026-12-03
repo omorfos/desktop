@@ -139,7 +139,8 @@ pub(crate) struct Turned {
     /// Whether what is to have the keyboard changed.
     pub(crate) moved: bool,
     /// How many keys down were let go of, to nothing, as they had been
-    /// down too long: the last of [`Withholding::forgotten`].
+    /// down too long: the last of those [`Withholding::lend_forgotten`]
+    /// lends.
     pub(crate) let_go: usize,
 }
 
@@ -259,10 +260,17 @@ impl<P: Clone + PartialEq> Withholding<P> {
         since.zip(after).map(|(since, after)| since + after)
     }
 
-    /// The keys let go of, to nothing, while still down: the last
-    /// [`Turned::let_go`] of them by the turn that let go of them.
-    pub(crate) fn forgotten(&self) -> &[Keycode] {
-        &self.forgotten
+    /// Lends the keys let go of, to nothing, while still down, the last
+    /// [`Turned::let_go`] of them by the turn that let go of them, for the
+    /// keyboard to be told they are up: to be given back, by
+    /// [`Withholding::give_back_forgotten`], with the room kept for them.
+    pub(crate) fn lend_forgotten(&mut self) -> Vec<Keycode> {
+        std::mem::take(&mut self.forgotten)
+    }
+
+    /// Takes back the keys [`Withholding::lend_forgotten`] lent.
+    pub(crate) fn give_back_forgotten(&mut self, forgotten: Vec<Keycode>) {
+        self.forgotten = forgotten;
     }
 
     /// Takes in `code` going down, or repeating, or going up, if `pressed`
@@ -1199,8 +1207,12 @@ mod tests {
         let (mut machine, up_now) = state(St::UpAB);
         let done = machine.step(Event::Turn, facts(up_now), SINCE + STUCK);
         assert_eq!(done.let_go, 2);
-        let len = machine.forgotten().len();
-        assert_eq!(&machine.forgotten()[len - done.let_go..], &[A, B]);
+        let lent = machine.lend_forgotten();
+        assert_eq!(lent, [F, A, B]);
+        let last: Vec<_> = lent.iter().rev().take(done.let_go).copied().collect();
+        assert_eq!(last, [B, A], "the last let go of");
+        machine.give_back_forgotten(lent);
+        assert_eq!(written(&machine), "- free [] f[FAB]", "given back");
     }
 
     /// What may happen next, in the bounded enumeration.

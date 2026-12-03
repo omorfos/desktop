@@ -68,7 +68,6 @@ mod tips;
 mod typing;
 mod versions;
 mod welcome;
-#[cfg(test)]
 mod withheld;
 mod x11;
 

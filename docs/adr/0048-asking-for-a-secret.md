@@ -229,3 +229,99 @@ keyboard for good.
   five seconds count only while the keyboard is held back from
   everything: behind a lock the keys are the lock screen's, and Shift
   held there is not let go of for it.
+
+## Addendum, 3 December 2026: who has the keyboard, decided in one step
+
+Three audits of the work above, and of the lock screen's (ADR 52), each
+found another way a key of a secret reached past what it was typed
+into. The cause was the same each time: holding the keyboard back was
+seven fields and four things outside them, decided at five points in a
+turn, each inferring from fields an earlier point had changed. A click
+and a key with no turn between left the key to nothing; a prompt that
+only waited, withdrawn in the turn the hold ended, began another; the
+last key up and the next down in one turn sent the next to nothing.
+
+**It is one machine** (`crates/omorfos/src/withheld.rs`): what has the
+keyboard to itself (the lock screen, or a prompt, whether it was given
+the keyboard, and when it was last answered), a phase (free; the half
+second, from everything or from all but a prompt; or until every key is
+up), the keys down and those let go of, and whether a session taken
+over is coming up. Each key, press of the pointer and turn is taken in
+by a step of its own, in a fixed order: the takeover, what has the
+keyboard if that changed, then the event. Who has the keyboard is a function of
+that state alone, given out after every step that changes it, and the
+one deadline comes from one place. A turn's step is taken last in it,
+after everything in the turn that can put a prompt up or take one down,
+lock the session or unlock it, the screens going back as they were from
+a way tried among it: taken before, a prompt about to go would be given
+the keyboard, and its going taken for one unanswered.
+
+Decided by the maintainer on 3 December 2026:
+
+- **Only a turn ends the half second.** A key handled before the turn
+  that would end it is within the hold, and puts its end off; the tests
+  of a turn taken late (sealed.rs, hold.rs) stand.
+- **Taken as they now are:** a hold until every key is up ends with the
+  last key up, not at the turn after it; a prompt put up never puts the
+  five seconds off; while a session taken over is not yet shown nothing
+  is due and a press ends nothing;
+  and the lock coming always frees the keyboard, the lock screen having
+  it.
+- **Kept:** a prompt put up after one withdrawn, or as a session is taken
+  over, has the keyboard at once unless a key typed elsewhere is down,
+  and then once every key is up, a session taken over never held back
+  less than it was;
+  and the five seconds count from the later of the hold's start and the
+  last change in which keys are down.
+
+Settled while it was built, 4 December 2026:
+
+- **A hold begins at whatever step first sees a prompt gone.** It was
+  first taken, earlier the same day, that only a turn could see one go,
+  every change to what has the keyboard to itself being made where a
+  turn follows before the next input. A screen unplugged is not: the
+  backend takes it away as the loop wakes for it, and libinput may hand
+  over a key in the same pass, before the turn; that key was given to
+  the session, its bindings among them, the prompt gone. So every step
+  takes in what is up, a key's and a press's as a turn's, and the key
+  that first sees a prompt it was typing into gone begins the hold and
+  reaches nothing. It is decided so in the one step, rather than by each
+  place that can take a prompt away outside a turn remembering to step
+  the machine, which is how the hold came to be decided at five points
+  before. A key let go of already takes in nothing: it is nobody's, and
+  the next step sees what it did not.
+- **A prompt up beside one typed into waits as that one goes.** With
+  prompts on two screens, the screen of the one being typed into may be
+  unplugged; the other, picked at once, would be given the rest of the
+  secret. The compositor cannot tell it from a prompt put up in place of
+  one withdrawn, which has the keyboard at once, by what is up alone: a
+  program may put its next prompt up a moment before its last is gone.
+  What tells them apart is a key typed into the one that went while the
+  other was up: then the other waits by the hold, as one put up as the
+  lock screen goes does, and the key that saw the first gone reaches
+  nothing. That is forgotten once no other is up: a prompt put up in
+  the first's place after the other has gone was not up as it was typed
+  into, and has the keyboard at once.
+- **Accepted by the maintainer: a prompt put up beside one typed into,
+  with nothing typed after it, is taken as put up in its place.** Part
+  of a secret typed while the first prompt is alone, a second put up,
+  nothing more typed, and the first's screen unplugged: the rest of the
+  secret goes to the second at once. The rule kept on 3 December, that a
+  prompt put up in place of one withdrawn has the keyboard at once, and
+  its test (sealed.rs, a prompt put up in place of another is not told
+  of a key typed into that one) stay: a program may put its next prompt
+  up a moment before its last is gone, and what is up tells the two
+  apart no better than this.
+- **A press never takes the keyboard from what has it.** The half second
+  ends at a press; keys down hold the keyboard back until they are up
+  only where nothing has it. A prompt typed into, as a session taken
+  over is shown, keeps it with a key of the secret down.
+- **Only a change in which keys are down puts the end off.** A key said
+  to go up that was not down, or one repeating, changes nothing, so a
+  key lying on the keyboard is still let go of in five seconds.
+
+Every test of the work above was kept unchanged, as the proof that what
+it promised still holds. The machine has a table of every event in
+every state, and every sequence of six of two keys, two prompts, the
+lock, a press, an answer and time is run against what it promises. A
+turn with a key held allocates nothing more than one with none.
