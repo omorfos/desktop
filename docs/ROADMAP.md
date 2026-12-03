@@ -1851,11 +1851,17 @@ the first than on the last.
       first. What the review of 19 November 2026 found glass doing more
       than once (findings 6, 7 and 13, in stage 8) is taken as these
       numbers say.
-- [ ] What a glass titlebar allocates where nothing changes, brought
-      down: 7 times a turn for each, counted by the tests of a quiet
-      session beside the 13 of a window in a solid frame, in laying its
-      sheet out, in looking at what is under it and in cutting it to its
-      corners. Both are to come down to nothing.
+- [x] What a glass titlebar allocates where nothing changes, brought
+      down from 7 times a turn to 1 (#319): the screen goes by its name's
+      key, not a copy of its name; the strips a sheet is cut into, the
+      list of the scene's sheets and each window's glass are kept or put
+      in place rather than made anew. Counted by the tests of a quiet
+      session, beside the 13 of a window in a solid frame.
+- [ ] The last allocation of a glass titlebar where nothing changes: the
+      frosting makes what is behind it, blurred, into an element anew each
+      turn, which keeping from turn to turn would mean keeping a
+      renderer's element between frames. And the 13 of a window in a
+      solid frame. Both are to come down to nothing.
 - [x] One hairline and one blur for every surface (ADR 97): `--edge`
       round a window and everything that floats, a hairline seen
       through by default, light in the dark scheme and navy in the

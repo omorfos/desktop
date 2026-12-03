@@ -1172,6 +1172,32 @@ fn the_menus_of_a_private_window_to_be_blurred_are_not_in_a_picture() {
 }
 
 #[test]
+fn a_private_window_to_be_blurred_in_a_frame_with_glass_is_nowhere_sharp_in_a_picture() {
+    // In a frame of ours, whose titlebar is glass, and with a part of
+    // another colour in it, which blurred is that colour nowhere.
+    let mut session = Session::with_config(&BLURRED);
+    session.blurring();
+    let mut app = session.connect();
+    let photos = session.open_decorated(&mut app, "photos", (100, 100), RED);
+    let _part = app.subsurface(&photos.surface, (46, 46), (8, 8), BLUE);
+    session.roundtrip(&mut app);
+    session.roundtrip(&mut app);
+    let everywhere = |picture: &Picture, color: u32| {
+        let places = (0..HEIGHT).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+        places.filter(|(x, y)| picture.at(*x, *y) == color).count()
+    };
+    assert!(
+        everywhere(&session.draw(), BLUE) > 0,
+        "on the screen, sharp"
+    );
+
+    let mut camera = camera(&mut session);
+    let taking = camera.capture(0, false);
+    let (shot, _) = snap(&mut session, &mut camera, &taking);
+    assert_eq!(everywhere(&shot, BLUE), 0, "in a picture, blurred");
+}
+
+#[test]
 fn a_private_window_to_be_blurred_is_blank_where_nothing_is_blurred() {
     let solid = ("config.yaml", "appearance: { reduce_transparency: true }\n");
     let mut session = Session::with_config(&[BLURRED[0], BLURRED[1], solid]);

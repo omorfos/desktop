@@ -3808,7 +3808,8 @@ impl Compositor {
         R::TextureId: Clone + Texture + Send + 'static,
         P: std::fmt::Debug + 'static,
     {
-        let scene = self.elements(renderer, output, view, shown);
+        let panes = self.animation.glass.panes();
+        let scene = self.elements(renderer, output, (view, shown), panes);
         let desktop = self.config().theme.style(Part::Desktop, States::NONE);
         let behind = color(desktop.ground());
         let size = self.head(output).map_or_default(Head::upright);
@@ -4408,8 +4409,15 @@ impl Compositor {
     }
 
     /// Everything an unlocked screen shows, from the top of the stack
-    /// down, with or without what `shown` names.
-    fn elements<R>(&self, renderer: &mut R, output: &Output, view: View, shown: Extras) -> Scene<R>
+    /// down, with or without what `shown` names; its sheets of glass in
+    /// `panes`, which comes empty.
+    fn elements<R>(
+        &self,
+        renderer: &mut R,
+        output: &Output,
+        (view, shown): (View, Extras),
+        mut panes: Vec<Pane>,
+    ) -> Scene<R>
     where
         R: Renderer + ImportAll + ImportMem,
         R::TextureId: Clone + Texture + Send + 'static,
@@ -4418,7 +4426,6 @@ impl Compositor {
         // strips at its corners, where growing as they are added would
         // make room four or five times over, every frame.
         let mut elements: Vec<Element<R>> = Vec::with_capacity(ELEMENTS);
-        let mut panes = Vec::new();
         let mut desktop = 0;
         // Over the mark, what the compositor draws of it and for it alone
         // (#235): a menu of its own, the mark's list among them; and the
@@ -4916,11 +4923,16 @@ impl Compositor {
                     SolidColorRenderElement::from_buffer(side, at, scale, 1.0, Kind::Unspecified);
                 elements.push(Element::Solid(side));
             }
-            let mut glass = Vec::new();
+            // Its titlebar's glass, and what is behind it blurred, go
+            // straight among the rest, not in a list of their own made
+            // each time: what is behind them is said once its shadow is in.
+            let titlebar = panes.len();
             if let Some(chrome) = &shown.chrome {
-                let drawn = (&mut *elements, &mut glass);
+                let drawn = (&mut *elements, &mut *panes);
                 Self::chrome_elements(renderer, view, chrome, shown.seen.opacity, drawn);
             }
+            let titlebar = titlebar..panes.len();
+            let mut backdrop = panes.len()..panes.len();
             if shown.shaded {
                 // Rolled up into its titlebar, none of the window is
                 // drawn, and none of it is left to fade if it goes.
@@ -4934,7 +4946,9 @@ impl Compositor {
                 self.window_elements(renderer, view, seen, (elements, panes));
                 // What is behind it, blurred where its program asks, is
                 // under it.
-                glass.extend(self.window_backdrop(view, shown, elements.len()));
+                let from = panes.len();
+                panes.extend(self.window_backdrop(view, shown, elements.len()));
+                backdrop = from..panes.len();
             }
             // Under it all, its shadow.
             let shadow = shown
@@ -4955,13 +4969,17 @@ impl Compositor {
                 let area = view.pixels(logical(clip));
                 scaling::crop(elements, first, area, view.scale.factor().into());
             }
-            scaling::scale_panes(&mut glass, 0, around);
             // The glass that blurs it is as large as it is drawn, larger
-            // than it is as it comes in if the theme has it so.
+            // than it is as it comes in if the theme has it so; and so is
+            // its titlebar's.
             scaling::scale_panes(panes, veiled, around);
             // What is behind its glass begins under its shadow.
             let under = elements.len();
-            panes.extend(glass.into_iter().map(|pane| pane.under(under)));
+            for range in [titlebar, backdrop] {
+                for pane in &mut panes[range] {
+                    pane.under = under;
+                }
+            }
         }
     }
 

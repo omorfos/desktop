@@ -102,16 +102,30 @@ pub(crate) fn strips(
 /// by `radius`, or as much of that as there is room for, as strips from the
 /// top down. All in pixels. A pixel the curve passes through is left out,
 /// as of a window, for the edge of what is drawn over it to cover.
+#[cfg(test)]
 pub(crate) fn rounded(
     area: Rectangle<i32, Physical>,
     radius: i32,
 ) -> Vec<Rectangle<i32, Physical>> {
+    let mut strips = Vec::new();
+    rounded_into(area, radius, &mut strips);
+    strips
+}
+
+/// As [`rounded`], into `strips`, which are emptied first: kept from one
+/// drawing to the next, they are made only once.
+pub(crate) fn rounded_into(
+    area: Rectangle<i32, Physical>,
+    radius: i32,
+    strips: &mut Vec<Rectangle<i32, Physical>>,
+) {
     let radius = radius.min(area.size.w / 2).min(area.size.h / 2).max(0);
     let (top, bottom) = (area.loc.y, area.loc.y + area.size.h);
     // Room for a strip to each row of the curves and one between them, at
-    // once: this is made anew each time what it cuts is drawn.
+    // once, rather than growing as they are added.
     let rows = usize::try_from(radius).unwrap_or(0) * 2 + 1;
-    let mut strips: Vec<Rectangle<i32, Physical>> = Vec::with_capacity(rows);
+    strips.clear();
+    strips.reserve(rows);
     for row in top..bottom {
         // How far into the curve of a top or a bottom corner the row is,
         // from where the curve begins; less than nothing between them.
@@ -126,7 +140,6 @@ pub(crate) fn rounded(
         }
     }
     strips.retain(|strip| strip.size.w > 0);
-    strips
 }
 
 /// The parts of `area` inside it once its top corners are rounded by
@@ -137,14 +150,29 @@ pub(crate) fn rounded_above(
     area: Rectangle<i32, Physical>,
     radius: i32,
 ) -> Vec<Rectangle<i32, Physical>> {
+    let mut strips = Vec::new();
+    rounded_above_into(area, radius, &mut strips);
+    strips
+}
+
+/// As [`rounded_above`], into `strips`, as [`rounded_into`] is.
+pub(crate) fn rounded_above_into(
+    area: Rectangle<i32, Physical>,
+    radius: i32,
+    strips: &mut Vec<Rectangle<i32, Physical>>,
+) {
     // Rounded all round, and as deep again below as the corners are, which
     // is then cut off.
     let radius = radius.min(area.size.h).max(0);
     let deeper = Rectangle::new(area.loc, area.size + Size::from((0, radius)));
-    let strips = rounded(deeper, radius).into_iter();
-    strips
-        .filter_map(|strip| strip.intersection(area))
-        .collect()
+    rounded_into(deeper, radius, strips);
+    strips.retain_mut(|strip| match strip.intersection(area) {
+        Some(within) => {
+            *strip = within;
+            true
+        }
+        None => false,
+    });
 }
 
 /// How many pixels the curve takes from each end of a row of a rounded

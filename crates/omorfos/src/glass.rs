@@ -538,18 +538,22 @@ enum Shape {
 }
 
 impl Shape {
-    /// What it takes of `area`, as strips.
-    fn strips(&self, area: Rectangle<i32, Physical>) -> Vec<Rectangle<i32, Physical>> {
+    /// What it takes of `area`, as strips, into `strips`, which are
+    /// emptied first.
+    fn strips(&self, area: Rectangle<i32, Physical>, strips: &mut Vec<Rectangle<i32, Physical>>) {
         match *self {
             Self::Rounded {
                 radius,
                 below: true,
-            } => corners::rounded(area, radius),
+            } => corners::rounded_into(area, radius, strips),
             Self::Rounded {
                 radius,
                 below: false,
-            } => corners::rounded_above(area, radius),
-            Self::Asked(ref strips) => strips.clone(),
+            } => corners::rounded_above_into(area, radius, strips),
+            Self::Asked(ref asked) => {
+                strips.clear();
+                strips.extend_from_slice(asked);
+            }
         }
     }
 }
@@ -582,16 +586,21 @@ pub(crate) type Screen<'a> = (&'a str, Size<i32, Physical>, f64);
 /// Glass, and what it keeps between frames.
 #[derive(Debug, Default)]
 pub(crate) struct Glass {
-    /// What each sheet keeps, by the screen it is on and its key.
-    kept: HashMap<(String, u64), Kept>,
-    /// The desktop of each screen, blurred, by the screen's name and by
-    /// how far it is blurred, in pixels: one kept for the screen alone was
+    /// What each sheet keeps, by the screen it is on and its key. A
+    /// screen goes by its name's [`key`], as a sheet goes by its own:
+    /// one made from the name would be made anew each turn.
+    kept: HashMap<(u64, u64), Kept>,
+    /// The desktop of each screen, blurred, by the screen's name's key and
+    /// by how far it is blurred, in pixels: one kept for the screen alone was
     /// thrown away by each of two sheets that blur by other amounts, on
     /// every drawing, each blurring the whole screen again and so damaging
     /// it, without end.
-    desktops: HashMap<(String, u32), Option<Picture>>,
+    desktops: HashMap<(u64, u32), Option<Picture>>,
     /// How many blurs have been made.
     blurs: u64,
+    /// The list the last scene's sheets came in, emptied, for the next
+    /// scene's: made once rather than each time a sheet is drawn.
+    spare: Vec<Pane>,
 }
 
 /// What a sheet keeps from one frame to the next.
@@ -603,6 +612,8 @@ struct Kept {
     solid: SolidColorBuffer,
     /// The names its strips go by.
     names: Names,
+    /// What it takes, as strips, kept so as to be made only once.
+    strips: Vec<Rectangle<i32, Physical>>,
 }
 
 /// A picture of what is behind glass, blurred: what it was drawn into, half
@@ -646,6 +657,12 @@ impl Glass {
         self.blurs
     }
 
+    /// An empty list for the sheets of the next scene, the one the last
+    /// came in, so that it is not made anew.
+    pub(crate) fn panes(&mut self) -> Vec<Pane> {
+        std::mem::take(&mut self.spare)
+    }
+
     /// What `scene` draws on `screen`, with the glass of each of its sheets
     /// put under its part: blurred by `frosting`, or solid if there is none,
     /// if `solid`, or if it cannot be blurred. `behind` is what is drawn
@@ -669,50 +686,52 @@ impl Glass {
             mut desktop,
         } = scene;
         let (name, ..) = screen;
+        let here = key(&name);
         self.kept
-            .retain(|(on, key), _| on != name || panes.iter().any(|pane| pane.key == *key));
+            .retain(|(on, key), _| *on != here || panes.iter().any(|pane| pane.key == *key));
         self.desktops
-            .retain(|(on, blur), _| on != name || panes.iter().any(|pane| pane.blur == *blur));
+            .retain(|(on, blur), _| *on != here || panes.iter().any(|pane| pane.blur == *blur));
         // The deepest first, so that what is put in leaves what is above it
         // where it was.
         panes.sort_by_key(|pane| std::cmp::Reverse(pane.at));
         let mut frosting = frosting.filter(|_| !solid);
         for index in 0..panes.len() {
             let pane = panes[index].clone();
-            let glass = self.glass::<R, P>(
+            let at = pane.at.min(elements.len());
+            let added = self.glass::<R, P>(
                 renderer,
                 screen,
-                (&pane, &elements, desktop),
+                (&pane, &mut elements, desktop),
                 (behind, frosting.as_deref_mut()),
             );
-            let added = glass.len();
-            let at = pane.at.min(elements.len());
-            elements.splice(at..at, glass);
             for above in &mut panes[index + 1..] {
                 above.under += added * usize::from(above.under >= at);
             }
             desktop += added * usize::from(desktop >= at);
         }
+        panes.clear();
+        self.spare = panes;
         elements
     }
 
-    /// The glass of `pane`, in `elements` with the desktop from `desktop`
-    /// on, cut to its corners: what is behind it blurred by `frosting` if
-    /// there is one and it can, else solid.
+    /// Puts the glass of `pane` in `elements`, where the pane says, with the
+    /// desktop from `desktop` on, cut to its corners: what is behind it
+    /// blurred by `frosting` if there is one and it can, else solid.
+    /// Returns how many elements it came to.
     fn glass<R, P>(
         &mut self,
         renderer: &mut R,
         (name, size, scale): Screen<'_>,
-        (pane, elements, desktop): (&Pane, &[Element<R>], usize),
+        (pane, elements, desktop): (&Pane, &mut Vec<Element<R>>, usize),
         (behind, frosting): (Color32F, Option<&mut (dyn Frosting<R, P> + '_)>),
-    ) -> Vec<Element<R>>
+    ) -> usize
     where
         R: Renderer + ImportAll + ImportMem + ExportMem + Offscreen<P> + Bind<P>,
         R::TextureId: Clone + Texture + Send + 'static,
         P: std::fmt::Debug + 'static,
     {
-        let key = (name.to_owned(), pane.key);
-        let mut kept = self.kept.remove(&key).unwrap_or_default();
+        let here = key(&name);
+        let mut kept = self.kept.remove(&(here, pane.key)).unwrap_or_default();
         // What is behind it is drawn half as large, and blurred half as far
         // in its pixels: as wide a blur, from a quarter of the pixels.
         let blur = frosting.zip(Blur::new(pane.blur.div_ceil(2)));
@@ -738,10 +757,7 @@ impl Glass {
             let (slot, area, under) = if covered {
                 (&mut kept.behind, room(needed, size), under)
             } else {
-                let slot = self
-                    .desktops
-                    .entry((name.to_owned(), pane.blur))
-                    .or_default();
+                let slot = self.desktops.entry((here, pane.blur)).or_default();
                 let desktop = elements.get(desktop..).unwrap_or_default();
                 (slot, Rectangle::from_size(size), desktop)
             };
@@ -769,9 +785,11 @@ impl Glass {
         if let Some(solid) = solid {
             kept.solid.update(logical, color(solid));
         }
-        let strips = pane.shape.strips(pane.area);
-        let mut glass = Vec::with_capacity(strips.len());
-        for (index, strip) in strips.into_iter().enumerate() {
+        pane.shape.strips(pane.area, &mut kept.strips);
+        // Added at the end and turned into place, which makes nothing anew
+        // where there is room, as a list of its own to put in would.
+        let before = elements.len();
+        for (index, &strip) in kept.strips.iter().enumerate() {
             let frosted = blurred.as_ref().and_then(|blurred| {
                 let whole = Frosted(Rc::clone(blurred));
                 let cut = Strip::of(whole, scale, strip, index, &kept.names);
@@ -792,10 +810,13 @@ impl Glass {
                 );
                 Strip::of(whole, scale, strip, index, &kept.names).map(Element::Tinted)
             });
-            glass.extend(element);
+            elements.extend(element);
         }
-        self.kept.insert(key, kept);
-        glass
+        self.kept.insert((here, pane.key), kept);
+        let added = elements.len() - before;
+        let at = pane.at.min(before);
+        elements[at..].rotate_right(added);
+        added
     }
 }
 
@@ -939,6 +960,13 @@ mod tests {
     use super::*;
     use crate::Scale;
 
+    /// What `pane` takes, as strips, made into strips that were something
+    /// else before, as kept ones are.
+    fn strips_of(pane: &Pane) -> Vec<Rectangle<i32, Physical>> {
+        let mut strips = vec![Rectangle::new((1, 2).into(), (3, 4).into()); 40];
+        pane.shape.strips(pane.area, &mut strips);
+        strips
+    }
     #[test]
     fn what_is_drawn_behind_glass_keeps_its_size_as_the_glass_moves_across_the_screens_edge() {
         let screen = Size::from((640, 480));
@@ -979,7 +1007,7 @@ mod tests {
         let asked = asked.scaled(halved);
         let half = Rectangle::new((50, 50).into(), (100, 50).into());
         assert_eq!(asked.area, half);
-        assert_eq!(asked.shape.strips(asked.area), [half]);
+        assert_eq!(strips_of(&asked), [half]);
         let style = Style {
             background: Color::rgba(0, 0, 0, 128),
             blur: 24,
@@ -991,11 +1019,7 @@ mod tests {
         let tinted = tinted.scaled(halved);
         assert_eq!(tinted.area, half);
         let rounded = corners::rounded(half, 8);
-        assert_eq!(
-            tinted.shape.strips(tinted.area),
-            rounded,
-            "as round as before"
-        );
+        assert_eq!(strips_of(&tinted), rounded, "as round as before");
     }
 
     #[test]
@@ -1020,7 +1044,7 @@ mod tests {
         let inside = Rectangle::new((11, 21).into(), (198, 98).into());
         assert_eq!(pane.area, inside, "within the hairline");
         assert_eq!(
-            pane.shape.strips(pane.area),
+            strips_of(&pane),
             corners::rounded(inside, 11),
             "its corners as much the less round"
         );

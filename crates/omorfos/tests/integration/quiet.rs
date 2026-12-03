@@ -22,12 +22,13 @@ use crate::layers::panel;
 /// unseen, as three maps made anew each turn did on 23 November 2026.
 pub(crate) const CEILING: u64 = 13;
 
-/// What a titlebar that is glass adds to that, for the one window: 7, in
-/// laying its sheet out, in looking at what is under it to see whether it
-/// changed, and in cutting it to its corners. The built-in theme's is
-/// glass (ADR 97), which this is the price of where nothing changes. It
-/// too is to come down to nothing, and is never raised.
-const GLASS: u64 = 7;
+/// What a titlebar that is glass adds to that, for the one window: 1,
+/// the frosted picture of what is behind it, which the frosting makes into
+/// an element anew each turn and shares among the strips it is cut into.
+/// The built-in theme's titlebar is glass (ADR 97), which this is the
+/// price of where nothing changes. It was 7 until #319; it too is to come
+/// down to nothing, and is never raised.
+const GLASS: u64 = 1;
 
 /// The most a turn may allocate with one window in a frame of ours as the
 /// built-in theme draws it, its titlebar glass.
