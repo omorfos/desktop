@@ -554,6 +554,32 @@ fn the_buttons_say_yes_and_no_and_the_rest_of_the_box_nothing() {
 }
 
 #[test]
+fn the_button_under_the_pointer_is_lit_until_the_pointer_leaves() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "lit");
+    asked(&mut session);
+    let (left, top) = ((WIDTH - 440) / 2, (HEIGHT - 150) / 2);
+    // The box, as drawn: the pointer itself is not drawn in these tests.
+    let the_box = |session: &mut Session| {
+        let picture = session.draw();
+        let places = (top..top + 150).flat_map(|y| (left..left + 440).map(move |x| (x, y)));
+        places.map(|(x, y)| picture.at(x, y)).collect::<Vec<_>>()
+    };
+    // On what is said, nothing is lit.
+    point_at(&mut session, (left + 220, top + 30));
+    let unlit = the_box(&mut session);
+    // On Cancel, it is; and once the pointer has left the box, it is not.
+    point_at(&mut session, (left + 228, top + 114));
+    session.eventually(|session| the_box(session) != unlit);
+    point_at(&mut session, (10, 10));
+    session.eventually(|session| the_box(session) == unlit);
+    press(&mut session, key::ESCAPE);
+    assert_eq!(answered(&mut session, asking).0, 1);
+}
+
+#[test]
 fn one_question_is_asked_at_a_time_and_one_withdrawn_goes() {
     let daemon = Daemon::start();
     let mut session = Session::new();

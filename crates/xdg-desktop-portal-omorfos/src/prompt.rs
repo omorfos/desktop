@@ -316,13 +316,13 @@ fn held(sym: xkb::Keysym) -> Option<Held> {
 }
 
 /// Paints the box: what is asked, and the two buttons, the one that gives
-/// in the colour of what is picked out, and the one the keyboard is on,
-/// `focus`, as such.
+/// in the colour of what is picked out, the one the keyboard is on,
+/// `focus`, as such, and the one under the pointer, `hovered`, as that.
 #[must_use]
 pub fn paint(
     theme: &Theme,
     (text, words): (&mut Text, &Words),
-    (scale, focus): (Scale, usize),
+    (scale, focus, hovered): (Scale, usize, Option<usize>),
     (app, question): (&str, Question),
 ) -> Canvas {
     let lines = lines(words, question);
@@ -335,8 +335,10 @@ pub fn paint(
     };
     let laid = question::lay_out(text, theme, WIDTH, &asked);
     let mut states = [States::NONE, States::NONE.with(State::Active)];
-    if let Some(focused) = states.get_mut(focus) {
-        *focused = focused.with(State::Focused);
+    for (index, states) in states.iter_mut().enumerate() {
+        *states = states
+            .when(State::Focused, index == focus)
+            .when(State::Hovered, hovered == Some(index));
     }
     question::paint_question(text, theme, (&asked, &laid), states, scale)
 }
@@ -425,6 +427,8 @@ struct Shell {
     typing: Option<xkb::State>,
     /// Whether what is on the screen may not be what should be.
     stale: bool,
+    /// The button the pointer is over, as the box was last drawn.
+    hovered: Option<usize>,
     /// Whether the pointer has moved since the loupe was last shown.
     moved: bool,
     /// When the question is to be drawn again, not having been seen in the
@@ -606,6 +610,11 @@ impl Shell {
     /// Puts the box up while there is a question, takes it down when
     /// there is not, and draws it if it no longer shows what it should.
     fn show(&mut self, handle: &QueueHandle<Self>) -> io::Result<()> {
+        // The button under the pointer is lit, and drawn again as the
+        // pointer comes onto it or leaves it.
+        let on = self.laid.as_ref().zip(self.over);
+        let hovered = on.and_then(|(laid, (_, at))| question::button_at(laid, at));
+        self.stale |= mem::replace(&mut self.hovered, hovered) != hovered;
         let shown = if mem::take(&mut self.stale) {
             self.show_face(handle)
         } else {
@@ -688,8 +697,10 @@ impl Shell {
     fn show_face(&mut self, handle: &QueueHandle<Self>) -> io::Result<()> {
         let Some((asking, globals)) = &self.asked else {
             self.close_faces();
-            // Where the pointer was on it is nothing to what comes next.
+            // Where the pointer was on it, and what it lit, are nothing to
+            // what comes next.
             self.over = None;
+            self.hovered = None;
             return Ok(());
         };
         if self.faces.is_empty() {
@@ -727,7 +738,7 @@ impl Shell {
         let theme = &self.store.current().theme;
         let shm = &globals.shm;
         let (text, words) = (&mut self.text, &self.words);
-        let focus = self.answering.focus();
+        let (focus, hovered) = (self.answering.focus(), self.hovered);
         // Until the question is seen to be on the screen, the compositor is
         // asked to say when what is put up is.
         let unseen = !self.answering.is_shown();
@@ -739,7 +750,8 @@ impl Shell {
         let painted = ready.map(|(face, shown)| {
             let canvas = match asking {
                 Asking::Question(app, question) => {
-                    paint(theme, (text, words), (face.scale, focus), (app, *question))
+                    let drawn = (face.scale, focus, hovered);
+                    paint(theme, (text, words), drawn, (app, *question))
                 }
                 Asking::Pick(stills) => {
                     // Each picture's face is made with it, so there is one.
@@ -872,6 +884,7 @@ impl Desk {
                 layouts: xkb::Context::new(xkb::CONTEXT_NO_FLAGS),
                 typing: None,
                 stale: false,
+                hovered: None,
                 moved: false,
                 redraw: None,
             };
@@ -1207,6 +1220,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
                 shell.over = shell.over.map(|(on, _)| (on, at));
                 shell.moved = true;
             }
+            // Gone from the box, it is over none of its buttons.
+            wl_pointer::Event::Leave { .. } => {
+                shell.over = None;
+                shell.moved = true;
+            }
             wl_pointer::Event::Button {
                 button,
                 state: WEnum::Value(state),
@@ -1460,7 +1478,7 @@ mod tests {
         let canvas = paint(
             &theme,
             (&mut Text::new(), &words("en")),
-            (Scale::ONE, 2),
+            (Scale::ONE, 2, None),
             ("org.example.App", Question::Picture),
         );
         let picked = theme.style(Part::QuestionButton, States::NONE.with(State::Active));
@@ -1481,13 +1499,50 @@ mod tests {
     }
 
     #[test]
+    fn the_button_under_the_pointer_is_lit_as_the_theme_says() {
+        let theme = Theme::default();
+        // As `laid_out` lays it out.
+        let asked = ("org.example.App", Question::Picture);
+        let english = words("en");
+        let drawn = |hovered| {
+            let writing = (&mut Text::new(), &english);
+            paint(&theme, writing, (Scale::ONE, 2, hovered), asked)
+        };
+        let argb =
+            |color: Color| u32::from_be_bytes([color.alpha, color.red, color.green, color.blue]);
+        let lit = |states: States| argb(theme.style(Part::QuestionButton, states).background);
+        let laid = laid_out(&theme);
+        // Near the top left corner of each, clear of the label.
+        let near = |(left, top, _, _): (i32, i32, u32, u32)| {
+            ((left + 4).unsigned_abs(), (top + 2).unsigned_abs())
+        };
+        let (keep, give) = (near(laid.buttons[KEEP]), near(laid.buttons[GIVE]));
+        let hovered = States::NONE.with(State::Hovered);
+        let active = States::NONE.with(State::Active);
+        let over_keep = drawn(Some(KEEP));
+        assert_eq!(over_keep.at(keep.0, keep.1), lit(hovered));
+        assert_eq!(over_keep.at(give.0, give.1), lit(active), "and only it");
+        let over_give = drawn(Some(GIVE));
+        assert_eq!(
+            over_give.at(give.0, give.1),
+            lit(active.with(State::Hovered))
+        );
+        assert_eq!(over_give.at(keep.0, keep.1), lit(States::NONE));
+        assert_ne!(
+            lit(hovered),
+            lit(States::NONE),
+            "as the built-in theme has it"
+        );
+    }
+
+    #[test]
     fn the_button_the_keyboard_is_on_is_drawn_so() {
         let theme = Theme::default();
         let asked = ("org.example.App", Question::Share);
         let english = words("en");
         let drawn = |focus| {
             let writing = (&mut Text::new(), &english);
-            paint(&theme, writing, (Scale::ONE, focus), asked)
+            paint(&theme, writing, (Scale::ONE, focus, None), asked)
         };
         let (on_keep, on_none) = (drawn(KEEP), drawn(2));
         let laid = laid_out(&theme);
