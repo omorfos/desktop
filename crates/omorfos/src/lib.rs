@@ -68,6 +68,8 @@ mod tips;
 mod typing;
 mod versions;
 mod welcome;
+#[cfg(test)]
+mod withheld;
 mod x11;
 
 pub use compositor::{ClientState, Compositor, DESKTOP_NAME, Drawn};
