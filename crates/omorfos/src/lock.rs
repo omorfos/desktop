@@ -447,6 +447,13 @@ impl Compositor {
         };
         let serial = SERIAL_COUNTER.next_serial();
         keyboard.input(self, code, state, serial, time, |compositor, _, key| {
+            // A key whose press was taken before the guard went up, such as
+            // an arrow handed on as Home or End, is let go of the same way,
+            // or its stand-in stays held in the keyboard after the unlock
+            // (#332).
+            if !pressed && compositor.forget_taken(code) {
+                return FilterResult::Intercept(());
+            }
             // Enter and Escape answer a prompt; any other key is more of
             // what is being typed into it. Behind a lock they are the lock
             // screen's, and answer nothing: the compositor cannot see its
@@ -467,6 +474,9 @@ impl Compositor {
                 None => FilterResult::Forward,
             }
         });
+        if let Some((handed, pressed)) = self.taken.handing.take() {
+            self.hand_on(handed, pressed, serial, time);
+        }
     }
 
     /// Points the pointer at the lock surface on the output it is on, if it

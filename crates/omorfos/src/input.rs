@@ -899,7 +899,7 @@ impl Compositor {
     /// program as Home or End is to be let go of so, and a key whose press
     /// was swallowed is no longer waited on. Whether it was taken, its
     /// going up then the compositor's too.
-    fn forget_taken(&mut self, code: Keycode) -> bool {
+    pub(crate) fn forget_taken(&mut self, code: Keycode) -> bool {
         let handed = self.taken.arrows.iter().position(|(held, _)| *held == code);
         if let Some(index) = handed {
             let (_, handed) = self.taken.arrows.remove(index);
@@ -918,7 +918,7 @@ impl Compositor {
     /// Ctrl held for the ends of the text; Shift, held to choose, as it is.
     /// The program is told the modifiers so for that key alone, and told
     /// them as they are once it is let go of.
-    fn hand_on(&mut self, handed: Handed, pressed: bool, serial: Serial, time: u32) {
+    pub(crate) fn hand_on(&mut self, handed: Handed, pressed: bool, serial: Serial, time: u32) {
         let code = handed.code;
         let keyboard = self.keyboard.clone();
         let focus = keyboard.current_focus();

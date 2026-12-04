@@ -1034,6 +1034,60 @@ fn an_arrow_with_super_let_go_of_as_a_finger_unlocks_leaves_neither_it_nor_home_
 }
 
 #[test]
+fn an_arrow_with_super_let_go_of_while_locked_leaves_neither_it_nor_home_held() {
+    // Super+Left reaches the window as Home, and its going up as Home's.
+    let (mut session, mut app) = busy();
+    press(&mut session, key::SUPER, true);
+    press(&mut session, key::LEFT, true);
+    session.step();
+    session.roundtrip(&mut app);
+    let home = Event::Key {
+        code: key::HOME.raw() - 8,
+        pressed: true,
+    };
+    assert!(app.take_events().contains(&home), "Home, pressed");
+    let (locker, lock, _surface) = lock(&mut session);
+    session.step();
+    // Both are let go of while the session is still locked (#332).
+    press(&mut session, key::LEFT, false);
+    press(&mut session, key::SUPER, false);
+    session.step();
+    unlocked(&mut session, (locker, lock));
+    session.step();
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.held_on_enter.clear();
+    session.advance(Duration::from_millis(500));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+    assert!(
+        app.state.held_on_enter.iter().all(Vec::is_empty),
+        "the window is told Home is held: {:?}",
+        app.state.held_on_enter
+    );
+    // Left alone is Left, pressed and let go of: not let go of as Home.
+    tap(&mut session, key::LEFT);
+    session.step();
+    session.roundtrip(&mut app);
+    let left = key::LEFT.raw() - 8;
+    assert_eq!(
+        app.take_events()
+            .into_iter()
+            .filter(|event| matches!(event, Event::Key { .. }))
+            .collect::<Vec<_>>(),
+        [
+            Event::Key {
+                code: left,
+                pressed: true
+            },
+            Event::Key {
+                code: left,
+                pressed: false
+            },
+        ]
+    );
+}
+
+#[test]
 fn an_unlock_by_the_password_and_enter_holds_keys_typed_within_half_a_second() {
     // The compositor cannot see the lock screen's field, and every way of
     // guessing from the keys whether Enter unlocked it let some of a
