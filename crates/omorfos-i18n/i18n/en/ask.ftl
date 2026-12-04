@@ -21,6 +21,10 @@ fingerprint = Fingerprint { $fingerprint }
 unnamed = A key GnuPG does not name
 # The passphrase GnuPG was given was not right.
 not-right = That passphrase was not right.
+# The two typings of a new passphrase did not match.
+not-same = The two were not the same.
+# Caps Lock is on while typing a secret.
+caps-lock = Caps Lock is on
 
 # What the field is, where PAM asks for $user's password.
 password-for = Password for { $user }

@@ -25,8 +25,20 @@ pub struct Wanted {
     pub key: Option<Key>,
     /// Which passphrase: of the key, or a new one, first or again.
     pub step: Step,
-    /// Whether the last one given was not right.
-    pub again: bool,
+    /// Why it is being asked for again, if it is.
+    pub again: Again,
+}
+
+/// Why a passphrase is being asked for again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Again {
+    /// The first time.
+    #[default]
+    No,
+    /// The last one given was not right.
+    Wrong,
+    /// The two typings of a new passphrase were not the same.
+    Mismatch,
 }
 
 /// Which passphrase is asked for.
@@ -221,31 +233,46 @@ fn getpin(
         .keyinfo
         .as_deref()
         .map(|info| info.rsplit('/').next().unwrap_or(info));
+    let repeat = std::mem::take(&mut told.repeat);
     let mut wanted = Wanted {
         key: grip.and_then(lookup),
-        step: if told.repeat {
-            Step::New
+        step: if repeat { Step::New } else { Step::Passphrase },
+        again: if std::mem::take(&mut told.error) {
+            Again::Wrong
         } else {
-            Step::Passphrase
+            Again::No
         },
-        again: std::mem::take(&mut told.error),
     };
-    let first = ask(&wanted);
-    let given = match first {
-        Given::Typed(first) if told.repeat => {
+    let given = if repeat {
+        loop {
+            wanted.step = Step::New;
+            let first = match ask(&wanted) {
+                Given::Typed(first) => first,
+                other => break other,
+            };
             wanted.step = Step::NewAgain;
-            wanted.again = false;
+            wanted.again = Again::No;
             match ask(&wanted) {
-                Given::Typed(second) if second == first => Given::Typed(first),
-                // Not the same: GnuPG is told nothing was given, and asks
-                // again as it does for a cancelled one.
-                Given::Typed(_) => Given::Cancelled,
-                other => other,
+                Given::Typed(second) if second == first => {
+                    second.into_bytes().fill(0);
+                    break Given::Typed(first);
+                }
+                // Not the same: wipe both and ask again instead of telling
+                // GnuPG the user cancelled (#180, finding 9).
+                Given::Typed(second) => {
+                    first.into_bytes().fill(0);
+                    second.into_bytes().fill(0);
+                    wanted.again = Again::Mismatch;
+                }
+                other => {
+                    first.into_bytes().fill(0);
+                    break other;
+                }
             }
         }
-        other => other,
+    } else {
+        ask(&wanted)
     };
-    told.repeat = false;
     match given {
         Given::Typed(typed) => {
             let data = format!("D {}", escaped(&typed));
@@ -391,7 +418,11 @@ pub fn request(wanted: &Wanted) -> String {
         || ("-".to_owned(), "-".to_owned()),
         |key| (word(&key.name), word(&key.fingerprint)),
     );
-    let again = if wanted.again { "wrong" } else { "first" };
+    let again = match wanted.again {
+        Again::No => "first",
+        Again::Wrong => "wrong",
+        Again::Mismatch => "mismatch",
+    };
     format!("ASK {step} {again} {fingerprint} {name}\n")
 }
 
@@ -410,7 +441,12 @@ pub fn requested(line: &str) -> Option<Wanted> {
         "again" => Step::NewAgain,
         _ => return None,
     };
-    let again = words.next()? == "wrong";
+    let again = match words.next()? {
+        "first" => Again::No,
+        "wrong" => Again::Wrong,
+        "mismatch" => Again::Mismatch,
+        _ => return None,
+    };
     // A pinentry from before may say more after the key; it is not read.
     let (fingerprint, name) = (word(words.next()), word(words.next()));
     let key = fingerprint.zip(name).map(|(fingerprint, name)| Key {
@@ -482,11 +518,17 @@ uid:u::::1700000000::HASH::Bob <bob@example.org>::::::::::0:
         let wanted = Wanted {
             key: Some(alice()),
             step: Step::NewAgain,
-            again: true,
+            again: Again::Wrong,
         };
         let line = request(&wanted);
         assert_eq!(line.matches('\n').count(), 1, "{line}");
         assert_eq!(requested(&line), Some(wanted));
+        let mismatch = Wanted {
+            key: Some(alice()),
+            step: Step::New,
+            again: Again::Mismatch,
+        };
+        assert_eq!(requested(&request(&mismatch)), Some(mismatch));
         let nameless = Wanted::default();
         assert_eq!(requested(&request(&nameless)), Some(nameless));
         // One from a pinentry of before, which said what `gpg-agent` said
@@ -500,7 +542,13 @@ uid:u::::1700000000::HASH::Bob <bob@example.org>::::::::::0:
                 ..Wanted::default()
             })
         );
-        for wrong in ["HELLO", "ASK maybe first - - +", "ASK", "ASK passphrase"] {
+        for wrong in [
+            "HELLO",
+            "ASK maybe first - - +",
+            "ASK new bogus - -",
+            "ASK",
+            "ASK passphrase",
+        ] {
             assert_eq!(requested(wrong), None, "{wrong}");
         }
     }
@@ -560,7 +608,7 @@ uid:u::::1700000000::HASH::Bob <bob@example.org>::::::::::0:
             [Wanted {
                 key: Some(alice()),
                 step: Step::Passphrase,
-                again: false,
+                again: Again::No,
             }]
         );
     }
@@ -580,8 +628,8 @@ uid:u::::1700000000::HASH::Bob <bob@example.org>::::::::::0:
             Given::Typed("c".to_owned()),
         ];
         let (_, asked) = spoken(&lines, given);
-        let again: Vec<bool> = asked.iter().map(|wanted| wanted.again).collect();
-        assert_eq!(again, [true, false, false]);
+        let again: Vec<Again> = asked.iter().map(|wanted| wanted.again).collect();
+        assert_eq!(again, [Again::Wrong, Again::No, Again::No]);
     }
 
     #[test]
@@ -598,8 +646,23 @@ uid:u::::1700000000::HASH::Bob <bob@example.org>::::::::::0:
         let different = vec![
             Given::Typed("new".to_owned()),
             Given::Typed("other".to_owned()),
+            Given::Typed("same".to_owned()),
+            Given::Typed("same".to_owned()),
         ];
-        let (said, _) = spoken(&["SETREPEAT", "GETPIN"], different);
+        let (said, asked) = spoken(&["SETREPEAT", "GETPIN"], different);
+        assert_eq!(said, ["OK", "D same", "S PIN_REPEATED", "OK"]);
+        let history: Vec<(Step, Again)> = asked.iter().map(|w| (w.step, w.again)).collect();
+        assert_eq!(
+            history,
+            [
+                (Step::New, Again::No),
+                (Step::NewAgain, Again::No),
+                (Step::New, Again::Mismatch),
+                (Step::NewAgain, Again::No),
+            ]
+        );
+        let cancelled_first = vec![Given::Cancelled];
+        let (said, _) = spoken(&["SETREPEAT", "GETPIN"], cancelled_first);
         assert_eq!(said, ["OK", CANCELLED]);
         let gave_up = vec![Given::Typed("new".to_owned()), Given::Cancelled];
         let (said, _) = spoken(&["SETREPEAT", "GETPIN", "GETPIN"], gave_up);

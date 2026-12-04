@@ -84,6 +84,9 @@ pub struct Asking {
     pub open: bool,
     /// What went wrong, or something to know, said under the field.
     pub said: String,
+    /// Whether `said` is an error (drawn in `--danger` after its sign) rather
+    /// than neutral info.
+    pub error: bool,
     /// Whether what was typed is being checked, and nothing more can be
     /// typed meanwhile.
     pub checking: bool,
@@ -105,6 +108,8 @@ pub struct Labels {
     pub hide: String,
     /// What the button that gives up says.
     pub cancel: String,
+    /// What says Caps Lock is on, while it is.
+    pub caps_lock: String,
 }
 
 impl Labels {
@@ -116,6 +121,7 @@ impl Labels {
             show: words.say("show-password", &[]),
             hide: words.say("hide-password", &[]),
             cancel: words.say("cancel", &[]),
+            caps_lock: words.say("caps-lock", &[]),
         }
     }
 }
@@ -200,29 +206,20 @@ pub fn eye_says(labels: &Labels, open: bool) -> &str {
     if open { &labels.hide } else { &labels.show }
 }
 
-/// Paints an eye in `area`, in `ink`: open, as what is typed is shown; or
-/// struck through, as it is hidden. Each pixel is looked at in four places,
-/// so that the curves are smooth.
-fn paint_eye(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color, open: bool) {
+/// Paints an anti-aliased shape in `area`, in `ink`, sampling each pixel in
+/// four places so that curves and edges are smooth.
+fn paint_shape(
+    canvas: &mut Canvas,
+    (area, scale): (Area, Scale),
+    ink: Color,
+    inside: impl Fn(f64, f64) -> bool,
+) {
     let (left, top, across, down) = area;
     let (left, top) = (scale.pixels(left), scale.pixels(top));
     let (across, down) = (
         scale.pixels(across.cast_signed()),
         scale.pixels(down.cast_signed()),
     );
-    let (wide, high) = (f64::from(across), f64::from(down));
-    let thick = f64::from(scale.pixels(2).max(1));
-    let inside = |x: f64, y: f64| {
-        // From the middle, the eye half as wide as the area and its lids
-        // meeting at its corners.
-        let (u, v) = ((x - wide / 2.0) / (wide * 0.45), y - high / 2.0);
-        let lid = wide * 0.45 * 0.55 * (1.0 - u * u);
-        let outline = u.abs() <= 1.0 && (v.abs() - lid).abs() <= thick / 2.0;
-        let pupil = (x - wide / 2.0).hypot(v) <= wide * 0.16;
-        // Hidden, a stroke from one corner to the other.
-        let stroke = (x * high - y * wide).abs() / wide.hypot(high) <= thick / 2.0;
-        outline || pupil || (!open && stroke)
-    };
     for row in 0..down {
         for column in 0..across {
             let (x, y) = (f64::from(column), f64::from(row));
@@ -236,6 +233,120 @@ fn paint_eye(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color, open
                 canvas.blend(left + column, top + row, ink, coverage);
             }
         }
+    }
+}
+
+/// Paints an eye in `area`, in `ink`: open, as what is typed is shown; or
+/// struck through, as it is hidden.
+fn paint_eye(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color, open: bool) {
+    let (across, down) = (
+        scale.pixels(area.2.cast_signed()),
+        scale.pixels(area.3.cast_signed()),
+    );
+    let (wide, high) = (f64::from(across), f64::from(down));
+    let thick = f64::from(scale.pixels(2).max(1));
+    paint_shape(canvas, (area, scale), ink, |x, y| {
+        // From the middle, the eye half as wide as the area and its lids
+        // meeting at its corners.
+        let (u, v) = ((x - wide / 2.0) / (wide * 0.45), y - high / 2.0);
+        let lid = wide * 0.45 * 0.55 * (1.0 - u * u);
+        let outline = u.abs() <= 1.0 && (v.abs() - lid).abs() <= thick / 2.0;
+        let pupil = (x - wide / 2.0).hypot(v) <= wide * 0.16;
+        // Hidden, a stroke from one corner to the other.
+        let stroke = (x * high - y * wide).abs() / wide.hypot(high) <= thick / 2.0;
+        outline || pupil || (!open && stroke)
+    });
+}
+
+/// How wide and tall a sign beside what is said under the field is, in
+/// units, and the room between it and its words.
+const SIGN: u32 = 12;
+const SIGN_GAP: u32 = 5;
+
+/// Paints a ringed exclamation sign in `area`, in `ink`, beside an error.
+fn paint_error_sign(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color) {
+    let half = f64::from(scale.pixels(area.2.cast_signed())) / 2.0;
+    paint_shape(canvas, (area, scale), ink, |x, y| {
+        let (u, v) = ((x - half) / half, (y - half) / half);
+        let ring = (u.hypot(v) - 0.82).abs() <= 0.14;
+        let stem = u.abs() <= 0.13 && (-0.48..=0.14).contains(&v);
+        let dot = u.hypot(v - 0.42) <= 0.14;
+        ring || stem || dot
+    });
+}
+
+/// Paints a Caps Lock sign (an upward arrow over a bar) in `area`, in `ink`.
+fn paint_caps_sign(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color) {
+    let half = f64::from(scale.pixels(area.2.cast_signed())) / 2.0;
+    paint_shape(canvas, (area, scale), ink, |x, y| {
+        let (u, v) = ((x - half) / half, (y - half) / half);
+        let head = (-0.82..=-0.05).contains(&v) && u.abs() <= (v + 0.82) * 0.95;
+        let shaft = u.abs() <= 0.28 && (-0.05..=0.42).contains(&v);
+        let bar = u.abs() <= 0.46 && (0.62..=0.84).contains(&v);
+        head || shaft || bar
+    });
+}
+
+/// Paints what was said under the field (an error in `--danger` after its
+/// sign, or neutral info in `--text-dim`) and, while Caps Lock is on, its
+/// notice in `--warning` after its sign — both on the same line when both
+/// are shown (#180, finding 9).
+fn paint_under_field(
+    canvas: &mut Canvas,
+    (text, theme, scale): (&mut Text, &Theme, Scale),
+    (asking, caps): (&Asking, Option<&str>),
+    (by, lower): (i32, i32),
+) {
+    let row_room = SIZE.0 - MARGIN.unsigned_abs() * 2;
+    let top = 140 + lower;
+    let font = theme.font(Part::PasswordDetail, States::NONE);
+    let mut said_room = row_room;
+    if let Some(caps) = caps {
+        let ink = theme.warning();
+        let wide = SIGN + SIGN_GAP + text.measure(caps, font);
+        let at = if asking.said.is_empty() {
+            MARGIN
+        } else {
+            said_room = row_room.saturating_sub(wide + 8);
+            MARGIN + row_room.saturating_sub(wide).cast_signed()
+        };
+        paint_caps_sign(canvas, (along((at, top + 4, SIGN, SIGN), by), scale), ink);
+        let caps_room = row_room
+            .saturating_sub((at - MARGIN).unsigned_abs())
+            .saturating_sub(SIGN + SIGN_GAP);
+        let words = along(
+            (at + (SIGN + SIGN_GAP).cast_signed(), top, caps_room, 20),
+            by,
+        );
+        text.draw(canvas, caps, words, ink, font);
+    }
+    if !asking.said.is_empty() {
+        let (x, room, ink) = if asking.error {
+            let ink = theme.danger();
+            paint_error_sign(
+                canvas,
+                (along((MARGIN, top + 4, SIGN, SIGN), by), scale),
+                ink,
+            );
+            (
+                MARGIN + (SIGN + SIGN_GAP).cast_signed(),
+                said_room.saturating_sub(SIGN + SIGN_GAP),
+                ink,
+            )
+        } else {
+            (
+                MARGIN,
+                said_room,
+                theme.style(Part::PasswordDetail, States::NONE).color,
+            )
+        };
+        text.draw(
+            canvas,
+            &asking.said,
+            along((x, top, room, 20), by),
+            ink,
+            font,
+        );
     }
 }
 
@@ -362,13 +473,14 @@ pub fn paint(
     looks: (i32, bool, Option<Button>),
 ) -> Canvas {
     let lines = wrapped(text, theme, asked.0);
-    paint_lines(theme, text, scale, &lines, asked, looks, true)
+    paint_lines(theme, text, scale, &lines, asked, looks, (true, None))
 }
 
 /// Paints the box as [`paint`] does, with what is asked for in `lines`
 /// as they were wrapped when it was asked: wrapping them for each frame
 /// held the box back as it shook. The cursor is drawn only if the `cursor`
-/// half of its blink is the one it is shown in.
+/// half of its blink is the one it is shown in, and `caps` is drawn under
+/// the field while Caps Lock is on.
 fn paint_lines(
     theme: &Theme,
     text: &mut Text,
@@ -376,7 +488,7 @@ fn paint_lines(
     lines: &(Vec<String>, Vec<String>),
     (asking, (typed, marked), open): (&Asking, (&str, bool), bool),
     (shift, on_eye, focused): (i32, bool, Option<Button>),
-    cursor: bool,
+    (cursor, caps): (bool, Option<&str>),
 ) -> Canvas {
     let lower = lower(lines);
     let taller = lower.unsigned_abs();
@@ -463,8 +575,12 @@ fn paint_lines(
         };
         canvas.draw_box(along(eye, by), &ring);
     }
-    let line = along((MARGIN, 140 + lower, room, 20), by);
-    text.draw(&mut canvas, &asking.said, line, detail.color, font);
+    paint_under_field(
+        &mut canvas,
+        (text, theme, scale),
+        (asking, caps),
+        (by, lower),
+    );
     paint_buttons(&mut canvas, theme, text, (asking, focused), (by, lower));
     if (on_eye || focused == Some(Button::Show)) && !asking.open {
         paint_tooltip(
@@ -900,6 +1016,10 @@ impl Shell {
         surface.frame(handle, ());
         let shift = elapsed.map_or(0, shaken);
         let cursor = self.blink.draw(self.now);
+        let caps = self
+            .typing
+            .caps_lock()
+            .then_some(asking.labels.caps_lock.as_str());
         let canvas = paint_lines(
             theme,
             &mut self.text,
@@ -907,7 +1027,7 @@ impl Shell {
             &self.lines,
             (asking, (&self.typed, self.marked), self.open),
             (shift, on_eye, focused),
-            cursor,
+            (cursor, caps),
         );
         // The box takes the pointer and the room it shakes in does not;
         // the compositor casts the box's shadow round that, as it goes.
@@ -1254,7 +1374,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
                 ..
             } => {
                 let held = (mods_depressed, mods_latched, mods_locked, group);
+                let caps = shell.typing.caps_lock();
                 shell.typing.modifiers(held);
+                shell.stale |= shell.typing.caps_lock() != caps;
             }
             wl_keyboard::Event::Key {
                 key,
@@ -1426,6 +1548,7 @@ mod tests {
             question: "Password: ".to_owned(),
             open: false,
             said: String::new(),
+            error: false,
             checking: false,
             labels: Box::new(Labels::of(&Words::in_languages(&ASK, &[]), "rafal")),
         }
@@ -1778,5 +1901,79 @@ mod tests {
         let mut typed = "secret".to_owned();
         wipe(&mut typed);
         assert_eq!(typed, "");
+    }
+
+    #[test]
+    fn an_error_and_caps_lock_are_drawn_together_with_their_signs_and_colours() {
+        let theme = Theme::default();
+        let mut text = Text::new();
+        let danger = argb(theme.danger());
+        let warning = argb(theme.warning());
+        let row = (MARGIN, 140, SIZE.0 - MARGIN.unsigned_abs() * 2, 20);
+        let has = |canvas: &Canvas, colour: u32| pixels(canvas, row).contains(&colour);
+
+        // Caps Lock alone draws its warning sign and notice in `--warning`.
+        let plain = asking();
+        let lines = wrapped(&mut text, &theme, &plain);
+        let caps_only = paint_lines(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            &lines,
+            (&plain, ("", false), false),
+            (0, false, None),
+            (true, Some(&plain.labels.caps_lock)),
+        );
+        assert!(has(&caps_only, warning), "Caps Lock drawn in --warning");
+        assert!(!has(&caps_only, danger), "no error drawn");
+
+        // Error and Caps Lock together draw both `--danger` and `--warning`
+        // on the same line under the field (#180, finding 9).
+        let wrong = Asking {
+            said: "That did not work. Try again.".to_owned(),
+            error: true,
+            ..asking()
+        };
+        let both = paint_lines(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            &lines,
+            (&wrong, ("", false), false),
+            (0, false, None),
+            (true, Some(&wrong.labels.caps_lock)),
+        );
+        assert!(has(&both, danger), "error drawn in --danger");
+        assert!(has(&both, warning), "Caps Lock kept beside the error");
+
+        // Neutral PAM info draws without error or warning colours.
+        let info = Asking {
+            said: "Touch the key".to_owned(),
+            error: false,
+            ..asking()
+        };
+        let neutral = paint_lines(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            &lines,
+            (&info, ("", false), false),
+            (0, false, None),
+            (true, None),
+        );
+        assert!(!has(&neutral, danger) && !has(&neutral, warning));
+        assert_ne!(
+            pixels(&neutral, row),
+            pixels(
+                &paint(
+                    &theme,
+                    &mut text,
+                    Scale::ONE,
+                    (&plain, ("", false), false),
+                    (0, false, None),
+                ),
+                row
+            )
+        );
     }
 }

@@ -2035,12 +2035,14 @@ fn asking(message: &str) -> omorfos_ask::Asking {
         question: "Password: ".to_owned(),
         open: false,
         said: String::new(),
+        error: false,
         checking: false,
         labels: Box::new(omorfos_ask::Labels {
             password: "Password".to_owned(),
             show: "Show".to_owned(),
             hide: "Hide".to_owned(),
             cancel: "Cancel".to_owned(),
+            caps_lock: "Caps Lock is on".to_owned(),
         }),
     }
 }
@@ -2251,4 +2253,142 @@ fn polkit_program_detail_is_shown_and_format_characters_stripped() {
         "{}",
         helped(&cookie)
     );
+}
+
+/// Pixels of the row under the prompt's field, where errors and Caps Lock
+/// are drawn.
+fn under_field(session: &mut Session) -> Vec<u32> {
+    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + 20;
+    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + 140;
+    let picture = session.draw();
+    let rows = top..top + 20;
+    let places = rows.flat_map(|y| (left..left + SIZE.0.cast_signed() - 40).map(move |x| (x, y)));
+    places.map(|(x, y)| picture.at(x, y)).collect()
+}
+
+#[test]
+fn caps_lock_and_error_are_drawn_together_under_the_field() {
+    let theme = Theme::default();
+    let argb = |c: omorfos_config::Color| u32::from_be_bytes([c.alpha, c.red, c.green, c.blue]);
+    let danger = argb(theme.danger());
+    let warning = argb(theme.warning());
+
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    // Quiet helper sends FAILURE without PAM_ERROR_MSG so omorfos falls back
+    // to its own error message in --danger.
+    let cookie = asker.directory.path().join("asked-quiet");
+    let me = rustix::process::getuid().as_raw();
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    wait_up(&mut session);
+    let initial = under_field(&mut session);
+    assert!(!initial.contains(&danger) && !initial.contains(&warning));
+
+    // Caps Lock on: warning sign and notice appear under the field.
+    tap(&mut session, key::CAPS_LOCK);
+    session.eventually(|session| under_field(session).contains(&warning));
+
+    // Wrong password while Caps Lock is on: both --danger error and
+    // --warning Caps Lock appear together on the same line (#180, finding 9).
+    tap(&mut session, key::X);
+    tap(&mut session, key::RETURN);
+    session.eventually(|_| helped(&cookie).matches("user me").count() == 2);
+    session.eventually(|session| {
+        let row = under_field(session);
+        row.contains(&danger) && row.contains(&warning)
+    });
+
+    // Turning Caps Lock off removes the warning while keeping the error.
+    tap(&mut session, key::CAPS_LOCK);
+    let fallback_danger = {
+        let mut count = 0;
+        session.eventually(|session| {
+            let row = under_field(session);
+            count = row.iter().filter(|&&p| p == danger).count();
+            count > 0 && !row.contains(&warning)
+        });
+        count
+    };
+
+    tap(&mut session, key::ESCAPE);
+    session.eventually(|_| answer.is_finished());
+    session.eventually(|session| !up(session));
+
+    // When PAM itself sends PAM_ERROR_MSG ("Wrong"), omorfos keeps PAM's
+    // message rather than overwriting it with the longer fallback string.
+    let pam_cookie = asker.directory.path().join("asked");
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &pam_cookie,
+        (&[me], &[]),
+    );
+    wait_up(&mut session);
+    tap(&mut session, key::X);
+    tap(&mut session, key::RETURN);
+    session.eventually(|_| helped(&pam_cookie).matches("user me").count() == 2);
+    let mut pam_danger = 0;
+    session.eventually(|session| {
+        let row = under_field(session);
+        pam_danger = row.iter().filter(|&&p| p == danger).count();
+        pam_danger > 0
+    });
+    assert!(
+        pam_danger < fallback_danger,
+        "PAM's shorter error ({pam_danger} px) should not be overwritten by fallback ({fallback_danger} px)"
+    );
+    tap(&mut session, key::ESCAPE);
+    session.eventually(|_| answer.is_finished());
+}
+
+#[test]
+fn mismatched_new_passphrases_ask_again_instead_of_cancelling_gnupg() {
+    let theme = Theme::default();
+    let c = theme.danger();
+    let danger = u32::from_be_bytes([c.alpha, c.red, c.green, c.blue]);
+
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let gnupg = Gnupg::new(&asker);
+    let mut changing = gnupg.gpg(&["--pinentry-mode", "ask", "--passwd", "alice@example.org"]);
+    let changed =
+        std::thread::spawn(move || changing.output().is_ok_and(|done| done.status.success()));
+
+    // Current passphrase, then two differing new passphrases: the box asks
+    // again with an error instead of returning CANCELLED to GnuPG (#180, finding 9).
+    type_in(&mut session, &asker, &[key::A, key::T, key::X]);
+    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
+    type_in(&mut session, &asker, &[key::A, key::T, key::X]);
+    assert!(
+        !changed.is_finished(),
+        "GnuPG was not cancelled on mismatch"
+    );
+    until(
+        &mut session,
+        || !let_in(&asker).is_empty(),
+        "pinentry did not ask again after mismatch",
+    );
+    session.eventually(|session| under_field(session).contains(&danger));
+    // Now two matching passphrases succeed.
+    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
+    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
+    finished(&mut session, &changed);
+    assert!(changed.join().unwrap());
+    let signed = gnupg
+        .gpg(&[
+            "--pinentry-mode",
+            "loopback",
+            "--passphrase",
+            "qat",
+            "--sign",
+        ])
+        .arg(gnupg.home.path().join("gpg-agent.conf"))
+        .output()
+        .unwrap();
+    assert!(signed.status.success(), "the key has the new passphrase");
 }

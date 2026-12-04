@@ -40,7 +40,7 @@ use omorfos_ipc::help::About;
 pub use omorfos_shell::said::{Said, heard};
 pub use omorfos_shell::shake::{SHAKE, SHAKING, shaken};
 pub use people::{Identity, Person, chosen, named, users};
-use pinentry::{Step, Wanted};
+use pinentry::{Again, Step, Wanted};
 pub use prompt::{
     Answer, Asking, Button, CANCEL, Desk, EYE, FIELD, GO, Labels, SIZE, SURFACE, button_at,
     eye_says, label, paint, shown,
@@ -315,7 +315,11 @@ fn serve(
                 Waiting::Polkit(begin) => begun((places, &words), &mut desk, agent, begin, &wake)
                     .map(|request| Current::Polkit(Box::new(request))),
                 Waiting::Key(passing) => {
-                    desk.ask(of_key(&words, &passing.wanted), passing.wanted.again);
+                    let again = passing.wanted.again != Again::No;
+                    if again {
+                        desk.shake();
+                    }
+                    desk.ask(of_key(&words, &passing.wanted), again);
                     Some(Current::Key(passing))
                 }
             };
@@ -421,6 +425,11 @@ fn of_key(words: &Words, wanted: &Wanted) -> Asking {
             &[("fingerprint", Value::Words(&key.fingerprint))],
         )
     });
+    let (said, error) = match wanted.again {
+        Again::No => (String::new(), false),
+        Again::Wrong => (words.say("not-right", &[]), true),
+        Again::Mismatch => (words.say("not-same", &[]), true),
+    };
     Asking {
         heading: words.say(heading, &[]),
         go: words.say(go, &[]),
@@ -429,11 +438,8 @@ fn of_key(words: &Words, wanted: &Wanted) -> Asking {
         user: String::new(),
         question: fingerprint,
         open: false,
-        said: if wanted.again {
-            words.say("not-right", &[])
-        } else {
-            String::new()
-        },
+        said,
+        error,
         checking: false,
         labels: Box::new(Labels::of(words, "")),
     }
@@ -503,6 +509,7 @@ fn begun(
         question: String::new(),
         open: false,
         said: String::new(),
+        error: false,
         checking: true,
         labels: Box::new(Labels::of(words, &person.name)),
     };
@@ -543,7 +550,16 @@ fn told(
             request.asking.question = clean(&question);
             request.asking.checking = false;
         }
-        Said::Error(what) | Said::Info(what) => request.asking.said = clean(&what),
+        Said::Error(what) => {
+            let cleaned = clean(&what);
+            request.asking.error = !cleaned.trim().is_empty();
+            request.asking.said = cleaned;
+        }
+        Said::Info(what) => {
+            if !request.asking.error {
+                request.asking.said = clean(&what);
+            }
+        }
         Said::Right => {
             agent.done(&request.call);
             desk.dismiss();
@@ -551,9 +567,13 @@ fn told(
         }
         Said::Wrong | Said::Unavailable => {
             // Another try, afresh, until the user gives up; and the box
-            // shakes, as a head does.
+            // shakes, as a head does. What PAM already said is kept rather
+            // than written over (#180, finding 9).
             desk.shake();
-            request.asking.said = words.say("polkit-wrong", &[]);
+            if !request.asking.error {
+                request.asking.said = words.say("polkit-wrong", &[]);
+            }
+            request.asking.error = true;
             request.asking.checking = true;
             if !check(places, &mut request, wake) {
                 agent.cancelled(&request.call);
@@ -583,6 +603,8 @@ fn answered(
                 .for_each(|helper| helper.answer(&typed));
             let mut typed = typed.into_bytes();
             typed.fill(0);
+            request.asking.error = false;
+            request.asking.said.clear();
             request.asking.checking = true;
             desk.ask(request.asking.clone(), false);
             Some(request)

@@ -25,6 +25,16 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Secret prompts: cleaned polkit command, Caps Lock + error, and GnuPG
+  mismatch retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`:
+  the command `/usr/bin/true` appears under the polkit message in
+  JetBrains Mono, wrapped without truncation. Turn Caps Lock on and enter
+  a wrong password: the error in `--danger` after its sign and
+  "Caps Lock is on" in `--warning` after its sign appear together on the
+  line under the field, and turning Caps Lock off clears only the warning.
+  Change a GnuPG key's passphrase (`gpg --passwd`) and enter two
+  differing new passphrases: the box shakes, says "The two were not the
+  same." in `--danger`, and asks again without cancelling GnuPG.
 - **Secret prompts: Super, captures and pasting (ADR 119, #340).**
   In a virtual machine or remote desktop that asks for every key, the
   notice says every key but Super goes to it, Super still opens the
@@ -4051,20 +4061,18 @@ to be put right before a release of any kind, and the first release
       ([review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#9-paste), finding 9) (#340).
 - [ ] Medium: the lock screen not saying why a password failed
       ([finding 9](reviews/2026-11-26-accessibility-design-wcag.md#9-the-lock-screen-does-not-say-why-a-password-failed)).
-      Done: "Caps Lock is on" under the lock screen's field while it is.
-      Left: the same in the boxes that ask; the layout's name beside the
-      field and its key while locked; the first key typed as well as
-      waking, ADR 52's decision; the eye on the lock screen; "The two
-      were not the same" in the box; and what went wrong in `--danger`
-      after a sign. In the boxes, as the
-      [review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#6-an-error-and-caps-lock-cannot-both-be-said-and-the-mock-invents-a-lockout)
-      found (finding 6): the error and Caps Lock under the field at once,
-      each after its sign; what PAM says shown and not written over by
-      omorfos's own words; no lockout of omorfos's own, nor a word on
-      whether anything is locked; and two new passphrases that differ
-      asked again, GnuPG not told it was cancelled. Tests first: Caps
-      Lock on, then a wrong password: both are drawn; two different new
-      passphrases: the box asks again and says so.
+      Done: "Caps Lock is on" under the lock screen's field while it is;
+      in the boxes that ask (`omorfos-ask`), the error in `--danger` and
+      Caps Lock in `--warning` under the field at once, each after its
+      sign, what PAM says kept rather than written over, and two new
+      passphrases that differ asked again with "The two were not the
+      same." without cancelling GnuPG
+      ([review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#6-an-error-and-caps-lock-cannot-both-be-said-and-the-mock-invents-a-lockout),
+      finding 6).
+      Left: the layout's name beside the lock screen's field and its key
+      while locked; the first key typed as well as waking, ADR 52's
+      decision; the eye on the lock screen; and what went wrong on the
+      lock screen in `--danger` after a sign.
 - [ ] Medium: larger text cut, and a larger scale running off the screen
       ([finding 10](reviews/2026-11-26-accessibility-design-wcag.md#10-larger-text-is-cut-and-a-larger-scale-runs-off-the-screen)).
       In the box that asks, with finding 5 of its
