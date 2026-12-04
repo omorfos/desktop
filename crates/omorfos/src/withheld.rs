@@ -43,6 +43,10 @@ pub(crate) const STUCK: Duration = Duration::from_secs(5);
 /// more than are ever held at once.
 const KEYS: usize = 16;
 
+/// How many prompts up besides the active one are kept room for without
+/// allocating.
+const PROMPTS: usize = 4;
+
 /// What has the keyboard to itself, as it is now: the lock screen, or a
 /// prompt that asks for a secret, known by `P`, its surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,12 +104,12 @@ pub(crate) enum Phase {
 
 /// What is so as a key, a press of the pointer or a turn comes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Facts<P> {
+pub(crate) struct Facts<'a, P> {
     /// What has the keyboard to itself now, if anything does.
     pub(crate) up_now: Option<Guard<P>>,
-    /// Whether another prompt that asks for a secret is up besides the
-    /// one in `up_now`, as on another screen.
-    pub(crate) others: bool,
+    /// The other prompts that ask for a secret up besides the one in `up_now`,
+    /// as on another screen.
+    pub(crate) others: &'a [P],
     /// Whether the session, taken over from a compositor before, is not
     /// yet shown.
     pub(crate) unshown: bool,
@@ -174,11 +178,11 @@ pub(crate) struct Withholding<P = WlSurface> {
     /// whose user may have been typing a secret as it went, and has not
     /// been shown yet: the half second counts from when it is.
     coming_up: bool,
-    /// Whether the prompt that has the keyboard to itself was typed into
-    /// while another was up besides it, and one still is: if it goes, the
-    /// other was up already, not put up in its place, and the rest of the
-    /// secret is not to reach it.
-    typed_beside: bool,
+    /// The other prompts that were up besides the prompt with the keyboard
+    /// when a key was pressed into it, and are still up: if it goes and one
+    /// of them is up next, that one was up already rather than put up in its
+    /// place, and the rest of the secret is not to reach it (#333).
+    beside: Vec<P>,
 }
 
 impl<P> Default for Withholding<P> {
@@ -189,7 +193,7 @@ impl<P> Default for Withholding<P> {
             down: Vec::with_capacity(KEYS),
             forgotten: Vec::with_capacity(KEYS),
             coming_up: false,
-            typed_beside: false,
+            beside: Vec::with_capacity(PROMPTS),
         }
     }
 }
@@ -283,7 +287,7 @@ impl<P: Clone + PartialEq> Withholding<P> {
         &mut self,
         code: Keycode,
         pressed: bool,
-        facts: Facts<P>,
+        facts: Facts<'_, P>,
         now: Duration,
     ) -> Verdict {
         if let Some(at) = self.forgotten.iter().position(|kept| *kept == code) {
@@ -298,7 +302,13 @@ impl<P: Clone + PartialEq> Withholding<P> {
         let was_down = self.down.contains(&code);
         if pressed && !was_down {
             self.down.push(code);
-            self.typed_beside |= facts.others && self.holder() == Holder::Prompt;
+            if self.holder() == Holder::Prompt {
+                for other in facts.others {
+                    if !self.beside.contains(other) {
+                        self.beside.push(other.clone());
+                    }
+                }
+            }
         } else if !pressed {
             self.down.retain(|kept| *kept != code);
         }
@@ -336,7 +346,7 @@ impl<P: Clone + PartialEq> Withholding<P> {
     /// keyboard back until they are up, and a press never takes it from
     /// what has it, as a prompt typed into; and nothing while the session
     /// is unshown. Whether what is to have the keyboard changed.
-    pub(crate) fn click(&mut self, facts: Facts<P>, now: Duration) -> bool {
+    pub(crate) fn click(&mut self, facts: Facts<'_, P>, now: Duration) -> bool {
         let before = self.holder();
         let unshown = facts.unshown;
         self.come_up(facts.up_now == Some(Guard::Lock), unshown, now);
@@ -358,7 +368,7 @@ impl<P: Clone + PartialEq> Withholding<P> {
     /// first a session taken over, then what has the keyboard to itself if
     /// that changed, then the hold's end if it is due, keys down let go
     /// of, to nothing, if that is why.
-    pub(crate) fn turn(&mut self, facts: Facts<P>, now: Duration) -> Turned {
+    pub(crate) fn turn(&mut self, facts: Facts<'_, P>, now: Duration) -> Turned {
         let before = self.holder();
         self.come_up(facts.up_now == Some(Guard::Lock), facts.unshown, now);
         let changed = self.observe(facts.up_now, facts.others, now);
@@ -406,22 +416,26 @@ impl<P: Clone + PartialEq> Withholding<P> {
         holder != before
     }
 
-    /// Takes in what has the keyboard to itself now, `up_now`, and whether
+    /// Takes in what has the keyboard to itself now, `up_now`, and which
     /// `others` are up besides it, at `now`: whether it changed.
-    fn observe(&mut self, up_now: Option<Guard<P>>, others: bool, now: Duration) -> bool {
+    fn observe(&mut self, up_now: Option<Guard<P>>, others: &[P], now: Duration) -> bool {
         let same = match (&self.up, &up_now) {
             (None, None) | (Some(Up::Lock), Some(Guard::Lock)) => true,
             (Some(Up::Prompt { id, .. }), Some(Guard::Prompt(now_up))) => id == now_up,
             _ => false,
         };
         if same {
-            // With none up besides it any more, a prompt put up in its place
-            // later is not one that was up as it was typed into.
-            self.typed_beside &= others;
+            // A prompt that went while this one stayed up is no longer up
+            // beside it.
+            self.beside.retain(|kept| others.contains(kept));
             return false;
         }
         let down = !self.down.is_empty();
-        let typed_beside = std::mem::take(&mut self.typed_beside);
+        let was_beside = match &up_now {
+            Some(Guard::Prompt(id)) => self.beside.contains(id),
+            _ => false,
+        };
+        self.beside.clear();
         match self.up.take() {
             // However it was unlocked: the compositor cannot see the lock
             // screen's field, and never takes it as answered.
@@ -465,7 +479,7 @@ impl<P: Clone + PartialEq> Withholding<P> {
                 // place: it waits, as one put up as the lock screen goes
                 // does, and the rest of the secret reaches nothing.
                 if let Phase::Half { all: false, since } = self.phase {
-                    if typed_beside {
+                    if was_beside {
                         self.phase = Phase::Half { all: true, since };
                     } else if down {
                         self.phase = Phase::KeysUp { since };
@@ -515,7 +529,7 @@ mod tests {
         /// Takes `event` in at `now`, with `facts` as they are, by what
         /// takes it in: a key and a press take in only whether the session
         /// is unshown.
-        fn step(&mut self, event: Event, facts: Facts<u8>, now: Duration) -> Done {
+        fn step(&mut self, event: Event, facts: Facts<'_, u8>, now: Duration) -> Done {
             let (verdict, moved, let_go) = match event {
                 Event::Key { code, pressed } => match self.key(code, pressed, facts, now) {
                     Verdict::Given { moved } => ("given", moved, 0),
@@ -554,13 +568,16 @@ mod tests {
     }
 
     /// The facts with `up_now`, the session shown.
-    const fn facts(up_now: Option<Guard<u8>>) -> Facts<u8> {
+    const fn facts(up_now: Option<Guard<u8>>) -> Facts<'static, u8> {
         Facts {
             up_now,
-            others: false,
+            others: &[],
             unshown: false,
         }
     }
+
+    /// A second prompt up beside the first in the state-machine walk.
+    const BESIDE: [u8; 1] = [2];
 
     /// The name of a key, in what is written of a state.
     fn named(code: Keycode) -> &'static str {
@@ -598,7 +615,7 @@ mod tests {
         if machine.coming_up {
             said.push_str(" coming");
         }
-        if machine.typed_beside {
+        if !machine.beside.is_empty() {
             said.push_str(" beside");
         }
         said
@@ -754,14 +771,14 @@ mod tests {
 
     /// A machine in `state`, and `event` as it comes there: what it is,
     /// with what facts, and when.
-    fn setup(state: St, event: Ev) -> (Machine, Event, Facts<u8>, Duration) {
+    fn setup(state: St, event: Ev) -> (Machine, Event, Facts<'static, u8>, Duration) {
         let (machine, up_now) = self::state(state);
         let at = SINCE + ms(100);
         let key = |code, pressed| Event::Key { code, pressed };
         let same = || facts(up_now.clone());
         let unshown = || Facts {
             up_now: up_now.clone(),
-            others: false,
+            others: &[],
             unshown: true,
         };
         let (event, facts, now) = match event {
@@ -1092,7 +1109,7 @@ mod tests {
         machine.take_over();
         let unshown = Facts {
             up_now: None,
-            others: false,
+            others: &[],
             unshown: true,
         };
         let done = machine.step(Event::Turn, unshown.clone(), ms(100));
@@ -1111,7 +1128,7 @@ mod tests {
         machine.take_over();
         let unshown = |up_now| Facts {
             up_now,
-            others: false,
+            others: &[],
             unshown: true,
         };
         let pressed = Event::Key {
@@ -1143,7 +1160,7 @@ mod tests {
         machine.take_over();
         let unshown = |up_now| Facts {
             up_now,
-            others: false,
+            others: &[],
             unshown: true,
         };
         let key = |pressed| Event::Key { code: A, pressed };
@@ -1163,7 +1180,7 @@ mod tests {
         machine.take_over();
         let unshown = Facts {
             up_now: Some(Guard::Prompt(1)),
-            others: false,
+            others: &[],
             unshown: true,
         };
         let shown = || facts(Some(Guard::Prompt(1)));
@@ -1342,10 +1359,10 @@ mod tests {
     }
 
     impl Walk {
-        fn facts(&self) -> Facts<u8> {
+        fn facts(&self) -> Facts<'static, u8> {
             Facts {
                 up_now: self.up_now.clone(),
-                others: self.others,
+                others: if self.others { &BESIDE } else { &[] },
                 unshown: self.unshown,
             }
         }
@@ -1387,12 +1404,21 @@ mod tests {
             "down"
         };
         let coming = if machine.coming_up { " coming" } else { "" };
-        let others = if machine.typed_beside { " beside" } else { "" };
+        let others = if machine.beside.is_empty() {
+            ""
+        } else {
+            " beside"
+        };
         format!("{up} {phase} keys {keys}{coming}{others}")
     }
 
     /// The class of `event` coming to `machine` with `facts` at `now`.
-    fn event_class(machine: &Machine, event: Event, facts: &Facts<u8>, now: Duration) -> String {
+    fn event_class(
+        machine: &Machine,
+        event: Event,
+        facts: &Facts<'_, u8>,
+        now: Duration,
+    ) -> String {
         let changed = match (&machine.up, &facts.up_now) {
             (None, None) | (Some(Up::Lock), Some(Guard::Lock)) => None,
             (Some(Up::Prompt { id, .. }), Some(Guard::Prompt(up))) if id == up => None,
@@ -1423,7 +1449,7 @@ mod tests {
         };
         let unshown = if facts.unshown { " unshown" } else { "" };
         // The prompt typed into beside another is now alone.
-        let alone = if machine.typed_beside && !facts.others {
+        let alone = if !machine.beside.is_empty() && facts.others.is_empty() {
             " alone"
         } else {
             ""
@@ -2177,6 +2203,77 @@ mod tests {
         assert_eq!(
             missing, none,
             "pairs not in the table, and what led to each"
+        );
+    }
+
+    #[test]
+    fn a_replacement_prompt_as_a_bystander_closes_in_the_same_step_has_the_keyboard() {
+        let mut machine = Machine::default();
+        let both = Facts {
+            up_now: Some(Guard::Prompt(1)),
+            others: &[2],
+            unshown: false,
+        };
+        let _ = machine.step(Event::Turn, both.clone(), SINCE);
+        let _ = machine.step(
+            Event::Key {
+                code: A,
+                pressed: true,
+            },
+            both.clone(),
+            SINCE,
+        );
+        let _ = machine.step(
+            Event::Key {
+                code: A,
+                pressed: false,
+            },
+            both,
+            SINCE,
+        );
+        // Prompt 1 and bystander 2 both close in the same step prompt 3 comes up.
+        let done = machine.step(Event::Turn, facts(Some(Guard::Prompt(3))), SINCE);
+        assert_eq!(
+            (done.moved, machine.holder(), written(&machine)),
+            (true, Holder::Prompt, "P3+ free []".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_replacement_prompt_while_a_bystander_stays_up_has_the_keyboard() {
+        let mut machine = Machine::default();
+        let both = Facts {
+            up_now: Some(Guard::Prompt(1)),
+            others: &[2],
+            unshown: false,
+        };
+        let _ = machine.step(Event::Turn, both.clone(), SINCE);
+        let _ = machine.step(
+            Event::Key {
+                code: A,
+                pressed: true,
+            },
+            both.clone(),
+            SINCE,
+        );
+        let _ = machine.step(
+            Event::Key {
+                code: A,
+                pressed: false,
+            },
+            both,
+            SINCE,
+        );
+        // Prompt 1 is replaced by prompt 3 while bystander 2 stays up.
+        let replaced = Facts {
+            up_now: Some(Guard::Prompt(3)),
+            others: &[2],
+            unshown: false,
+        };
+        let done = machine.step(Event::Turn, replaced, SINCE);
+        assert_eq!(
+            (done.moved, machine.holder(), written(&machine)),
+            (true, Holder::Prompt, "P3+ free []".to_owned())
         );
     }
 }

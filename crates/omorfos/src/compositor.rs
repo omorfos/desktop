@@ -3591,10 +3591,11 @@ impl Compositor {
         })
     }
 
-    /// What is so for the keyboard held back: the lock screen or a prompt
-    /// that asks for a secret up, and whether a session taken over is not
-    /// yet shown.
-    fn keys_facts(&self) -> withheld::Facts<WlSurface> {
+    /// Collects what is so for the keyboard held back: the lock screen or a
+    /// prompt that asks for a secret up, the other prompts up besides it (in
+    /// `self.seal.others`, reused without allocating), and whether a session
+    /// taken over is not yet shown.
+    fn collect_keys_facts(&mut self) -> (Option<withheld::Guard<WlSurface>>, bool) {
         let up_now = if self.is_locked() {
             Some(withheld::Guard::Lock)
         } else {
@@ -3603,20 +3604,25 @@ impl Compositor {
         };
         // Behind a lock, the lock screen has the keyboard, whatever else
         // is up under it.
-        let others = !self.is_locked() && self.prompts_up() > 1;
+        let active = match &up_now {
+            Some(withheld::Guard::Prompt(surface)) => Some(surface),
+            _ => None,
+        };
+        self.fill_other_prompts(active);
         let unshown = self.started_again() && !self.showing();
-        withheld::Facts {
-            up_now,
-            others,
-            unshown,
-        }
+        (up_now, unshown)
     }
 
     /// Takes in `code` going down, or repeating, or going up, if `pressed`
     /// is not, with what is so now, a prompt gone between turns among it:
     /// what becomes of it, which is the caller's to carry out.
     pub(crate) fn keys_key(&mut self, code: Keycode, pressed: bool) -> withheld::Verdict {
-        let facts = self.keys_facts();
+        let (up_now, unshown) = self.collect_keys_facts();
+        let facts = withheld::Facts {
+            up_now,
+            others: &self.seal.others,
+            unshown,
+        };
         self.withholding
             .key(code, pressed, facts, self.animation.clock)
     }
@@ -3624,7 +3630,12 @@ impl Compositor {
     /// Takes in a press of the pointer, with what is so now: whether what
     /// is to have the keyboard changed, which is the caller's to give it.
     pub(crate) fn keys_click(&mut self) -> bool {
-        let facts = self.keys_facts();
+        let (up_now, unshown) = self.collect_keys_facts();
+        let facts = withheld::Facts {
+            up_now,
+            others: &self.seal.others,
+            unshown,
+        };
         self.withholding.click(facts, self.animation.clock)
     }
 
@@ -3632,7 +3643,12 @@ impl Compositor {
     /// by what is so now. Keys let go of, as they were down too long, are
     /// let go of, to nothing.
     fn keys_turn(&mut self) {
-        let facts = self.keys_facts();
+        let (up_now, unshown) = self.collect_keys_facts();
+        let facts = withheld::Facts {
+            up_now,
+            others: &self.seal.others,
+            unshown,
+        };
         let turned = self.withholding.turn(facts, self.animation.clock);
         let forgotten = self.withholding.lend_forgotten();
         for code in forgotten.iter().rev().take(turned.let_go) {

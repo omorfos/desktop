@@ -1171,3 +1171,56 @@ fn a_prompt_put_up_in_place_of_one_typed_into_beside_another_since_gone_has_the_
         "the prompt put up in its place had to wait"
     );
 }
+
+#[test]
+fn a_prompt_put_up_in_place_of_another_as_a_second_closes_in_the_same_step_has_the_keyboard() {
+    let (mut session, _app) = busy();
+    // A prompt typed into, while another is up on a second screen.
+    let (mut first, surface, role) = ask(&mut session, Roles::ASK);
+    let ((mut other, other_surface, other_role), _second) = asked_on_a_second_screen(&mut session);
+    tap(&mut session, key::A);
+    session.step();
+    // The other closes in the same step as the first is replaced by a new prompt (#333).
+    other_role.destroy();
+    other_surface.destroy();
+    role.destroy();
+    surface.destroy();
+    let (mut again, _surface, _role) = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut other);
+    session.roundtrip(&mut first);
+    session.step();
+    session.roundtrip(&mut again);
+    again.take_events();
+    tap(&mut session, key::A);
+    session.step();
+    assert_eq!(
+        keyed(&mut session, &mut again),
+        (true, false),
+        "the replacement prompt had to wait though the bystander closed with the first"
+    );
+}
+
+#[test]
+fn a_prompt_put_up_in_place_of_another_while_a_third_stays_up_has_the_keyboard() {
+    let (mut session, _app) = busy();
+    // A prompt typed into, while another is up on a second screen.
+    let (mut first, surface, role) = ask(&mut session, Roles::ASK);
+    let ((_other, _other_surface, _other_role), _second) = asked_on_a_second_screen(&mut session);
+    tap(&mut session, key::A);
+    session.step();
+    // The first is replaced by a new prompt while the bystander stays up (#333).
+    role.destroy();
+    surface.destroy();
+    let (mut again, _surface, _role) = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut first);
+    session.step();
+    session.roundtrip(&mut again);
+    again.take_events();
+    tap(&mut session, key::A);
+    session.step();
+    assert_eq!(
+        keyed(&mut session, &mut again),
+        (true, false),
+        "the replacement prompt had to wait though it was not up when the first was typed into"
+    );
+}

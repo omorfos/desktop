@@ -325,9 +325,3 @@ it promised still holds. The machine has a table of every event in
 every state, and every sequence of six of two keys, two prompts, the
 lock, a press, an answer and time is run against what it promises. A
 turn with a key held allocates nothing more than one with none.
-
-Known gap, taken in with the change by the maintainer's word on 4
-December 2026, which does not give a secret away:
-
-- A box put up in place of another, in the step the other box closes or
-  with a third box still up, waits the half second it should not (#333).

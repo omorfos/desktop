@@ -31,12 +31,25 @@ use crate::shadows::Shadowing;
 use crate::surfaces;
 
 /// What is drawn round a prompt that asks for a secret.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Seal {
     /// What dims each screen.
     dims: Vec<(Output, SolidColorBuffer)>,
     /// The shadow the prompt's box casts on the dim, as a question's.
     shadow: Option<Shadowing>,
+    /// Preallocated scratch space for prompts up besides the active one,
+    /// reused across turns so keyboard checks allocate nothing (#333).
+    pub(crate) others: Vec<WlSurface>,
+}
+
+impl Default for Seal {
+    fn default() -> Self {
+        Self {
+            dims: Vec::new(),
+            shadow: None,
+            others: Vec::with_capacity(4),
+        }
+    }
 }
 
 /// Whether `layer` is a prompt that asks for a secret: its program has
@@ -79,16 +92,22 @@ impl Compositor {
         })
     }
 
-    /// How many prompts that ask for a secret are up, on every screen.
-    pub(crate) fn prompts_up(&self) -> usize {
-        let on = |head: &crate::outputs::Head| {
-            let layers = layer_map_for_output(&head.output);
-            layers
-                .layers_on(Layer::Overlay)
-                .filter(|layer| asks(layer))
-                .count()
+    /// Fills `self.seal.others` with the prompts up besides `active`, on
+    /// every screen, without allocating when up to four are up (#333).
+    pub(crate) fn fill_other_prompts(&mut self, active: Option<&WlSurface>) {
+        self.seal.others.clear();
+        let Some(active) = active else {
+            return;
         };
-        self.heads.iter().map(on).sum()
+        for head in &self.heads {
+            let layers = layer_map_for_output(&head.output);
+            for layer in layers.layers_on(Layer::Overlay) {
+                let surface = layer.wl_surface();
+                if asks(layer) && surface != active {
+                    self.seal.others.push(surface.clone());
+                }
+            }
+        }
     }
 
     /// What seals the session, if anything does: the screen it is on, where
