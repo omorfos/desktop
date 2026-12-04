@@ -159,8 +159,8 @@ Measured as WCAG 2 does. These hold for every pair in the tables above
 and must hold for anything added:
 
 - Text on the surface it is on: at least **4.5 to 1**. With the values
-  above: text 13.9 (dark) and 18.2 (light), dim text 6.8 and 5.4, dim
-  text on a raised row 4.9 and 5.5, text on the accent 10.3 and 5.3.
+  above: text 13.9 (dark) and 18.2 (light), dim text 7.4 and 5.9, dim
+  text on a raised row 5.3 and 6.0, text on the accent 10.3 and 5.3.
 - The edge of something that takes input, and anything that says a state
   without words: at least **3 to 1**. `--border-strong` is 4.5 and 3.8 on
   the surface; every accent is at least 4.9 on the background.
