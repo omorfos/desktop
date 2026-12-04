@@ -2043,6 +2043,7 @@ fn asking(message: &str) -> omorfos_ask::Asking {
             hide: "Hide".to_owned(),
             cancel: "Cancel".to_owned(),
             caps_lock: "Caps Lock is on".to_owned(),
+            note: "Everything else is dimmed; Super does nothing.".to_owned(),
         }),
     }
 }
@@ -2259,7 +2260,7 @@ fn polkit_program_detail_is_shown_and_format_characters_stripped() {
 /// are drawn.
 fn under_field(session: &mut Session) -> Vec<u32> {
     let left = (WIDTH - SIZE.0.cast_signed()) / 2 + 20;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + 140;
+    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1 + FIELD.3.cast_signed() + 8;
     let picture = session.draw();
     let rows = top..top + 20;
     let places = rows.flat_map(|y| (left..left + SIZE.0.cast_signed() - 40).map(move |x| (x, y)));

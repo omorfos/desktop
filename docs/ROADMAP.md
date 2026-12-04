@@ -4096,13 +4096,12 @@ to be put right before a release of any kind, and the first release
             polkit's message and the `program` detail in JetBrains Mono,
             broken anywhere, never cut; Cc and Cf taken out of all polkit,
             PAM and GnuPG supply; never a name or version.
-      - [ ] High, security: a fake at full screen can be given Super, and
+      - [x] High, security: a fake at full screen can be given Super, and
             the box has no note the user can check ([finding
             2](reviews/2026-12-02-the-box-that-asks-for-a-password.md#2-the-note-that-says-the-box-is-real-can-be-copied-and-a-fake-can-be-given-super)).
-            Super never taken by a shortcuts inhibitor (ADR 125 amended);
-            a note in `--text-dim` naming what can be checked. Test first:
-            a client holding a shortcuts inhibitor, at full screen,
-            presses Super: the launcher opens.
+            Super never taken by a shortcuts inhibitor (ADR 125 amended,
+            #340); a note in `--text-dim` naming what can be checked
+            ("Everything else is dimmed; Super does nothing.").
       - [ ] Low: several who may answer, and no choice among them ([finding
             14](reviews/2026-12-02-the-box-that-asks-for-a-password.md#14-who-is-asked-and-when-there-are-several)): a choice
             among those polkit lists, the one at the keyboard first; the

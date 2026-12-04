@@ -28,7 +28,9 @@ still, and its cursor too, which otherwise blinks.
 
 While it asks, everything else is dimmed and blurred, and the keyboard and the
 pointer reach the box alone: no key binding works, no other program and
-no input method sees a key. In any picture or share of the screen, the box
+no input method sees a key. A dim note inside the box names what you can
+check — everything else is dimmed, and Super does nothing while it is up
+(ADR 119). In any picture or share of the screen, the box
 itself is left out and only the dim behind it shows, while the share carries
 on (ADR 119). Only a program omorfos started with the `ask`
 role can do that, which is how you know the box is omorfos's own and not
