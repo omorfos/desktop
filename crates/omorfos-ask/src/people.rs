@@ -87,6 +87,17 @@ pub fn chosen(people: &[Person], me: u32) -> Option<&Person> {
     mine.or_else(|| people.first())
 }
 
+/// `people` in the order offered: the user numbered `me` first if they are
+/// among them, and the rest in the order polkit listed them (ADR 119).
+#[must_use]
+pub fn ordered(mut people: Vec<Person>, me: u32) -> Vec<Person> {
+    if let Some(at) = people.iter().position(|person| person.uid == me) {
+        let mine = people.remove(at);
+        people.insert(0, mine);
+    }
+    people
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +176,10 @@ mod tests {
         assert_eq!(chosen(&people, 1000), Some(&people[1]));
         assert_eq!(chosen(&people, 1001), Some(&people[0]));
         assert_eq!(chosen(&[], 1000), None);
+        assert_eq!(
+            ordered(people.to_vec(), 1000),
+            [person("rafal", 1000), person("root", 0)]
+        );
+        assert_eq!(ordered(people.to_vec(), 1001), people);
     }
 }

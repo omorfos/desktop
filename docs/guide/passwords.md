@@ -9,8 +9,11 @@ middle of the screen says what is asked for (with any `program` command
 polkit gives shown under it in a monospaced font, never cut, and with
 Unicode control and format characters removed, ADR 119) and whose password it wants:
 yours, if you are allowed to say yes, as an administrator is, and
-otherwise the first of those who are. Type it and press Enter; Escape or
-Cancel gives up. Backspace held down, Ctrl+A and Ctrl+V work as on the lock
+otherwise the first of those who are. Where polkit lists more than one
+administrator, **Switch user** cycles among them (yours first), and when
+the password asked for is someone else's account, the label marks it as
+another account in `--warning` (ADR 119). Type it and press Enter; Escape or
+Cancel gives up (shown beside the buttons as `Esc cancels`). Backspace held down, Ctrl+A and Ctrl+V work as on the lock
 screen: Ctrl+V pastes the first line on the clipboard, and nothing can be
 copied or cut out of the field (ADR 119). The eye at the end of the field shows what you typed, or
 hides it again, and says so when the pointer rests on it. Tab moves from

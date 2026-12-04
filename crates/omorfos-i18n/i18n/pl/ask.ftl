@@ -20,6 +20,8 @@ real-note = Tło jest przyciemnione; klawisz Super nie działa.
 esc-cancels = { $key } anuluje
 
 password-for = Hasło użytkownika { $user }
+password-for-other = Hasło użytkownika { $user } (inne konto)
+switch-user = Zmień konto
 show-password = Pokaż hasło
 hide-password = Ukryj hasło
 cancel = Anuluj

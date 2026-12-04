@@ -32,6 +32,10 @@ esc-cancels = { $key } cancels
 
 # What the field is, where PAM asks for $user's password.
 password-for = Password for { $user }
+# The same, when $user is not the person at the keyboard (ADR 119).
+password-for-other = Password for { $user } (another account)
+# Button that switches to the next administrator polkit allows to answer (ADR 119).
+switch-user = Switch user
 # What the eye beside the field does when pressed.
 show-password = Show the password
 hide-password = Hide the password
