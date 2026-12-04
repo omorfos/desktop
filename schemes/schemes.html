@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omorfos — the schemes</title>
+<style>
+:root{--background:#0c1226;--surface:#141c38;--surface-dim:#10172f;--surface-raised:#243364;--text:#e6eaf5;--text-dim:#a2abcc;--text-faint:#727b9c;--border:#2b3a6b;--border-faint:#222e57;--border-strong:#7482b3;--accent:#22d3ee;--on-accent:#0c1226;--danger:#f8616d;--warning:#fde047;--success:#a3e635;--glass:rgba(20,28,56,.84);--edge:rgba(116,130,179,.26);--row-hover:rgba(36,51,100,.55);--chip:rgba(36,51,100,.55);--shadow-window:0 8px 24px rgba(3,7,18,.28);--shadow-float:0 12px 32px rgba(3,7,18,.24);--ease:cubic-bezier(.2,.8,.3,1)}
+body.light{--background:#fcf7e3;--surface:#fffdf4;--surface-dim:#f6f0da;--surface-raised:#ffffff;--text:#0c1226;--text-dim:#576382;--text-faint:#8d95a8;--border:#e4ddc4;--border-faint:#efead7;--border-strong:#7a8099;--on-accent:#fffdf4;--glass:rgba(255,253,244,.89);--edge:rgba(122,128,153,.32);--row-hover:rgba(116,130,179,.16);--chip:rgba(116,130,179,.14);--shadow-window:0 8px 24px rgba(90,80,40,.28);--shadow-float:0 12px 32px rgba(90,80,40,.24)}
+body.slate{--background:#23272f;--surface:#2b303a;--surface-dim:#20242c;--surface-raised:#394050;--text:#e9ebf1;--text-dim:#aab1bf;--text-faint:#8a92a1;--border:#3d4552;--border-faint:#333a46;--border-strong:#9aa3b2;--accent:#22d3ee;--on-accent:#181a20;--danger:#ec6a74;--warning:#e6cf52;--success:#9bcf53;--glass:rgba(43,48,58,.86);--edge:rgba(233,235,241,.16);--row-hover:rgba(57,64,80,.55);--chip:rgba(57,64,80,.55);--shadow-window:0 8px 24px rgba(12,14,18,.30);--shadow-float:0 12px 32px rgba(12,14,18,.26)}
+/* Dusk: the desk is cream, as Light has it; the chrome is navy, as Dark has it.
+   The chrome is PAINTED here, and its colour is set here, because in every other
+   scheme the bars borrow the window's glass and their text inherits the body. */
+body.dusk{--background:#fcf7e3;--surface:#fffdf4;--surface-dim:#f6f0da;--surface-raised:#ffffff;--text:#0c1226;--text-dim:#576382;--text-faint:#8d95a8;--border:#e4ddc4;--border-faint:#efead7;--border-strong:#7a8099;--on-accent:#fffdf4;--glass:rgba(255,253,244,.89);--edge:rgba(122,128,153,.32);--row-hover:rgba(116,130,179,.16);--chip:rgba(116,130,179,.14);--shadow-window:0 8px 24px rgba(90,80,40,.28);--shadow-float:0 12px 32px rgba(90,80,40,.24)}
+body.dusk .topbar,
+body.dusk .titlebar,
+body.dusk .toast{
+  --glass:rgba(16,23,47,.90);--edge:rgba(116,130,179,.42);
+  --text:#e6eaf5;--text-dim:#a2abcc;--text-faint:#727b9c;
+  --border-faint:#222e57;--chip:rgba(36,51,100,.55);--row-hover:rgba(36,51,100,.55);
+  --on-accent:#0c1226;
+  --shadow-window:0 8px 24px rgba(3,7,18,.30);--shadow-float:0 12px 32px rgba(3,7,18,.26);
+  background:var(--glass);
+  color:var(--text);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:var(--background);color:var(--text);min-height:100vh;transition:background .2s var(--ease)}
+.wp{position:fixed;inset:0;z-index:0;background:#0c1226}
+body.slate .wp{background:#23272f}
+body.light .wp,body.dusk .wp{background:#fcf7e3}
+.wp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 240px,#22d3ee 240px 420px,transparent 420px 700px,#a3e635 700px 860px,transparent 860px 1120px,#fde047 1120px 1240px,transparent 1240px 1480px,#f29b5c 1480px 1660px,transparent 1660px 1900px,#f27fb0 1900px 2080px,transparent 2080px 2320px);filter:blur(90px);opacity:.5;animation:drift 40s linear infinite}
+body.light .wp::before,body.dusk .wp::before{opacity:.35}
+body.slate .wp::before{opacity:.4}
+body.slate .wp::after{content:"";position:absolute;inset:0;background:rgba(28,31,39,.45)}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-2320px)}}
+@media (prefers-reduced-motion:reduce){.wp::before{animation:none}}
+/* top bar */
+.topbar{position:fixed;top:0;left:0;right:0;height:28px;z-index:20;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--glass);backdrop-filter:blur(32px);border-bottom:1px solid var(--edge)}
+.tb-btn{height:22px;border:0;background:transparent;border-radius:6px;color:var(--text-dim);cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:0 8px;font:inherit;font-size:11.5px}
+.tb-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spacer{flex:1}
+.clock{font-family:JetBrains Mono,monospace;font-size:11px;letter-spacing:.02em}
+/* scheme switcher */
+.schemebar{position:fixed;top:38px;left:50%;transform:translateX(-50%);z-index:30;display:flex;gap:3px;padding:4px;border-radius:10px;background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--edge);box-shadow:var(--shadow-float);flex-wrap:wrap;justify-content:center;max-width:94vw}
+.schemebar button{font:inherit;font-size:12px;font-weight:500;color:var(--text-dim);background:transparent;border:0;border-radius:7px;padding:6px 14px;cursor:pointer}
+.schemebar button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.schemebar .dotpre{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:7px;vertical-align:baseline}
+/* layout */
+.scene{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start;padding:100px 18px 30px;position:relative;z-index:5}
+.win{width:340px;background:var(--glass);backdrop-filter:blur(32px) saturate(150%);border:1px solid var(--edge);border-radius:12px;box-shadow:var(--shadow-window);overflow:hidden}
+.titlebar{display:flex;align-items:center;gap:8px;padding:11px 12px;border-bottom:1px solid var(--border-faint)}
+.dots{display:flex;gap:7px}
+.dot{width:12px;height:12px;border-radius:99px}
+.dot.red{background:var(--danger)}.dot.amber{background:var(--warning)}.dot.green{background:var(--success)}
+.wt{font-size:12.5px;font-weight:600}
+.ghost-search{flex:1;display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:11px;color:var(--text-faint);padding:4px 2px}
+.ghost-search svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+/* files window */
+.crumbs{display:flex;gap:2px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--border-faint);font-size:11.5px;color:var(--text-dim)}
+.crumbs b{color:var(--text);font-weight:600}
+.frow{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:12px}
+.frow svg{width:14px;height:14px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.frow .n{flex:1}
+.frow .s{font-family:JetBrains Mono,monospace;font-size:10.5px;color:var(--text-faint)}
+.fstatus{padding:8px 14px;border-top:1px solid var(--border-faint);font-size:10.5px;color:var(--text-faint)}
+/* settings window */
+.body-pad{padding:14px 16px}
+.setlab{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);margin:14px 0 8px}
+.setcard{display:flex;align-items:center;gap:12px;background:var(--surface-dim);border:1px solid var(--border-faint);border-radius:9px;padding:10px 12px;margin-bottom:8px}
+.setcard .info{flex:1}
+.setcard .t{font-size:12px;font-weight:500}
+.setcard .d{font-size:10.5px;color:var(--text-dim);margin-top:2px}
+.radio{display:flex;gap:3px;padding:3px;border-radius:8px;background:var(--chip);flex-wrap:wrap}
+.radio button{font:inherit;font-size:10.5px;color:var(--text-dim);background:transparent;border:0;border-radius:6px;padding:4px 9px;cursor:pointer}
+.radio button[aria-pressed="true"]{background:var(--surface-raised);color:var(--text);font-weight:600}
+.sw{width:36px;height:20px;border-radius:99px;border:1px solid var(--edge);background:var(--chip);position:relative;cursor:pointer;flex-shrink:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:99px;background:var(--text-dim)}
+.sw[aria-pressed="true"]{background:var(--accent)}
+.sw[aria-pressed="true"]::after{left:18px;background:var(--on-accent)}
+.swatches{display:flex;gap:7px}
+.swatch{width:16px;height:16px;border-radius:99px;border:0;cursor:pointer;outline:2px solid transparent;outline-offset:2px}
+.swatch[aria-pressed="true"]{outline-color:var(--border-strong)}
+/* dialog window */
+.dlg-icon{width:30px;height:30px;border-radius:8px;background:var(--chip);display:grid;place-items:center;margin-bottom:10px}
+.dlg-icon svg{width:15px;height:15px;stroke:var(--warning);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dlg h3{font-size:14px;font-weight:600;margin-bottom:6px}
+.dlg p{font-size:12px;color:var(--text-dim);line-height:1.5;margin-bottom:14px}
+.dlg-foot{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.dlg-foot .hint{flex:1;font-size:10.5px;color:var(--text-faint)}
+.btn{font:inherit;font-size:11.5px;font-weight:600;border:0;border-radius:7px;padding:7px 14px;cursor:pointer}
+.btn.go{background:var(--accent);color:var(--on-accent)}
+.btn.ghost{background:transparent;color:var(--text-dim);border:1px solid var(--edge);font-weight:500}
+/* tokens window */
+.token{display:flex;align-items:center;gap:10px;padding:5px 0;font-family:JetBrains Mono,monospace;font-size:10.5px;color:var(--text-dim)}
+.token .tdot{width:12px;height:12px;border-radius:4px;border:1px solid var(--edge);flex-shrink:0}
+.token .tv{margin-left:auto;color:var(--text)}
+.tlab{font-size:10.5px;color:var(--text-faint);margin-top:10px;line-height:1.5}
+.tgroup{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);margin:14px 0 4px}
+/* toast */
+.toast{position:fixed;top:38px;right:14px;z-index:25;width:300px;display:flex;gap:10px;background:var(--glass);backdrop-filter:blur(32px);border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow-float);padding:11px}
+.toast .ti{width:26px;height:26px;border-radius:7px;background:var(--chip);display:grid;place-items:center;flex-shrink:0}
+.toast .ti svg{width:13px;height:13px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toast .tt{font-size:11.5px;font-weight:600}
+.toast .tb{font-size:10.5px;color:var(--text-dim);margin-top:2px;line-height:1.4}
+/* contrast readout */
+.readout{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:30;display:flex;gap:8px;padding:6px 10px;border-radius:10px;background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--edge);box-shadow:var(--shadow-float);flex-wrap:wrap;justify-content:center;max-width:94vw}
+.chip{font-family:JetBrains Mono,monospace;font-size:10px;color:var(--text-dim);background:var(--chip);border:1px solid var(--edge);border-radius:5px;padding:3px 8px}
+.chip b{color:var(--text);font-weight:600}
+.chip.pass{border-color:var(--success);color:var(--success)}
+.chip.chrome{border-color:var(--border-strong)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body class="dark">
+<div class="wp"></div>
+
+<header class="topbar">
+<button class="tb-btn" aria-label="Files"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button>
+<button class="tb-btn" aria-label="Volume"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+<button class="tb-btn" aria-label="Network"><svg viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M2 9.5a15 15 0 0 1 20 0"/></svg></button>
+<span class="spacer"></span>
+<span class="clock" id="clockTime">00:00</span>
+</header>
+
+<nav class="schemebar" aria-label="Scheme">
+<button id="schDark" aria-pressed="true"><span class="dotpre" style="background:#0c1226;border:1px solid #7482b3"></span>Dark</button>
+<button id="schSlate" aria-pressed="false"><span class="dotpre" style="background:#2b303a;border:1px solid #9aa3b2"></span>Slate</button>
+<button id="schDusk" aria-pressed="false"><span class="dotpre" style="background:linear-gradient(180deg,#10172f 50%,#fcf7e3 50%);border:1px solid #7482b3"></span>Dusk</button>
+<button id="schLight" aria-pressed="false"><span class="dotpre" style="background:#fcf7e3;border:1px solid #b3a98a"></span>Light</button>
+</nav>
+
+<div class="toast">
+<div class="ti"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></div>
+<div><div class="tt">Download complete</div><div class="tb">omorfos-0.1.1.tar.gz is in Downloads.</div></div>
+</div>
+
+<div class="scene">
+
+<section class="win">
+<header class="titlebar">
+<div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div>
+<span class="wt">Files</span>
+<span class="ghost-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>Search files everywhere</span>
+</header>
+<div class="crumbs">Home › <b>Documents</b></div>
+<div class="frow"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="n">lease.pdf</span><span class="s">1.1 MB</span></div>
+<div class="frow"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="n">recipes</span><span class="s">—</span></div>
+<div class="frow"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="n">taxes</span><span class="s">—</span></div>
+<div class="frow"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="n">cv.pdf</span><span class="s">88 KB</span></div>
+<div class="fstatus">4 items · 340 GB of 1.1 TB free</div>
+</section>
+
+<section class="win">
+<header class="titlebar">
+<div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div>
+<span class="wt">Settings</span>
+</header>
+<div class="body-pad">
+<div class="setlab">Scheme</div>
+<div class="setcard"><div class="info"><div class="t">Colour scheme</div><div class="d">appearance.scheme — dark, slate, dusk or light.</div></div>
+<div class="radio"><button aria-pressed="false">Dark</button><button aria-pressed="false">Slate</button><button aria-pressed="true">Dusk</button><button aria-pressed="false">Light</button></div></div>
+<div class="setlab">Accent</div>
+<div class="setcard"><div class="info"><div class="t">The one accent</div><div class="d">One colour, one meaning, in every scheme.</div></div>
+<div class="swatches"><button class="swatch" style="background:#22d3ee" aria-pressed="true"></button><button class="swatch" style="background:#5b9cf5"></button><button class="swatch" style="background:#a78bfa"></button><button class="swatch" style="background:#f27fb0"></button></div></div>
+<div class="setlab">Seeing</div>
+<div class="setcard"><div class="info"><div class="t">Reduce motion</div><div class="d">appearance.reduce_motion</div></div><button class="sw" aria-pressed="false" aria-label="Reduce motion"></button></div>
+</div>
+</section>
+
+<section class="win dlg">
+<header class="titlebar">
+<div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div>
+<span class="wt">Discard the changes?</span>
+</header>
+<div class="body-pad">
+<div class="dlg-icon"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg></div>
+<h3>There is work not saved</h3>
+<p> Closing now throws away the last twenty minutes of edits. The window can also stay, and the work be kept. </p>
+<div class="dlg-foot">
+<span class="hint">Escape keeps the work.</span>
+<button class="btn ghost">Keep editing</button>
+<button class="btn go">Discard</button>
+</div>
+</div>
+</section>
+
+<section class="win">
+<header class="titlebar">
+<div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div>
+<span class="wt">The tokens, live</span>
+</header>
+<div class="body-pad" id="tokenTable">
+<p class="tlab" id="schemeNote"></p>
+</div>
+</section>
+
+</div>
+
+<div class="readout" id="readout"></div>
+
+<script>
+function $(s){return document.querySelector(s)}
+function two(n){return (n<10?"0":"")+n}
+function tick(){var d=new Date();$("#clockTime").textContent=two(d.getHours())+":"+two(d.getMinutes());}
+setInterval(tick,1000);tick();
+
+var TOKENS=[
+["ground","--background"],
+["surface","--surface"],
+["surface-dim","--surface-dim"],
+["raised","--surface-raised"],
+["text","--text"],
+["text-dim","--text-dim"],
+["text-faint","--text-faint"],
+["border-faint","--border-faint"],
+["border-strong","--border-strong"],
+["accent","--accent"],
+["on-accent","--on-accent"]
+];
+/* the chrome set Dusk paints on top of the desk: navy, as Dark has it */
+var CHROME=[
+["chrome · glass","rgba(16,23,47,.90)","#10172f"],
+["chrome · text","#e6eaf5","#e6eaf5"],
+["chrome · text-dim","#a2abcc","#a2abcc"],
+["chrome · text-faint","#727b9c","#727b9c"],
+["chrome · edge","rgba(116,130,179,.42)","#2b3a6b"],
+["accent on chrome","#22d3ee","#22d3ee"]
+];
+function cssVar(name){
+  return getComputedStyle(document.body).getPropertyValue(name).trim();
+}
+function renderTokens(){
+  var html=$("#schemeNote").outerHTML;
+  var i;
+  for(i=0;i<TOKENS.length;i++){
+    var v=cssVar(TOKENS[i][1]);
+    html+='<div class="token"><span class="tdot" style="background:'+v+'"></span>'+TOKENS[i][0]+'<span class="tv">'+v+"</span></div>";
+  }
+  if(document.body.classList.contains("dusk")){
+    html+='<div class="tgroup">Chrome — navy, over everything</div>';
+    for(i=0;i<CHROME.length;i++){
+      html+='<div class="token"><span class="tdot" style="background:'+CHROME[i][2]+'"></span>'+CHROME[i][0]+'<span class="tv">'+CHROME[i][1]+"</span></div>";
+    }
+  }
+  $("#tokenTable").innerHTML=html;
+}
+var NOTES={
+  dark:"The navy scheme, unchanged, as DESIGN.md has it.",
+  slate:"The proposal: a neutral graphite between the two. Less hue, middle distance from both black and white.",
+  dusk:"Mixed: the bars, the title bars and the notifications take Dark's navy, painted on; the desk — windows and their content — stays cream, as Light has it. Dawn and dusk in one picture.",
+  light:"The cream scheme, unchanged, as DESIGN.md has it."
+};
+function lum(hex){
+  hex=hex.replace("#","");
+  var r=parseInt(hex.substring(0,2),16)/255;
+  var g=parseInt(hex.substring(2,4),16)/255;
+  var b=parseInt(hex.substring(4,6),16)/255;
+  function f(c){return c<=0.03928?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
+  return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b);
+}
+function ratio(a,b){
+  var l1=lum(a),l2=lum(b),t;
+  if(l1<l2){t=l1;l1=l2;l2=t;}
+  return (l1+0.05)/(l2+0.05);
+}
+function chip(label,r,need,cls){
+  var ok=r>=need;
+  return '<span class="chip'+(ok?" pass":"")+(cls?" "+cls:"")+'">'+label+": <b>"+r.toFixed(1)+"</b>"+(ok?"":" (low)")+"</span>";
+}
+function renderReadout(){
+  var surface=cssVar("--surface");
+  var ground=cssVar("--background");
+  var html="";
+  html+=chip("desk · text / surface",ratio(cssVar("--text"),surface),4.5);
+  html+=chip("dim / surface",ratio(cssVar("--text-dim"),surface),4.5);
+  html+=chip("faint / ground",ratio(cssVar("--text-faint"),ground),4.5);
+  html+=chip("accent / ground",ratio(cssVar("--accent"),ground),3);
+  if(document.body.classList.contains("dusk")){
+    var navy="#10172f";
+    html+=chip("chrome · text / bar",ratio("#e6eaf5",navy),4.5,"chrome");
+    html+=chip("chrome · dim / bar",ratio("#a2abcc",navy),4.5,"chrome");
+    html+=chip("chrome · accent / bar",ratio("#22d3ee",navy),3,"chrome");
+  }
+  $("#readout").innerHTML=html;
+}
+function setScheme(name){
+  document.body.classList.remove("dark","slate","dusk","light");
+  document.body.classList.add(name);
+  $("#schemeNote").textContent=NOTES[name];
+  var btns={dark:"#schDark",slate:"#schSlate",dusk:"#schDusk",light:"#schLight"};
+  for(var k in btns){$(btns[k]).setAttribute("aria-pressed",k===name?"true":"false");}
+  renderTokens();
+  renderReadout();
+}
+$("#schDark").addEventListener("click",function(){setScheme("dark")});
+$("#schSlate").addEventListener("click",function(){setScheme("slate")});
+$("#schDusk").addEventListener("click",function(){setScheme("dusk")});
+$("#schLight").addEventListener("click",function(){setScheme("light")});
+setScheme("dark");
+</script>
+</body>
+</html>

@@ -20,6 +20,7 @@ for how it behaves, and load nothing from elsewhere.
 | `password-prompt/` | The box that asks for a password | `docs/reviews/2026-12-02-the-box-that-asks-for-a-password.md`; ADR 119 |
 | `notifications/` | Notifications, their centre, and quick settings: the calendar, sound, display, connections, Wi-Fi and Bluetooth, stage 5 | `docs/reviews/2026-12-02-notifications-and-quick-settings.md` |
 | `clipboard/` | The clipboard's history: what was copied, kept and secret, to copy again or forget | its review of 2 December 2026 on, to be written |
+| `schemes/` | Two more schemes beside dark and light: Slate, a neutral graphite, and Dusk, cream windows under navy bars, titlebars and notifications | `docs/reviews/2026-12-04-two-more-schemes.md` |
 
 The pictures in `notifications/` were made from its HTML by Firefox with no window, each
 panel opened by its own buttons and with nothing moving; the others are the maintainer's own.
