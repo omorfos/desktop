@@ -2,6 +2,10 @@
 
 - Status: accepted
 - Date: 2026-10-15
+- Amended by: [ADR 132](0132-the-clipboards-history.md), proposed, its six decisions made
+  by the maintainer on 4 December 2026, for the history the keeper
+  holds, a private window's copies kept out of it, and the clipboard
+  emptied by Forget all
 
 ## Context
 
@@ -82,4 +86,4 @@ and is offered to the X server once the program lets go.
   copied. The `clipboard` role is what reads it; it was always the
   manager's to have.
 - A history of what was copied, which ADR 34 draws, can grow from the
-  same program.
+  same program. (Amended by ADR 132, proposed: it is to, as the launcher's mode.)

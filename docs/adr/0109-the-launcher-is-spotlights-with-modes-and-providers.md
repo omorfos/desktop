@@ -2,6 +2,9 @@
 
 - Status: accepted
 - Date: 2026-11-25
+- Amended by: [ADR 132](0132-the-clipboards-history.md), proposed, its six decisions made
+  by the maintainer on 4 December 2026, for the clipboard's history: what
+  is kept and for how long, how it is shown, and who may ask for it
 
 ## Context
 
@@ -140,7 +143,10 @@ Built in, in the launcher, behind one interface each answers a query by:
    never what a password manager marks as secret (as now); and forgets as
    `clipboard.forget` says. Picked, the entry is put on the clipboard, and
    the user pastes it: the compositor types nothing into another program,
-   as the maintainer chose over pasting for them.
+   as the maintainer chose over pasting for them. (Amended by ADR 132, proposed, as the maintainer decided:
+   kept entries outlive the limit and `clipboard.forget` until the
+   session ends; a private window's copies are never in it; Forget all
+   asks first and empties the clipboard too.)
 5. **Sums**, as now (ADR 86), in the generic mode.
 
 From other programs, each a source of its own, by the interface it

@@ -30,7 +30,8 @@ Each finding is written so that it can be taken up on its own: where it
 is, how it was shown, what to change, and the test to write first where
 there is code to test. Nothing was built, run or heard through a screen
 reader, and nothing in the repository was changed by the review. The
-maintainer decided six questions it raised the same day, and the
+maintainer decided six questions it raised the same day;
+[ADR 132](../adr/0132-the-clipboards-history.md) records them, and the
 findings they settle say so.
 
 ## What was asked, and of whom
@@ -98,8 +99,8 @@ targets, the count and the light scheme (16 to 19).
 
 ### 1. The mock keeps secrets, and reveals them
 
-Rank: high. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 The mock lists "Bank password" with a "password" tag, a reveal button,
 "10 min left", and a search that finds "secrets by label only". The
@@ -125,8 +126,8 @@ secret.
 
 ### 2. A popover of the bar would be a second reader of the history
 
-Rank: high. Shown: by reading. Decided by the maintainer,
-the same day: a mode
+Rank: high. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day: a mode
 of the launcher, as ADR 109 has it.
 
 The mock draws the history as a popover, with a title and a × of its
@@ -142,8 +143,8 @@ holds no list of its own.
 
 ### 3. Who copied cannot be known without leaking what ran
 
-Rank: high. Shown: by reading. Decided by the maintainer,
-the same day: no
+Rank: high. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day: no
 source line.
 
 The mock writes "time · source" under each row, as "Password vault,
@@ -198,8 +199,8 @@ its bytes, in each of its forms.
 
 ### 5. The history would be read by everyone in a call
 
-Rank: high. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: high. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 The mock says nothing of a screen being shared. While it is, whatever
 the launcher shows of the history is in the picture: every line copied
@@ -214,8 +215,8 @@ the picture, and the screen has.
 
 ### 6. The rows hold buttons of their own, and the keyboard walks them badly
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 Each row in the mock holds buttons of its own, copy, keep and forget,
 and reveal as well on a secret's row, each a stop of Tab; the rows
@@ -235,8 +236,8 @@ list; Down twice and Del forget the second row and nothing else.
 
 ### 7. Forget all arms itself, and undo is in a toast
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 "Forget all" in the mock arms itself for 4 seconds, so that a second
 press clears everything, with nothing between the two presses to stop a
@@ -260,8 +261,8 @@ nothing to paste.
 
 ### 8. "10 min left" is a countdown, in colour alone
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 The mock shows "10 min left" in the warning colour, which does not tick
 and is not the keeper's model: the keeper does not count down to
@@ -276,8 +277,8 @@ To change: on the current entry, where `clipboard.forget` is set,
 
 ### 9. Thumbnails would decode untrusted pictures
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day: text
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day: text
 first, thumbnails later.
 
 The mock draws a small picture of what was copied. What is copied is any
@@ -293,8 +294,8 @@ of the history, blank in a shared picture.
 
 ### 10. The label is not what is pasted, and says not what it leaves out
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 The mock gives each entry a title, which nothing could have given it,
 and shows its content cut to a line. What is pasted is all of it: lines
@@ -312,16 +313,16 @@ it, with "2 lines" and "holds hidden characters".
 
 ### 11. Nothing says what the history does while the session is locked
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 To change: nothing of the history is listed while the session is locked,
 whoever asks. Test first: the list asked for while locked is refused.
 
 ### 12. A screen reader is told of the whole list
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 What is told to assistive technology can be read by any program on the
 session's bus
@@ -334,8 +335,8 @@ comes to it, and the count; never the whole list at once.
 
 ### 13. Kept is a cyan bar, and what it keeps for is not said
 
-Rank: medium. Shown: by reading. Decided by the maintainer,
-the same day.
+Rank: medium. Shown: by reading. Decided by
+[ADR 132](../adr/0132-the-clipboards-history.md), the same day.
 
 The mock marks what is kept by a bar of the accent at the row's left.
 ADR 123 turned from that bar for the lit row
