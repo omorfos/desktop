@@ -1354,8 +1354,10 @@ mod tests {
         now: Duration,
         pressed: [bool; 2],
         held_since: [bool; 2],
-        /// What led here, to say if something does not hold.
-        trail: String,
+        /// Whether this walk began from a session taken over.
+        taken_over: bool,
+        /// What led here, formatted only when needed for a new pair or failure.
+        trail: Vec<Next>,
     }
 
     impl Walk {
@@ -1364,6 +1366,95 @@ mod tests {
                 up_now: self.up_now.clone(),
                 others: if self.others { &BESIDE } else { &[] },
                 unshown: self.unshown,
+            }
+        }
+
+        fn trail_text(&self) -> String {
+            let mut text = if self.taken_over {
+                "~".to_owned()
+            } else {
+                String::new()
+            };
+            for next in &self.trail {
+                let _ = write!(text, " {}", token(*next));
+            }
+            text
+        }
+    }
+
+    /// Translation-invariant canonical state of a [`Walk`]: every timing
+    /// decision in [`Withholding`] depends only on elapsed durations from
+    /// `now`, so two walks with the same key produce identical continuations.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    struct MemoKey {
+        up: Option<MemoUp>,
+        phase: MemoPhase,
+        down: Vec<u32>,
+        forgotten: Vec<u32>,
+        beside: Vec<u8>,
+        up_now: Option<u8>,
+        flags: [bool; 3],
+        pressed: [bool; 2],
+        held_since: [bool; 2],
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    enum MemoUp {
+        Lock,
+        Prompt {
+            id: u8,
+            has: bool,
+            answered_age: Option<Duration>,
+        },
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    enum MemoPhase {
+        Free,
+        Half { all: bool, age: Duration },
+        KeysUp { age: Duration },
+    }
+
+    impl MemoKey {
+        fn of(walk: &Walk) -> Self {
+            let now = walk.now;
+            let up = walk.machine.up.as_ref().map(|up| match up {
+                Up::Lock => MemoUp::Lock,
+                Up::Prompt { id, has, answered } => MemoUp::Prompt {
+                    id: *id,
+                    has: *has,
+                    answered_age: answered.map(|at| now.saturating_sub(at)),
+                },
+            });
+            let phase = match walk.machine.phase {
+                Phase::Free => MemoPhase::Free,
+                Phase::Half { all, since } => MemoPhase::Half {
+                    all,
+                    age: now.saturating_sub(since),
+                },
+                Phase::KeysUp { since } => MemoPhase::KeysUp {
+                    age: now.saturating_sub(since),
+                },
+            };
+            let up_now = walk.up_now.as_ref().map(|guard| match guard {
+                Guard::Lock => 0,
+                Guard::Prompt(id) => *id,
+            });
+            Self {
+                up,
+                phase,
+                down: walk.machine.down.iter().map(|code| code.raw()).collect(),
+                forgotten: walk
+                    .machine
+                    .forgotten
+                    .iter()
+                    .map(|code| code.raw())
+                    .collect(),
+                beside: walk.machine.beside.clone(),
+                up_now,
+                flags: [walk.machine.coming_up, walk.unshown, walk.others],
+                pressed: walk.pressed,
+                held_since: walk.held_since,
             }
         }
     }
@@ -1518,14 +1609,14 @@ mod tests {
     /// Takes `next` in, and checks what holds after every step: what the
     /// step did, if it was one.
     fn walk(walk: &mut Walk, next: Next, seen: &mut Seen) -> Option<Done> {
-        let _ = write!(walk.trail, " {}", token(next));
+        walk.trail.push(next);
         let (event, turn) = prepare(walk, next)?;
         let facts = walk.facts();
         let pair = (
             class(&walk.machine),
             event_class(&walk.machine, event, &facts, walk.now),
         );
-        seen.entry(pair).or_insert_with(|| walk.trail.clone());
+        seen.entry(pair).or_insert_with(|| walk.trail_text());
         let was = walk.machine.phase;
         // Whether the key going up went down: a release of one that did
         // not is nobody's concern here.
@@ -1562,7 +1653,7 @@ mod tests {
     /// `release`d that had gone down.
     fn holds(walk: &Walk, (was, done): (Phase, Done), turn: bool, release: Option<Keycode>) {
         let machine = &walk.machine;
-        let said = format!("{} after{}", written(machine), walk.trail);
+        let said = format!("{} after{}", written(machine), walk.trail_text());
         if machine.up == Some(Up::Lock) {
             assert_eq!(
                 (machine.phase, machine.ends()),
@@ -1629,15 +1720,26 @@ mod tests {
         }
     }
 
-    /// Every sequence of `depth` of `nexts` from `from`.
-    fn every_sequence(from: &Walk, (nexts, depth): (&[Next], usize), seen: &mut Seen) {
+    /// Every sequence of `depth` of `nexts` from `from`, skipping states
+    /// already explored to at least `depth` with the same `nexts` set.
+    fn every_sequence(
+        from: &Walk,
+        (nexts, depth): (&[Next], usize),
+        seen: &mut Seen,
+        visited: &mut std::collections::HashMap<MemoKey, usize>,
+    ) {
         if depth == 0 {
             return;
         }
+        let key = MemoKey::of(from);
+        if visited.get(&key).is_some_and(|&done| done >= depth) {
+            return;
+        }
+        visited.insert(key, depth);
         for next in nexts {
             let mut on = from.clone();
             let _ = walk(&mut on, *next, seen);
-            every_sequence(&on, (nexts, depth - 1), seen);
+            every_sequence(&on, (nexts, depth - 1), seen, visited);
         }
     }
 
@@ -1647,14 +1749,16 @@ mod tests {
     /// event's that came.
     fn reached() -> Seen {
         let mut seen = Seen::new();
-        every_sequence(&start(false), (&NEXT, 6), &mut seen);
-        every_sequence(&start(true), (&NEXT, 5), &mut seen);
+        let mut visited = std::collections::HashMap::new();
+        every_sequence(&start(false), (&NEXT, 6), &mut seen, &mut visited);
+        every_sequence(&start(true), (&NEXT, 5), &mut seen, &mut visited);
         // A prompt up, another put up besides it before or after a key is
         // typed into the first, and the first's screen unplugged, among
         // every other step.
         let mut prompt = start(false);
         let _ = walk(&mut prompt, Next::To(Some(1)), &mut seen);
-        every_sequence(&prompt, (&NEXT_OF_TWO, 5), &mut seen);
+        let mut visited_two = std::collections::HashMap::new();
+        every_sequence(&prompt, (&NEXT_OF_TWO, 5), &mut seen, &mut visited_two);
         seen
     }
 
@@ -1674,7 +1778,8 @@ mod tests {
             now: SINCE,
             pressed: [false, false],
             held_since: [false, false],
-            trail: if taken_over { "~" } else { "" }.to_owned(),
+            taken_over,
+            trail: Vec::with_capacity(8),
         }
     }
 
