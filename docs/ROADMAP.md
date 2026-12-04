@@ -4441,6 +4441,26 @@ usage; there are no manual pages; the guide is `CONFIGURATION.md` alone):
       tiles, which it told of at length; the theme's page has the
       built-in theme folded away, so that it begins with what to change.
       The prose of each page is still as it was written.
+- [ ] A change to a dependency read by a reviewer of security: one made
+      by hand, at handover, and Dependabot's updates, which go by the
+      `dependencies` skill, before they are merged. No reviewer reads
+      either today, and no reviewer's file says what to look for in one:
+      `review-security` is told of what a program, a peer or a file can
+      make omorfos do, not of what a crate's build script can do on the
+      machine that builds, or an action with the workflow's permissions.
+      What holds a dependency meanwhile is the gates, `cargo deny` and
+      `zizmor` among them, the actions' lockfile, and the seven days
+      Dependabot waits before it offers a new version, which it does not
+      wait when the update mends a vulnerability. A step for Dependabot's
+      updates was drafted on 4 December 2026 and found wanting before it
+      had been tried: the head that was read has to be the head that is
+      merged; both versions of a crate have to be on the machine for a
+      reviewer to say what changed between them; an action that is new
+      has no commit before it to compare; a merge moves `main` under the
+      pull requests still open; and a major version is built here before
+      its build script is read. To be designed as one thing, tried on a
+      real pull request, and only then written into the reviewer's file,
+      the table of `handover` and the skill.
 
 Reviews, and what is still to decide (asked for on 14 November 2026):
 

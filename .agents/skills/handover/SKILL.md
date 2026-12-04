@@ -100,6 +100,35 @@ git diff --stat <base> -- $paths
 git status --porcelain -uall -- $paths
 ```
 
+With `verify`, and at once with it, start the reviewers the change calls
+for, over the same range, each as the `review` skill says under "Start
+the reviewers":
+
+| What the change touches | Reviewer |
+|---|---|
+| Anything that comes to omorfos from outside it: what a Wayland or X11 program, a relayed program, an IPC peer or a D-Bus caller sends; a file it reads, as the configuration, a theme, a cursor, an icon, a picture or a desktop entry; the environment; what a program it starts gives back; what comes over the air | `review-security` |
+| The lock screen, and what unlocks it | `review-security` |
+| A secret, as a password, a key or a token, and the boxes that ask for one; anything else private, as what is on the screen, what is typed, the clipboard or a private window (ADR 84) | `review-security` |
+| What a program is let do: its role (ADR 37), its sandbox, a protocol or a portal that is not for every program | `review-security` |
+| A thread of its own, a process it starts, a socket, a file it watches, a lock between threads or on a file, a restart, or how an error is recovered from | `review-reliability` |
+
+A row names a kind of change and gives cases of it, not the whole of it:
+a change of that kind calls for the reviewer though its case is not
+listed, and where it is not plain whether a row applies, it does. A
+reviewer more than one row calls for is started once. The other
+reviewers are run when a review is asked for. A change to a dependency
+calls for no reviewer yet, whether it is made by hand or is one of
+Dependabot's updates, which go by the `dependencies` skill and do not
+pass through here: no reviewer's file says what to look for in a
+dependency. The gates hold it meanwhile, `cargo deny` among them, and
+having a reviewer read one is an item of the roadmap. What comes back is
+checked as `review` says under "Check what comes back". A finding ranked
+high or medium is put right before the change is handed over, by a test
+written first; a low one goes on the roadmap. These make no write-up in
+`docs/reviews/`, which is for a review that was asked for: the handover
+report says which reviewers ran, what each found and what was done about
+it, and, where a row applied and its reviewer was not run, why.
+
 In tiers, each of which `docs/TESTING.md` says the steps of under
 "Tiers", the one place they are said. Before handing over, the
 `handover` tier, on the tree as it will be committed.
