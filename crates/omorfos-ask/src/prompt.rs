@@ -38,31 +38,76 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 use crate::Failure;
 
 /// How large the box is, in units of layout.
-pub const SIZE: (u32, u32) = (440, 256);
+pub const SIZE: (u32, u32) = (440, 260);
 
 /// The room between the edge of the box and what is in it.
 const MARGIN: i32 = 20;
 
+/// Where the button is that switches to the next administrator polkit lists,
+/// when there is more than one (ADR 119).
+pub const SWITCH: Area = (MARGIN + 400 - 116, 94, 116, 24);
+
 /// Where the field is that the secret is typed into.
-pub const FIELD: Area = (MARGIN, 120, 400, 32);
+pub const FIELD: Area = (MARGIN, 124, 400, 32);
 
 /// Where the eye is, at the end of the field, that shows what is typed or
 /// hides it again.
-pub const EYE: Area = (MARGIN + 400 - 30, 124, 24, 24);
+pub const EYE: Area = (MARGIN + 400 - 30, 128, 24, 24);
 
 /// How large the surface is, in units of layout: the box, and the room it
 /// shakes in.
 pub const SURFACE: (u32, u32) = (SIZE.0 + 2 * SHAKE.unsigned_abs(), SIZE.1);
 /// Where the button is that gives up.
-pub const CANCEL: Area = (168, 204, 120, 32);
+pub const CANCEL: Area = (168, 208, 120, 32);
 /// Where the button is that goes on.
-pub const GO: Area = (300, 204, 120, 32);
+pub const GO: Area = (300, 208, 120, 32);
 
 /// The left button of a mouse, as Linux numbers it.
 const LEFT_BUTTON: u32 = 0x110;
 
 /// The longest secret taken in, in characters.
 const LONGEST: usize = 1024;
+
+/// Whose account is being asked for, and whether polkit offered other
+/// administrators to switch to (ADR 119).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Account {
+    /// The user at the keyboard (or no account, as for GnuPG), alone.
+    #[default]
+    Own,
+    /// Someone other than the user at the keyboard, alone.
+    Other,
+    /// The user at the keyboard, with other administrators available.
+    OwnAmongOthers,
+    /// Someone other than the user at the keyboard, with others available.
+    OtherAmongOthers,
+}
+
+impl Account {
+    /// Builds an [`Account`] from whether the user is someone else (`other`)
+    /// and whether polkit offered more than one administrator (`others`).
+    #[must_use]
+    pub const fn of(other: bool, others: bool) -> Self {
+        match (other, others) {
+            (false, false) => Self::Own,
+            (true, false) => Self::Other,
+            (false, true) => Self::OwnAmongOthers,
+            (true, true) => Self::OtherAmongOthers,
+        }
+    }
+
+    /// Whether the password asked for belongs to another account.
+    #[must_use]
+    pub const fn is_other(self) -> bool {
+        matches!(self, Self::Other | Self::OtherAmongOthers)
+    }
+
+    /// Whether another administrator can be switched to.
+    #[must_use]
+    pub const fn has_others(self) -> bool {
+        matches!(self, Self::OwnAmongOthers | Self::OtherAmongOthers)
+    }
+}
 
 /// What the prompt asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +123,8 @@ pub struct Asking {
     pub command: Option<String>,
     /// Whose secret it is.
     pub user: String,
+    /// Whether `user` is someone else and whether others may be chosen.
+    pub account: Account,
     /// What is asked, as PAM says it: `Password: ` most often.
     pub question: String,
     /// Whether the answer may be shown as it is typed.
@@ -116,15 +163,23 @@ pub struct Labels {
     pub esc_hint: (String, String),
     /// What the foot's hint says when keys are named in words.
     pub esc_hint_words: String,
+    /// What the button that switches administrator says (ADR 119).
+    pub switch_user: String,
 }
 
 impl Labels {
-    /// The words `words` has for them, for `user`'s password.
+    /// The words `words` has for them, for `user`'s password (`other` when
+    /// `user` is not the person at the keyboard).
     #[must_use]
-    pub fn of(words: &Words, user: &str) -> Self {
+    pub fn of(words: &Words, user: &str, other: bool) -> Self {
         let escape = omorfos_ui::legend::ESCAPE;
+        let password_key = if other {
+            "password-for-other"
+        } else {
+            "password-for"
+        };
         Self {
-            password: words.say("password-for", &[("user", Value::Words(user))]),
+            password: words.say(password_key, &[("user", Value::Words(user))]),
             show: words.say("show-password", &[]),
             hide: words.say("hide-password", &[]),
             cancel: words.say("cancel", &[]),
@@ -132,6 +187,7 @@ impl Labels {
             note: words.say("real-note", &[]),
             esc_hint: words.say_around_key("esc-cancels"),
             esc_hint_words: words.say("esc-cancels", &[("key", Value::Words(escape.1))]),
+            switch_user: words.say("switch-user", &[]),
         }
     }
 }
@@ -141,6 +197,8 @@ impl Labels {
 pub enum Answer {
     /// Went on, with what they typed.
     Typed(String),
+    /// Switched to the next administrator polkit listed.
+    Switch,
     /// Gave up.
     Cancel,
 }
@@ -148,6 +206,8 @@ pub enum Answer {
 /// A button, by what it does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
+    /// Switches to the next administrator polkit listed.
+    Switch,
     /// Shows what is typed, or hides it again.
     Show,
     /// Gives up.
@@ -166,24 +226,31 @@ const GO_AT: usize = 1;
 const fn answered_by(button: Button) -> usize {
     match button {
         Button::Go => GO_AT,
-        Button::Cancel | Button::Show => CANCEL_AT,
+        Button::Cancel | Button::Show | Button::Switch => CANCEL_AT,
     }
 }
 
 /// The button at a place on the box, if there is one.
 #[must_use]
 pub fn button_at((x, y): (i32, i32), lower: i32) -> Option<Button> {
+    button_at_rows((x, y), (lower, lower))
+}
+
+/// The button at a place on the box when the body above the label grew by
+/// `body` units and the whole section above the field grew by `total` units.
+fn button_at_rows((x, y): (i32, i32), (body, total): (i32, i32)) -> Option<Button> {
     let inside = |(left, top, width, height): Area| {
         let (right, bottom) = (left + width.cast_signed(), top + height.cast_signed());
         (left..right).contains(&x) && (top..bottom).contains(&y)
     };
     [
-        (EYE, Button::Show),
-        (CANCEL, Button::Cancel),
-        (GO, Button::Go),
+        (below(SWITCH, body), Button::Switch),
+        (below(EYE, total), Button::Show),
+        (below(CANCEL, total), Button::Cancel),
+        (below(GO, total), Button::Go),
     ]
     .into_iter()
-    .find_map(|(area, button)| inside(below(area, lower)).then_some(button))
+    .find_map(|(area, button)| inside(area).then_some(button))
 }
 
 /// What the field is called: whose password it is, as `labels` says,
@@ -420,17 +487,19 @@ fn wrap_full(text: &mut Text, said: &str, room: u32, font: &Font) -> Vec<String>
 }
 
 /// Wrapped lines of the box's body: what is asked for, any `program`
-/// command polkit gave, and the note naming what the user can check (ADR 119).
+/// command polkit gave, the note naming what the user can check, and the
+/// field's label so `(another account)` is never truncated (ADR 119).
 #[derive(Default)]
 struct Body {
     message: Vec<String>,
     command: Vec<String>,
     note: Vec<String>,
+    label: Vec<String>,
 }
 
 /// What is asked for, the `program` command under it if polkit gave one,
-/// and the note naming what the user can check, wrapped to fit the box in
-/// their fonts, never cut (ADR 119).
+/// the note naming what the user can check, and the field label, wrapped to
+/// fit the box in their fonts, never cut (ADR 119).
 fn wrapped(text: &mut Text, theme: &Theme, asking: &Asking) -> Body {
     let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
     let font = theme.font(Part::PasswordDetail, States::NONE);
@@ -442,20 +511,33 @@ fn wrapped(text: &mut Text, theme: &Theme, asking: &Asking) -> Body {
         .map(|command| break_word(text, command, room, &mono))
         .unwrap_or_default();
     let note = wrap_full(text, &asking.labels.note, room, font);
+    let label_room = if asking.account.has_others() {
+        room.saturating_sub(SWITCH.2 + 8)
+    } else {
+        room
+    };
+    let called = label(&asking.question, &asking.labels);
+    let label = wrap_full(text, &called, label_room, font);
     Body {
         message,
         command,
         note,
+        label,
     }
 }
 
-/// How far down what is under the body goes, by the lines of `message` and
-/// `note` beyond their first and every line of `command`: the box is that
-/// much taller.
-fn lower(body: &Body) -> i32 {
+/// How far down the label row and Switch button move, by the lines of
+/// `message` and `note` beyond their first and every line of `command`.
+fn body_lower(body: &Body) -> i32 {
     let extra = body.message.len().max(1) - 1 + body.command.len() + body.note.len().max(1) - 1;
-    let beyond = i32::try_from(extra).unwrap_or_default();
-    beyond * MESSAGE_LINE
+    i32::try_from(extra).unwrap_or_default() * MESSAGE_LINE
+}
+
+/// How far down everything below the label row goes, including any wrapped
+/// lines of `label` beyond its first: the box is that much taller.
+fn lower(body: &Body) -> i32 {
+    let label_extra = i32::try_from(body.label.len().max(1) - 1).unwrap_or_default() * MESSAGE_LINE;
+    body_lower(body) + label_extra
 }
 
 /// Paints the wrapped message, any monospace `program` command, and the
@@ -481,6 +563,53 @@ fn paint_detail(canvas: &mut Canvas, text: &mut Text, theme: &Theme, body: &Body
     for said in &body.note {
         let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
         text.draw(canvas, said, line, detail.color, font);
+        top += MESSAGE_LINE;
+    }
+}
+
+/// Paints the field's wrapped label row(s) and, when polkit offered several
+/// administrators, the Switch user button beside it (ADR 119, finding 14).
+fn paint_label(
+    canvas: &mut Canvas,
+    (text, theme): (&mut Text, &Theme),
+    (asking, lines, focused): (&Asking, &Body, Option<Button>),
+    (by, row_lower): (i32, i32),
+) {
+    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
+    let detail = theme.style(Part::PasswordDetail, States::NONE);
+    let font = theme.font(Part::PasswordDetail, States::NONE);
+    let label_room = if asking.account.has_others() {
+        let states = States::NONE
+            .when(State::Focused, focused == Some(Button::Switch))
+            .when(State::Disabled, asking.checking);
+        let (style, bfont) = omorfos_ui::button_look(theme, Part::PasswordButton, states);
+        omorfos_ui::button(
+            canvas,
+            text,
+            (&style, bfont),
+            (
+                &asking.labels.switch_user,
+                along(below(SWITCH, row_lower), by),
+            ),
+        );
+        room.saturating_sub(SWITCH.2 + 8)
+    } else {
+        room
+    };
+    let label_ink = if asking.account.is_other() {
+        theme.warning()
+    } else {
+        detail.color
+    };
+    let mut top = SWITCH.1 + 2 + row_lower;
+    for said in &lines.label {
+        text.draw(
+            canvas,
+            said,
+            along((MARGIN, top, label_room, MESSAGE_LINE.unsigned_abs()), by),
+            label_ink,
+            font,
+        );
         top += MESSAGE_LINE;
     }
 }
@@ -537,15 +666,11 @@ fn paint_lines(
     let line = along((MARGIN, MARGIN, room, 24), by);
     text.draw(&mut canvas, &asking.heading, line, whole_box.color, font);
     paint_detail(&mut canvas, text, theme, lines, by);
-    let detail = theme.style(Part::PasswordDetail, States::NONE);
-    let font = theme.font(Part::PasswordDetail, States::NONE);
-    let called = label(&asking.question, &asking.labels);
-    text.draw(
+    paint_label(
         &mut canvas,
-        &called,
-        along((MARGIN, FIELD.1 - 24 + lower, room, 20), by),
-        detail.color,
-        font,
+        (text, theme),
+        (asking, lines, focused),
+        (by, body_lower(lines)),
     );
     let (field_area, eye) = (below(FIELD, lower), below(EYE, lower));
     // Typed into while the keyboard is on the field, and not on a button.
@@ -590,18 +715,12 @@ fn paint_lines(
         canvas.fill(caret, field.color);
     }
     // A question whose answer may be seen has nothing to hide.
-    let on_it = |button: Button, states: States| {
-        if focused == Some(button) {
-            states.with(State::Focused)
-        } else {
-            states
-        }
-    };
     if !asking.open {
         paint_eye(&mut canvas, (along(eye, by), scale), field.color, open);
         // The keyboard on the eye rings it as it would a button, but close
         // round it: it is in the field, with no room to stand off from it.
-        let ringed = theme.style(Part::PasswordButton, on_it(Button::Show, States::NONE));
+        let eye_states = States::NONE.when(State::Focused, focused == Some(Button::Show));
+        let ringed = theme.style(Part::PasswordButton, eye_states);
         let ring = Style {
             border: ringed.border,
             outline: ringed.outline,
@@ -986,13 +1105,20 @@ impl Shell {
         }
     }
 
-    /// The buttons the keyboard may be on, in order: the eye, unless there
-    /// is nothing hidden, then Cancel and Authenticate.
+    /// The buttons the keyboard may be on, in visual Tab order from the field:
+    /// the eye unless nothing is hidden, Cancel, Authenticate, and Switch user
+    /// (above the field, reached directly by Shift+Tab from the field).
     fn buttons(&self) -> Vec<Button> {
+        let switch = self
+            .asked
+            .as_ref()
+            .is_some_and(|(asking, _)| asking.account.has_others())
+            .then_some(Button::Switch);
         let hidden = self.asked.as_ref().is_some_and(|(asking, _)| !asking.open);
         let eye = hidden.then_some(Button::Show);
         eye.into_iter()
             .chain([Button::Cancel, Button::Go])
+            .chain(switch)
             .collect()
     }
 
@@ -1020,6 +1146,7 @@ impl Shell {
     /// Does what `button` does.
     fn press(&mut self, button: Button) {
         match button {
+            Button::Switch => self.answered(Answer::Switch),
             Button::Show => {
                 self.open = !self.open;
                 self.stale = true;
@@ -1030,10 +1157,16 @@ impl Shell {
     }
 
     /// The button the pointer is on, if any: where it is on the surface,
-    /// less the room the box shakes in.
+    /// less the room the box shakes in, among those currently shown.
     fn pointed(&self) -> Option<Button> {
         self.over
-            .and_then(|(x, y)| button_at((x - SHAKE, y), lower(&self.lines)))
+            .and_then(|(x, y)| {
+                button_at_rows(
+                    (x - SHAKE, y),
+                    (body_lower(&self.lines), lower(&self.lines)),
+                )
+            })
+            .filter(|button| self.buttons().contains(button))
     }
 
     /// Takes the pointer in at `at` on the surface, or gone from it, and
@@ -1049,7 +1182,9 @@ impl Shell {
     /// Authenticate not until the box has been up a moment (ADR 111).
     fn clicked(&mut self, button: u32, pressed: bool) {
         let on = self.pointed().filter(|_| button == LEFT_BUTTON);
-        let answers = on.filter(|on| *on != Button::Show).map(answered_by);
+        let answers = on
+            .filter(|on| !matches!(on, Button::Show | Button::Switch))
+            .map(answered_by);
         let chosen = self.answering.press(answers, pressed, self.now);
         if pressed {
             self.down = on;
@@ -1057,7 +1192,7 @@ impl Shell {
         }
         let went = self.down.take();
         match on.filter(|on| went == Some(*on)) {
-            Some(Button::Show) => self.press(Button::Show),
+            Some(button @ (Button::Show | Button::Switch)) => self.press(button),
             Some(button) if chosen.is_some() => self.press(button),
             _ => {}
         }
@@ -1117,6 +1252,7 @@ impl Shell {
         surface.set_input_region(Some(&region));
         region.destroy();
         let size = (SURFACE.0, SURFACE.1 + lower.unsigned_abs());
+        face.layer.set_size(size.0, size.1);
         let put = face.sheet.put(&globals.shm, &canvas, size, handle);
         // Up from when it is first drawn, and answering nothing that goes
         // on until a moment after.
@@ -1625,12 +1761,13 @@ mod tests {
             message: "Authentication is needed to install software".to_owned(),
             command: None,
             user: "rafal".to_owned(),
+            account: Account::Own,
             question: "Password: ".to_owned(),
             open: false,
             said: String::new(),
             error: false,
             checking: false,
-            labels: Box::new(Labels::of(&Words::in_languages(&ASK, &[]), "rafal")),
+            labels: Box::new(Labels::of(&Words::in_languages(&ASK, &[]), "rafal", false)),
         }
     }
 
@@ -1653,6 +1790,10 @@ mod tests {
 
     #[test]
     fn each_button_is_where_it_is_drawn_and_nowhere_else() {
+        assert_eq!(
+            button_at((SWITCH.0 + 2, SWITCH.1 + 2), 0),
+            Some(Button::Switch)
+        );
         assert_eq!(button_at((EYE.0 + 2, EYE.1 + 2), 0), Some(Button::Show));
         assert_eq!(button_at((CANCEL.0, CANCEL.1 + 6), 0), Some(Button::Cancel));
         assert_eq!(
@@ -1789,9 +1930,18 @@ mod tests {
         assert_eq!(label("password:", &labels), "Password for rafal");
         assert_eq!(label("Verification code: ", &labels), "Verification code");
         // In the user's language, where it has the words.
-        let polish = Labels::of(&Words::in_languages(&ASK, &["pl".to_owned()]), "rafal");
+        let polish = Labels::of(
+            &Words::in_languages(&ASK, &["pl".to_owned()]),
+            "rafal",
+            false,
+        );
         assert_eq!(label("Password: ", &polish), "Hasło użytkownika rafal");
         assert_eq!(polish.cancel, "Anuluj");
+        let other = Labels::of(&Words::in_languages(&ASK, &[]), "root", true);
+        assert_eq!(
+            label("Password: ", &other),
+            "Password for root (another account)"
+        );
     }
 
     #[test]
@@ -2132,6 +2282,84 @@ mod tests {
                 ),
                 row
             )
+        );
+    }
+
+    #[test]
+    fn another_account_is_marked_and_switch_user_is_drawn_when_several_may_answer() {
+        let theme = Theme::default();
+        let mut text = Text::new();
+        let warning = argb(theme.warning());
+        assert_eq!(Account::of(false, false), Account::Own);
+        assert_eq!(Account::of(true, false), Account::Other);
+        assert_eq!(Account::of(false, true), Account::OwnAmongOthers);
+        assert_eq!(Account::of(true, true), Account::OtherAmongOthers);
+
+        let plain = asking();
+        let single = paint(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            (&plain, ("", false), false),
+            (0, false, None),
+        );
+        let another = Asking {
+            user: "root".to_owned(),
+            account: Account::OtherAmongOthers,
+            labels: Box::new(Labels::of(&Words::in_languages(&ASK, &[]), "root", true)),
+            ..asking()
+        };
+        let multi = paint(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            (&another, ("", false), false),
+            (0, false, Some(Button::Switch)),
+        );
+        let label_row = (MARGIN, SWITCH.1, SIZE.0 - MARGIN.unsigned_abs() * 2, 24);
+        assert!(
+            pixels(&multi, label_row).contains(&warning),
+            "other-account label highlighted in --warning"
+        );
+        assert_ne!(
+            pixels(&multi, SWITCH),
+            pixels(&single, SWITCH),
+            "Switch user button drawn when multiple admins exist"
+        );
+        // A longer username wraps its `(another account)` label rather than
+        // truncating it, and Polish `Zmień konto` fits inside SWITCH.
+        let long_admin = Asking {
+            user: "administrator".to_owned(),
+            account: Account::OtherAmongOthers,
+            labels: Box::new(Labels::of(
+                &Words::in_languages(&ASK, &[]),
+                "administrator",
+                true,
+            )),
+            ..asking()
+        };
+        let long_body = wrapped(&mut text, &theme, &long_admin);
+        assert!(
+            long_body.label.len() > 1,
+            "long other-account label wraps instead of cutting: {:?}",
+            long_body.label
+        );
+        assert!(
+            long_body.label.join(" ").contains("(another account)"),
+            "warning suffix preserved in full"
+        );
+        assert_eq!(
+            lower(&long_body),
+            body_lower(&long_body)
+                + MESSAGE_LINE * i32::try_from(long_body.label.len() - 1).unwrap()
+        );
+        let polish = Labels::of(&Words::in_languages(&ASK, &["pl".to_owned()]), "root", true);
+        let bfont = theme.font(Part::PasswordButton, States::NONE);
+        assert!(
+            text.measure(&polish.switch_user, bfont) + 16 <= SWITCH.2,
+            "Polish switch-user label '{}' fits inside {} px",
+            polish.switch_user,
+            SWITCH.2
         );
     }
 }

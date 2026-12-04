@@ -39,11 +39,11 @@ use omorfos_config::Store;
 use omorfos_ipc::help::About;
 pub use omorfos_shell::said::{Said, heard};
 pub use omorfos_shell::shake::{SHAKE, SHAKING, shaken};
-pub use people::{Identity, Person, chosen, named, users};
+pub use people::{Identity, Person, chosen, named, ordered, users};
 use pinentry::{Again, Step, Wanted};
 pub use prompt::{
-    Answer, Asking, Button, CANCEL, Desk, EYE, FIELD, GO, Labels, SIZE, SURFACE, button_at,
-    eye_says, label, paint, shown,
+    Account, Answer, Asking, Button, CANCEL, Desk, EYE, FIELD, GO, Labels, SIZE, SURFACE, SWITCH,
+    button_at, eye_says, label, paint, shown,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::pipe::{PipeFlags, pipe_with};
@@ -249,6 +249,10 @@ type Wake = std::sync::Arc<OwnedFd>;
 struct Request {
     call: Message,
     cookie: String,
+    /// Everyone polkit allows to answer, in offered order (the user at the
+    /// keyboard first if among them), and which one is being asked now.
+    people: Vec<Person>,
+    picked: usize,
     /// Whose secret is asked for, by name.
     user: String,
     asking: Asking,
@@ -333,12 +337,14 @@ fn serve(
         };
         if let Some(answer) = answer {
             asked = asked.and_then(|current| match current {
-                Current::Polkit(request) => answered(&mut desk, agent, *request, answer)
-                    .map(|request| Current::Polkit(Box::new(request))),
+                Current::Polkit(request) => {
+                    answered((places, &words), &mut desk, agent, *request, answer, &wake)
+                        .map(|request| Current::Polkit(Box::new(request)))
+                }
                 Current::Key(passing) => {
                     let typed = match answer {
                         Answer::Typed(typed) => Some(typed),
-                        Answer::Cancel => None,
+                        Answer::Cancel | Answer::Switch => None,
                     };
                     passing.give(typed);
                     desk.dismiss();
@@ -436,12 +442,13 @@ fn of_key(words: &Words, wanted: &Wanted) -> Asking {
         message: named,
         command: None,
         user: String::new(),
+        account: Account::Own,
         question: fingerprint,
         open: false,
         said,
         error,
         checking: false,
-        labels: Box::new(Labels::of(words, "")),
+        labels: Box::new(Labels::of(words, "", false)),
     }
 }
 
@@ -477,6 +484,24 @@ fn check(places: &Places, request: &mut Request, wake: &Wake) -> bool {
     started
 }
 
+/// Starts a helper for `request`, cancelling and dismissing if it cannot be
+/// started.
+fn start_helper(
+    places: &Places,
+    desk: &mut Desk,
+    agent: &Agent,
+    mut request: Request,
+    wake: &Wake,
+) -> Option<Request> {
+    if check(places, &mut request, wake) {
+        Some(request)
+    } else {
+        agent.cancelled(&request.call);
+        desk.dismiss();
+        None
+    }
+}
+
 /// Takes up a request polkit asks: whose secret to ask for, and the first
 /// try of it. One that cannot be asked is said to have been given up.
 fn begun(
@@ -495,39 +520,42 @@ fn begun(
     } = begin;
     let users = fs::read_to_string(&places.users).unwrap_or_default();
     let groups = fs::read_to_string(&places.groups).unwrap_or_default();
-    let people = named(&identities, &people::users(&users), &groups);
-    let Some(person) = chosen(&people, places.me) else {
+    let people = ordered(
+        named(&identities, &people::users(&users), &groups),
+        places.me,
+    );
+    let Some(person) = people.first() else {
         agent.cancelled(&call);
         return None;
     };
+    let other = person.uid != places.me;
+    let others = people.len() > 1;
+    let user = person.name.clone();
     let asking = Asking {
         heading: words.say("polkit-heading", &[]),
         go: words.say("polkit-go", &[]),
         message,
         command,
-        user: person.name.clone(),
+        user: user.clone(),
+        account: Account::of(other, others),
         question: String::new(),
         open: false,
         said: String::new(),
         error: false,
         checking: true,
-        labels: Box::new(Labels::of(words, &person.name)),
+        labels: Box::new(Labels::of(words, &user, other)),
     };
-    let mut request = Request {
+    let request = Request {
         call,
         cookie,
-        user: person.name.clone(),
+        people,
+        picked: 0,
+        user,
         asking,
         helper: None,
         said: mpsc::channel().1,
     };
-    if check(places, &mut request, wake) {
-        Some(request)
-    } else {
-        agent.cancelled(&request.call);
-        desk.dismiss();
-        None
-    }
+    start_helper(places, desk, agent, request, wake)
 }
 
 /// Takes in what the helper said of the try being checked.
@@ -575,13 +603,9 @@ fn told(
             }
             request.asking.error = true;
             request.asking.checking = true;
-            if !check(places, &mut request, wake) {
-                agent.cancelled(&request.call);
-                desk.dismiss();
-                return None;
-            }
-            desk.ask(request.asking.clone(), true);
-            return Some(request);
+            return start_helper(places, desk, agent, request, wake).inspect(|request| {
+                desk.ask(request.asking.clone(), true);
+            });
         }
     }
     desk.ask(request.asking.clone(), false);
@@ -590,10 +614,12 @@ fn told(
 
 /// Takes in what the user did.
 fn answered(
+    (places, words): (&Places, &Words),
     desk: &mut Desk,
     agent: &Agent,
     mut request: Request,
     answer: Answer,
+    wake: &Wake,
 ) -> Option<Request> {
     match answer {
         Answer::Typed(typed) => {
@@ -608,6 +634,22 @@ fn answered(
             request.asking.checking = true;
             desk.ask(request.asking.clone(), false);
             Some(request)
+        }
+        Answer::Switch => {
+            request.helper.take().into_iter().for_each(Helper::stop);
+            request.picked = (request.picked + 1) % request.people.len();
+            let person = &request.people[request.picked];
+            let other = person.uid != places.me;
+            request.user.clone_from(&person.name);
+            request.asking.user.clone_from(&person.name);
+            request.asking.account = Account::of(other, true);
+            request.asking.labels = Box::new(Labels::of(words, &person.name, other));
+            request.asking.error = false;
+            request.asking.said.clear();
+            request.asking.checking = true;
+            start_helper(places, desk, agent, request, wake).inspect(|request| {
+                desk.ask(request.asking.clone(), true);
+            })
         }
         Answer::Cancel => {
             request.helper.take().into_iter().for_each(Helper::stop);

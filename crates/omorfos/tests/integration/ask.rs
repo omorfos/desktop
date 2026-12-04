@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use omorfos::{Input, Roles};
-use omorfos_ask::{AGENT, CANCEL, EYE, FIELD, GO, PATH, Places, SIZE};
+use omorfos_ask::{AGENT, CANCEL, EYE, FIELD, GO, PATH, Places, SIZE, SWITCH};
 use omorfos_config::{Part, States, Theme};
 use smithay::input::keyboard::Keycode;
 use zbus::blocking::connection::Builder;
@@ -614,11 +614,16 @@ fn field_border(typing: bool) -> u32 {
     u32::from_be_bytes([colour.alpha, colour.red, colour.green, colour.blue])
 }
 
-/// Whether the field is being typed into, by the colour of its border.
+/// Whether the field is being typed into, by the colour of its border (at its
+/// baseline row or shifted down when the message, note or label wraps).
 fn typing(session: &mut Session) -> bool {
     let left = (WIDTH - SIZE.0.cast_signed()) / 2 + FIELD.0;
     let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1;
-    session.draw().at(left + 20, top) == field_border(true)
+    let border = field_border(true);
+    let picture = session.draw();
+    (0..=40)
+        .step_by(10)
+        .any(|dy| picture.at(left + 20, top + dy) == border)
 }
 
 #[test]
@@ -1700,7 +1705,13 @@ fn finished<T>(session: &mut Session, gnupg: &JoinHandle<T>) {
 fn dotted(session: &mut Session) -> bool {
     let picture = session.draw();
     let left = (WIDTH - SIZE.0.cast_signed()) / 2 + FIELD.0 + 8;
-    let middle = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1 + FIELD.3.cast_signed() / 2;
+    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1;
+    let border = field_border(true);
+    let dy = (0..=40)
+        .step_by(10)
+        .find(|&dy| picture.at(left + 12, top + dy) == border)
+        .unwrap_or(0);
+    let middle = top + dy + FIELD.3.cast_signed() / 2;
     let focused = States::NONE.with(omorfos_config::State::Focused);
     let colour = Theme::default()
         .style(Part::PasswordInput, focused)
@@ -2032,6 +2043,7 @@ fn asking(message: &str) -> omorfos_ask::Asking {
         message: message.to_owned(),
         command: None,
         user: "alice".to_owned(),
+        account: omorfos_ask::Account::Own,
         question: "Password: ".to_owned(),
         open: false,
         said: String::new(),
@@ -2046,6 +2058,7 @@ fn asking(message: &str) -> omorfos_ask::Asking {
             note: "Everything else is dimmed; Super does nothing.".to_owned(),
             esc_hint: (String::new(), " cancels".to_owned()),
             esc_hint_words: "Escape cancels".to_owned(),
+            switch_user: "Switch user".to_owned(),
         }),
     }
 }
@@ -2394,4 +2407,61 @@ fn mismatched_new_passphrases_ask_again_instead_of_cancelling_gnupg() {
         .output()
         .unwrap();
     assert!(signed.status.success(), "the key has the new passphrase");
+}
+
+#[test]
+fn polkit_multi_admin_asks_keyboard_user_first_and_can_switch_to_another() {
+    let theme = Theme::default();
+    let w = theme.warning();
+    let warning = u32::from_be_bytes([w.alpha, w.red, w.green, w.blue]);
+
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let cookie = asker.directory.path().join("asked-slow");
+    let me = rustix::process::getuid().as_raw();
+    // polkit lists root first and the user at the keyboard second: the box
+    // asks the user at the keyboard first, and offers Switch user to pick
+    // root instead (ADR 119, finding 14).
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[0, me], &[]),
+    );
+    released(&mut session, &cookie);
+    assert!(
+        helped(&cookie).starts_with("user me\n"),
+        "asks the user at the keyboard first"
+    );
+
+    let label_row = |session: &mut Session| {
+        let left = (WIDTH - SIZE.0.cast_signed()) / 2 + 20;
+        let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + SWITCH.1;
+        let picture = session.draw();
+        let places = (top..top + 24)
+            .flat_map(|y| (left..left + SIZE.0.cast_signed() - 40).map(move |x| (x, y)));
+        places.map(|(x, y)| picture.at(x, y)).collect::<Vec<u32>>()
+    };
+    assert!(
+        !label_row(&mut session).contains(&warning),
+        "own account is not marked as another account"
+    );
+
+    // Click Switch user: stops me's helper and starts root's, highlighting
+    // the label in --warning as another account.
+    click(&mut session, on_prompt(SWITCH));
+    session.eventually(|_| helped(&cookie).contains("user root\n"));
+    released(&mut session, &cookie);
+    session.eventually(|session| label_row(session).contains(&warning));
+
+    for code in [key::A, key::T, key::X, key::RETURN] {
+        tap(&mut session, code);
+    }
+    session.eventually(|_| answer.is_finished());
+    assert_eq!(answer.join().unwrap(), Ok(()));
+    assert!(
+        helped(&cookie).ends_with("user root\ntyped atx\n"),
+        "{}",
+        helped(&cookie)
+    );
 }

@@ -25,16 +25,24 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
-- **Secret prompts: cleaned polkit command, Caps Lock + error, and GnuPG
-  mismatch retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`:
-  the command `/usr/bin/true` appears under the polkit message in
-  JetBrains Mono, wrapped without truncation. Turn Caps Lock on and enter
-  a wrong password: the error in `--danger` after its sign and
-  "Caps Lock is on" in `--warning` after its sign appear together on the
-  line under the field, and turning Caps Lock off clears only the warning.
-  Change a GnuPG key's passphrase (`gpg --passwd`) and enter two
-  differing new passphrases: the box shakes, says "The two were not the
-  same." in `--danger`, and asks again without cancelling GnuPG.
+- **Secret prompts: cleaned polkit command, real-or-fake note, focus ring,
+  Esc hint, multi-admin switcher, Caps Lock + error, and GnuPG mismatch
+  retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`: the
+  command `/usr/bin/true` appears under the polkit message in JetBrains
+  Mono, wrapped without truncation; the dim note ("Everything else is
+  dimmed; Super does nothing.") sits beneath it; the focused password
+  field has a 2 px accent ring outside its border; and `Esc cancels`
+  (with `Esc` as a keycap) sits beside Cancel and Authenticate under a
+  hairline. When multiple administrators exist (e.g. your user and
+  `root`), your user is asked first and **Switch user** switches to
+  another account, highlighting its label in `--warning` with
+  "(another account)". Turn Caps Lock on and enter a wrong password: the
+  error in `--danger` after its sign and "Caps Lock is on" in
+  `--warning` after its sign appear together on the line under the field,
+  and turning Caps Lock off clears only the warning. Change a GnuPG key's
+  passphrase (`gpg --passwd`) and enter two differing new passphrases:
+  the box shakes, says "The two were not the same." in `--danger`, and
+  asks again without cancelling GnuPG.
 - **Secret prompts: Super, captures and pasting (ADR 119, #340).**
   In a virtual machine or remote desktop that asks for every key, the
   notice says every key but Super goes to it, Super still opens the
@@ -4102,10 +4110,11 @@ to be put right before a release of any kind, and the first release
             Super never taken by a shortcuts inhibitor (ADR 125 amended,
             #340); a note in `--text-dim` naming what can be checked
             ("Everything else is dimmed; Super does nothing.").
-      - [ ] Low: several who may answer, and no choice among them ([finding
-            14](reviews/2026-12-02-the-box-that-asks-for-a-password.md#14-who-is-asked-and-when-there-are-several)): a choice
-            among those polkit lists, the one at the keyboard first; the
-            name unmistakably someone else's when it is not the user's.
+      - [x] Low: several who may answer, and no choice among them ([finding
+            14](reviews/2026-12-02-the-box-that-asks-for-a-password.md#14-who-is-asked-and-when-there-are-several)):
+            **Switch user** cycles among those polkit lists, the user at the
+            keyboard first if among them; when another account is asked, its
+            label marks "(another account)" in `--warning`.
       - [x] Low: the field only turns its border the accent ([finding
             10](reviews/2026-12-02-the-box-that-asks-for-a-password.md#10-the-fields-ring)):
             `dialog.password > input:focus` and `lock > dialog > input:focus`
