@@ -20,9 +20,9 @@ for how it behaves, and load nothing from elsewhere.
 | `password-prompt/` | The box that asks for a password | `docs/reviews/2026-12-02-the-box-that-asks-for-a-password.md`; ADR 119 |
 | `notifications/` | Notifications, their centre, and quick settings: the calendar, sound, display, connections, Wi-Fi and Bluetooth, stage 5 | `docs/reviews/2026-12-02-notifications-and-quick-settings.md` |
 | `clipboard/` | The clipboard's history: what was copied, kept and secret, to copy again or forget | its review of 2 December 2026 on, to be written |
-| `schemes/` | Two more schemes beside dark and light: Slate, a neutral graphite, and Dusk, cream windows under navy bars, titlebars and notifications | `docs/reviews/2026-12-04-two-more-schemes.md` |
+| `schemes/` | Two more schemes beside dark and light: Slate, a neutral graphite, and Dusk, cream windows under navy bars, titlebars and notifications, which was dropped; and `slate-proposed.html`, Slate in both its schemes beside Omorfos as built, for the maintainer to approve | `docs/reviews/2026-12-04-two-more-schemes.md`; ADR 132 |
 
-The pictures in `notifications/` were made from its HTML by Firefox with no window, each
+The pictures in `notifications/`, and those of `schemes/` from 5 on, were made from their HTML by Firefox with no window, each
 panel opened by its own buttons and with nothing moving; the others are the maintainer's own.
 
 The signs in the mocks are drawn after Lucide, under the ISC licence, as

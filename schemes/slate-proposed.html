@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omorfos — Slate, dark and light</title>
+<style>
+/* Omorfos dark: default.css */
+:root{--background:#0c1226;--surface:#141c38;--surface-dim:#10172f;--surface-raised:#243364;--text:#e6eaf5;--text-dim:#a2abcc;--text-faint:#727b9c;--border:#2b3a6b;--border-faint:#222e57;--border-strong:#7482b3;--accent:#22d3ee;--on-accent:#0c1226;--danger:#f8616d;--warning:#fde047;--success:#a3e635;--glass-a:.84;--glass:rgba(20,28,56,.84);--edge:rgba(255,255,255,.08);--row-hover:rgba(36,51,100,.55);--chip:rgba(36,51,100,.55);--rim:transparent;--sw1:#22d3ee;--sw2:#5b9cf5;--sw3:#a78bfa;--sw4:#f27fb0;--shadow-window:0 8px 24px rgba(0,0,0,.28);--shadow-float:0 12px 32px rgba(0,0,0,.24);--ease:cubic-bezier(.2,.8,.3,1)}
+/* Omorfos light: light.css, with the light accents, as omorfos has them */
+body.light{--background:#fcf7e3;--surface:#fffdf4;--surface-dim:#f6f0da;--surface-raised:#ffffff;--text:#0c1226;--text-dim:#576382;--text-faint:#8d95a8;--border:#e4ddc4;--border-faint:#efead7;--border-strong:#7a8099;--accent:#0e7490;--on-accent:#fffdf4;--danger:#c4303a;--warning:#8a5a00;--success:#2f7a35;--glass-a:.89;--glass:rgba(255,253,244,.89);--edge:rgba(12,18,38,.10);--row-hover:rgba(12,18,38,.06);--chip:rgba(12,18,38,.06);--rim:rgba(12,18,38,.14);--sw1:#0e7490;--sw2:#2563d9;--sw3:#6d3fd4;--sw4:#c02a72}
+/* Slate dark: the mock's graphite, glass at 91% and red lighter, as ADR 132 */
+body.slate{--background:#23272f;--surface:#2b303a;--surface-dim:#20242c;--surface-raised:#394050;--text:#e9ebf1;--text-dim:#aab1bf;--text-faint:#8a92a1;--border:#3d4552;--border-faint:#333a46;--border-strong:#9aa3b2;--accent:#22d3ee;--on-accent:#0c1226;--danger:#f4848d;--warning:#e6cf52;--success:#9bcf53;--glass-a:.91;--glass:rgba(43,48,58,.91);--edge:rgba(255,255,255,.08);--row-hover:rgba(57,64,80,.55);--chip:rgba(57,64,80,.55);--rim:transparent;--sw1:#22d3ee;--sw2:#5b9cf5;--sw3:#a78bfa;--sw4:#f27fb0}
+/* Slate light: the proposal. A cool, neutral grey, where Omorfos's light is a warm cream;
+   the same light accents and signs; glass at 89%, as Omorfos's light. */
+body.slatelight{--background:#e9ebef;--surface:#f6f7f9;--surface-dim:#eceef1;--surface-raised:#ffffff;--text:#1f232b;--text-dim:#525a68;--text-faint:#858c99;--border:#d4d8df;--border-faint:#e2e5ea;--border-strong:#6f7787;--accent:#0e7490;--on-accent:#f6f7f9;--danger:#c4303a;--warning:#8a5a00;--success:#2f7a35;--glass-a:.89;--glass:rgba(246,247,249,.89);--edge:rgba(31,35,43,.10);--row-hover:rgba(31,35,43,.06);--chip:rgba(31,35,43,.06);--rim:rgba(31,35,43,.14);--sw1:#0e7490;--sw2:#2563d9;--sw3:#6d3fd4;--sw4:#c02a72}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:var(--background);color:var(--text);min-height:100vh}
+.wp{position:fixed;inset:0;z-index:0;background:var(--background)}
+.wp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 240px,#22d3ee 240px 420px,transparent 420px 700px,#a3e635 700px 860px,transparent 860px 1120px,#fde047 1120px 1240px,transparent 1240px 1480px,#f29b5c 1480px 1660px,transparent 1660px 1900px,#f27fb0 1900px 2080px,transparent 2080px 2320px);filter:blur(90px);opacity:.5}
+body.light .wp::before,body.slatelight .wp::before{opacity:.35}
+body.slate .wp::before{opacity:.4}
+body.slate .wp::after{content:"";position:absolute;inset:0;background:rgba(28,31,39,.45)}
+body.slatelight .wp::after{content:"";position:absolute;inset:0;background:rgba(233,235,239,.45)}
+.topbar{position:fixed;top:0;left:0;right:0;height:28px;z-index:20;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--glass);backdrop-filter:blur(32px);border-bottom:1px solid var(--edge)}
+.tb-btn{height:22px;border:0;background:transparent;border-radius:6px;color:var(--text-dim);display:inline-flex;align-items:center;padding:0 8px}
+.tb-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spacer{flex:1}
+.clock{font-family:JetBrains Mono,monospace;font-size:11px;color:var(--text)}
+.schemebar{position:fixed;top:38px;left:50%;transform:translateX(-50%);z-index:30;display:flex;gap:3px;padding:4px;border-radius:10px;background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--edge);box-shadow:var(--shadow-float)}
+.schemebar button{font:inherit;font-size:12px;font-weight:500;color:var(--text-dim);background:transparent;border:0;border-radius:7px;padding:6px 14px;cursor:pointer}
+.schemebar button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.schemebar .dotpre{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:7px}
+.scene{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start;padding:100px 18px 30px;position:relative;z-index:5}
+.win{width:340px;background:var(--surface);border:1px solid var(--edge);border-radius:12px;box-shadow:var(--shadow-window);overflow:hidden}
+.titlebar{display:flex;align-items:center;gap:8px;padding:11px 12px;background:var(--glass);backdrop-filter:blur(32px);border-bottom:1px solid var(--border-faint)}
+.dots{display:flex;gap:7px}
+.dot{width:12px;height:12px;border-radius:99px;box-shadow:inset 0 0 0 1px var(--rim)}
+.dot.red{background:#f8616d}.dot.amber{background:#fde047}.dot.green{background:#a3e635}
+.wt{font-size:12.5px;font-weight:600}
+.crumbs{padding:8px 14px;border-bottom:1px solid var(--border-faint);font-size:11.5px;color:var(--text-dim)}
+.crumbs b{color:var(--text);font-weight:600}
+.frow{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:12px}
+.frow.hover{background:var(--surface-raised)}
+.frow svg{width:14px;height:14px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.frow .n{flex:1}
+.frow .s{font-family:JetBrains Mono,monospace;font-size:10.5px;color:var(--text-dim)}
+.fstatus{padding:8px 14px;border-top:1px solid var(--border-faint);font-size:10.5px;color:var(--text-dim)}
+.body-pad{padding:14px 16px}
+.setlab{font-size:10.5px;font-weight:600;color:var(--text-dim);margin:12px 0 8px}
+.setcard{display:flex;align-items:center;gap:12px;background:var(--surface-dim);border:1px solid var(--border-faint);border-radius:9px;padding:10px 12px;margin-bottom:8px}
+.setcard .info{flex:1}
+.setcard .t{font-size:12px;font-weight:500}
+.setcard .d{font-size:10.5px;color:var(--text-dim);margin-top:2px}
+.radio{display:flex;gap:3px;padding:3px;border-radius:8px;background:var(--chip)}
+.radio span{font-size:10.5px;color:var(--text-dim);border-radius:6px;padding:4px 9px}
+.radio span.on{background:var(--surface-raised);color:var(--text);font-weight:600;box-shadow:inset 0 0 0 1px var(--border)}
+.swatches{display:flex;gap:7px}
+.swatch{width:16px;height:16px;border-radius:99px;outline:2px solid transparent;outline-offset:2px}
+.swatch.on{outline-color:var(--border-strong)}
+.field{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:7px;background:var(--surface-raised);border:1px solid var(--border-strong);font-size:11.5px;color:var(--text);outline:2px solid var(--accent);outline-offset:2px}
+.dlg-icon{width:30px;height:30px;border-radius:8px;background:var(--chip);display:grid;place-items:center;margin-bottom:10px}
+.dlg-icon svg{width:15px;height:15px;stroke:var(--warning);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dlg h3{font-size:14px;font-weight:600;margin-bottom:6px}
+.dlg p{font-size:12px;color:var(--text-dim);line-height:1.5;margin-bottom:10px}
+.err{font-size:11px;color:var(--danger);margin-bottom:12px;font-weight:500}
+.dlg-foot{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.dlg-foot .hint{flex:1;font-size:10.5px;color:var(--text-dim)}
+.btn{font:inherit;font-size:11.5px;font-weight:600;border:0;border-radius:7px;padding:7px 14px}
+.btn.go{background:var(--accent);color:var(--on-accent)}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border-strong);font-weight:500}
+.token{display:flex;align-items:center;gap:10px;padding:4px 0;font-family:JetBrains Mono,monospace;font-size:10.5px;color:var(--text-dim)}
+.token .tdot{width:12px;height:12px;border-radius:4px;border:1px solid var(--border);flex-shrink:0}
+.token .tv{margin-left:auto;color:var(--text)}
+.tlab{font-size:10.5px;color:var(--text-dim);line-height:1.5;margin-bottom:6px}
+.toast{position:fixed;top:38px;right:14px;z-index:25;width:300px;display:flex;gap:10px;background:var(--glass);backdrop-filter:blur(32px);border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow-float);padding:11px}
+.toast .ti{width:26px;height:26px;border-radius:7px;background:var(--chip);display:grid;place-items:center;flex-shrink:0}
+.toast .ti svg{width:13px;height:13px;stroke:var(--success);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toast .tt{font-size:11.5px;font-weight:600}
+.toast .tb{font-size:10.5px;color:var(--text-dim);margin-top:2px;line-height:1.4}
+.readout{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:30;display:flex;gap:8px;padding:6px 10px;border-radius:10px;background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--edge);box-shadow:var(--shadow-float)}
+.chip{white-space:nowrap;font-family:JetBrains Mono,monospace;font-size:10px;color:var(--text-dim);background:var(--chip);border:1px solid var(--edge);border-radius:5px;padding:3px 8px}
+.chip b{color:var(--text);font-weight:600}
+.chip.low{border-color:var(--danger);color:var(--danger)}
+</style>
+</head>
+<body>
+<div class="wp"></div>
+<header class="topbar">
+<span class="tb-btn"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></span>
+<span class="tb-btn"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></span>
+<span class="tb-btn"><svg viewBox="0 0 24 24"><path d="M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M2 9.5a15 15 0 0 1 20 0"/></svg></span>
+<span class="spacer"></span><span class="clock">22:57</span>
+</header>
+<nav class="schemebar" aria-label="Theme and scheme">
+<button data-s="dark"><span class="dotpre" style="background:#0c1226;box-shadow:0 0 0 1px #7482b3"></span>Omorfos · dark</button>
+<button data-s="light"><span class="dotpre" style="background:#fcf7e3;box-shadow:0 0 0 1px #b3a98a"></span>Omorfos · light</button>
+<button data-s="slate"><span class="dotpre" style="background:#2b303a;box-shadow:0 0 0 1px #9aa3b2"></span>Slate · dark</button>
+<button data-s="slatelight"><span class="dotpre" style="background:#e9ebef;box-shadow:0 0 0 1px #6f7787"></span>Slate · light</button>
+</nav>
+<div class="toast">
+<div class="ti"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+<div><div class="tt">Download complete</div><div class="tb">omorfos-0.1.1.tar.gz is in Downloads.</div></div>
+</div>
+<div class="scene">
+<section class="win">
+<header class="titlebar"><div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div><span class="wt">Files</span></header>
+<div class="crumbs">Home › <b>Documents</b></div>
+<div class="frow"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="n">lease.pdf</span><span class="s">1.1 MB</span></div>
+<div class="frow hover"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="n">recipes</span><span class="s">12 items</span></div>
+<div class="frow"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="n">taxes</span><span class="s">4 items</span></div>
+<div class="frow"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="n">cv.pdf</span><span class="s">88 KB</span></div>
+<div class="fstatus">4 items · 340 GB of 1.1 TB free</div>
+</section>
+<section class="win">
+<header class="titlebar"><div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div><span class="wt">Settings</span></header>
+<div class="body-pad">
+<div class="setlab">Theme</div>
+<div class="setcard"><div class="info"><div class="t">Theme</div><div class="d">appearance.theme</div></div>
+<div class="radio"><span id="thO">Omorfos</span><span id="thS">Slate</span></div></div>
+<div class="setcard"><div class="info"><div class="t">Scheme</div><div class="d">appearance.scheme</div></div>
+<div class="radio"><span id="scD">Dark</span><span id="scL">Light</span><span>Auto</span></div></div>
+<div class="setlab">Accent</div>
+<div class="setcard"><div class="info"><div class="t">Accent</div><div class="d">Cyan, as each theme draws it.</div></div>
+<div class="swatches"><span class="swatch on" style="background:var(--sw1)"></span><span class="swatch" style="background:var(--sw2)"></span><span class="swatch" style="background:var(--sw3)"></span><span class="swatch" style="background:var(--sw4)"></span></div></div>
+<div class="setlab">Name of this computer</div>
+<div class="field">workstation</div>
+</div>
+</section>
+<section class="win dlg">
+<header class="titlebar"><div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div><span class="wt">Discard the changes?</span></header>
+<div class="body-pad">
+<div class="dlg-icon"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg></div>
+<h3>There is work not saved</h3>
+<p>Closing now throws away the last twenty minutes of edits. The window can also stay, and the work be kept.</p>
+<div class="err">The copy in Documents could not be written.</div>
+<div class="dlg-foot"><span class="hint">Escape keeps the work.</span><button class="btn ghost">Keep editing</button><button class="btn go">Discard</button></div>
+</div>
+</section>
+<section class="win">
+<header class="titlebar"><div class="dots"><span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span></div><span class="wt">The variables</span></header>
+<div class="body-pad" id="tokenTable"></div>
+</section>
+</div>
+<div class="readout" id="readout"></div>
+<script>
+function $(s){return document.querySelector(s)}
+var TOKENS=[["background","--background"],["surface","--surface"],["surface-dim","--surface-dim"],["surface-raised","--surface-raised"],["text","--text"],["text-dim","--text-dim"],["border","--border"],["border-strong","--border-strong"],["accent","--accent"],["on-accent","--on-accent"],["danger","--danger"],["warning","--warning"],["success","--success"]];
+var NOTES={dark:"Omorfos, dark: default.css as it is.",light:"Omorfos, light: light.css as it is, with the light accents.",slate:"Slate, dark: the mock's graphite, glass at 91% and red lighter (ADR 132).",slatelight:"Slate, light, proposed: a cool neutral grey where Omorfos's light is a warm cream. The same light accents and signs; glass at 89%."};
+function v(n){return getComputedStyle(document.body).getPropertyValue(n).trim()}
+function hex(h){h=h.replace("#","");return[0,2,4].map(function(i){return parseInt(h.substr(i,2),16)})}
+function lum(c){return c.map(function(x){x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4)}).reduce(function(s,x,i){return s+x*[.2126,.7152,.0722][i]},0)}
+function ratio(a,b){var l1=lum(a),l2=lum(b);if(l1<l2){var t=l1;l1=l2;l2=t}return(l1+.05)/(l2+.05)}
+function over(fg,bg,a){return fg.map(function(x,i){return Math.round(x*a+bg[i]*(1-a))})}
+function chip(label,r,need){var ok=r>=need;return '<span class="chip'+(ok?"":" low")+'">'+label+": <b>"+r.toFixed(1)+"</b></span>"}
+function render(name){
+  document.body.className=name;
+  document.querySelectorAll(".schemebar button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.s===name?"true":"false")});
+  var slate=name.indexOf("slate")===0, light=name==="light"||name==="slatelight";
+  $("#thO").className=slate?"":"on";$("#thS").className=slate?"on":"";
+  $("#scD").className=light?"":"on";$("#scL").className=light?"on":"";
+  var h='<p class="tlab">'+NOTES[name]+"</p>";
+  TOKENS.forEach(function(t){var c=v(t[1]);h+='<div class="token"><span class="tdot" style="background:'+c+'"></span>'+t[0]+'<span class="tv">'+c+"</span></div>"});
+  $("#tokenTable").innerHTML=h;
+  var surf=hex(v("--surface")),a=parseFloat(v("--glass-a")),worst=light?[0,0,0]:[255,255,255],glass=over(surf,worst,a),sealed=over(surf,worst,.95);
+  var r="";
+  r+=chip("text / surface",ratio(hex(v("--text")),surf),4.5);
+  r+=chip("dim / surface",ratio(hex(v("--text-dim")),surf),4.5);
+  r+=chip("dim / glass, worst behind",ratio(hex(v("--text-dim")),glass),4.5);
+  r+=chip("accent / glass, worst",ratio(hex(v("--accent")),glass),3);
+  r+=chip("on-accent / accent",ratio(hex(v("--on-accent")),hex(v("--accent"))),4.5);
+  r+=chip("red / sealed, worst",ratio(hex(v("--danger")),sealed),4.5);
+  r+=chip("border-strong / surface",ratio(hex(v("--border-strong")),surf),3);
+  $("#readout").innerHTML=r;
+}
+document.querySelectorAll(".schemebar button").forEach(function(b){b.addEventListener("click",function(){render(b.dataset.s)})});
+render((location.hash||"#slatelight").slice(1));
+</script>
+</body>
+</html>
