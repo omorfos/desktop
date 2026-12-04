@@ -502,6 +502,10 @@ pub struct Keeping {
     refused: HashSet<u32>,
     /// The locks the program has been told have locked the session.
     locked: HashSet<u32>,
+    /// Replayed locks already told `locked` by a prior compositor, awaiting
+    /// confirmation (`locked` or `finished`) from the new compositor before
+    /// the program's requests are read (#311).
+    confirming: HashSet<u32>,
     /// The program's pictures, by its number for each.
     shots: HashMap<u32, Shot>,
     /// What a buffer has to be for each of the program's sessions of
@@ -585,6 +589,7 @@ impl Default for Keeping {
             pressed: HashMap::new(),
             refused: HashSet::new(),
             locked: HashSet::new(),
+            confirming: HashSet::new(),
             shots: HashMap::new(),
             taking: HashMap::new(),
             feedback: HashMap::new(),
@@ -605,10 +610,11 @@ impl Default for Keeping {
 
 impl Keeping {
     /// Whether what the program sends is passed on now: not while there is
-    /// no compositor, or the one there is has still to catch up.
+    /// no compositor, or the one there is has still to catch up, or a
+    /// replayed lock has yet to be confirmed by it (#311).
     #[must_use]
     pub fn live(&self) -> bool {
-        self.phase == Phase::Live
+        self.phase == Phase::Live && self.confirming.is_empty()
     }
 
     /// Whether what the compositor says is taken as it is, as it is once
@@ -1284,11 +1290,13 @@ impl Keeping {
     /// Takes in the event `opcode` to the lock `object`; returns whether it
     /// is passed on.
     fn locking(&mut self, object: u32, opcode: u16) -> bool {
+        self.confirming.remove(&object);
         // Told once that the session is locked, the locker is not told again
         // as the next compositor locks it with the lock made again.
         if opcode == LOCKED {
             return self.locked.insert(object);
         }
+        self.locked.remove(&object);
         // Else over, or refused, as a second locker is: the next compositor
         // would refuse it as well, and the program has been told.
         let made = self.journal.made_by(object);
@@ -1740,6 +1748,10 @@ impl Keeping {
             self.orphans.extend(unoffered);
             let rename = |ours: u32| offered(ours).then(|| names.theirs(ours));
             let (mut sending, _) = self.journal.replay(&rename, &mut self.numbering)?;
+            // Locks already told `locked` by a prior compositor must be
+            // confirmed by the new compositor before client requests go up
+            // (#311).
+            self.confirming.clone_from(&self.locked);
             self.numbering.fill_to(&mut sending, self.highest);
             self.private.extend(self.numbering.fillers.drain(..));
             self.to_compositor.extend(sending);
@@ -1977,6 +1989,7 @@ impl Keeping {
         self.awaiting.clear();
         self.known.clear();
         self.renamed.clear();
+        self.confirming.clear();
         self.phase = Phase::Waiting;
         Ok(())
     }
@@ -3751,9 +3764,48 @@ mod tests {
         assert!(acked.is_some() && shown > acked, "{made:?}");
         let sync = *kept.keeping.syncs.first().unwrap();
         kept.answer(sync);
+        assert!(kept.keeping.caught_up(), "caught up, ready to draw");
+        assert!(
+            !kept.keeping.live(),
+            "held back until the next compositor confirms the lock"
+        );
         assert_eq!(kept.told(&message(7, 0, &[])), None, "locked already");
+        assert!(kept.keeping.live(), "confirmed, now live");
         assert!(kept.keeping.to_program.is_empty());
         assert!(kept.send(&message(7, 2, &[])).is_some(), "unlocked");
+    }
+
+    #[test]
+    fn a_replayed_lock_refused_by_the_next_compositor_lets_the_locker_go_on() {
+        let mut kept = locking();
+        assert!(kept.told(&message(7, 0, &[])).is_some(), "locked");
+
+        kept.restarted(&LOCKING);
+        let sync = *kept.keeping.syncs.first().unwrap();
+        kept.answer(sync);
+        assert!(!kept.keeping.live(), "waiting for confirmation");
+        let finished = message(7, 1, &[]);
+        assert_eq!(kept.told(&finished), Some(finished));
+        assert!(kept.keeping.live(), "refused, no longer waiting");
+    }
+
+    #[test]
+    fn a_second_restart_before_a_replayed_lock_is_confirmed_still_waits_for_confirmation() {
+        let mut kept = locking();
+        assert!(kept.told(&message(7, 0, &[])).is_some(), "locked");
+
+        kept.restarted(&LOCKING);
+        let sync = *kept.keeping.syncs.first().unwrap();
+        kept.answer(sync);
+        assert!(!kept.keeping.live(), "waiting on second compositor");
+
+        // Second compositor dies before confirming; third must still confirm.
+        kept.restarted(&LOCKING);
+        let sync = *kept.keeping.syncs.first().unwrap();
+        kept.answer(sync);
+        assert!(!kept.keeping.live(), "waiting on third compositor");
+        assert_eq!(kept.told(&message(7, 0, &[])), None, "locked already");
+        assert!(kept.keeping.live(), "confirmed by third compositor");
     }
 
     #[test]

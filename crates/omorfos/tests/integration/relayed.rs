@@ -2540,6 +2540,64 @@ fn a_locker_kept_locks_the_session_again_with_the_next_compositor_as_it_was() {
     let _ = process.wait();
 }
 
+#[test]
+fn a_locker_unlocking_as_the_compositor_starts_again_unlocks_the_session() {
+    let relayed = Relayed::new();
+    let (mut first, first_holder, towards) = relayed.compositor_and_end(|_| ());
+    let mut process = Command::new("sleep").arg("1000").spawn().unwrap();
+    let (part, ours) = UnixStream::pair().unwrap();
+    let handed = Started {
+        pid: process.id(),
+        roles: Roles::LOCK.bits(),
+    };
+    relay::send(towards.as_fd(), &Hand::Started(handed), &[part.as_fd()]).unwrap();
+    drop(part);
+    let mut locker = first.adopt(ours);
+    let lock = locker.lock();
+    let surface = locker.lock_surface(&lock);
+    first.roundtrip(&mut locker);
+    locker.fill(&surface, (WIDTH, HEIGHT), GREEN);
+    first.roundtrip(&mut locker);
+    first.draw();
+    first.send_frames(Duration::from_millis(16));
+    first.roundtrip(&mut locker);
+    assert!(locker.take_events().contains(&Event::Locked));
+    first.step();
+    let desk = format!("d2 0 0 test-0 locker:{}", process.id());
+    relay::send(towards.as_fd(), &Hand::Desk(desk), &[]).unwrap();
+    drop(towards);
+
+    drop((first, first_holder));
+    relayed.step();
+    relayed.step();
+
+    // The user unlocks right as the next compositor starts, before it has
+    // drawn its first blank frame and confirmed the replayed lock (#311).
+    lock.unlock_and_destroy();
+    locker.flush();
+
+    let (mut second, _holder, _) = relayed.compositor_told(locked(), locking);
+    // Let the relay replay the lock and answer its sync while the new
+    // compositor has not drawn yet.
+    for _ in 0..20 {
+        second.step();
+        relayed.step();
+    }
+    // Now the compositor draws its blank frame and confirms the lock; only
+    // then should the relay pass the unlock on, unlocking cleanly.
+    second.eventually(|session| {
+        session.draw();
+        session.send_frames(Duration::from_millis(16));
+        relayed.step();
+        !session.compositor().is_locked()
+    });
+    second.roundtrip(&mut locker);
+    assert!(!second.compositor().is_locked());
+    assert_eq!(locker.error(), None);
+    let _ = process.kill();
+    let _ = process.wait();
+}
+
 /// The locker in use is the stand-in for a program that runs on.
 fn locking(session: &mut Session) {
     let component =
