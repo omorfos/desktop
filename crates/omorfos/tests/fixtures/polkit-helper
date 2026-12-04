@@ -30,6 +30,9 @@ esac
 if [ "$typed" = atx ]; then
     printf 'SUCCESS\n'
 else
-    printf 'PAM_ERROR_MSG Wrong\n'
+    case "$cookie" in
+        *-quiet) ;;
+        *) printf 'PAM_ERROR_MSG Wrong\n' ;;
+    esac
     printf 'FAILURE\n'
 fi

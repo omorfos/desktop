@@ -20,7 +20,9 @@ back; Enter presses the one you are on, which looks
 button counts as it is let go on it, and a click on Authenticate does
 nothing until the box has been up for half a second (ADR 111); Enter,
 in the field or on Authenticate, hands over what you typed at once. A wrong
-password is asked for again, and the box shakes; a theme that has the
+password is asked for again, and the box shakes; what PAM says is kept under
+the field in `--danger` beside its sign rather than written over, and while
+Caps Lock is on its notice shows alongside it on the same line. A theme that has the
 `dialog.password` part change at once, `dialog.password { transition: none; }`, keeps it
 still, and its cursor too, which otherwise blinks.
 
@@ -76,7 +78,8 @@ key, or for a new one twice, with the key's name and fingerprint as GnuPG
 lists them. What GnuPG gives the box to say is not shown, as any program
 can give it words to say there, such as "Type your login password"; it is
 in the session's log, under `omorfos-ask`, if you want to read it. A wrong
-passphrase is asked for again. Asked to confirm something, it says no,
+passphrase is asked for again; two typings of a new passphrase that do not
+match are asked again in the box rather than cancelling GnuPG. Asked to confirm something, it says no,
 and GnuPG goes on as if you had. GnuPG's question gives nothing but its
 own words to say what is to be confirmed, and any program can ask one
 with words of its own, so the box does not ask it. A new passphrase

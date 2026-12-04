@@ -14,6 +14,8 @@ again-go = Ustaw
 fingerprint = Odcisk { $fingerprint }
 unnamed = Klucz bez nazwy w GnuPG
 not-right = Ta fraza hasła była nieprawidłowa.
+not-same = Te dwie frazy nie są takie same.
+caps-lock = Caps Lock jest włączony
 
 password-for = Hasło użytkownika { $user }
 show-password = Pokaż hasło

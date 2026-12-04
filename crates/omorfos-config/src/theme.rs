@@ -79,7 +79,7 @@ pub struct Theme {
 }
 
 /// What a theme works out to.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 struct Table {
     /// A look for each part in each combination of states, part by part.
     looks: Vec<Look>,
@@ -90,6 +90,23 @@ struct Table {
     /// The families of the monospaced font programs are told, which the
     /// desktop does not write in itself.
     monospace: String,
+    /// The colour of what is urgent or wrong (`--danger`).
+    danger: Color,
+    /// The colour of what to be wary of (`--warning`).
+    warning: Color,
+}
+
+impl Default for Table {
+    fn default() -> Self {
+        Self {
+            looks: Vec::new(),
+            spare: Font::default(),
+            starting: Vec::new(),
+            monospace: String::new(),
+            danger: CLEAR,
+            warning: CLEAR,
+        }
+    }
 }
 
 /// The longest a change takes in a theme with nothing moving, in
@@ -179,6 +196,8 @@ impl Theme {
                 spare: self.table.spare.clone(),
                 starting: self.table.starting.clone(),
                 monospace: self.table.monospace.clone(),
+                danger: from.table.danger.toward(self.table.danger, share),
+                warning: from.table.warning.toward(self.table.warning, share),
             }),
         }
     }
@@ -210,6 +229,8 @@ impl Theme {
                 spare: self.table.spare.clone(),
                 starting: starting.collect(),
                 monospace: self.table.monospace.clone(),
+                danger: self.table.danger,
+                warning: self.table.warning,
             }),
         }
     }
@@ -330,6 +351,18 @@ impl Theme {
         let mut font = self.font(part, states).clone();
         font.family.clone_from(&self.table.monospace);
         font
+    }
+
+    /// The colour of what is urgent or wrong, as `--danger` names it.
+    #[must_use]
+    pub fn danger(&self) -> Color {
+        self.table.danger
+    }
+
+    /// The colour of what to be wary of, as `--warning` names it.
+    #[must_use]
+    pub fn warning(&self) -> Color {
+        self.table.warning
     }
 
     /// The buttons of a titlebar as GNOME's `button-layout` setting writes
@@ -482,6 +515,12 @@ struct Variable<'a> {
 /// The variable that names the monospaced font programs are told.
 const MONOSPACE: &str = "--font-monospace";
 
+/// The variable that names the colour of what is urgent or wrong.
+const DANGER: &str = "--danger";
+
+/// The variable that names the colour of what to be wary of.
+const WARNING: &str = "--warning";
+
 /// The variables in effect, by name.
 type Variables<'a> = HashMap<&'a str, Variable<'a>>;
 
@@ -590,6 +629,8 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
         family(&value).map_err(|message| (origin, format!("`{MONOSPACE}`: {message}")))
     });
     let monospace = monospace.transpose()?.unwrap_or_default();
+    let danger = variable_color(&variables, DANGER)?;
+    let warning = variable_color(&variables, WARNING)?;
     let rules = [(false, &built_in.rules[..]), (true, &own.rules[..])];
     let resting = understand(rules, &variables, false)?;
     let rules = [(false, &built_in.starting[..]), (true, &own.starting[..])];
@@ -656,7 +697,19 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
         spare: Font::default(),
         starting,
         monospace,
+        danger,
+        warning,
     })
+}
+
+/// Resolves and parses a built-in colour variable such as `--danger` or
+/// `--warning` from `variables`.
+fn variable_color(variables: &Variables<'_>, name: &str) -> Result<Color, Problem> {
+    let parsed = variables.get(name).map(|found| {
+        let (value, origin) = resolve(found.value, found.origin, variables)?;
+        color(&value).map_err(|message| (origin, format!("`{name}`: {message}")))
+    });
+    Ok(parsed.transpose()?.unwrap_or(CLEAR))
 }
 
 /// The look of `:root`, which every element at the root inherits from
@@ -1961,6 +2014,26 @@ mod tests {
         assert!(message.contains("--font-monospace"), "{message}");
         assert!(message.contains("needs a name"), "{message}");
         assert!(problem(":root { --font-monospace: var(--gone) }").contains("no variable"));
+        // Built-in semantic colours (`--danger`, `--warning`) follow theme overrides
+        // and reject invalid values with line numbers.
+        assert_eq!(
+            theme.monospace_font(Part::MenuItem, States::NONE).family,
+            "Fira Code, monospace"
+        );
+        let custom = Theme::parse(":root { --danger: #ff0000; --warning: #00ff00 }").unwrap();
+        assert_eq!(custom.danger(), RED);
+        assert_eq!(custom.warning(), Color::rgb(0, 255, 0));
+        assert_eq!(custom.still().danger(), RED);
+        assert_eq!(custom.still().warning(), Color::rgb(0, 255, 0));
+        assert_eq!(custom.blended(&built_in, 1.0).danger(), RED);
+        assert_eq!(custom.blended(&built_in, 0.0).warning(), built_in.warning());
+        let bad_danger = problem("\n:root { --danger: nothing }");
+        assert!(
+            bad_danger.starts_with("2:") && bad_danger.contains("--danger"),
+            "{bad_danger}"
+        );
+        let bad_warning = problem(":root { --warning: var(--gone) }");
+        assert!(bad_warning.contains("no variable"), "{bad_warning}");
     }
 
     #[test]
@@ -2671,6 +2744,16 @@ mod tests {
                 let name = part.selector();
                 assert!(ratio >= 4.5, "{which}: {name} in the box: {ratio:.2} to 1");
             }
+        }
+        // Errors (`--danger`) and Caps Lock (`--warning`) under the field of
+        // the password prompt, on the prompt's ground (ADR 119, #180).
+        let box_ground = ground_of(theme, Part::Password, States::NONE, worst);
+        for (name, ink) in [("--danger", theme.danger()), ("--warning", theme.warning())] {
+            let ratio = ink.contrast(box_ground);
+            assert!(
+                ratio >= 4.5,
+                "{which}: {name} on dialog.password: {ratio:.2} to 1"
+            );
         }
     }
 
