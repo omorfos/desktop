@@ -491,7 +491,8 @@ calls for them.
       `omorfos-screenshot` stop at once (ADR 42).
 - [ ] What `omorfos-clipboard` keeps, offered as a history to choose
       from: the clipboard with a history of stage 6, which is the same
-      work and is taken there.
+      work and is taken there, as the launcher's mode
+      ([ADR 132](adr/0132-the-clipboards-history.md)).
 - [x] Forgetting what was copied after a while, for passwords copied
       from where nothing says they are secret: Proton Pass in Firefox
       clears what it copied only while its popup stays open.
@@ -2781,9 +2782,11 @@ to false, as `launcher.sums` is (ADR 83).
       can be named.
 - [ ] A clipboard with a history (wish 9): what has been copied, to pick
       from, each thing forgotten after a time that is a setting. It
-      needs a privileged protocol (`ext-data-control`), honours what
-      password managers mark as secret, and keeps nothing on disk unless
-      asked.
+      needs a privileged protocol (`ext-data-control`), never holds what
+      password managers mark as secret, and keeps nothing on disk, kept
+      entries lasting for the session alone. It is the launcher's mode,
+      and built as the item of the launcher's below
+      ([ADR 132](adr/0132-the-clipboards-history.md)).
 - [ ] The launcher: looser matching, as the English name of a program
       named in the user's language, and windows to go to as well as
       programs to start.
@@ -2918,7 +2921,69 @@ to false, as `launcher.sums` is (ADR 83).
       - [ ] GNOME's search providers, and the files mode with them;
       - [ ] KDE's runners;
       - [ ] MPRIS, among the actions;
-      - [ ] the clipboard's history;
+      - [ ] the clipboard's history, as [ADR 132](adr/0132-the-clipboards-history.md) has it, in
+            this order:
+        - [ ] the history in `omorfos-clipboard`: up to 50 entries with
+              a text form and a cap on their memory, the oldest not kept
+              going first; kept entries outliving the limit and
+              `clipboard.forget` until the session ends; in memory,
+              never on disk; never a secret, nor what a private window
+              copied, which the compositor tells the keeper of
+              ([finding 1](reviews/2026-12-04-the-clipboards-history.md#1-the-mock-keeps-secrets-and-reveals-them),
+              [finding 13](reviews/2026-12-04-the-clipboards-history.md#13-kept-is-a-cyan-bar-and-what-it-keeps-for-is-not-said)). Test first: after a copy marked
+              secret and three ordinary ones, the history lists the
+              three and nothing of the secret;
+        - [ ] its request on omorfos's socket, of the launcher alone,
+              the right given by a connection the compositor made as
+              it started the launcher, not by a bit of the byte of
+              roles, which is full: list, put back in every form, forget
+              one, forget all, keep and unkeep; refused while the
+              session is locked; Forget all emptying the clipboard too,
+              a secret's or not
+              ([finding 4](reviews/2026-12-04-the-clipboards-history.md#4-nothing-yet-lets-the-launcher-alone-read-the-history-nor-put-an-entry-back),
+              [finding 7](reviews/2026-12-04-the-clipboards-history.md#7-forget-all-arms-itself-and-undo-is-in-a-toast),
+              [finding 11](reviews/2026-12-04-the-clipboards-history.md#11-nothing-says-what-the-history-does-while-the-session-is-locked)). Tests first: a peer that is
+              not the launcher is refused the list; the third entry put
+              back pastes its bytes in each form; with a secret the
+              current clip, Forget all leaves nothing to paste;
+        - [ ] the parts it is drawn with, before the mode: the list's
+              row of stage 5 (the parts the bar's popovers are drawn
+              with), and a legend of several keys in `omorfos-ui`, which
+              the launcher's own line at its foot moves to and the cards
+              take up, each key drawn as a key
+              ([finding 14](reviews/2026-12-04-the-clipboards-history.md#14-the-foots-legend-and-its-keys));
+        - [ ] the mode: each row the button, its label the first line
+              cleaned of Cc and Cf with what was taken out and how many
+              lines said, "Kept" in words at its right, no source line;
+              Enter copies, Del forgets at once, a key keeps, a menu on
+              the row holds the three; Down from the field into the
+              list; Forget all asked first by `omorfos_ui::question`,
+              the keyboard on Cancel; "Emptied at 10:26" only where the
+              keeper has set a time to empty the current clip, never
+              ticking; blank in any
+              picture of the screen while it shows; the screen reader
+              told the lit row alone; headings in sentence case,
+              captions in `--text-dim`, colours from the theme in both
+              schemes, each part named in `meets_contrast`; no × to
+              close it, and rows that wrap at a larger text, never
+              running out of the launcher
+              ([finding 3](reviews/2026-12-04-the-clipboards-history.md#3-who-copied-cannot-be-known-without-leaking-what-ran),
+              [finding 5](reviews/2026-12-04-the-clipboards-history.md#5-the-history-would-be-read-by-everyone-in-a-call),
+              [finding 6](reviews/2026-12-04-the-clipboards-history.md#6-the-rows-hold-buttons-of-their-own-and-the-keyboard-walks-them-badly),
+              [finding 8](reviews/2026-12-04-the-clipboards-history.md#8-10-min-left-is-a-countdown-in-colour-alone),
+              [finding 10](reviews/2026-12-04-the-clipboards-history.md#10-the-label-is-not-what-is-pasted-and-says-not-what-it-leaves-out),
+              [finding 12](reviews/2026-12-04-the-clipboards-history.md#12-a-screen-reader-is-told-of-the-whole-list),
+              [finding 15](reviews/2026-12-04-the-clipboards-history.md#15-captions-in-the-faint-colour-and-the-light-schemes-colours),
+              [finding 16](reviews/2026-12-04-the-clipboards-history.md#16-headings-in-capitals-a--and-prose-in-the-font-of-fixed-width),
+              [finding 18](reviews/2026-12-04-the-clipboards-history.md#18-targets-sizes-and-lines-that-never-wrap)). Tests first: Tab once
+              from the field reaches the list, and Down twice and Del
+              forget the second row alone; a screen captured while the
+              history shows a known line has no ink of it;
+        - [ ] thumbnails, later: pictures in the history, decoded
+              outside the compositor with limits on their size and on
+              the memory decoding takes, a picture that fails shown as
+              its kind's sign and words
+              ([finding 9](reviews/2026-12-04-the-clipboards-history.md#9-thumbnails-would-decode-untrusted-pictures));
       - [ ] the gap in `docs/STANDARDS.md`, and a proposal for
             `xdg-specs` once both kinds of provider are spoken.
 - [ ] Commands in the launcher (asked on 17 November 2026): what is
