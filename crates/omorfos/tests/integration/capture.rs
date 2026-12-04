@@ -2579,3 +2579,45 @@ fn a_pointer_a_program_draws_is_under_the_mark_though_held_over_it() {
     );
     assert_eq!(screen.at(MARK.0, MARK.1), DOT, "and the mark over it");
 }
+
+#[test]
+fn a_sealed_prompt_is_left_out_of_a_capture_of_the_screen() {
+    use wayland_protocols_wlr::layer_shell::v1::client::{
+        zwlr_layer_shell_v1::Layer,
+        zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity},
+    };
+    let mut session = Session::new();
+    let mut prompt = session.connect_as(Roles::ASK);
+    let shape = crate::common::LayerShape {
+        layer: Layer::Overlay,
+        anchor: Anchor::empty(),
+        size: (200, 100),
+        exclusive_zone: 0,
+        keyboard: KeyboardInteractivity::Exclusive,
+    };
+    let _box = session.open_layer(&mut prompt, &shape, (200, 100), GREEN);
+    let mut camera = session.connect_as(Roles::CAPTURE);
+    let taking = camera.capture(0, false);
+    session.roundtrip(&mut camera);
+
+    let (shot, screen) = snap_swapped(&mut session, &mut camera, &taking);
+    assert_eq!(
+        screen.at(WIDTH / 2, HEIGHT / 2),
+        GREEN,
+        "the sealed prompt is drawn on the user's screen"
+    );
+    assert!(
+        session.compositor().captured(&session.output()),
+        "the share carries on while the prompt is up"
+    );
+    assert_ne!(
+        shot.at(WIDTH / 2, HEIGHT / 2),
+        GREEN,
+        "ADR 119: the sealed prompt is left out of captures"
+    );
+    assert_eq!(
+        shot.at(WIDTH / 2, HEIGHT / 2),
+        shot.at(10, 10),
+        "ADR 119: where the sealed box is, a capture shows the dim behind it"
+    );
+}

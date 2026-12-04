@@ -198,11 +198,14 @@ impl Compositor {
     /// While a prompt asks for a secret: on its screen the prompt, its
     /// glass if the theme makes a question glass, and its shadow, over a
     /// dim of every screen, under which is what is shown as ever.
+    ///
+    /// In a picture for a capture program (`captured`, ADR 119), the sealed
+    /// prompt, its glass and its shadow are left out, leaving the dim over
+    /// the session behind it while the capture carries on.
     pub(crate) fn sealed_elements<R>(
         &self,
         renderer: &mut R,
-        output: &Output,
-        view: View,
+        (output, view, captured): (&Output, View, bool),
         (elements, panes): (&mut Vec<Element<R>>, &mut Vec<Pane>),
     ) where
         R: Renderer + ImportAll + ImportMem,
@@ -217,8 +220,10 @@ impl Compositor {
             asking.pixels.element(renderer, at, view, 1.0)
         });
         elements.extend(card);
-        // The prompt itself, if it is a program's that asks for a secret.
-        let prompt = self.sealed().filter(|(on, ..)| on == output);
+        // The prompt itself, if it is a program's that asks for a secret —
+        // left out of captures so a screen share never shows the box (ADR 119).
+        let hide = captured && self.sealed().is_some();
+        let prompt = self.sealed().filter(|(on, ..)| !hide && on == output);
         let shown = prompt.into_iter().flat_map(|(_, surface, at)| {
             surfaces::tree(
                 renderer,
@@ -235,7 +240,7 @@ impl Compositor {
         };
         // Its glass is under its box, and what is behind that begins under
         // its shadow: the dim, and the session under it.
-        let boxed = self.sealing().filter(|_| on == *output);
+        let boxed = self.sealing().filter(|_| !hide && on == *output);
         let glass = boxed.and_then(|(_, (x, y, width, height), _, part)| {
             let area = Rectangle::new(
                 (x, y).into(),
@@ -245,7 +250,7 @@ impl Compositor {
             let looks = self.config().theme.style(part, States::NONE);
             Pane::of(&looks, (area, view), (key, elements.len(), 0), 1.0)
         });
-        let shadow = self.seal.shadow.as_ref().filter(|_| on == *output);
+        let shadow = self.seal.shadow.as_ref().filter(|_| !hide && on == *output);
         if let Some(shadow) = shadow {
             shadow.elements(renderer, 1.0, view, elements);
         }

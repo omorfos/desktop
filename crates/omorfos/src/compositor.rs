@@ -4542,8 +4542,10 @@ impl Compositor {
             self.programs_pictures(renderer, view, true, &mut elements);
         }
         // A prompt that asks for a secret is over all but the pointer and the
-        // mark, and dims the rest; no input method types into it.
-        self.sealed_elements(renderer, output, view, (&mut elements, &mut panes));
+        // mark, and dims the rest; no input method types into it. In a capture
+        // (`!shown.mark`), the prompt itself is left out (ADR 119).
+        let at = (output, view, !shown.mark);
+        self.sealed_elements(renderer, at, (&mut elements, &mut panes));
         self.popup_elements(renderer, view, &mut elements);
         // Whether to keep the screens as they are is asked over everything
         // but the pointer.

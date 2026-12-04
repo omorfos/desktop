@@ -23,7 +23,9 @@ still, and its cursor too, which otherwise blinks.
 
 While it asks, everything else is dimmed and blurred, and the keyboard and the
 pointer reach the box alone: no key binding works, no other program and
-no input method sees a key. Only a program omorfos started with the `ask`
+no input method sees a key. In any picture or share of the screen, the box
+itself is left out and only the dim behind it shows, while the share carries
+on (ADR 119). Only a program omorfos started with the `ask`
 role can do that, which is how you know the box is omorfos's own and not
 a window imitating it. If what asked gives up while you are typing, as
 polkit does when the program that wanted something ends its request, the
