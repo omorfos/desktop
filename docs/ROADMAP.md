@@ -3090,7 +3090,8 @@ decision of stage 2.
       beside it, kept, with more of the sections and choices a person
       commonly needs than the mock has, each named as `config.yaml` names
       it, and the keys of `keys.yaml` as they are bound (findings 5 and
-      11); its choosers made once with the welcome card's (finding 17).
+      11); its choosers the only ones, as the welcome card will have none
+      (finding 17; [ADR 133](adr/0133-the-welcome-card-shows-and-settings-sets.md)).
       Beside those, a page of what else there is, made from the schemas,
       every remaining key with its description, so that nothing needs a
       file to reach. The files stay as small as they can be: only what
@@ -3103,6 +3104,16 @@ decision of stage 2.
       choice is made; and that writing in alphabetical order would reorder
       a file a person wrote, where ADR 81's `edit` keeps their order and
       comments.
+      - [ ] In the same change, the welcome card shows and Settings sets
+            ([ADR 133](adr/0133-the-welcome-card-shows-and-settings-sets.md)):
+            its look, wallpaper and what-opens-what steps each a small
+            desktop the compositor draws from the theme, moving once in
+            under five seconds and resting, with Play again, and still,
+            the first and last frames side by side, under
+            `reduce_motion`; a gestures step where a touchpad is; each
+            with a button that opens Settings at its page, the card
+            stepping aside as for a binding; and the compositor writing
+            `config.yaml` for the card no more.
 - [ ] **Files** (wish 9), where Space shows what is chosen without
       opening it, as Quick Look does in macOS's Finder: a picture, a sound
       or a video playing, a document's pages, and text, a Markdown file

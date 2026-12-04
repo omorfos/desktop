@@ -1,6 +1,7 @@
 # 65. A scheme by the time of day, worked out by each program
 
-- Status: accepted
+- Status: accepted; `auto` turns between the two schemes of the theme in
+  use since [132. A theme carries its schemes](0132-a-theme-carries-its-schemes.md)
 - Date: 2026-11-08
 
 ## Context

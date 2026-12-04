@@ -1,6 +1,7 @@
 # 126. The welcome card is the compositor's, and the cards are drawn by one set of parts
 
-- Status: accepted
+- Status: accepted; its choices given over to Settings, once it is
+  built, by [133. The welcome card shows, and Settings sets](0133-the-welcome-card-shows-and-settings-sets.md)
 - Date: 2026-12-01
 - Takes up: [ADR 98](0098-which-programs-stand-alone.md), which listed
   the welcome card among omorfos's own programs;
