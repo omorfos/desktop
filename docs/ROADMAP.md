@@ -3980,14 +3980,12 @@ to be put right before a release of any kind, and the first release
       turn each setting on and off, and a menu of them, "Accessibility",
       with its key, opened from the bar, the root menu, the welcome card
       and the lock screen.
-- [ ] Medium: a passphrase that cannot be pasted, nor anything looked up
+- [x] Medium: a passphrase that cannot be pasted, nor anything looked up
       while it is asked
       ([finding 8](reviews/2026-11-26-accessibility-design-wcag.md#8-a-passphrase-cannot-be-pasted-nor-anything-looked-up-while-it-is-asked)).
       Decided by [ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md): a paste taken, its first line only, in
       the box that asks and on the lock screen; nothing copied or cut out
-      ([review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#9-paste), finding 9). Test first:
-      two lines on the clipboard, the box up, a paste: the field holds as
-      many dots as the first line has characters.
+      ([review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#9-paste), finding 9) (#340).
 - [ ] Medium: the lock screen not saying why a password failed
       ([finding 9](reviews/2026-11-26-accessibility-design-wcag.md#9-the-lock-screen-does-not-say-why-a-password-failed)).
       Done: "Caps Lock is on" under the lock screen's field while it is.
@@ -4016,13 +4014,11 @@ to be put right before a release of any kind, and the first release
 - [ ] What the [review of the box that asks for a password](reviews/2026-12-02-the-box-that-asks-for-a-password.md)
       found, beyond findings 8, 9 and 10 above, each decided by
       [ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md):
-      - [ ] High, security: a screen being shared shows the box, and with
+      - [x] High, security: a screen being shared shows the box, and with
             the eye open the password ([finding
             3](reviews/2026-12-02-the-box-that-asks-for-a-password.md#3-a-screen-being-shared-shows-the-box-and-with-the-eye-open-the-password)).
             Captures show the dim where the sealed box is, as a private
-            window is blank; the share carries on, the mark still shows.
-            Test first: a capture client given the screen, the box up and
-            its eye open: the captured frame has none of the box's pixels.
+            window is blank; the share carries on, the mark still shows (#340).
       - [ ] High, security: what polkit says shown uncleaned and cut, and
             the command not shown ([finding
             1](reviews/2026-12-02-the-box-that-asks-for-a-password.md#1-the-box-names-who-asked-by-what-cannot-be-known-and-shows-what-polkit-says-uncleaned-and-cut)).
@@ -4069,16 +4065,14 @@ to be put right before a release of any kind, and the first release
       each is in its list now, with what there is today; the time for a
       double click, a setting since, and Caps Lock on the lock screen
       are under what there is.
-- [ ] Low: documents that say more than is so
+- [x] Low: documents that say more than is so
       ([finding 25](reviews/2026-11-26-accessibility-design-wcag.md#25-documents-that-say-more-than-is-so)).
-      Done: ACCESSIBILITY.md's Alt and Tab and its menus steered with no
-      key to open them; DESIGN.md's 24 by 24, with the four smaller;
-      ADR 37's `input` that clicks and window marked as wanting
-      attention, by an addendum; the guide's second button that is the
-      third. Not yet looked at again: DESIGN.md's urgent mark, its signs
-      beside words or a tooltip and its 300 ms; ACCESSIBILITY.md's ring in
-      the portal's question and its 6pt to 72pt; and `palette.rs`'s
-      second button, a comment in the code.
+      Qualified DESIGN.md (urgent mark and focused notification ring,
+      slow sun/night-light transitions vs 300 ms movement, overview `+`
+      and calendar arrows without tooltips) and ACCESSIBILITY.md (fixed-height
+      clipping at large font sizes, ADR 125 Alt+Tab switching, and
+      portal question ring already built); fixed `palette.rs`'s comment
+      naming the third titlebar button the second.
 - [ ] The session walked through by hand, which the review could not
       do: the keyboard alone from logging in to logging out; Orca with
       one program of GTK and one of Qt; a screen of 1366 by 768 at a
