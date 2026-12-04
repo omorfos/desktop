@@ -222,7 +222,7 @@ impl Compositor {
         }
     }
 
-    /// Brings the pictures up when the pointer has rested on the second
+    /// Brings the pictures up when the pointer has rested on the third
     /// button of the titlebar of a window on a desktop, keeps them while
     /// it is on them or the button, and paints them as the pointer moves
     /// over them.

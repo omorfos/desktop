@@ -19,7 +19,9 @@ is, what is not there yet, and how to tell us what stands in your way.
   of these settings can be set without opening the file, as
   `omorfosctl config set output.scale 2`.
 - The text of the desktop's parts can be set larger in the theme, from
-  6pt to 72pt (`font-size` in `theme.css`), as can every colour.
+  6pt to 72pt (`font-size` in `theme.css`), as can every colour; some
+  fixed-height rows (questions, tooltips, the password box and the lock
+  screen's clock) still clip or ignore the largest sizes (#180).
 - The pointer can be from 8 to 128 pixels, in any cursor theme installed
   (`cursor.size` and `cursor.theme`).
 - The colours of the design language are measured as WCAG 2 does: text at
@@ -63,9 +65,8 @@ is, what is not there yet, and how to tell us what stands in your way.
   arrows, Enter and Escape. Neither has a key as built in: they are
   opened by a right click, on the desktop and on a titlebar, or by the
   actions `show_menu` and `window_menu` on keys of your own. Programs are
-  switched with Super and Tab, and one program's windows with Super and
-  the key above Tab; with `defaults: ordinary` in `keys.yaml`, windows
-  are switched with Alt and Tab. The launcher is typed into.
+  switched with Alt and Tab, and one program's windows with Alt and
+  the key above Tab (ADR 125). The launcher is typed into.
 - The lock screen and the administrator's prompt are used with Tab,
   Shift and Tab, Enter and Escape. On the lock screen, a question that
   would end the session is answered no by Enter unless you move to yes.

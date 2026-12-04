@@ -165,8 +165,10 @@ and must hold for anything added:
   without words: at least **3 to 1**. `--border-strong` is 4.5 and 3.8 on
   the surface; every accent is at least 4.9 on the background.
 - Colour is never the only sign. A titlebar's buttons show their signs
-  while the pointer is on any of them; what is urgent has a mark as well as a red edge; what has
-  focus has a ring as well as a tint.
+  while the pointer is on any of them; what is urgent is to have a mark as
+  well as a red edge, and what has focus a ring as well as a tint (a
+  critical notification's mark and a focused notification's ring are not
+  built yet, #180).
 
 ### Following the sun
 
@@ -397,8 +399,9 @@ of its pixels in each state.
 | A window moving to where it was sent: maximize; the rest of the way, the windows set aside to show the desktop let go of by the fingers; and those coming back as their workspace is left | 240 ms | ease-in-out |
 | A workspace sliding, by the fingers or a key: a page turned, which the eye follows across the whole screen | 320 ms | ease-in-out |
 
-- Nothing but a workspace sliding is longer than 300 ms, nothing
-  bounces, nothing loops.
+- Of things that move, nothing but a workspace sliding is longer than
+  300 ms (the scheme following the sun and the night light turn over
+  minutes, too slowly to be seen moving); nothing bounces, nothing loops.
 - What the user drags follows the hand with no easing at all, and so
   does what fingers on a touchpad carry: the workspaces, the overview,
   the windows set aside. Let go of, each goes on or back by one rule, in
@@ -427,7 +430,8 @@ Two kinds, never mixed in one row.
 
 A sign is always beside words or has a tooltip, except the three buttons
 of a titlebar, whose places are learnt, and the signs of keys, which
-`appearance.key_names: words` names instead (#272).
+`appearance.key_names: words` names instead (#272); the overview's `+`
+button and the calendar's month arrows do not yet have tooltips (#180).
 
 In a menu every row keeps room for one, 16 across, as far from its
 label and from the row's start as from its top and bottom, 8 in a row of
