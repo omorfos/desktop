@@ -249,7 +249,7 @@ fn start(session: &mut Session, daemon: &Daemon, roles: Roles, remote: &str) -> 
     });
     let peer = daemon.peer();
     let bus = "org.freedesktop.DBus";
-    session.eventually(|session| {
+    session.eventually_within(Duration::from_secs(10), |session| {
         session.step();
         let asked = peer.call_method(Some(bus), "/", Some(bus), "NameHasOwner", &(NAME,));
         asked.unwrap().body().deserialize::<bool>().unwrap() || running.is_finished()
@@ -472,7 +472,7 @@ fn picked_screen(
 
 /// Draws until a call has been answered, and returns how.
 fn answered(session: &mut Session, asking: JoinHandle<Answered>) -> Answered {
-    session.eventually(|session| {
+    session.eventually_within(Duration::from_secs(10), |session| {
         session.draw();
         asking.is_finished()
     });
@@ -1676,7 +1676,8 @@ fn a_screen_that_changes_size_goes_on_being_shared_at_its_new_size() {
     let call_session = "/org/freedesktop/portal/desktop/session/1_1/resized";
     let (_peer, node) = sharing(&mut session, &daemon, call_session);
     let mut viewer = Viewer::new(&remote);
-    session.eventually(|session| {
+    let patience = Duration::from_secs(10);
+    session.eventually_within(patience, |session| {
         session.draw();
         viewer.turn(node);
         viewer.at(WIDTH, (10, 10)) == Some(RED)
@@ -1684,7 +1685,7 @@ fn a_screen_that_changes_size_goes_on_being_shared_at_its_new_size() {
     assert_eq!(viewer.pixels(), 640 * 480);
 
     session.resize_output((320, 240));
-    session.eventually(|session| {
+    session.eventually_within(patience, |session| {
         session.draw();
         viewer.turn(node);
         viewer.pixels() == 320 * 240 && viewer.at(320, (10, 10)) == Some(RED)
@@ -1698,16 +1699,16 @@ fn a_screen_that_changes_size_goes_on_being_shared_at_its_new_size() {
     // picture was to go in: the portal gives the picture up, and nothing is
     // asked of the compositor any more, though it has drawn nothing (#191).
     // No more is asked for in memory too small to hold one.
-    session.eventually(|session| {
+    session.eventually_within(patience, |session| {
         viewer.turn(node);
         session.compositor().pictures_asked() == 1
     });
     session.resize_output((WIDTH, HEIGHT));
-    session.eventually(|session| {
+    session.eventually_within(patience, |session| {
         viewer.turn(node);
         session.compositor().pictures_asked() == 0
     });
-    session.eventually(|session| {
+    session.eventually_within(patience, |session| {
         session.draw();
         viewer.turn(node);
         viewer.pixels() == 640 * 480 && viewer.at(WIDTH, (300, 200)) == Some(BACKGROUND)
