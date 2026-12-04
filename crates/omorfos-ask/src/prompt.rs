@@ -14,7 +14,7 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
-use omorfos_config::{Color, Part, State, States, Store, Style, Theme};
+use omorfos_config::{Color, Font, Part, State, States, Store, Style, Theme};
 use omorfos_i18n::{Value, Words};
 use omorfos_shell::pasting::{Forms, Pasting};
 use omorfos_shell::shake::{FRAME, SHAKE, SHAKING, shaken};
@@ -73,6 +73,9 @@ pub struct Asking {
     pub go: String,
     /// What is asked for, as polkit says it.
     pub message: String,
+    /// The `program` detail polkit gives, such as the command `pkexec` runs,
+    /// shown under `message` in the monospaced font, broken anywhere.
+    pub command: Option<String>,
     /// Whose secret it is.
     pub user: String,
     /// What is asked, as PAM says it: `Password: ` most often.
@@ -247,26 +250,102 @@ const fn below((left, top, across, down): Area, lower: i32) -> Area {
     (left, top + lower, across, down)
 }
 
-/// The most lines what is asked for is given; what is left over is cut
-/// short on the last.
-const MESSAGE_LINES: usize = 4;
-
 /// How tall a line of what is asked for is, in units.
 const MESSAGE_LINE: i32 = 20;
 
-/// What is asked for, as polkit says it, in lines as wide as the box has
-/// room for, in the font `theme` gives it.
-fn message(text: &mut Text, theme: &Theme, said: &str) -> Vec<String> {
-    let font = theme.font(Part::PasswordDetail, States::NONE);
-    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
-    text.wrap(said, room, font, MESSAGE_LINES)
+/// Breaks `token` across characters so that every line fits in `room`,
+/// taking at least one character on each line so nothing is ever cut.
+fn break_word(text: &mut Text, token: &str, room: u32, font: &Font) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for ch in token.chars() {
+        let mut next = line.clone();
+        next.push(ch);
+        if !line.is_empty() && text.measure(&next, font) > room {
+            lines.push(mem::replace(&mut line, ch.to_string()));
+        } else {
+            line = next;
+        }
+    }
+    lines.extend((!line.is_empty()).then_some(line));
+    lines
 }
 
-/// How far down what is under what is asked for goes, by the `lines` it
-/// takes beyond its first: the box is that much taller.
-fn lower(lines: &[String]) -> i32 {
-    let beyond = i32::try_from(lines.len().max(1) - 1).unwrap_or_default();
+/// Wraps `said` in `font` to fit within `room`, breaking on whitespace
+/// where possible and across characters for any token wider than `room`,
+/// so nothing is ever cut (ADR 119).
+fn wrap_full(text: &mut Text, said: &str, room: u32, font: &Font) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in said.split_whitespace() {
+        if !line.is_empty() {
+            let longer = format!("{line} {word}");
+            if text.measure(&longer, font) <= room {
+                line = longer;
+                continue;
+            }
+            lines.push(mem::take(&mut line));
+        }
+        if text.measure(word, font) <= room {
+            word.clone_into(&mut line);
+        } else {
+            let mut broken = break_word(text, word, room, font);
+            line = broken.pop().unwrap_or_default();
+            lines.extend(broken);
+        }
+    }
+    lines.extend((!line.is_empty()).then_some(line));
+    lines
+}
+
+/// What is asked for, and the `program` command under it if polkit gave
+/// one, wrapped to fit the box in their fonts, never cut (ADR 119).
+fn wrapped(text: &mut Text, theme: &Theme, asking: &Asking) -> (Vec<String>, Vec<String>) {
+    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
+    let font = theme.font(Part::PasswordDetail, States::NONE);
+    let message = wrap_full(text, &asking.message, room, font);
+    let mono = theme.monospace_font(Part::PasswordDetail, States::NONE);
+    let command = asking
+        .command
+        .as_deref()
+        .map(|command| break_word(text, command, room, &mono))
+        .unwrap_or_default();
+    (message, command)
+}
+
+/// How far down what is under what is asked for goes, by the lines of
+/// `message` beyond its first and every line of `command`: the box is that
+/// much taller.
+fn lower((message, command): &(Vec<String>, Vec<String>)) -> i32 {
+    let beyond = i32::try_from(message.len().max(1) - 1 + command.len()).unwrap_or_default();
     beyond * MESSAGE_LINE
+}
+
+/// Paints the wrapped message and any monospace `program` command under it.
+fn paint_detail(
+    canvas: &mut Canvas,
+    text: &mut Text,
+    theme: &Theme,
+    (message, command): &(Vec<String>, Vec<String>),
+    by: i32,
+) {
+    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
+    let detail = theme.style(Part::PasswordDetail, States::NONE);
+    let font = theme.font(Part::PasswordDetail, States::NONE);
+    let mut top = MARGIN + 28;
+    for said in message {
+        let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
+        text.draw(canvas, said, line, detail.color, font);
+        top += MESSAGE_LINE;
+    }
+    if !command.is_empty() {
+        let mono = theme.monospace_font(Part::PasswordDetail, States::NONE);
+        for said in command {
+            let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
+            text.draw(canvas, said, line, detail.color, &mono);
+            top += MESSAGE_LINE;
+        }
+    }
 }
 
 /// Paints the box, `shift` units from where it rests: what is asked for,
@@ -282,7 +361,7 @@ pub fn paint(
     asked: (&Asking, (&str, bool), bool),
     looks: (i32, bool, Option<Button>),
 ) -> Canvas {
-    let lines = message(text, theme, &asked.0.message);
+    let lines = wrapped(text, theme, asked.0);
     paint_lines(theme, text, scale, &lines, asked, looks, true)
 }
 
@@ -294,7 +373,7 @@ fn paint_lines(
     theme: &Theme,
     text: &mut Text,
     scale: Scale,
-    lines: &[String],
+    lines: &(Vec<String>, Vec<String>),
     (asking, (typed, marked), open): (&Asking, (&str, bool), bool),
     (shift, on_eye, focused): (i32, bool, Option<Button>),
     cursor: bool,
@@ -310,14 +389,9 @@ fn paint_lines(
     let font = theme.font(Part::Password, States::NONE);
     let line = along((MARGIN, MARGIN, room, 24), by);
     text.draw(&mut canvas, &asking.heading, line, whole_box.color, font);
+    paint_detail(&mut canvas, text, theme, lines, by);
     let detail = theme.style(Part::PasswordDetail, States::NONE);
     let font = theme.font(Part::PasswordDetail, States::NONE);
-    let mut top = MARGIN + 28;
-    for said in lines {
-        let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
-        text.draw(&mut canvas, said, line, detail.color, font);
-        top += MESSAGE_LINE;
-    }
     let called = label(&asking.question, &asking.labels);
     text.draw(
         &mut canvas,
@@ -542,9 +616,10 @@ struct Shell {
     answering: Answering<Instant, 2>,
     /// The button the pointer's button went down on, if one.
     down: Option<Button>,
-    /// What is asked for, in lines as wide as the box, wrapped once as it
-    /// is asked: the box is as much taller as they are more than one.
-    lines: Vec<String>,
+    /// What is asked for, and any `program` command under it, in lines as
+    /// wide as the box, wrapped once as it is asked: the box is as much
+    /// taller as they take beyond one line.
+    lines: (Vec<String>, Vec<String>),
     /// While the box shakes: when the first frame of it was shown, once one
     /// has been, and how long it has shaken for since, in milliseconds, as
     /// the compositor tells the time of each frame.
@@ -926,7 +1001,7 @@ impl Desk {
                 focused: None,
                 answering: Answering::new(CANCEL_AT),
                 down: None,
-                lines: Vec::new(),
+                lines: (Vec::new(), Vec::new()),
                 shaking: None,
                 store,
                 text: Text::new(),
@@ -969,7 +1044,7 @@ impl Desk {
             self.shell.pasting = None;
         }
         let theme = &self.shell.store.current().theme;
-        self.shell.lines = message(&mut self.shell.text, theme, &asking.message);
+        self.shell.lines = wrapped(&mut self.shell.text, theme, &asking);
         let globals = self.shell.globals();
         let asked = globals.is_some();
         self.shell.asked = globals.map(|globals| (asking, globals));
@@ -1346,6 +1421,7 @@ mod tests {
             heading: "Authentication is required".to_owned(),
             go: "Authenticate".to_owned(),
             message: "Authentication is needed to install software".to_owned(),
+            command: None,
             user: "rafal".to_owned(),
             question: "Password: ".to_owned(),
             open: false,
@@ -1390,7 +1466,7 @@ mod tests {
         let theme = Theme::default();
         let mut text = Text::new();
         let short = asking();
-        let short_lines = message(&mut text, &theme, &short.message);
+        let short_lines = wrapped(&mut text, &theme, &short);
         assert_eq!(lower(&short_lines), 0, "one line");
         let long = Asking {
             message: "Authentication is needed to run `/usr/bin/true' as the super user, \
@@ -1398,13 +1474,13 @@ mod tests {
                 .to_owned(),
             ..asking()
         };
-        let lines = message(&mut text, &theme, &long.message);
-        assert!(lines.len() > 1, "{lines:?}");
-        assert_eq!(lines.join(" "), long.message, "nothing left out");
-        let lower = lower(&lines);
+        let lines = wrapped(&mut text, &theme, &long);
+        assert!(lines.0.len() > 1, "{lines:?}");
+        assert_eq!(lines.0.join(" "), long.message, "nothing left out");
+        let lower_by = lower(&lines);
         assert_eq!(
-            lower,
-            MESSAGE_LINE * i32::try_from(lines.len() - 1).unwrap()
+            lower_by,
+            MESSAGE_LINE * i32::try_from(lines.0.len() - 1).unwrap()
         );
         let canvas = paint(
             &theme,
@@ -1415,17 +1491,44 @@ mod tests {
         );
         assert_eq!(
             canvas.units(),
-            (SURFACE.0, SURFACE.1 + lower.unsigned_abs())
+            (SURFACE.0, SURFACE.1 + lower_by.unsigned_abs())
         );
         // The button that goes on is drawn as much lower as it is pressed.
         let picked = theme.style(Part::PasswordButton, States::NONE.with(State::Active));
-        let (x, y) = on((GO.0 + 4, GO.1 + 2 + lower));
+        let (x, y) = on((GO.0 + 4, GO.1 + 2 + lower_by));
         assert_eq!(canvas.at(x, y), argb(picked.background));
         let (x, y) = on((GO.0 + 4, GO.1 + 2));
         assert_ne!(canvas.at(x, y), argb(picked.background), "not where it was");
-        // As long as can be, it is cut short on the last line it is given.
-        let longest = "word ".repeat(400);
-        assert_eq!(message(&mut text, &theme, &longest).len(), MESSAGE_LINES);
+        // A 600-character path and a program command are never cut: every
+        // character fits on its wrapped lines (ADR 119).
+        let path = format!("/usr/bin/{}", "a".repeat(591));
+        assert_eq!(path.len(), 600);
+        let with_path = Asking {
+            message: format!("Authentication is needed to run {path} as root"),
+            command: Some(path.clone()),
+            ..asking()
+        };
+        let (msg_lines, cmd_lines) = wrapped(&mut text, &theme, &with_path);
+        assert!(
+            msg_lines.len() > 4,
+            "not capped at four lines: {msg_lines:?}"
+        );
+        assert!(
+            cmd_lines.len() > 4,
+            "command wrapped across lines: {cmd_lines:?}"
+        );
+        assert_eq!(cmd_lines.concat(), path, "every character of the path kept");
+        let rejoined = msg_lines.concat();
+        assert!(rejoined.contains(&path), "every character kept in message");
+        let grown = paint(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            (&with_path, ("", false), false),
+            (0, false, None),
+        );
+        let expected = lower(&(msg_lines, cmd_lines)).unsigned_abs();
+        assert_eq!(grown.units(), (SURFACE.0, SURFACE.1 + expected));
     }
 
     #[test]

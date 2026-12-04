@@ -323,6 +323,15 @@ impl Theme {
         format!("{} {size}", self.table.monospace)
     }
 
+    /// The font `part` is written in while in `states`, using the theme's
+    /// `--font-monospace` family.
+    #[must_use]
+    pub fn monospace_font(&self, part: Part, states: States) -> Font {
+        let mut font = self.font(part, states).clone();
+        font.family.clone_from(&self.table.monospace);
+        font
+    }
+
     /// The buttons of a titlebar as GNOME's `button-layout` setting writes
     /// them, which programs that draw their own titlebars read to put
     /// theirs where omorfos puts its own: those the theme gives a width,

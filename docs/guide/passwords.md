@@ -5,7 +5,9 @@
 When a program wants to do what needs the administrator, installing
 software or changing the date, polkit asks the desktop to ask you, and
 `omorfos-ask` does, which omorfos starts with the session. A box in the
-middle of the screen says what is asked for and whose password it wants:
+middle of the screen says what is asked for (with any `program` command
+polkit gives shown under it in a monospaced font, never cut, and with
+Unicode control and format characters removed, ADR 119) and whose password it wants:
 yours, if you are allowed to say yes, as an administrator is, and
 otherwise the first of those who are. Type it and press Enter; Escape or
 Cancel gives up. Backspace held down, Ctrl+A and Ctrl+V work as on the lock
