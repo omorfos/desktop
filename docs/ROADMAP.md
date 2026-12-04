@@ -25,6 +25,16 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Secret prompts: Super, captures and pasting (ADR 119, #340).**
+  In a virtual machine or remote desktop that asks for every key, the
+  notice says every key but Super goes to it, Super still opens the
+  launcher, and Super+Escape takes the keys back. While a polkit or
+  `omorfos-pinentry` prompt is up with the eye open, a screenshot or
+  screen share shows the dim over the session without the box, while
+  the capture mark still shows on screen. With two lines on the
+  clipboard, Ctrl+V in `omorfos-ask` and on `omorfos-lock` pastes only
+  the first line, and Ctrl+C or Ctrl+X in the field leaves both the
+  field and the clipboard as they were.
 - **Programs told the rate the screen refreshes at (#328).** On a
   screen that is not 60 Hz (an external screen at 75 or 144 Hz; the
   laptop's own may say 60.0 or 59.9-something), `wayland-info` (or
