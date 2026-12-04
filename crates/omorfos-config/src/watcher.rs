@@ -321,6 +321,24 @@ impl Following {
         }
     }
 
+    /// As [`Following::refresh`], for a program that has nothing to do
+    /// with a watcher that cannot be read but say so: it is let go, as
+    /// [`Following::drain`] lets it go, why kept for [`Following::lost`],
+    /// and the configuration loaded again, as anything may have changed.
+    /// Returns whether the configuration in effect changed.
+    pub fn keep_up(&mut self, store: &mut Store) -> bool {
+        let refreshed = self.watcher.as_mut().map(|watcher| watcher.refresh(store));
+        match refreshed {
+            None => self.watch_again(store),
+            Some(Ok(changed)) => changed,
+            Some(Err(error)) => {
+                self.watcher = None;
+                self.lost = Some(error);
+                store.reload()
+            }
+        }
+    }
+
     /// While it is not watched, tries watching it again, and loads it again
     /// whatever came of that, for a program that waits a while after a
     /// change before loading, as [`Following::drain`] is for one while it
@@ -973,6 +991,56 @@ mod tests {
             lost: None,
         };
         assert!(!following.look(&mut store), "and nothing since");
+    }
+
+    #[test]
+    fn a_configuration_kept_up_with_is_loaded_as_it_changes() {
+        let (directory, _parent) = quiet();
+        let mut store = Store::open(directory.path());
+        let (mut following, _) = Following::of(&store);
+        assert!(!following.keep_up(&mut store), "nothing yet");
+        let named = "workspaces: [web, code]\n";
+        fs::write(directory.path().join("config.yaml"), named).unwrap();
+        assert!(following.keep_up(&mut store));
+        assert!(following.lost().is_none());
+    }
+
+    #[test]
+    fn a_configuration_kept_up_with_that_cannot_be_watched_is_looked_at() {
+        let parent = TempDir::new().unwrap();
+        let mut store = Store::open(parent.path().join("omorfos"));
+        let (mut following, _) = Following::of(&store);
+        fs::create_dir(parent.path().join("omorfos")).unwrap();
+        let named = "workspaces: [web, code]\n";
+        fs::write(parent.path().join("omorfos/config.yaml"), named).unwrap();
+        assert!(following.keep_up(&mut store), "found once made");
+        assert_eq!(following.longest(), None, "and watched");
+    }
+
+    #[test]
+    fn a_watcher_kept_up_with_that_cannot_be_read_is_let_go_and_why_said_once() {
+        let (directory, _parent) = quiet();
+        let mut store = Store::open(directory.path());
+        let watcher = Watcher::with_buffer(directory.path(), vec![0; 1]).unwrap();
+        let mut following = Following {
+            watcher: Some(watcher),
+            lost: None,
+        };
+        let named = "workspaces: [web, code]\n";
+        fs::write(directory.path().join("config.yaml"), named).unwrap();
+
+        assert!(
+            following.keep_up(&mut store),
+            "loaded, as anything may have changed"
+        );
+        assert_eq!(following.longest(), Some(UNWATCHED), "looked at instead");
+        assert!(following.lost().is_some(), "why");
+        assert!(following.lost().is_none(), "once");
+        assert!(
+            !following.keep_up(&mut store),
+            "watched again, nothing since"
+        );
+        assert_eq!(following.longest(), None);
     }
 
     #[test]

@@ -900,13 +900,19 @@ fn watching((config, kept): (&Path, Option<&Path>)) -> Watching {
     // goes by the time of day: what it looks is read afresh each time.
     let store = Store::open(config).starting_from(kept);
     let (following, why) = Following::of(&store);
-    if let Some(why) = why {
+    why.into_iter().for_each(say_unwatched(config));
+    (store, following, look((config, kept)))
+}
+
+/// Says why the configuration in `config` cannot be watched, as it is
+/// started or after.
+fn say_unwatched(config: &Path) -> impl Fn(io::Error) + '_ {
+    move |why| {
         note(&format!(
             "{}: looked at each second, as it cannot be watched for changes: {why}",
             config.display()
         ));
     }
-    (store, following, look((config, kept)))
 }
 
 /// Answers what waits on the user, keeps what is shared going, and tells
@@ -985,8 +991,10 @@ fn serve(
             backend.heard(asked);
         }
         // What is said to have changed is read, so that it is not said
-        // again. Whether anything did is seen by looking.
-        let changed = following.refresh(&mut store).unwrap_or(false);
+        // again. Whether anything did is seen by looking. A watcher that
+        // cannot be read is let go, and why said once.
+        let changed = following.keep_up(&mut store);
+        following.lost().into_iter().for_each(say_unwatched(config));
         if changed {
             backend.desk.reread();
         }
