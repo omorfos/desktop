@@ -18,6 +18,7 @@ use zbus::names::{InterfaceName, MemberName, UniqueName};
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
 use crate::Failure;
+use crate::clean::clean;
 use crate::people::Identity;
 
 /// polkit, on the system's bus.
@@ -42,6 +43,9 @@ pub struct Begin {
     pub cookie: String,
     /// What polkit says is asked for, in words for the user.
     pub message: String,
+    /// The `program` detail polkit gives, such as the command `pkexec` runs,
+    /// if any.
+    pub command: Option<String>,
     /// Who may say yes.
     pub identities: Vec<Identity>,
 }
@@ -240,17 +244,23 @@ fn heard(connection: &Connection, message: &Message, owner: &str) -> Option<Aske
                 String,
                 Vec<(String, HashMap<String, OwnedValue>)>,
             );
-            let Ok((_, said, _, _, cookie, identities)) = message.body().deserialize::<Begun>()
+            let Ok((_, said, _, mut details, cookie, identities)) =
+                message.body().deserialize::<Begun>()
             else {
                 return refuse(
                     "org.freedesktop.DBus.Error.InvalidArgs",
                     "not as polkit asks",
                 );
             };
+            let command = details
+                .remove("program")
+                .map(|program| clean(&program))
+                .filter(|program| !program.is_empty());
             Some(Asked::Begin(Begin {
                 call: message.clone(),
                 cookie,
-                message: said,
+                message: clean(&said),
+                command,
                 identities: identities.into_iter().filter_map(identity).collect(),
             }))
         }

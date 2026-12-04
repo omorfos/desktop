@@ -11,6 +11,7 @@
 
 mod agent;
 pub mod assuan;
+mod clean;
 mod door;
 mod helper;
 mod people;
@@ -30,6 +31,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
 pub use agent::{AGENT, Agent, Asked, Begin, PATH, POLKIT};
+pub use clean::clean;
 pub use door::NAME as DOOR;
 use door::{Door, Passing};
 pub use helper::Helper;
@@ -236,7 +238,7 @@ enum Waiting {
 
 /// What is being asked.
 enum Current {
-    Polkit(Request),
+    Polkit(Box<Request>),
     Key(Passing),
 }
 
@@ -279,8 +281,8 @@ fn serve(
                 |request, said| told((places, &words), &mut desk, agent, request, said, &wake);
             asked = heard
                 .into_iter()
-                .try_fold(request, &mut told)
-                .map(Current::Polkit);
+                .try_fold(*request, &mut told)
+                .map(|request| Current::Polkit(Box::new(request)));
         }
         // What is given up on goes first, the request being asked among it.
         for heard in agent.asked() {
@@ -310,9 +312,8 @@ fn serve(
             && let Some(next) = waiting.pop_front()
         {
             asked = match next {
-                Waiting::Polkit(begin) => {
-                    begun((places, &words), &mut desk, agent, begin, &wake).map(Current::Polkit)
-                }
+                Waiting::Polkit(begin) => begun((places, &words), &mut desk, agent, begin, &wake)
+                    .map(|request| Current::Polkit(Box::new(request))),
                 Waiting::Key(passing) => {
                     desk.ask(of_key(&words, &passing.wanted), passing.wanted.again);
                     Some(Current::Key(passing))
@@ -328,9 +329,8 @@ fn serve(
         };
         if let Some(answer) = answer {
             asked = asked.and_then(|current| match current {
-                Current::Polkit(request) => {
-                    answered(&mut desk, agent, request, answer).map(Current::Polkit)
-                }
+                Current::Polkit(request) => answered(&mut desk, agent, *request, answer)
+                    .map(|request| Current::Polkit(Box::new(request))),
                 Current::Key(passing) => {
                     let typed = match answer {
                         Answer::Typed(typed) => Some(typed),
@@ -397,7 +397,7 @@ fn still_wanted(waiting: &Waiting) -> bool {
 }
 
 /// The request polkit asks that is being asked, if one is.
-const fn polkit(asked: Option<&Current>) -> Option<&Request> {
+fn polkit(asked: Option<&Current>) -> Option<&Request> {
     match asked {
         Some(Current::Polkit(request)) => Some(request),
         _ => None,
@@ -425,6 +425,7 @@ fn of_key(words: &Words, wanted: &Wanted) -> Asking {
         heading: words.say(heading, &[]),
         go: words.say(go, &[]),
         message: named,
+        command: None,
         user: String::new(),
         question: fingerprint,
         open: false,
@@ -483,6 +484,7 @@ fn begun(
         call,
         cookie,
         message,
+        command,
         identities,
     } = begin;
     let users = fs::read_to_string(&places.users).unwrap_or_default();
@@ -496,6 +498,7 @@ fn begun(
         heading: words.say("polkit-heading", &[]),
         go: words.say("polkit-go", &[]),
         message,
+        command,
         user: person.name.clone(),
         question: String::new(),
         open: false,
@@ -532,15 +535,15 @@ fn told(
     match said {
         Said::Secret(question) => {
             request.asking.open = false;
-            request.asking.question = question;
+            request.asking.question = clean(&question);
             request.asking.checking = false;
         }
         Said::Open(question) => {
             request.asking.open = true;
-            request.asking.question = question;
+            request.asking.question = clean(&question);
             request.asking.checking = false;
         }
-        Said::Error(what) | Said::Info(what) => request.asking.said = what,
+        Said::Error(what) | Said::Info(what) => request.asking.said = clean(&what),
         Said::Right => {
             agent.done(&request.call);
             desk.dismiss();

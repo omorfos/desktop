@@ -16,6 +16,7 @@ use std::process::{Command, Stdio};
 use rustix::event::{PollFd, PollFlags, poll};
 
 use crate::assuan::{self, escaped, unescaped};
+use crate::clean::clean;
 
 /// What the prompt is asked to ask.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -299,7 +300,7 @@ pub fn listed_key(listed: &str, grip: &str) -> Option<Key> {
     }
     found.map(|(fingerprint, name)| Key {
         name: tidied(&name),
-        fingerprint: grouped(&fingerprint),
+        fingerprint: grouped(&clean(&fingerprint)),
     })
 }
 
@@ -308,12 +309,12 @@ fn unescaped_colons(text: &str) -> String {
     unescaped(&text.replace("\\x", "%"))
 }
 
-/// A user ID as it is shown: without what could not be seen, and cut off
-/// where it is too long.
+/// A user ID as it is shown: without Unicode control (`Cc`) or format
+/// (`Cf`) characters, and cut off where it is too long.
 fn tidied(name: &str) -> String {
-    let seen = name.chars().filter(|character| !character.is_control());
-    let mut tidied: String = seen.take(LONGEST_NAME).collect();
-    if name.chars().count() > LONGEST_NAME {
+    let cleaned = clean(name);
+    let mut tidied: String = cleaned.chars().take(LONGEST_NAME).collect();
+    if cleaned.chars().count() > LONGEST_NAME {
         tidied.push('\u{2026}');
     }
     tidied
@@ -338,7 +339,7 @@ pub fn ssh_key(said: &str) -> Option<Key> {
         .find(|word| word.starts_with("SHA256:") || word.starts_with("MD5:"))?;
     Some(Key {
         name: "An SSH key".to_owned(),
-        fingerprint: fingerprint.to_owned(),
+        fingerprint: clean(fingerprint),
     })
 }
 
@@ -414,7 +415,7 @@ pub fn requested(line: &str) -> Option<Wanted> {
     let (fingerprint, name) = (word(words.next()), word(words.next()));
     let key = fingerprint.zip(name).map(|(fingerprint, name)| Key {
         name: tidied(&name),
-        fingerprint,
+        fingerprint: clean(&fingerprint),
     });
     Some(Wanted { key, step, again })
 }

@@ -136,7 +136,26 @@ fn begin(
     connection: &Connection,
     agent: &str,
     cookie: &Path,
+    identities: (&[u32], &[u32]),
+) -> JoinHandle<Result<(), String>> {
+    begin_with(
+        connection,
+        agent,
+        cookie,
+        identities,
+        "Authentication is needed to install software",
+        HashMap::new(),
+    )
+}
+
+/// As [`begin`], with polkit's `said` message and `details` map.
+fn begin_with(
+    connection: &Connection,
+    agent: &str,
+    cookie: &Path,
     (uids, gids): (&[u32], &[u32]),
+    said: &str,
+    details: HashMap<&str, &str>,
 ) -> JoinHandle<Result<(), String>> {
     let identity = |kind: &str, key: &str, number: u32| {
         let details = HashMap::from([(key.to_owned(), Value::from(number))]);
@@ -148,10 +167,9 @@ fn begin(
         .collect();
     identities.extend(gids.iter().map(|gid| identity("unix-group", "gid", *gid)));
     identities.push(identity("unix-netgroup", "id", 1));
-    let details: HashMap<&str, &str> = HashMap::new();
     let asked = (
         "org.example.install",
-        "Authentication is needed to install software",
+        said,
         "",
         details,
         cookie.display().to_string(),
@@ -2012,6 +2030,7 @@ fn asking(message: &str) -> omorfos_ask::Asking {
         heading: "Authenticate".to_owned(),
         go: "Authenticate".to_owned(),
         message: message.to_owned(),
+        command: None,
         user: "alice".to_owned(),
         question: "Password: ".to_owned(),
         open: false,
@@ -2200,4 +2219,36 @@ fn the_first_line_on_the_clipboard_is_pasted_into_the_prompt_and_nothing_copied_
     session.roundtrip(&mut editor);
     let text = pipe.map_or_default(crate::common::read_text);
     assert_eq!(text, "atx\nand a second line, which is left out");
+}
+
+#[test]
+fn polkit_program_detail_is_shown_and_format_characters_stripped() {
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let cookie = asker.directory.path().join("asked");
+    let me = rustix::process::getuid().as_raw();
+    // With a `program` detail (and a bidi override U+202E stripped from both),
+    // the box grows by a line to show the command under the message.
+    let answer = begin_with(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+        "Authentication is needed to run \u{202E}/usr/bin/true",
+        HashMap::from([("program", "\u{202E}/usr/bin/true")]),
+    );
+    let bg = question();
+    let taller_top = (HEIGHT - (SIZE.1.cast_signed() + 20)) / 2;
+    let left = (WIDTH - SIZE.0.cast_signed()) / 2;
+    session.eventually(|session| session.draw().at(left + 12, taller_top + 4) == bg);
+    for code in [key::A, key::T, key::X, key::RETURN] {
+        tap(&mut session, code);
+    }
+    session.eventually(|_| answer.is_finished());
+    assert_eq!(answer.join().unwrap(), Ok(()));
+    assert!(
+        helped(&cookie).ends_with("typed atx\n"),
+        "{}",
+        helped(&cookie)
+    );
 }

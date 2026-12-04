@@ -4082,14 +4082,12 @@ to be put right before a release of any kind, and the first release
             3](reviews/2026-12-02-the-box-that-asks-for-a-password.md#3-a-screen-being-shared-shows-the-box-and-with-the-eye-open-the-password)).
             Captures show the dim where the sealed box is, as a private
             window is blank; the share carries on, the mark still shows (#340).
-      - [ ] High, security: what polkit says shown uncleaned and cut, and
+      - [x] High, security: what polkit says shown uncleaned and cut, and
             the command not shown ([finding
             1](reviews/2026-12-02-the-box-that-asks-for-a-password.md#1-the-box-names-who-asked-by-what-cannot-be-known-and-shows-what-polkit-says-uncleaned-and-cut)).
             polkit's message and the `program` detail in JetBrains Mono,
             broken anywhere, never cut; Cc and Cf taken out of all polkit,
-            PAM and GnuPG supply; never a name or version. Test first: a
-            message with U+202E and a path of 600 characters: every
-            character of the path drawn, no format character.
+            PAM and GnuPG supply; never a name or version.
       - [ ] High, security: a fake at full screen can be given Super, and
             the box has no note the user can check ([finding
             2](reviews/2026-12-02-the-box-that-asks-for-a-password.md#2-the-note-that-says-the-box-is-real-can-be-copied-and-a-fake-can-be-given-super)).
