@@ -44,7 +44,7 @@ use smithay::backend::renderer::{Bind, ExportMem, ImportDma};
 use smithay::backend::session::libseat::{LibSeatSession, LibSeatSessionNotifier};
 use smithay::backend::session::{AsErrno, Event as SeatEvent, Session as Seat};
 use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
-use smithay::output::Output;
+use smithay::output::{Mode as OutputMode, Output};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode as Level, PostAction, channel};
@@ -1093,8 +1093,10 @@ impl Hardware {
         }
         let offers: Vec<OfferedMode> = modes.iter().map(offered).collect();
         compositor.offer_modes(&output, &offers, offered(&mode));
+        compositor.set_refresh(&output, OutputMode::from(mode).refresh);
         let pixels = (u32::from(width), u32::from(height));
         compositor.suggest_scale(&output, Scale::for_screen(pixels, millimetres));
+        let frame = compositor.frame_length(&output);
         Ok(Screen {
             connector,
             crtc,
@@ -1106,7 +1108,7 @@ impl Hardware {
             wanted,
             millimetres,
             surface,
-            frame: Duration::from_secs(1) / mode.vrefresh().max(1),
+            frame,
             picture: Picture::Stale,
             ticking: false,
             failing: false,
@@ -1261,13 +1263,14 @@ impl Hardware {
             let offers: Vec<OfferedMode> = screen.modes.iter().map(offered).collect();
             compositor.offer_modes(&screen.output, &offers, offered(&mode));
             let (width, height) = mode.size();
+            compositor.set_refresh(&screen.output, OutputMode::from(mode).refresh);
             compositor.resize_output(&screen.output, (i32::from(width), i32::from(height)));
             // The guess goes by the pixels it is driven with (ADR 100).
             let pixels = (u32::from(width), u32::from(height));
             let guess = Scale::for_screen(pixels, screen.millimetres);
             compositor.suggest_scale(&screen.output, guess);
             screen.tracker = OutputDamageTracker::from_output(&screen.output);
-            screen.frame = Duration::from_secs(1) / mode.vrefresh().max(1);
+            screen.frame = compositor.frame_length(&screen.output);
             screen.picture = Picture::Stale;
             screen.tinted = None;
         }

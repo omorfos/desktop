@@ -80,8 +80,15 @@ prefers. ADR 15 added the rest, and hotplug.
   untested like the rest of the file.
 - Everything was first drawn at one pixel per pixel, which is small on a
   dense screen. ADR 11 added scaling.
-- The screen's refresh rate is reported to applications as 60 Hz whatever
-  it is.
+- The screen's refresh rate was at first reported to applications as
+  60 Hz whatever it was. Since 4 December 2026 (#328) they are told the
+  rate of the mode it is driven in, in millihertz, as Smithay works it out
+  from the mode's clock and totals, and the backend paces it by the same;
+  a window, whose pace its host sets, and a headless screen are told
+  60 Hz. Only the mode a screen is in is offered: modes it was in before
+  are not offered to programs that bind it afterwards. Which modes the
+  configuration can choose is still said in whole hertz, as
+  `2560x1440@144` names one.
 - Applications get a shared-memory buffer back only when they attach the
   next one, which is how Smithay's buffer handling works. Some keep a
   second buffer because of it; foot says so in a warning.

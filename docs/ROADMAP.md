@@ -25,6 +25,14 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Programs told the rate the screen refreshes at (#328).** On a
+  screen that is not 60 Hz (an external screen at 75 or 144 Hz; the
+  laptop's own may say 60.0 or 59.9-something), `wayland-info` (or
+  `weston-info`) shows `wl_output`'s mode at its real rate, in
+  millihertz, as `xrandr` in an X11 program shows it, not 60 Hz; after
+  choosing another mode in `config.yaml` (`mode` under `outputs`) it
+  follows. Windows, the pointer and animations move as smoothly as
+  before, and a game or video at the screen's rate keeps to it.
 - **The portal's question in the session's language, and its button
   lit under the pointer (#320).** With `LANG=pl_PL.UTF-8` for the
   session, share the screen from a browser: the question, its buttons

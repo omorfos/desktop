@@ -62,6 +62,9 @@ pub(crate) struct Head {
     guessed: Scale,
     /// How many pixels it draws to a unit of layout.
     pub(crate) scale: Scale,
+    /// How often it shows a new picture, in millihertz, as programs are
+    /// told: [`SIXTY_HERTZ`] until the backend says.
+    refresh: i32,
     /// Whether a frame showing nothing of the session has been drawn on it
     /// since the session was locked, and drawing the last frame did not
     /// fail. Set while drawing, which does not change anything else.
@@ -133,12 +136,18 @@ impl Head {
     fn set_pixels(&self, (width, height): (i32, i32)) {
         let mode = Mode {
             size: (width, height).into(),
-            refresh: 60_000,
+            refresh: self.refresh,
         };
         let scale = OutputScale::Fractional(self.scale.factor());
         self.output
             .change_current_state(Some(mode), Some(self.turned()), Some(scale), None);
         self.output.set_preferred(mode);
+        // Smithay keeps every mode it was given, and offers them all to a
+        // program that binds the output; one it was in before, at another
+        // size or rate, is not one it can be put in.
+        let before = self.output.modes().into_iter();
+        let before = before.filter(|told| *told != mode);
+        before.for_each(|told| self.output.delete_mode(told));
     }
 }
 
@@ -161,6 +170,11 @@ pub(crate) struct Aside {
 /// the portal's, and with it every screen being shared, where a screen
 /// came and went at once.
 const WITHDRAWN: Duration = Duration::from_secs(5);
+
+/// The rate a screen is taken to refresh at until its backend says, in
+/// millihertz: that told of a window, whose pace its host sets, and of a
+/// screen with no backend, which is drawn when a test says.
+const SIXTY_HERTZ: i32 = 60_000;
 
 /// An output that shows what another shows.
 #[derive(Debug)]
@@ -231,6 +245,7 @@ impl Compositor {
             suggested,
             guessed: suggested,
             scale: self.scale_for(name, suggested),
+            refresh: SIXTY_HERTZ,
             blanked: Cell::new(false),
         };
         head.set_pixels(size);
@@ -398,6 +413,31 @@ impl Compositor {
                 "config.yaml: every screen plugged in is to be off, so `{name}` is left on"
             ));
         }
+    }
+
+    /// Says how often `output` shows a new picture, in millihertz, as the
+    /// mode it is driven in has it, which programs are told: some pace
+    /// themselves by it, or choose a frame rate. A rate of none is taken as
+    /// the 60 Hz an output has until it is told.
+    pub fn set_refresh(&mut self, output: &Output, millihertz: i32) {
+        let millihertz = if millihertz > 0 {
+            millihertz
+        } else {
+            SIXTY_HERTZ
+        };
+        for head in self.every_head_mut().filter(|head| head.output == *output) {
+            head.refresh = millihertz;
+            let pixels = head.pixels();
+            head.set_pixels((pixels.w, pixels.h));
+        }
+    }
+
+    /// How long one of `output`'s pictures is shown for, at the rate it
+    /// was said to refresh at: that of 60 Hz, for one not known.
+    pub fn frame_length(&self, output: &Output) -> Duration {
+        let head = self.every_head().find(|head| head.output == *output);
+        let millihertz = head.map_or(SIXTY_HERTZ, |head| head.refresh);
+        Duration::from_nanos(1_000_000_000_000 / u64::from(millihertz.unsigned_abs()))
     }
 
     /// Changes the size of an output, in pixels.

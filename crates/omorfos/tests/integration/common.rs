@@ -1113,6 +1113,10 @@ pub(crate) struct ClientState {
     shortcuts: Option<shortcuts_manager::ZwpKeyboardShortcutsInhibitManagerV1>,
     /// The outputs the compositor offers, in the order they appeared.
     pub(crate) screens: Vec<wl_output::WlOutput>,
+    /// Each mode an output was said to be in, as it was said, of any
+    /// output: its width and height in pixels and its refresh rate in
+    /// millihertz.
+    pub(crate) modes: Vec<(i32, i32, i32)>,
     /// What says how large each output is in the space windows are laid
     /// out in.
     screen_sizes: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1>,
@@ -3590,7 +3594,26 @@ impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for ClientState {
         }
     }
 }
-delegate_noop!(ClientState: ignore wl_output::WlOutput);
+impl Dispatch<wl_output::WlOutput, ()> for ClientState {
+    fn event(
+        state: &mut Self,
+        _: &wl_output::WlOutput,
+        event: wl_output::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_output::Event::Mode {
+            width,
+            height,
+            refresh,
+            ..
+        } = event
+        {
+            state.modes.push((width, height, refresh));
+        }
+    }
+}
 delegate_noop!(ClientState: zxdg_output_manager_v1::ZxdgOutputManagerV1);
 
 impl Dispatch<zxdg_output_v1::ZxdgOutputV1, ()> for ClientState {

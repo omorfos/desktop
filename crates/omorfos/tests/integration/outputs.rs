@@ -92,6 +92,62 @@ fn clients_are_offered_each_output() {
 }
 
 #[test]
+fn programs_are_told_the_rate_a_screen_refreshes_at_and_it_is_kept_as_the_screen_changes() {
+    let mut session = Session::with_workspaces();
+    let output = session.output();
+    let mut client = session.connect();
+    let said = |client: &Client| client.state.modes.last().copied();
+    assert_eq!(
+        said(&client),
+        Some((WIDTH, HEIGHT, 60_000)),
+        "60 Hz until a backend says"
+    );
+
+    // 143.981 Hz, as a screen sold as 144 Hz may be driven.
+    session.compositor_mut().set_refresh(&output, 143_981);
+    session.roundtrip(&mut client);
+    assert_eq!(said(&client), Some((WIDTH, HEIGHT, 143_981)));
+    let frame = session.compositor().frame_length(&output);
+    assert_eq!(frame, Duration::from_nanos(6_945_360), "1 s / 143.981");
+
+    session.resize_output((320, 240));
+    session.roundtrip(&mut client);
+    assert_eq!(
+        said(&client),
+        Some((320, 240, 143_981)),
+        "kept when resized"
+    );
+    let late = session.connect();
+    let told = &late.state.modes;
+    assert_eq!(told, &[(320, 240, 143_981)], "told only the mode it is in");
+}
+
+#[test]
+fn a_rate_that_is_none_is_taken_as_sixty_hertz() {
+    let mut session = Session::with_workspaces();
+    let output = session.output();
+    session.compositor_mut().set_refresh(&output, 0);
+    let mut client = session.connect();
+    assert_eq!(client.state.modes.last(), Some(&(WIDTH, HEIGHT, 60_000)));
+    let frame = session.compositor().frame_length(&output);
+    assert_eq!(frame, Duration::from_nanos(16_666_666));
+
+    // An output the compositor does not know of is paced at 60 Hz too, and
+    // nothing else is changed by naming it.
+    let gone = session.add_output((320, 240));
+    session.compositor_mut().remove_output(&gone);
+    // One turn to be told of it and bind it, and one to be told its mode.
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    let told = client.state.modes.len();
+    session.compositor_mut().set_refresh(&gone, 75_000);
+    session.roundtrip(&mut client);
+    assert_eq!(client.state.modes.len(), told);
+    let frame = session.compositor().frame_length(&gone);
+    assert_eq!(frame, Duration::from_nanos(16_666_666));
+}
+
+#[test]
 fn a_program_told_of_an_output_just_before_it_went_may_still_bind_it() {
     let mut session = Session::new();
     let mut client = session.connect();
