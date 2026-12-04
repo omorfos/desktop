@@ -18,12 +18,17 @@ and this page says so once the first is.
    `Cargo.lock` and adds a section to `CHANGELOG.md`.
 3. When you want to release, merge that pull request.
 4. The workflow tags `vX.Y.Z`, creates the GitHub release, builds on amd64
-   and arm64, and attaches to the release, for each architecture:
+   and arm64, install-tests each `.deb` in a clean Ubuntu 26.04 container
+   with only its declared dependencies, attests build provenance, and
+   attaches to the release (without overwriting existing files), for each
+   architecture:
    - `omorfos_X.Y.Z-1_<arch>.deb`
    - `omorfos-X.Y.Z-<target>.tar.gz` (binary, licence, docs, schemas,
      login session entry)
    - a `.sha256` file for each
-5. If enabled, it then publishes the `omorfos` package to the AUR.
+5. If enabled, it renders the AUR `PKGBUILD`, builds and install-tests it
+   in a clean Arch Linux container, and then publishes the `omorfos`
+   package to the AUR.
 
 ## How the version is chosen
 
@@ -79,6 +84,9 @@ keeps a rule of its own, that lines are added and never changed (ADR 60).
   requests*, and save it as the secret `RELEASE_PLEASE_TOKEN`.
 - **Build provenance:** attestation runs only while the repository is
   public. In a private repository the step is skipped.
+- **Immutable releases (recommended):** Settings → General → Releases →
+  enable immutable releases so that once a release is published and
+  attested its files and tag cannot be replaced.
 
 ### Publishing to the AUR
 
@@ -110,5 +118,12 @@ comments in `packaging/aur/render.sh`; it accepts `CONTAINER=podman`.
 
 ```sh
 sha256sum -c omorfos_X.Y.Z-1_amd64.deb.sha256
-gh attestation verify omorfos_X.Y.Z-1_amd64.deb --repo omorfos/desktop
+gh attestation verify omorfos_X.Y.Z-1_amd64.deb \
+  --repo omorfos/desktop \
+  --signer-workflow omorfos/desktop/.github/workflows/release.yml \
+  --source-ref refs/heads/main
 ```
+
+`--source-ref` names `refs/heads/main` because `release.yml` runs on pushes to
+`main` when a release pull request is merged, which is the ref recorded in the
+build's OIDC token.

@@ -461,7 +461,7 @@ scripts() {
     # Those there are in the commit being checked: one made before a
     # script was moved or written has it elsewhere, or not at all.
     for each in tools/*.sh .githooks/pre-commit .githooks/commit-msg .githooks/pre-push \
-        packaging/package.sh packaging/aur/*.sh; do
+        packaging/*.sh packaging/aur/*.sh; do
         [ -e "$each" ] && found+=("$each")
     done
     if command -v shellcheck >/dev/null; then

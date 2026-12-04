@@ -28,7 +28,7 @@ optdepends=('foot: the terminal started by the default key bindings'
             'wireplumber: for the volume keys (wpctl)'
             'wl-clipboard: for an editor in a terminal, such as Neovim, to copy and paste'
             'hwdata: to name the graphics card in About (pci.ids)')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::https://github.com/omorfos/desktop/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 prepare() {
