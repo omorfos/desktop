@@ -25,6 +25,8 @@ not-right = That passphrase was not right.
 not-same = The two were not the same.
 # Caps Lock is on while typing a secret.
 caps-lock = Caps Lock is on
+# What the user can check to tell this sealed box from a fake (ADR 119).
+real-note = Everything else is dimmed; Super does nothing.
 
 # What the field is, where PAM asks for $user's password.
 password-for = Password for { $user }

@@ -16,6 +16,7 @@ unnamed = Klucz bez nazwy w GnuPG
 not-right = Ta fraza hasła była nieprawidłowa.
 not-same = Te dwie frazy nie są takie same.
 caps-lock = Caps Lock jest włączony
+real-note = Tło jest przyciemnione; klawisz Super nie działa.
 
 password-for = Hasło użytkownika { $user }
 show-password = Pokaż hasło

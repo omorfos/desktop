@@ -38,25 +38,25 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 use crate::Failure;
 
 /// How large the box is, in units of layout.
-pub const SIZE: (u32, u32) = (440, 216);
+pub const SIZE: (u32, u32) = (440, 236);
 
 /// The room between the edge of the box and what is in it.
 const MARGIN: i32 = 20;
 
 /// Where the field is that the secret is typed into.
-pub const FIELD: Area = (MARGIN, 100, 400, 32);
+pub const FIELD: Area = (MARGIN, 120, 400, 32);
 
 /// Where the eye is, at the end of the field, that shows what is typed or
 /// hides it again.
-pub const EYE: Area = (MARGIN + 400 - 30, 104, 24, 24);
+pub const EYE: Area = (MARGIN + 400 - 30, 124, 24, 24);
 
 /// How large the surface is, in units of layout: the box, and the room it
 /// shakes in.
 pub const SURFACE: (u32, u32) = (SIZE.0 + 2 * SHAKE.unsigned_abs(), SIZE.1);
 /// Where the button is that gives up.
-pub const CANCEL: Area = (168, 164, 120, 32);
+pub const CANCEL: Area = (168, 184, 120, 32);
 /// Where the button is that goes on.
-pub const GO: Area = (300, 164, 120, 32);
+pub const GO: Area = (300, 184, 120, 32);
 
 /// The left button of a mouse, as Linux numbers it.
 const LEFT_BUTTON: u32 = 0x110;
@@ -110,6 +110,8 @@ pub struct Labels {
     pub cancel: String,
     /// What says Caps Lock is on, while it is.
     pub caps_lock: String,
+    /// What the user can check to tell this sealed box from a fake (ADR 119).
+    pub note: String,
 }
 
 impl Labels {
@@ -122,6 +124,7 @@ impl Labels {
             hide: words.say("hide-password", &[]),
             cancel: words.say("cancel", &[]),
             caps_lock: words.say("caps-lock", &[]),
+            note: words.say("real-note", &[]),
         }
     }
 }
@@ -298,7 +301,7 @@ fn paint_under_field(
     (by, lower): (i32, i32),
 ) {
     let row_room = SIZE.0 - MARGIN.unsigned_abs() * 2;
-    let top = 140 + lower;
+    let top = FIELD.1 + FIELD.3.cast_signed() + 8 + lower;
     let font = theme.font(Part::PasswordDetail, States::NONE);
     let mut said_room = row_room;
     if let Some(caps) = caps {
@@ -409,9 +412,19 @@ fn wrap_full(text: &mut Text, said: &str, room: u32, font: &Font) -> Vec<String>
     lines
 }
 
-/// What is asked for, and the `program` command under it if polkit gave
-/// one, wrapped to fit the box in their fonts, never cut (ADR 119).
-fn wrapped(text: &mut Text, theme: &Theme, asking: &Asking) -> (Vec<String>, Vec<String>) {
+/// Wrapped lines of the box's body: what is asked for, any `program`
+/// command polkit gave, and the note naming what the user can check (ADR 119).
+#[derive(Default)]
+struct Body {
+    message: Vec<String>,
+    command: Vec<String>,
+    note: Vec<String>,
+}
+
+/// What is asked for, the `program` command under it if polkit gave one,
+/// and the note naming what the user can check, wrapped to fit the box in
+/// their fonts, never cut (ADR 119).
+fn wrapped(text: &mut Text, theme: &Theme, asking: &Asking) -> Body {
     let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
     let font = theme.font(Part::PasswordDetail, States::NONE);
     let message = wrap_full(text, &asking.message, room, font);
@@ -421,41 +434,47 @@ fn wrapped(text: &mut Text, theme: &Theme, asking: &Asking) -> (Vec<String>, Vec
         .as_deref()
         .map(|command| break_word(text, command, room, &mono))
         .unwrap_or_default();
-    (message, command)
+    let note = wrap_full(text, &asking.labels.note, room, font);
+    Body {
+        message,
+        command,
+        note,
+    }
 }
 
-/// How far down what is under what is asked for goes, by the lines of
-/// `message` beyond its first and every line of `command`: the box is that
+/// How far down what is under the body goes, by the lines of `message` and
+/// `note` beyond their first and every line of `command`: the box is that
 /// much taller.
-fn lower((message, command): &(Vec<String>, Vec<String>)) -> i32 {
-    let beyond = i32::try_from(message.len().max(1) - 1 + command.len()).unwrap_or_default();
+fn lower(body: &Body) -> i32 {
+    let extra = body.message.len().max(1) - 1 + body.command.len() + body.note.len().max(1) - 1;
+    let beyond = i32::try_from(extra).unwrap_or_default();
     beyond * MESSAGE_LINE
 }
 
-/// Paints the wrapped message and any monospace `program` command under it.
-fn paint_detail(
-    canvas: &mut Canvas,
-    text: &mut Text,
-    theme: &Theme,
-    (message, command): &(Vec<String>, Vec<String>),
-    by: i32,
-) {
+/// Paints the wrapped message, any monospace `program` command, and the
+/// real-or-fake note under them in `--text-dim`.
+fn paint_detail(canvas: &mut Canvas, text: &mut Text, theme: &Theme, body: &Body, by: i32) {
     let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
     let detail = theme.style(Part::PasswordDetail, States::NONE);
     let font = theme.font(Part::PasswordDetail, States::NONE);
     let mut top = MARGIN + 28;
-    for said in message {
+    for said in &body.message {
         let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
         text.draw(canvas, said, line, detail.color, font);
         top += MESSAGE_LINE;
     }
-    if !command.is_empty() {
+    if !body.command.is_empty() {
         let mono = theme.monospace_font(Part::PasswordDetail, States::NONE);
-        for said in command {
+        for said in &body.command {
             let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
             text.draw(canvas, said, line, detail.color, &mono);
             top += MESSAGE_LINE;
         }
+    }
+    for said in &body.note {
+        let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
+        text.draw(canvas, said, line, detail.color, font);
+        top += MESSAGE_LINE;
     }
 }
 
@@ -485,7 +504,7 @@ fn paint_lines(
     theme: &Theme,
     text: &mut Text,
     scale: Scale,
-    lines: &(Vec<String>, Vec<String>),
+    lines: &Body,
     (asking, (typed, marked), open): (&Asking, (&str, bool), bool),
     (shift, on_eye, focused): (i32, bool, Option<Button>),
     (cursor, caps): (bool, Option<&str>),
@@ -508,7 +527,7 @@ fn paint_lines(
     text.draw(
         &mut canvas,
         &called,
-        along((MARGIN, 76 + lower, room, 20), by),
+        along((MARGIN, FIELD.1 - 24 + lower, room, 20), by),
         detail.color,
         font,
     );
@@ -732,10 +751,10 @@ struct Shell {
     answering: Answering<Instant, 2>,
     /// The button the pointer's button went down on, if one.
     down: Option<Button>,
-    /// What is asked for, and any `program` command under it, in lines as
-    /// wide as the box, wrapped once as it is asked: the box is as much
-    /// taller as they take beyond one line.
-    lines: (Vec<String>, Vec<String>),
+    /// What is asked for, any `program` command, and the real-or-fake note
+    /// under it, wrapped once as it is asked: the box is as much taller as
+    /// they take beyond their baseline lines.
+    lines: Body,
     /// While the box shakes: when the first frame of it was shown, once one
     /// has been, and how long it has shaken for since, in milliseconds, as
     /// the compositor tells the time of each frame.
@@ -1121,7 +1140,7 @@ impl Desk {
                 focused: None,
                 answering: Answering::new(CANCEL_AT),
                 down: None,
-                lines: (Vec::new(), Vec::new()),
+                lines: Body::default(),
                 shaking: None,
                 store,
                 text: Text::new(),
@@ -1574,14 +1593,29 @@ mod tests {
     #[test]
     fn each_button_is_where_it_is_drawn_and_nowhere_else() {
         assert_eq!(button_at((EYE.0 + 2, EYE.1 + 2), 0), Some(Button::Show));
-        assert_eq!(button_at((168, 170), 0), Some(Button::Cancel));
-        assert_eq!(button_at((419, 195), 0), Some(Button::Go));
-        assert_eq!(button_at((420, 195), 0), None);
-        assert_eq!(button_at((MARGIN, 170), 0), None, "where Show was");
-        assert_eq!(button_at((200, 110), 0), None, "on the field");
+        assert_eq!(button_at((CANCEL.0, CANCEL.1 + 6), 0), Some(Button::Cancel));
+        assert_eq!(
+            button_at(
+                (GO.0 + GO.2.cast_signed() - 1, GO.1 + GO.3.cast_signed() - 1),
+                0
+            ),
+            Some(Button::Go)
+        );
+        assert_eq!(
+            button_at(
+                (GO.0 + GO.2.cast_signed(), GO.1 + GO.3.cast_signed() - 1),
+                0
+            ),
+            None
+        );
+        assert_eq!(button_at((MARGIN, CANCEL.1 + 6), 0), None, "where Show was");
+        assert_eq!(button_at((200, FIELD.1 + 10), 0), None, "on the field");
         // Under a longer question, they are as much lower.
-        assert_eq!(button_at((168, 170), 40), None);
-        assert_eq!(button_at((168, 210), 40), Some(Button::Cancel));
+        assert_eq!(button_at((CANCEL.0, CANCEL.1 + 6), 40), None);
+        assert_eq!(
+            button_at((CANCEL.0, CANCEL.1 + 46), 40),
+            Some(Button::Cancel)
+        );
     }
 
     #[test]
@@ -1598,12 +1632,12 @@ mod tests {
             ..asking()
         };
         let lines = wrapped(&mut text, &theme, &long);
-        assert!(lines.0.len() > 1, "{lines:?}");
-        assert_eq!(lines.0.join(" "), long.message, "nothing left out");
+        assert!(lines.message.len() > 1, "{:?}", lines.message);
+        assert_eq!(lines.message.join(" "), long.message, "nothing left out");
         let lower_by = lower(&lines);
         assert_eq!(
             lower_by,
-            MESSAGE_LINE * i32::try_from(lines.0.len() - 1).unwrap()
+            MESSAGE_LINE * i32::try_from(lines.message.len() - 1).unwrap()
         );
         let canvas = paint(
             &theme,
@@ -1631,17 +1665,23 @@ mod tests {
             command: Some(path.clone()),
             ..asking()
         };
-        let (msg_lines, cmd_lines) = wrapped(&mut text, &theme, &with_path);
+        let body = wrapped(&mut text, &theme, &with_path);
         assert!(
-            msg_lines.len() > 4,
-            "not capped at four lines: {msg_lines:?}"
+            body.message.len() > 4,
+            "not capped at four lines: {:?}",
+            body.message
         );
         assert!(
-            cmd_lines.len() > 4,
-            "command wrapped across lines: {cmd_lines:?}"
+            body.command.len() > 4,
+            "command wrapped across lines: {:?}",
+            body.command
         );
-        assert_eq!(cmd_lines.concat(), path, "every character of the path kept");
-        let rejoined = msg_lines.concat();
+        assert_eq!(
+            body.command.concat(),
+            path,
+            "every character of the path kept"
+        );
+        let rejoined = body.message.concat();
         assert!(rejoined.contains(&path), "every character kept in message");
         let grown = paint(
             &theme,
@@ -1650,8 +1690,35 @@ mod tests {
             (&with_path, ("", false), false),
             (0, false, None),
         );
-        let expected = lower(&(msg_lines, cmd_lines)).unsigned_abs();
+        let expected = lower(&body).unsigned_abs();
         assert_eq!(grown.units(), (SURFACE.0, SURFACE.1 + expected));
+        // The real-or-fake note is drawn in `--text-dim` and grows the box
+        // without cutting when longer than one line (ADR 119, finding 2).
+        let note_row = (
+            MARGIN,
+            MARGIN + 28 + MESSAGE_LINE,
+            SIZE.0 - MARGIN.unsigned_abs() * 2,
+            20,
+        );
+        let bg = argb(theme.style(Part::Password, States::NONE).background);
+        let baseline = paint(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            (&short, ("", false), false),
+            (0, false, None),
+        );
+        assert!(
+            pixels(&baseline, note_row).iter().any(|&p| p != bg),
+            "real-or-fake note drawn under the message"
+        );
+        let mut long_note = asking();
+        long_note.labels.note = "Everything else on every screen is dimmed, and Super does \
+            nothing while this sealed box is up so you can tell it from a fake."
+            .to_owned();
+        let long_body = wrapped(&mut text, &theme, &long_note);
+        assert!(long_body.note.len() > 1, "long note wraps cleanly");
+        assert!(lower(&long_body) > 0, "box grows for multi-line note");
     }
 
     #[test]
@@ -1909,7 +1976,12 @@ mod tests {
         let mut text = Text::new();
         let danger = argb(theme.danger());
         let warning = argb(theme.warning());
-        let row = (MARGIN, 140, SIZE.0 - MARGIN.unsigned_abs() * 2, 20);
+        let row = (
+            MARGIN,
+            FIELD.1 + FIELD.3.cast_signed() + 8,
+            SIZE.0 - MARGIN.unsigned_abs() * 2,
+            20,
+        );
         let has = |canvas: &Canvas, colour: u32| pixels(canvas, row).contains(&colour);
 
         // Caps Lock alone draws its warning sign and notice in `--warning`.
