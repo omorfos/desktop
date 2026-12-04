@@ -13,10 +13,21 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 
 use omorfos_shell::said::{Said, heard};
 
+/// A helper child process reaped on drop so one that finished on its own
+/// does not stay a zombie.
+#[derive(Debug)]
+struct Reaped(Child);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        let _ = self.0.try_wait();
+    }
+}
+
 /// The helper, checking one try of the user's secret.
 #[derive(Debug)]
 pub struct Helper {
-    child: Child,
+    child: Reaped,
     told: ChildStdin,
 }
 
@@ -60,7 +71,7 @@ impl Helper {
                     }
                 });
                 Self {
-                    child,
+                    child: Reaped(child),
                     told: said_to,
                 }
             })
@@ -73,17 +84,11 @@ impl Helper {
     }
 
     /// Stops the helper, as when the user or polkit gives up on the
-    /// request.
+    /// request. Closes its input first so a setuid helper that cannot be
+    /// signalled stops waiting on stdin.
     pub fn stop(mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-impl Drop for Helper {
-    fn drop(&mut self) {
-        // A helper that said it was done ends of itself; it is waited for so
-        // that it is not left a zombie.
-        let _ = self.child.try_wait();
+        drop(self.told);
+        let _ = self.child.0.kill();
+        let _ = self.child.0.wait();
     }
 }

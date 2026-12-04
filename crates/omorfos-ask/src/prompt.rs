@@ -333,7 +333,8 @@ fn paint_lines(
     } else {
         States::NONE
     };
-    // Being checked, the box takes no key and no press, and says so.
+    // Being checked, the field and Authenticate take no key or press, while
+    // Cancel stays open (ADR 111, #318).
     let typing = typing.when(State::Disabled, asking.checking);
     let field = theme.style(Part::PasswordInput, typing);
     canvas.draw_box(along(field_area, by), &field);
@@ -419,7 +420,6 @@ fn paint_buttons(
         }
     };
     let picked = States::NONE.with(State::Active);
-    let on_it = |button, states| on_it(button, states).when(State::Disabled, asking.checking);
     let cancel = asking.labels.cancel.as_str();
     let buttons = [
         (
@@ -430,7 +430,7 @@ fn paint_buttons(
         (
             below(GO, lower),
             asking.go.as_str(),
-            on_it(Button::Go, picked),
+            on_it(Button::Go, picked).when(State::Disabled, asking.checking),
         ),
     ];
     for (area, label, states) in buttons {
@@ -569,14 +569,15 @@ impl Shell {
         )
     }
 
-    /// Notes what the user did, if something is asked and is not being
+    /// Notes what the user did, if something is asked: giving up always works
+    /// at once (ADR 111, #318), while submitting waits until nothing is being
     /// checked.
     fn answered(&mut self, answer: Answer) {
-        let open = self
+        let allowed = self
             .asked
             .as_ref()
-            .is_some_and(|(asking, _)| !asking.checking);
-        if open && self.answer.is_none() {
+            .is_some_and(|(asking, _)| !asking.checking || matches!(answer, Answer::Cancel));
+        if allowed && self.answer.is_none() {
             self.answer = Some(answer);
         }
     }
@@ -594,14 +595,18 @@ impl Shell {
     /// and Shift with it move the keyboard to each button and back to the
     /// field, and Enter on a button presses it.
     fn pressed(&mut self, code: u32) {
+        let key = self.typing.pressed(code);
         let checking = self
             .asked
             .as_ref()
             .is_none_or(|(asking, _)| asking.checking);
         if checking {
+            // Escape always refuses at once (ADR 111, #318).
+            if matches!(key, Key::Escape) {
+                self.answered(Answer::Cancel);
+            }
             return;
         }
-        let key = self.typing.pressed(code);
         // Only what types, or takes out, is done again while it is held:
         // not Enter, Escape or Tab, which do something once.
         let again = matches!(key, Key::Typed(_) | Key::Back(_)) && self.typing.repeats(code);
@@ -1401,16 +1406,15 @@ mod tests {
         };
         assert!(field(&other) > 0);
         assert_eq!(field(&canvas), 0);
-        // And its buttons say they take no press: dim, the one that goes
-        // on as well (finding 22 of the review of 26 November 2026).
+        // Authenticate says it takes no press while checking (finding 22 of
+        // the review of 26 November 2026), while Cancel stays open (#318).
         let off = States::NONE.with(State::Disabled);
         let disabled = theme.style(Part::PasswordButton, off.with(State::Active));
         assert_ne!(disabled.background, picked.background);
         let (x, y) = on((GO.0 + 4, GO.1 + 2));
         assert_eq!(other.at(x, y), argb(disabled.background));
-        let disabled = theme.style(Part::PasswordButton, off);
         let (x, y) = on((CANCEL.0 + 4, CANCEL.1 + 2));
-        assert_eq!(other.at(x, y), argb(disabled.background));
+        assert_eq!(other.at(x, y), argb(unpicked.background));
     }
 
     #[test]

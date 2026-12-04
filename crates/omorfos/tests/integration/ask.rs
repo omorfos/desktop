@@ -684,6 +684,59 @@ fn keys_pressed_while_it_is_not_yet_asked_are_not_taken() {
 }
 
 #[test]
+fn escape_and_cancel_work_while_waiting_for_the_helper_or_checking() {
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let me = rustix::process::getuid().as_raw();
+
+    // Escape cancels immediately while waiting for the helper to ask (#318).
+    let cookie = asker.directory.path().join("escape-slow");
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    session.eventually(up);
+    assert!(!typing(&mut session), "up, and not yet asking");
+    tap(&mut session, key::ESCAPE);
+    session.eventually(|_| answer.is_finished());
+    let refused = answer.join().unwrap().unwrap_err();
+    assert!(refused.contains("Cancelled"), "{refused}");
+    session.eventually(|session| !up(session));
+
+    // Clicking Go is ignored while checking, while clicking Cancel cancels
+    // immediately (#318).
+    let cookie = asker.directory.path().join("cancel-check-slow");
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    wait_up(&mut session);
+    for code in [key::A, key::T, key::X] {
+        tap(&mut session, code);
+    }
+    tap(&mut session, key::RETURN);
+    session.eventually(|session| !typing(session));
+    // Wait past ADR 111's real-time confirm grace (500 ms) so clicking Go
+    // reaches answered() and is refused by the checking state.
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    click(&mut session, on_prompt(GO));
+    for _ in 0..30 {
+        session.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!answer.is_finished(), "Go does not answer while checking");
+    click(&mut session, on_prompt(CANCEL));
+    session.eventually(|_| answer.is_finished());
+    let refused = answer.join().unwrap().unwrap_err();
+    assert!(refused.contains("Cancelled"), "{refused}");
+    session.eventually(|session| !up(session));
+}
+
+#[test]
 fn a_helper_that_cannot_be_started_or_started_again_gives_up() {
     let mut session = Session::new();
     let asker = start_with(

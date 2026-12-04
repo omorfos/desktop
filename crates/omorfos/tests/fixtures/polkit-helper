@@ -4,13 +4,19 @@
 # and says whether it was `atx`. The tests make the cookie the path of a
 # file, in which it writes down whom and what it was asked, a line each.
 # A cookie ending `-open` is asked for with what may be shown as it is
-# typed, and one ending `-slow` is not asked for until the test makes a
-# file of its name and `.go`.
+# typed, one ending `-slow` is not asked for until the test makes a
+# file of its name and `.go`, and one ending `-check-slow` waits for
+# that file after reading the password while checking it.
 read -r cookie
 printf 'user %s\n' "$1" >> "$cookie"
 printf 'PAM_TEXT_INFO Touch nothing\n'
 case "$cookie" in
-    *-slow) while [ ! -e "$cookie.go" ]; do sleep 0.01; done ;;
+    *-slow)
+        case "$cookie" in
+            *-check-slow) ;;
+            *) while [ ! -e "$cookie.go" ]; do sleep 0.01; done ;;
+        esac
+        ;;
 esac
 case "$cookie" in
     *-open) printf 'PAM_PROMPT_ECHO_ON Code: \n' ;;
@@ -18,6 +24,9 @@ case "$cookie" in
 esac
 read -r typed
 printf 'typed %s\n' "$typed" >> "$cookie"
+case "$cookie" in
+    *-check-slow) while [ ! -e "$cookie.go" ]; do sleep 0.01; done ;;
+esac
 if [ "$typed" = atx ]; then
     printf 'SUCCESS\n'
 else
