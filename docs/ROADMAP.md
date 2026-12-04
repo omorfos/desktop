@@ -1871,7 +1871,7 @@ the first than on the last.
             18](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#18-in-the-apps-light-scheme-red-stays-the-dark-schemes)).
       - [x] Low, DESIGN.md: DESIGN.md still says a chosen row is the accent ([finding
             19](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#19-designmd-still-says-a-chosen-row-is-the-accent)).
-- [ ] Themes that carry their schemes, and Slate and Dusk among them
+- [ ] Themes that carry their schemes, and Slate among them
       ([ADR 132](adr/0132-a-theme-carries-its-schemes.md), from the
       [review of two more schemes](reviews/2026-12-04-two-more-schemes.md)),
       in this order:
@@ -1898,17 +1898,15 @@ the first than on the last.
             10](reviews/2026-12-04-two-more-schemes.md#10-neither-scheme-is-high-contrast-and-dusk-keeps-the-glare-where-most-of-the-screen-is)),
             named with a line under it ([finding
             11](reviews/2026-12-04-two-more-schemes.md#11-picking-among-five-the-names-say-nothing-without-the-picture-and-the-welcome-card-is-made-for-three));
-            its light later.
-      - [ ] Dusk, light first, with a review of its own before it is built:
-            a second accent for its navy ([finding
+            its light, a cool neutral grey, once the maintainer has approved
+            the mock of it of 4 December.
+      - [x] Gone with Dusk, which the maintainer dropped on 4 December: a
+            second accent for its navy ([finding
             2](reviews/2026-12-04-two-more-schemes.md#2-in-dusk-no-one-accent-red-amber-or-green-reads-on-both-the-navy-and-the-cream)),
             each part over its own worst ground in the tests ([finding
             6](reviews/2026-12-04-two-more-schemes.md#6-the-contrast-tests-hold-one-worst-ground-for-a-theme-and-would-check-half-of-dusk)),
-            the edges navy and the rest cream, a titlebar without focus
-            told apart, and a program's own titlebar cream, said in its
-            guide ([finding
-            8](reviews/2026-12-04-two-more-schemes.md#8-which-parts-of-dusk-are-chrome-is-not-said-a-programs-own-titlebar-is-cream-and-a-titlebar-without-focus-is-not-told-apart));
-            its dark later.
+            and which parts are navy ([finding
+            8](reviews/2026-12-04-two-more-schemes.md#8-which-parts-of-dusk-are-chrome-is-not-said-a-programs-own-titlebar-is-cream-and-a-titlebar-without-focus-is-not-told-apart)).
       - [x] Answered by ADR 132, the schemes staying two: the chrome's
             colours ([finding
             3](reviews/2026-12-04-two-more-schemes.md#3-the-theme-cannot-give-the-chrome-other-colours-than-a-windows)),

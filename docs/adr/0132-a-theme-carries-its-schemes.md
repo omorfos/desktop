@@ -39,8 +39,8 @@ ADR 99 has a standard used before anything of our own is made.
 
 **A theme is a stylesheet that carries its own schemes, in CSS's
 `@media` for the user's preferences. `appearance.scheme` stays the
-preference; a new key, `appearance.theme`, chooses the theme. Slate and
-Dusk are themes, as high contrast will be.**
+preference; a new key, `appearance.theme`, chooses the theme. Slate is a
+theme, as high contrast will be; Dusk is not built.**
 
 - **Schemes in the sheet.** What a theme says inside
   `@media (prefers-color-scheme: light)` holds in the light scheme,
@@ -59,7 +59,7 @@ Dusk are themes, as high contrast will be.**
   `default.css`, in `@media (prefers-color-scheme: light)`, and nothing
   a user sees changes by it.
 - **`appearance.theme`** names a theme that comes with omorfos:
-  `omorfos`, the default, `slate` or `dusk`. A user's `theme.css` is laid
+  `omorfos`, the default, or `slate`. A user's `theme.css` is laid
   over whichever is chosen, as today, and may carry `@media` of its own.
   Themes installed by name as files are not part of this.
 - **`appearance.scheme` keeps its words and their meaning**: `dark`,
@@ -70,8 +70,7 @@ Dusk are themes, as high contrast will be.**
   page without `prefers-color-scheme` does; what programs are told, and
   which wallpaper and pointer are shown, are what is drawn, read from a
   part that is of a window and never of the chrome. Every theme that
-  comes with omorfos is to have both schemes, and grows into them:
-  Slate comes dark first, Dusk light first.
+  comes with omorfos is to have both schemes, and grows into them.
 - **The accents are the theme's.** The six names stay: cyan, blue,
   teal, purple, pink, orange. Each theme gives, for each, in each
   scheme, the colour and what is written on it, as variables
@@ -86,37 +85,41 @@ Dusk are themes, as high contrast will be.**
   floor dim text sets over a white window; a red that is read on its
   sealed glass; a titlebar's buttons as in every theme. It is offered
   as a look, less blue and calmer, and never as a setting for seeing,
-  as its text is lower in contrast than Omorfos's dark.
-- **Dusk** is a built-in theme, light: Omorfos's cream for what is in
-  windows, and navy for the edges alone, the bar and what opens from
-  it, titlebars, and notifications. Menus, the launcher, the switcher,
-  the cards, what asks for a password and the lock are cream. Its navy
-  needs the dark accents, so it has two in one scheme; how a theme
-  gives a second accent for part of the screen is decided when Dusk is
-  built, with a review of its own.
+  as its text is lower in contrast than Omorfos's dark. Its light is a
+  cool, neutral grey where Omorfos's is a warm cream, with Omorfos's
+  light accents and signs and its glass at 89%; the values proposed
+  are in the mock of 4 December, kept on the branch `mocks`, and come
+  with Slate once the maintainer has approved them by eye. Until then
+  Slate comes dark alone.
+- **Dusk is dropped**, by the maintainer on 4 December 2026: cream
+  windows under navy bars needs two accents in one scheme, and is
+  whole only over windows omorfos frames, as most programs draw their
+  own titlebars, and would draw them cream.
 - **High contrast** is a built-in theme of its own, in both schemes,
   held to the strictest test. The built-in themes need not answer
   `prefers-contrast`; a user's may.
-- **Each is named, with a line under it** that says which way round
-  the writing is: "Slate, dark grey", "Dusk, light, under dark bars".
+- **Each theme is named, with a line under it** that says what it is,
+  as "Slate, neutral grey", since its name alone says nothing to whoever
+  cannot see the picture.
 - **In this order**: `@media` and `appearance.theme`, with Omorfos made
-  one sheet; then the accents per theme; then Slate; then Dusk; high
-  contrast with its own item.
+  one sheet; then the accents per theme; then Slate; high contrast with
+  its own item.
 
 ## Consequences
 
 - The schemes stay two. The portal's 1 or 2, the welcome card's three
   choices, the wallpapers' and the pointer's pairs, and `auto` keep
   their shape. Findings 9 and 12 of the review need nothing more.
-- Dusk's navy is ordinary rules in Dusk's sheet, `titlebar`,
-  `notification` and the rest, inside its light scheme. No `--chrome-*`
-  variables are added to Omorfos; finding 3 of the review is answered by
-  that.
-- The tests of contrast run over every scheme of every built-in theme,
-  each part over its own worst ground (findings 6 and 7), and the list
-  of themes is the one place a new one is added.
-- `Theme::dark()` reads a part of a window, not the menu (finding 1).
-- The schema gains `appearance.theme` and its three words, additive
+- With Dusk dropped, no part of the screen has colours apart from the
+  rest, and no `--chrome-*` variables are added: findings 2, 3 and 8 of
+  the review, which were Dusk's alone, go with it.
+- The tests of contrast run over every scheme of every built-in theme
+  (finding 7), and the list of themes is the one place a new one is
+  added.
+- `Theme::dark()` reads a part of a window, not the menu, so that what
+  programs are told is what a window is drawn in, whatever a theme of
+  the user's does to the menu (finding 1).
+- The schema gains `appearance.theme` and its two words, additive
   (ADR 73). The guide's `theme.css.md` and `config.yaml.md`, DESIGN.md's
   "Colour", BRAND.md and ACCESSIBILITY.md change with it; the manual
   pages and completions are made again.
@@ -130,9 +133,6 @@ Dusk are themes, as high contrast will be.**
 - Every built-in theme and scheme is one more to hold to the contrast
   rules and to look at by eye; the tests do the first, the maintainer
   the second.
-- Dusk's chrome over a program that draws its own titlebar, as GTK's,
-  Firefox's and Chromium's do, is cream there: Dusk is whole only over
-  windows omorfos frames. Admitted, and said in its guide.
 
 ## How it is shown, once built
 
@@ -142,8 +142,8 @@ Dusk are themes, as high contrast will be.**
 - With `reduce_motion`, a rule in `@media (prefers-reduced-motion: reduce)`
   holds.
 - Omorfos drawn in each scheme looks as it does today, part by part.
-- `appearance: { theme: slate, scheme: light }` draws Slate's dark, and
-  programs are told dark.
+- A theme of the user's that says only its dark, with `scheme: light`,
+  draws its dark, and programs are told dark.
 - Each named accent of each built-in theme is 3 to 1 on its grounds in
   each scheme; a colour of the user's own is advised against by the
   theme's grounds.
@@ -157,6 +157,8 @@ Dusk are themes, as high contrast will be.**
 - **A scheme per file, laid over by the code**, as `light.css` is. A
   user's theme still cannot have two.
 - **The terminal's eight as the accents' names.** As above.
+- **Dusk, as a theme**: cream windows, with navy on the bar, titlebars
+  and notifications. Dropped, as above.
 - **High contrast as `prefers-contrast` answered by every theme.** More
   to keep, and each theme's look in the way of what high contrast is
   for.

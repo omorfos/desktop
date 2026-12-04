@@ -124,10 +124,15 @@ it, with the rest decided:
 - The mocks are left as they are, as the design will move under them
   before the release.
 
-What that does to each finding: 1, 2, 4, 5, 6, 7, 8, 10 and 11 stand,
-taken up in ADR 132's order; 3, 9 and 12 are answered by the decision
-itself, as the schemes stay two and Dusk's navy is rules of its own
-sheet; 13 is left with the mocks.
+Later the same day the maintainer dropped Dusk, and asked for Slate's
+light scheme to be proposed; it was drawn as a mock, a cool neutral grey
+beside Omorfos's warm cream, kept on the branch `mocks`, for the
+maintainer to approve by eye.
+
+What that does to each finding: 1, 4, 5, 7, 10 and 11 stand, taken up
+in ADR 132's order; 2, 6 and 8 were Dusk's alone, and go with it; 3, 9
+and 12 are answered by the decision itself, as the schemes stay two;
+13 is left with the mocks.
 
 ## Findings
 
