@@ -1871,6 +1871,37 @@ the first than on the last.
             18](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#18-in-the-apps-light-scheme-red-stays-the-dark-schemes)).
       - [x] Low, DESIGN.md: DESIGN.md still says a chosen row is the accent ([finding
             19](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#19-designmd-still-says-a-chosen-row-is-the-accent)).
+- [ ] What the [review of two more schemes, Slate and Dusk](reviews/2026-12-04-two-more-schemes.md)
+      found, waiting on the maintainer's decisions and the ADR that
+      records them; Slate first, then, if it is to be built, Dusk:
+      - [ ] Medium, first and alone: a third scheme is held to the contrast rules only if fourteen lists remember it; the schemes as one table ([finding
+            7](reviews/2026-12-04-two-more-schemes.md#7-a-third-scheme-is-held-to-the-contrast-rules-only-if-fourteen-lists-remember-it)).
+      - [ ] Medium, Slate: its glass at 86% is under the floor, to be 91% ([finding
+            4](reviews/2026-12-04-two-more-schemes.md#4-slates-glass-at-86-is-under-the-floor-it-is-to-be-91)).
+      - [ ] Medium, Slate: its red cannot be read as the notice's heading ([finding
+            5](reviews/2026-12-04-two-more-schemes.md#5-slates-red-cannot-be-read-as-the-notices-heading)).
+      - [ ] Medium, the ADR: `scheme: auto` has no room for four schemes ([finding
+            9](reviews/2026-12-04-two-more-schemes.md#9-scheme-auto-has-no-room-for-four-schemes)).
+      - [ ] Low, the ADR: neither scheme is high contrast, and Dusk keeps the glare ([finding
+            10](reviews/2026-12-04-two-more-schemes.md#10-neither-scheme-is-high-contrast-and-dusk-keeps-the-glare-where-most-of-the-screen-is)).
+      - [ ] Low: picking among five, the names and the welcome card ([finding
+            11](reviews/2026-12-04-two-more-schemes.md#11-picking-among-five-the-names-say-nothing-without-the-picture-and-the-welcome-card-is-made-for-three)).
+      - [ ] Low: the brand's pictures by the kind of ground, not by scheme ([finding
+            12](reviews/2026-12-04-two-more-schemes.md#12-the-brands-pictures-are-made-named-and-promised-in-twos)).
+      - [ ] Low, the mocks: values the design language does not have, and a light that is not `light.css` ([finding
+            13](reviews/2026-12-04-two-more-schemes.md#13-the-mock-has-values-the-design-language-does-not-and-its-light-is-not-lightcss)).
+      - [ ] High, Dusk: dark or light is asked once and answered twice ([finding
+            1](reviews/2026-12-04-two-more-schemes.md#1-in-dusk-dark-or-light-is-asked-once-and-answered-twice)).
+      - [ ] High, Dusk: no one accent, red, amber or green reads on both the navy and the cream ([finding
+            2](reviews/2026-12-04-two-more-schemes.md#2-in-dusk-no-one-accent-red-amber-or-green-reads-on-both-the-navy-and-the-cream)).
+      - [ ] High, Dusk: the theme cannot give the chrome other colours than a window's ([finding
+            3](reviews/2026-12-04-two-more-schemes.md#3-the-theme-cannot-give-the-chrome-other-colours-than-a-windows)).
+      - [ ] Medium, Dusk: the contrast tests hold one worst ground for a theme ([finding
+            6](reviews/2026-12-04-two-more-schemes.md#6-the-contrast-tests-hold-one-worst-ground-for-a-theme-and-would-check-half-of-dusk)).
+      - [ ] Medium, Dusk: which parts are chrome, a program's own titlebar, and a titlebar without focus ([finding
+            8](reviews/2026-12-04-two-more-schemes.md#8-which-parts-of-dusk-are-chrome-is-not-said-a-programs-own-titlebar-is-cream-and-a-titlebar-without-focus-is-not-told-apart)).
+      - [x] Low, DESIGN.md: dim text's contrast as it was in October ([finding
+            14](reviews/2026-12-04-two-more-schemes.md#14-designmd-gave-dim-texts-contrast-as-it-was-in-october)).
 - [ ] A question's button as tall as its words everywhere, as the
       welcome card's is (ADR 123): the boxes that ask, the lock screen
       and the notifications each size theirs from the theme's `height`
