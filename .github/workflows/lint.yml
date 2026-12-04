@@ -170,7 +170,7 @@ jobs:
       # pinned. Reported in the log and as annotations, as the findings
       # tab of GitHub needs a permission to write that this job does not
       # need otherwise.
-      - uses: zizmorcore/zizmor-action@v0.8.1
+      - uses: zizmorcore/zizmor-action@v0.9.2
         with:
           version: 1.32.0
           advanced-security: false
