@@ -906,6 +906,78 @@ fn server(session: &Session) -> Option<u32> {
     process.file_name().to_str()?.parse().ok()
 }
 
+/// What the session's X server was started with in its environment, once
+/// it has been, each as `NAME=value`.
+fn environment_of(session: &mut Session) -> Vec<String> {
+    wait(session, |session| server(session).is_some());
+    let process = server(session).unwrap();
+    let environment = std::fs::read(format!("/proc/{process}/environ")).unwrap();
+    let words = environment
+        .split(|byte| *byte == 0)
+        .filter(|word| !word.is_empty());
+    words
+        .map(|word| String::from_utf8_lossy(word).into_owned())
+        .collect()
+}
+
+#[test]
+fn an_x_server_is_started_with_what_embeds_the_compositor_gives_it() {
+    let mut session = Session::new();
+    // Off the graphics card, as every X server of the tests is to be, with
+    // a mark beside that nothing else gives it: first one, then, in its
+    // place, another.
+    let off_card = || {
+        [
+            ("XWAYLAND_NO_GLAMOR".into(), "1".into()),
+            ("LIBGL_ALWAYS_SOFTWARE".into(), "1".into()),
+        ]
+    };
+    let [glamor, software] = off_card();
+    let before = ("OMORFOS_TESTS_BEFORE".into(), "replaced".into());
+    let compositor = session.compositor_mut();
+    compositor.x11_environment(vec![glamor, software, before]);
+    let [glamor, software] = off_card();
+    let given = ("OMORFOS_TESTS_GIVEN".into(), "embedded".into());
+    compositor.x11_environment(vec![glamor, software, given]);
+    start(&mut session);
+    let environment = environment_of(&mut session);
+    let given = [
+        "XWAYLAND_NO_GLAMOR=1",
+        "LIBGL_ALWAYS_SOFTWARE=1",
+        "OMORFOS_TESTS_GIVEN=embedded",
+    ];
+    for given in given.map(str::to_owned) {
+        assert!(environment.contains(&given), "{environment:?}");
+    }
+    // What was given before is replaced, not added to.
+    let before = |word: &&String| word.starts_with("OMORFOS_TESTS_BEFORE=");
+    assert_eq!(environment.iter().find(before), None, "{environment:?}");
+}
+
+#[test]
+fn neither_the_configuration_nor_the_sessions_environment_reaches_an_x_server() {
+    // What would choose the program run as the X server is no setting:
+    // the configuration that tries is refused, and the X server started as
+    // ever.
+    let config = "xwayland: { environment: { PATH: /nowhere } }\n";
+    let mut session = Session::with_config(&[("config.yaml", config)]);
+    let problems = session.compositor().problems().join("\n");
+    assert!(problems.contains("environment"), "{problems}");
+    start(&mut session);
+    let environment = environment_of(&mut session);
+    let path = |word: &&String| word.starts_with("PATH=");
+    let path = environment.iter().find(path).unwrap();
+    assert!(!path.contains("/nowhere"), "{path}");
+    // Nor does what the programs of the session are given, which the
+    // configuration decides much of.
+    let given = session.compositor().session_environment();
+    for (name, _) in given {
+        let prefix = format!("{name}=");
+        let found = environment.iter().find(|word| word.starts_with(&prefix));
+        assert_eq!(found, None, "{name} reached the X server");
+    }
+}
+
 /// Kills the session's X server, and waits for it to be gone.
 fn kill_server(session: &mut Session) {
     wait(session, |session| server(session).is_some());

@@ -432,6 +432,10 @@ pub(crate) struct X11 {
     /// selection, as the X server has them.
     clipboard: Holding,
     primary: Holding,
+    /// What each X server is started with in its environment besides what
+    /// Smithay gives it, and after it: set only by what embeds the
+    /// compositor, through [`Compositor::x11_environment`].
+    environment: Vec<(OsString, OsString)>,
 }
 
 /// Whether a program written for X11 holds a selection, and what is
@@ -494,6 +498,7 @@ impl X11 {
             apart: Vec::new(),
             clipboard: Holding::default(),
             primary: Holding::default(),
+            environment: Vec::new(),
         }
     }
 
@@ -566,12 +571,40 @@ impl Compositor {
         self.x11.shell.surface_for_serial(serial).is_some()
     }
 
+    /// Sets what each X server started from now on, one started again
+    /// among them, has in its environment besides what Smithay gives it.
+    /// Smithay passes on two of the compositor's own variables, `PATH` and
+    /// `XDG_RUNTIME_DIR`, and nothing else of its environment, and sets one
+    /// of its own, `WAYLAND_SOCKET`, the descriptor of the X server's
+    /// connection to the compositor, which is never to be given here. What
+    /// is given here is set after all three, so it replaces any of them it
+    /// names: a `PATH` decides which program is run as the X server, and a
+    /// variable such as `LD_PRELOAD` what runs inside it.
+    ///
+    /// It is therefore for the program that embeds the compositor alone,
+    /// as its tests do, which keep the X server off the graphics card so
+    /// that a driver that hangs cannot hang them (#321). It is never to be reachable
+    /// from anything the compositor reads, its configuration or a request
+    /// over IPC, nor from the session's environment: what could set it
+    /// could run anything as the user, in the session's place.
+    pub fn x11_environment(&mut self, environment: Vec<(OsString, OsString)>) {
+        self.x11.environment = environment;
+    }
+
     /// Starts an X server with the number `display`, or the first that is
     /// free.
     fn spawn_x11(&self, display: Option<u32>) -> io::Result<(XWayland, Client)> {
-        let none: [(OsString, OsString); 0] = [];
+        let environment = self.x11.environment.iter().cloned();
         let quiet = Stdio::null;
-        XWayland::spawn(&self.display, display, none, true, quiet(), quiet(), |_| ())
+        XWayland::spawn(
+            &self.display,
+            display,
+            environment,
+            true,
+            quiet(),
+            quiet(),
+            |_| (),
+        )
     }
 
     /// Takes up an X server that has been started, or tells the user that
