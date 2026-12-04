@@ -879,7 +879,7 @@ const fn question_button(at: usize) -> [Spelling; 5] {
 }
 /// The states of a field a secret is typed in, and of what is chosen in
 /// it, written on element `at` of its path.
-const fn secret(at: usize) -> [Spelling; 2] {
+const fn field_states(at: usize) -> [Spelling; 2] {
     [
         own(State::Focused, at, ":focus"),
         own(State::Disabled, at, ":disabled"),
@@ -1149,8 +1149,8 @@ impl Part {
             Self::LockButton => &const { question_button(2) },
             // What is chosen in a field is in the field's states, written
             // before it, as `input:focus::selection`.
-            Self::PasswordInput | Self::PasswordSelection => &const { secret(1) },
-            Self::LockInput | Self::LockSelection => &const { secret(2) },
+            Self::PasswordInput | Self::PasswordSelection => &const { field_states(1) },
+            Self::LockInput | Self::LockSelection => &const { field_states(2) },
             Self::SwitcherItem
             | Self::SwitcherTitle
             | Self::SwitcherWindow
@@ -2224,7 +2224,7 @@ mod tests {
                 (2, ":disabled")
             ]
         );
-        assert_eq!(names(&secret(1)), [(1, ":focus"), (1, ":disabled")]);
+        assert_eq!(names(&field_states(1)), [(1, ":focus"), (1, ":disabled")]);
         let spelled = own(State::Hovered, 2, ":hover");
         assert_eq!(
             (spelled.slot, spelled.node, spelled.name),
