@@ -78,6 +78,12 @@ git rebase -q main
 echo three >>file
 git commit -q -am own
 outcome "push says how many commits it will check" yes "push will check 1 commit(s) from origin/branch" push
+# push checks HEAD in a detached worktree, so working-copy edits during it do
+# not make it stale, and a dirty working copy still records HEAD's tree.
+head_tree=$(git rev-parse 'HEAD^{tree}')
+GATES_DO=change outcome "push ignores working-copy edits while running" yes "push PASSED tree=$head_tree " push
+outcome "push on a dirty working copy records HEAD's tree" yes "push PASSED tree=$head_tree " push
+git checkout -q file
 cd / || exit 1
 outcome "outside a repository it says so" no "not in a git repository" commit
 

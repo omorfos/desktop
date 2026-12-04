@@ -74,38 +74,53 @@ if running "$tier" || running handover || running rest || running all || running
     echo "gate: a run of the gates is going already; never two at once" >&2
     exit 2
 fi
-# How many commits `push` will check, each a while, counted as gates.sh
-# counts them: from the branch's upstream, leaving out what origin/main
-# has, so that a stale upstream after a rebase takes in none of main's.
-if [ "$tier" = push ]; then
-    from=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || echo origin/main)
-    checks=$(tools/unpushed.sh "$from" HEAD | wc -l)
-    echo "gate: push will check $checks commit(s) from $from"
-fi
-before=$(tree)
-head=$(git rev-parse HEAD)
+# `push` and `commits` check committed trees in detached worktrees, so they
+# record the checked commit's tree (never a dirty working copy) and are not
+# invalidated when the working copy changes meanwhile (ADR 96).
+check_stale=1
+case "$tier" in
+    push)
+        from=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || echo origin/main)
+        checks=$(tools/unpushed.sh "$from" HEAD | wc -l)
+        echo "gate: push will check $checks commit(s) from $from"
+        head=$(git rev-parse HEAD)
+        before=$(git rev-parse "$head^{tree}")
+        check_stale=0
+        ;;
+    commits)
+        head=$(git rev-parse "${2:-HEAD}")
+        before=$(git rev-parse "$head^{tree}")
+        check_stale=0
+        ;;
+    *)
+        before=$(tree)
+        head=$(git rev-parse HEAD)
+        ;;
+esac
 out="$state/$tier.out"
 # The last commit's tree is the one `all` (or `handover` and `rest`) ran
-# on; where it passed there, with nothing uncommitted, `commits` leaves it
-# out, a coverage run shorter.
+# on; where it passed there, `commits` leaves it out, a coverage run shorter.
 passed_on() {
     [ -f "$state/$1" ] && grep -q "^$1 PASSED tree=$before " "$state/$1"
 }
 note=
 if [ "$tier" = commits ] && [ $# -le 1 ] &&
     [ "$(git rev-list --count "${1:-main}"..HEAD)" -gt 1 ] &&
-    [ "$before" = "$(git rev-parse 'HEAD^{tree}')" ] &&
     { passed_on all || { passed_on handover && passed_on rest; }; }; then
     set -- "${1:-main}" HEAD~1
     note=" last=checked-by-all"
 fi
 "$gates" "$tier" "$@" >"$out" 2>&1
 code=$?
-after=$(tree)
 verdict=PASSED
 [ "$code" -eq 0 ] && grep -q "^PASSED" "$out" || verdict=FAILED
-# A tree changed under the run proves nothing about either.
-[ "$before" = "$after" ] || verdict="$verdict-STALE"
+# A working tree changed under a working-tree run proves nothing about either.
+if [ "$check_stale" -eq 1 ]; then
+    after=$(tree)
+    [ "$before" = "$after" ] || verdict="$verdict-STALE"
+else
+    after=$before
+fi
 printf '%s %s tree=%s head=%s at=%s%s\n' "$tier" "$verdict" "$before" "$head" \
     "$(date -Iseconds)" "$note" >"$state/$tier"
 cat "$state/$tier"
