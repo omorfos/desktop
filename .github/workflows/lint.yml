@@ -86,9 +86,9 @@ jobs:
           echo "9a860b0a557bc842df663ce923213ff36f077ae2783f8db3123738823279387f  $tarball" | sha256sum -c -
           tar -xzf "$tarball" ./committed
           sudo install -m 0755 committed /usr/local/bin/committed
-      - run: shellcheck tools/*.sh .githooks/pre-commit .githooks/commit-msg .githooks/pre-push packaging/package.sh packaging/aur/*.sh
+      - run: shellcheck tools/*.sh .githooks/pre-commit .githooks/commit-msg .githooks/pre-push packaging/*.sh packaging/aur/*.sh
       # As .editorconfig says, which shfmt reads.
-      - run: shfmt -d tools/*.sh .githooks/pre-commit .githooks/commit-msg .githooks/pre-push packaging/package.sh packaging/aur/*.sh
+      - run: shfmt -d tools/*.sh .githooks/pre-commit .githooks/commit-msg .githooks/pre-push packaging/*.sh packaging/aur/*.sh
       # The survey of what scale other systems choose and ADR 100, held to
       # the script that worked their tables out: by each awk a machine is
       # likely to have, where the gates try the one that is there.

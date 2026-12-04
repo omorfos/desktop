@@ -126,6 +126,20 @@ fn every_package_carries_every_program_the_makefile_installs() {
             "the release builds {program}"
         );
     }
+    // Each is checked by the clean-container install test before upload.
+    let check = read("packaging/test-installed.sh");
+    for program in programs.iter().chain(&beside) {
+        assert!(
+            names(&check, program),
+            "packaging/test-installed.sh checks {program}"
+        );
+    }
+    // The AUR PKGBUILD fetches from GitHub's release tag archive.
+    assert!(
+        read("packaging/aur/PKGBUILD")
+            .contains("https://github.com/omorfos/desktop/archive/refs/tags/v$pkgver.tar.gz"),
+        "PKGBUILD source points at GitHub's tag archive"
+    );
 }
 
 #[test]
