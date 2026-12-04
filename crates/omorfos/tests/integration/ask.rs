@@ -2044,6 +2044,8 @@ fn asking(message: &str) -> omorfos_ask::Asking {
             cancel: "Cancel".to_owned(),
             caps_lock: "Caps Lock is on".to_owned(),
             note: "Everything else is dimmed; Super does nothing.".to_owned(),
+            esc_hint: (String::new(), " cancels".to_owned()),
+            esc_hint_words: "Escape cancels".to_owned(),
         }),
     }
 }

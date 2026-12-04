@@ -4106,13 +4106,16 @@ to be put right before a release of any kind, and the first release
             14](reviews/2026-12-02-the-box-that-asks-for-a-password.md#14-who-is-asked-and-when-there-are-several)): a choice
             among those polkit lists, the one at the keyboard first; the
             name unmistakably someone else's when it is not the user's.
-      - [ ] Low: the field only turns its border the accent ([finding
-            10](reviews/2026-12-02-the-box-that-asks-for-a-password.md#10-the-fields-ring)): ringed 2 px out, as DESIGN.md
-            rings what the keyboard is on.
-      - [ ] Low: the foot's hint ([finding
+      - [x] Low: the field only turns its border the accent ([finding
+            10](reviews/2026-12-02-the-box-that-asks-for-a-password.md#10-the-fields-ring)):
+            `dialog.password > input:focus` and `lock > dialog > input:focus`
+            ringed 2 px out in the accent, as DESIGN.md rings what the
+            keyboard is on.
+      - [x] Low: the foot's hint ([finding
             12](reviews/2026-12-02-the-box-that-asks-for-a-password.md#12-the-foots-hint-is-an-instruction-and-its-flash-goes-by-itself)):
-            Esc cancels, the key drawn as a key, in `--text-dim`; no
-            flash.
+            `Esc cancels` at the foot beside the buttons, the key drawn as a
+            key (or named in words per `appearance.key_names`) in `--text-dim`;
+            no flash.
 - [ ] Low: four things smaller than 24 by 24
       ([finding 18](reviews/2026-11-26-accessibility-design-wcag.md#18-four-things-are-smaller-than-24-by-24)).
 - [x] Low: reduced motion leaving two things moving

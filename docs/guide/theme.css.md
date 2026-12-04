@@ -727,7 +727,11 @@ lock > dialog > input {
   border-radius: 6px;
 }
 dialog.password > input:focus,
-lock > dialog > input:focus { border-color: var(--accent); }
+lock > dialog > input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 /* And what is typed, while it is checked. */
 dialog.password > input:disabled,
 lock > dialog > input:disabled { color: var(--text-dim); }
