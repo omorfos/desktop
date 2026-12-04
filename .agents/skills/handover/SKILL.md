@@ -94,7 +94,8 @@ among the referee files:
 
 ```sh
 paths="tools .githooks .cargo .github .agents deny.toml clippy.toml \
-  rustfmt.toml Cargo.toml committed.toml AGENTS.md"
+  rustfmt.toml Cargo.toml committed.toml _typos.toml rust-toolchain.toml \
+  crates/omorfos-pipewire/Cargo.toml AGENTS.md"
 git diff --stat <base> -- $paths
 git status --porcelain -uall -- $paths
 ```

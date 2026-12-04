@@ -62,7 +62,7 @@ jobs:
         run: rustup toolchain install "$NIGHTLY" --profile minimal
       - uses: taiki-e/install-action@v2.90.11
         with:
-          tool: cargo-fuzz
+          tool: cargo-fuzz@0.13.2
       - name: Fuzz
         working-directory: fuzz
         env:
