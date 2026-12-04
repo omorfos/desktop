@@ -551,7 +551,11 @@ What reads untrusted input is fuzzed, each by a target of its own:
 The fuzzer is a crate of its own in `fuzz/`, outside the workspace, as
 `cargo-fuzz` needs a nightly toolchain and the project is built with a
 stable one. CI runs each target for two minutes on each change to what it
-reads with, and for an hour each night (`.github/workflows/fuzz.yml`). To
+reads with, and for an hour each night (`.github/workflows/fuzz.yml`).
+Each run restores that target's corpus from the cache; runs on `main` and
+nightly schedules minimise the corpus (`cargo fuzz cmin`) and save it
+back so the next run picks up where the last stopped, while pull requests
+only read from the cache. To
 run one by hand, with the nightly CI pins and `cargo-fuzz` installed:
 
 ```sh
