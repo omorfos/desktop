@@ -1871,35 +1871,54 @@ the first than on the last.
             18](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#18-in-the-apps-light-scheme-red-stays-the-dark-schemes)).
       - [x] Low, DESIGN.md: DESIGN.md still says a chosen row is the accent ([finding
             19](reviews/2026-12-01-the-mocks-and-the-components-proposal.md#19-designmd-still-says-a-chosen-row-is-the-accent)).
-- [ ] What the [review of two more schemes, Slate and Dusk](reviews/2026-12-04-two-more-schemes.md)
-      found, waiting on the maintainer's decisions and the ADR that
-      records them; Slate first, then, if it is to be built, Dusk:
-      - [ ] Medium, first and alone: a third scheme is held to the contrast rules only if fourteen lists remember it; the schemes as one table ([finding
-            7](reviews/2026-12-04-two-more-schemes.md#7-a-third-scheme-is-held-to-the-contrast-rules-only-if-fourteen-lists-remember-it)).
-      - [ ] Medium, Slate: its glass at 86% is under the floor, to be 91% ([finding
-            4](reviews/2026-12-04-two-more-schemes.md#4-slates-glass-at-86-is-under-the-floor-it-is-to-be-91)).
-      - [ ] Medium, Slate: its red cannot be read as the notice's heading ([finding
-            5](reviews/2026-12-04-two-more-schemes.md#5-slates-red-cannot-be-read-as-the-notices-heading)).
-      - [ ] Medium, the ADR: `scheme: auto` has no room for four schemes ([finding
-            9](reviews/2026-12-04-two-more-schemes.md#9-scheme-auto-has-no-room-for-four-schemes)).
-      - [ ] Low, the ADR: neither scheme is high contrast, and Dusk keeps the glare ([finding
-            10](reviews/2026-12-04-two-more-schemes.md#10-neither-scheme-is-high-contrast-and-dusk-keeps-the-glare-where-most-of-the-screen-is)).
-      - [ ] Low: picking among five, the names and the welcome card ([finding
-            11](reviews/2026-12-04-two-more-schemes.md#11-picking-among-five-the-names-say-nothing-without-the-picture-and-the-welcome-card-is-made-for-three)).
-      - [ ] Low: the brand's pictures by the kind of ground, not by scheme ([finding
-            12](reviews/2026-12-04-two-more-schemes.md#12-the-brands-pictures-are-made-named-and-promised-in-twos)).
-      - [ ] Low, the mocks: values the design language does not have, and a light that is not `light.css` ([finding
-            13](reviews/2026-12-04-two-more-schemes.md#13-the-mock-has-values-the-design-language-does-not-and-its-light-is-not-lightcss)).
-      - [ ] High, Dusk: dark or light is asked once and answered twice ([finding
+- [ ] Themes that carry their schemes, and Slate and Dusk among them
+      ([ADR 132](adr/0132-a-theme-carries-its-schemes.md), from the
+      [review of two more schemes](reviews/2026-12-04-two-more-schemes.md)),
+      in this order:
+      - [ ] `@media` for `prefers-color-scheme`, `prefers-reduced-motion`,
+            `prefers-reduced-transparency` and `prefers-contrast`, any other
+            feature refused with its line and column; `light.css` made part
+            of `default.css`, nothing a user sees changing; and
+            `appearance.theme`, `omorfos` alone at first. With it, the
+            built-in themes as one list, the tests of contrast run over
+            every scheme of each ([finding
+            7](reviews/2026-12-04-two-more-schemes.md#7-a-third-scheme-is-held-to-the-contrast-rules-only-if-fourteen-lists-remember-it)),
+            and what programs are told read from a part of a window, not
+            the menu ([finding
             1](reviews/2026-12-04-two-more-schemes.md#1-in-dusk-dark-or-light-is-asked-once-and-answered-twice)).
-      - [ ] High, Dusk: no one accent, red, amber or green reads on both the navy and the cream ([finding
-            2](reviews/2026-12-04-two-more-schemes.md#2-in-dusk-no-one-accent-red-amber-or-green-reads-on-both-the-navy-and-the-cream)).
-      - [ ] High, Dusk: the theme cannot give the chrome other colours than a window's ([finding
-            3](reviews/2026-12-04-two-more-schemes.md#3-the-theme-cannot-give-the-chrome-other-colours-than-a-windows)).
-      - [ ] Medium, Dusk: the contrast tests hold one worst ground for a theme ([finding
-            6](reviews/2026-12-04-two-more-schemes.md#6-the-contrast-tests-hold-one-worst-ground-for-a-theme-and-would-check-half-of-dusk)).
-      - [ ] Medium, Dusk: which parts are chrome, a program's own titlebar, and a titlebar without focus ([finding
-            8](reviews/2026-12-04-two-more-schemes.md#8-which-parts-of-dusk-are-chrome-is-not-said-a-programs-own-titlebar-is-cream-and-a-titlebar-without-focus-is-not-told-apart)).
+      - [ ] The accents the theme's: `--accent-<name>` and
+            `--on-accent-<name>` for each of the six, in each scheme, and a
+            colour of one's own checked against the grounds of the theme in
+            use, worked out from it rather than written in the code.
+      - [ ] Slate, dark first: its glass at 91% ([finding
+            4](reviews/2026-12-04-two-more-schemes.md#4-slates-glass-at-86-is-under-the-floor-it-is-to-be-91)),
+            a red that is read on its sealed glass ([finding
+            5](reviews/2026-12-04-two-more-schemes.md#5-slates-red-cannot-be-read-as-the-notices-heading)),
+            offered as a look and not for seeing ([finding
+            10](reviews/2026-12-04-two-more-schemes.md#10-neither-scheme-is-high-contrast-and-dusk-keeps-the-glare-where-most-of-the-screen-is)),
+            named with a line under it ([finding
+            11](reviews/2026-12-04-two-more-schemes.md#11-picking-among-five-the-names-say-nothing-without-the-picture-and-the-welcome-card-is-made-for-three));
+            its light later.
+      - [ ] Dusk, light first, with a review of its own before it is built:
+            a second accent for its navy ([finding
+            2](reviews/2026-12-04-two-more-schemes.md#2-in-dusk-no-one-accent-red-amber-or-green-reads-on-both-the-navy-and-the-cream)),
+            each part over its own worst ground in the tests ([finding
+            6](reviews/2026-12-04-two-more-schemes.md#6-the-contrast-tests-hold-one-worst-ground-for-a-theme-and-would-check-half-of-dusk)),
+            the edges navy and the rest cream, a titlebar without focus
+            told apart, and a program's own titlebar cream, said in its
+            guide ([finding
+            8](reviews/2026-12-04-two-more-schemes.md#8-which-parts-of-dusk-are-chrome-is-not-said-a-programs-own-titlebar-is-cream-and-a-titlebar-without-focus-is-not-told-apart));
+            its dark later.
+      - [x] Answered by ADR 132, the schemes staying two: the chrome's
+            colours ([finding
+            3](reviews/2026-12-04-two-more-schemes.md#3-the-theme-cannot-give-the-chrome-other-colours-than-a-windows)),
+            `auto` ([finding
+            9](reviews/2026-12-04-two-more-schemes.md#9-scheme-auto-has-no-room-for-four-schemes)),
+            and the brand's pictures ([finding
+            12](reviews/2026-12-04-two-more-schemes.md#12-the-brands-pictures-are-made-named-and-promised-in-twos));
+            and left with the mocks, which the design will move under
+            before the release ([finding
+            13](reviews/2026-12-04-two-more-schemes.md#13-the-mock-has-values-the-design-language-does-not-and-its-light-is-not-lightcss)).
       - [x] Low, DESIGN.md: dim text's contrast as it was in October ([finding
             14](reviews/2026-12-04-two-more-schemes.md#14-designmd-gave-dim-texts-contrast-as-it-was-in-october)).
 - [ ] A question's button as tall as its words everywhere, as the
@@ -3845,7 +3864,10 @@ Accessibility:
 
 - [ ] Everything in the shell reachable from the keyboard.
 - [ ] High contrast, larger text and reduced motion, as settings the
-      portal also tells applications of.
+      portal also tells applications of. High contrast is a built-in
+      theme of its own, in both schemes, held to the strictest test, and
+      the setting is what `prefers-contrast: more` answers to
+      ([ADR 132](adr/0132-a-theme-carries-its-schemes.md)).
 - [ ] A magnifier: the screen, or the part round the pointer, made larger,
       following the pointer, the focus and where text is typed, by keys
       that zoom in and out and turn it on and off. The compositor's,

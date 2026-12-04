@@ -30,8 +30,8 @@ Each finding is written so that it can be taken up on its own: where it
 is, how it was shown, what to change, and the test to write first.
 Nothing was built, and nothing in the code was changed by the review;
 one figure of DESIGN.md it found to be stale was put right, as a commit
-of its own (finding 14). None of what the findings ask is decided: the
-decisions are the maintainer's, and an ADR records them once made.
+of its own (finding 14). The review decided nothing; the maintainer
+decided the same day, and ADR 132 records it (below).
 
 ## What was asked, and of whom
 
@@ -97,6 +97,37 @@ are chrome, programs that draw their own titlebars, and a titlebar
 without focus (8); `auto` with four schemes (9); high contrast, which
 neither is (10); how a user picks among five (11); the pictures (12);
 and values of the mock the design language does not have (13).
+
+## What the maintainer decided
+
+The same day, asked, the maintainer put the question another way:
+Omorfos is one theme, with a dark and a light scheme, and any theme
+should be able to carry both, in CSS's own
+`@media (prefers-color-scheme: ..)`. So Slate and Dusk are themes, not
+schemes. [ADR 132](../adr/0132-a-theme-carries-its-schemes.md) records
+it, with the rest decided:
+
+- `appearance.scheme` stays `dark`, `light` or `auto`; a new
+  `appearance.theme` chooses `omorfos`, `slate` or `dusk`; the four
+  preferences of CSS that omorfos has settings for are understood in
+  `@media`.
+- A theme that does not say a scheme stays as it is; every theme that
+  comes with omorfos is to have both, growing into them.
+- The six accents stay, each theme giving their colours for each
+  scheme; a colour of one's own is checked against the theme in use.
+- Slate's glass is 91%, it is offered as a look and not for seeing, and
+  it and Dusk keep their names, each with a line saying which way round
+  its writing is.
+- Dusk's navy is on the edges alone: the bar and what opens from it,
+  titlebars, notifications.
+- High contrast is a theme of its own.
+- The mocks are left as they are, as the design will move under them
+  before the release.
+
+What that does to each finding: 1, 2, 4, 5, 6, 7, 8, 10 and 11 stand,
+taken up in ADR 132's order; 3, 9 and 12 are answered by the decision
+itself, as the schemes stay two and Dusk's navy is rules of its own
+sheet; 13 is left with the mocks.
 
 ## Findings
 
@@ -558,8 +589,10 @@ Dusk as it would be built, in order:
 
 ## What should be written down
 
-Nothing is decided yet. Once the maintainer decides, one ADR, amending
-ADRs 65, 97, 123, 128 and 129, records:
+As the review first had it, before the maintainer decided, one ADR,
+amending ADRs 65, 97, 123, 128 and 129, was to record what follows.
+[ADR 132](../adr/0132-a-theme-carries-its-schemes.md) records each, in
+the model of themes that carry their schemes:
 
 - what a scheme is: a row of one table, a name, a sheet, and the kind of
   its desk and of its chrome; closed, not files of the user's;
