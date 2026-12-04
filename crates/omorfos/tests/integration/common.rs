@@ -299,6 +299,18 @@ impl Session {
         let mut inner = omorfos::Session::new(config.directory.clone()).unwrap();
         // In English, whatever language the machine running them is in.
         inner.compositor_mut().set_languages(&[]);
+        // Its X server draws without the graphics card, and opens none
+        // through Mesa: WSL's driver, stuck under load, stopped an X server
+        // and the test waiting on it for good, instead of letting it fail
+        // (#321). Without glamor alone, `Xwayland` 24.1 still opens the
+        // card before it reads that, and Mesa its driver, unless told to
+        // be software. The tests look at what the X server hands over,
+        // never at how it drew it.
+        let without_card = [
+            ("XWAYLAND_NO_GLAMOR".into(), "1".into()),
+            ("LIBGL_ALWAYS_SOFTWARE".into(), "1".into()),
+        ];
+        inner.compositor_mut().x11_environment(without_card.into());
         let mut session = Self {
             inner,
             renderer: PixmanRenderer::new().unwrap(),

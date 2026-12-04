@@ -954,6 +954,56 @@ fn an_x_server_is_started_with_what_embeds_the_compositor_gives_it() {
     assert_eq!(environment.iter().find(before), None, "{environment:?}");
 }
 
+/// When the process `process` was started, in ticks since the machine
+/// was, which tells it from another given its number since; or nothing,
+/// where it has ended, whether or not it has been waited for yet.
+fn alive_since(process: u32) -> Option<u64> {
+    let stat = match std::fs::read_to_string(format!("/proc/{process}/stat")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        stat => stat.unwrap(),
+    };
+    // The name, in brackets, may hold spaces; after it the state is the
+    // third field, and the start time the twenty-second.
+    let (_, fields) = stat.rsplit_once(')').unwrap();
+    let fields: Vec<_> = fields.split_whitespace().collect();
+    let ended = ["Z", "X", "x"].contains(&fields[0]);
+    (!ended).then(|| fields[19].parse().unwrap())
+}
+
+#[test]
+fn the_x_servers_of_the_tests_draw_without_the_graphics_card() {
+    let (mut session, _program) = session();
+    let environment = environment_of(&mut session);
+    for without in ["XWAYLAND_NO_GLAMOR=1", "LIBGL_ALWAYS_SOFTWARE=1"] {
+        let without = without.to_owned();
+        assert!(environment.contains(&without), "{environment:?}");
+    }
+    // Nor has it WSL's driver open, which is where one was stuck: it has
+    // opened all it opens by the time it lets a program connect.
+    let process = server(&session).unwrap();
+    let started = alive_since(process);
+    assert!(started.is_some(), "the X server has ended");
+    let mut open = Vec::new();
+    for descriptor in std::fs::read_dir(format!("/proc/{process}/fd")).unwrap() {
+        let descriptor = descriptor.unwrap();
+        match std::fs::read_link(descriptor.path()) {
+            Ok(file) => open.push(file),
+            // Closed between being listed and being read: not the driver,
+            // which it keeps open. That the X server itself has not gone
+            // is seen below.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => panic!("{error}"),
+        }
+    }
+    // What was read was of the X server, the same one, still running: one
+    // that had gone would have nothing open, and nothing to find.
+    assert!(!open.is_empty(), "nothing the X server has open was read");
+    let same = alive_since(process) == started;
+    assert!(same, "the X server ended while what it had open was read");
+    let driver = std::path::Path::new("/dev/dxg");
+    assert!(!open.iter().any(|file| file == driver), "{open:?}");
+}
+
 #[test]
 fn neither_the_configuration_nor_the_sessions_environment_reaches_an_x_server() {
     // What would choose the program run as the X server is no setting:

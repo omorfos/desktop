@@ -283,6 +283,12 @@ notices it has not ended.
   is started again holds it alone (`session_alone`). It is a file in the
   temporary directory, so that two runs of the tests at once, as a tier
   beside another, wait for each other too.
+- The tests' X servers draw in software, and open no graphics card
+  through Mesa (`XWAYLAND_NO_GLAMOR` and `LIBGL_ALWAYS_SOFTWARE`, given
+  by `Session` through `Compositor::x11_environment`): WSL's driver,
+  stuck under load, once held an X server and its test for good (#321).
+  That hook is for what embeds the compositor alone; nothing the
+  compositor reads reaches it.
 - A call to the X server that waits for an answer is made inside
   `meanwhile`, which keeps the compositor running until it returns.
 - An X server draws no window more than 32767 pixels a side, though a
