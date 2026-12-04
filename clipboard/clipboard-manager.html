@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omorfos — the clipboard</title>
+<style>
+:root{--background:#0c1226;--surface:#141c38;--surface-dim:#10172f;--surface-raised:#243364;--text:#e6eaf5;--text-dim:#a2abcc;--text-faint:#727b9c;--border:#2b3a6b;--border-faint:#222e57;--border-strong:#7482b3;--accent:#22d3ee;--on-accent:#0c1226;--danger:#f8616d;--warning:#fde047;--success:#a3e635;--glass:rgba(20,28,56,.84);--sealed:rgba(18,26,54,.95);--edge:rgba(116,130,179,.26);--row-hover:rgba(36,51,100,.55);--chip:rgba(36,51,100,.55);--shadow-window:0 8px 24px rgba(3,7,18,.28);--shadow-float:0 12px 32px rgba(3,7,18,.24);--ease:cubic-bezier(.2,.8,.3,1)}
+body.light{--background:#fcf7e3;--surface:#fffdf4;--surface-dim:#f6f0da;--surface-raised:#ffffff;--text:#0c1226;--text-dim:#576382;--text-faint:#8d95a8;--border:#e4ddc4;--border-faint:#efead7;--border-strong:#7a8099;--on-accent:#fffdf4;--glass:rgba(255,253,244,.89);--sealed:rgba(255,253,244,.95);--edge:rgba(122,128,153,.32);--row-hover:rgba(116,130,179,.16);--chip:rgba(116,130,179,.14);--shadow-window:0 8px 24px rgba(90,80,40,.28);--shadow-float:0 12px 32px rgba(90,80,40,.24)}
+body.rm *{animation:none!important;transition:none!important}
+body.rt{--glass:rgba(20,28,56,.97);--sealed:rgba(18,26,54,.99)}
+body.light.rt{--glass:rgba(255,253,244,.98);--sealed:rgba(255,253,244,.99)}
+body.rt *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:var(--background);color:var(--text);min-height:100vh;overflow-x:hidden}
+.wp{position:fixed;inset:0;z-index:0;background:#0c1226}
+body.light .wp{background:#fcf7e3}
+.wp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 240px,#22d3ee 240px 420px,transparent 420px 700px,#a3e635 700px 860px,transparent 860px 1120px,#fde047 1120px 1240px,transparent 1240px 1480px,#f29b5c 1480px 1660px,transparent 1660px 1900px,#f27fb0 1900px 2080px,transparent 2080px 2320px);filter:blur(90px);opacity:.5;animation:drift 40s linear infinite}
+body.light .wp::before{opacity:.35}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-2320px)}}
+body.rm .wp::before{animation:none}
+/* ---------- top bar: 28 tall, square, thick glass ---------- */
+.topbar{position:fixed;top:0;left:0;right:0;height:28px;z-index:20;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--glass);backdrop-filter:blur(32px);border-bottom:1px solid var(--edge)}
+.tb-btn{height:22px;border:0;background:transparent;border-radius:6px;color:var(--text-dim);cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:0 8px;font:inherit;font-size:11.5px}
+.tb-btn:hover{background:var(--chip);color:var(--text)}
+.tb-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spacer{flex:1}
+.clock{font-family:JetBrains Mono,monospace;font-size:11px;letter-spacing:.02em}
+/* ---------- the clipboard panel ---------- */
+.panel{position:fixed;top:38px;right:12px;z-index:25;width:380px;background:var(--glass);backdrop-filter:blur(32px);border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow-float);display:none;animation:arrive .14s var(--ease)}
+.panel.on{display:block}
+@keyframes arrive{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}
+.p-head{display:flex;align-items:center;gap:8px;padding:12px 14px 8px}
+.p-head h2{font-size:13px;font-weight:600;flex:1}
+.x{width:26px;height:26px;border:0;background:transparent;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:var(--text-faint);flex-shrink:0}
+.x:hover{background:var(--row-hover);color:var(--text)}
+.x svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.p-search{display:flex;align-items:center;gap:8px;margin:0 14px 10px;padding:5px 8px;background:var(--chip);border:1px solid transparent;border-radius:7px;transition:border-color .15s ease;cursor:text}
+.p-search:focus-within{border-color:var(--accent)}
+.p-search svg{width:13px;height:13px;stroke:var(--text-faint);fill:none;stroke-width:2;stroke-linecap:round;flex-shrink:0}
+.p-search input{flex:1;font:inherit;font-size:12px;color:var(--text);background:transparent;border:0;outline:0;caret-color:var(--accent);min-width:0}
+.p-search input::placeholder{color:var(--text-faint)}
+.p-count{font-family:JetBrains Mono,monospace;font-size:10px;color:var(--text-faint);flex-shrink:0}
+.p-list{max-height:420px;overflow-y:auto;padding:0 10px 10px}
+.grouplab{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);padding:8px 6px 4px}
+.clip{display:flex;gap:10px;padding:9px 8px;border-radius:8px;border:1px solid transparent;position:relative}
+.clip:hover,.clip.kbd{background:var(--row-hover)}
+.clip.kbd{border-color:var(--accent)}
+.clip.current{background:var(--surface-dim);border-color:var(--edge)}
+.clip .ci{width:28px;height:28px;border-radius:7px;background:var(--chip);display:grid;place-items:center;flex-shrink:0;overflow:hidden}
+.clip .ci svg{width:14px;height:14px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.clip.secret .ci svg{stroke:var(--warning)}
+.thumb{width:28px;height:28px;border-radius:7px;border:1px solid var(--edge);flex-shrink:0;background:linear-gradient(135deg,#22d3ee 0%,#a3e635 60%,#fde047 100%)}
+.clip .cc{flex:1;min-width:0}
+.clip .row1{display:flex;align-items:center;gap:8px}
+.clip .cl{flex:1;min-width:0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.clip .meta{font-size:10px;color:var(--text-faint);margin-top:2px}
+.clip .snip{display:block;font-size:11px;color:var(--text-dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:JetBrains Mono,monospace}
+.clip .snip.sec{color:var(--warning)}
+.clip .row3{display:flex;align-items:center;gap:5px;margin-top:6px}
+.abtn{width:24px;height:24px;border:0;background:transparent;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:var(--text-faint)}
+.abtn:hover{background:var(--chip);color:var(--text)}
+.abtn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.abtn.on{color:var(--accent)}
+.abtn.forget:hover{color:var(--danger)}
+.act-lab{font-size:10.5px;color:var(--text-faint);margin-left:1px}
+.pin-rail{position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 2px 2px 0;background:var(--accent)}
+.lab-secret{font-size:9.5px;font-weight:600;color:var(--warning);background:var(--chip);border-radius:5px;padding:1px 5px;flex-shrink:0}
+.exp{font-size:9.5px;color:var(--warning);font-family:JetBrains Mono,monospace;margin-left:auto;flex-shrink:0}
+.p-empty{padding:26px 10px;text-align:center;font-size:12px;color:var(--text-faint)}
+.p-foot{display:flex;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid var(--border-faint);font-size:10.5px;color:var(--text-faint)}
+.p-foot .kb{font-family:JetBrains Mono,monospace;font-size:9.5px;background:var(--chip);border:1px solid var(--edge);border-radius:4px;padding:1px 5px}
+.p-foot .right{margin-left:auto}
+.btn{font:inherit;font-size:11px;font-weight:600;border:0;border-radius:6px;padding:5px 12px;height:26px;cursor:pointer}
+.btn.go{background:var(--accent);color:var(--on-accent)}
+.btn.ghost{background:transparent;color:var(--text-dim);border:1px solid var(--edge);font-weight:500}
+.btn.ghost:hover{background:var(--row-hover);color:var(--text)}
+.btn.armed{background:var(--danger);color:var(--on-accent)}
+/* toasts */
+.toasts{position:fixed;top:38px;left:12px;z-index:40;display:flex;flex-direction:column;gap:8px;width:330px;pointer-events:none}
+.toast{pointer-events:auto;display:flex;gap:10px;background:var(--glass);backdrop-filter:blur(32px);border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow-float);padding:12px;animation:arrive .14s var(--ease)}
+.toast.leaving{animation:leave .11s ease-out forwards}
+@keyframes leave{to{opacity:0;transform:translateY(4px) scale(.99)}}
+.toast .ti{width:28px;height:28px;border-radius:7px;background:var(--chip);display:grid;place-items:center;flex-shrink:0}
+.toast .ti svg{width:14px;height:14px;stroke:var(--text-dim);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toast .tc{flex:1;min-width:0}
+.toast .tt{font-size:12px;font-weight:600}
+.toast .tb{font-size:11px;color:var(--text-dim);line-height:1.45;margin-top:2px}
+.toast .acts{display:flex;gap:6px;margin-top:8px}
+/* demo strip */
+.demo{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:25;display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--edge);box-shadow:var(--shadow-float);flex-wrap:wrap;justify-content:center}
+.demo button{font:inherit;font-size:11.5px;color:var(--text-dim);background:transparent;border:0;border-radius:7px;padding:6px 12px;cursor:pointer}
+.demo button:hover{color:var(--text);background:var(--row-hover)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wp"></div>
+
+<header class="topbar">
+<button class="tb-btn" id="tbClip" aria-haspopup="true" aria-expanded="false" aria-label="Clipboard">
+<svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/></svg>
+</button>
+<button class="tb-btn" aria-label="Notifications, 2 unread">
+<svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span style="width:7px;height:7px;border-radius:99px;background:var(--accent);display:block"></span>
+</button>
+<span class="spacer"></span>
+<span class="clock" id="clockTime">00:00</span>
+</header>
+
+<section class="panel" id="clipPanel" role="dialog" aria-label="Clipboard">
+<div class="p-head"><h2>Clipboard</h2><button class="x" id="clipClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<div class="p-search" id="clipSearchBox">
+<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+<input id="clipSearch" type="text" placeholder="Search the clipboard — secrets by label only" autocomplete="off" aria-label="Search the clipboard">
+<span class="p-count" id="clipCount"></span>
+</div>
+<div class="p-list" id="clipList" tabindex="0" aria-label="Clipboard history"></div>
+<footer class="p-foot">
+<span><span class="kb">↑↓</span> move</span><span><span class="kb">⏎</span> copy</span><span><span class="kb">Del</span> forget</span>
+<button class="btn ghost right" id="clearAll">Forget all</button>
+</footer>
+</section>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<nav class="demo" aria-label="Demo controls">
+<button id="dText">Copy text</button>
+<button id="dPass">Copy a password</button>
+<button id="dToken">Copy a token</button>
+<button id="dImg">Copy a picture</button>
+<button id="dFile">Copy a file</button>
+<button id="dUrl">Copy a link</button>
+<span style="width:8px"></span>
+<button id="dDark" aria-pressed="true">Dark</button>
+<button id="dLight" aria-pressed="false">Light</button>
+<button id="dRm" aria-pressed="false">Reduce motion</button>
+<button id="dRt" aria-pressed="false">Reduce transparency</button>
+</nav>
+
+<script>
+var $=function(s){return document.querySelector(s)};
+var panel=$("#clipPanel");
+function two(n){return (n<10?"0":"")+n}
+function tickClock(){var d=new Date();$("#clockTime").textContent=two(d.getHours())+":"+two(d.getMinutes());}
+setInterval(tickClock,1000);tickClock();
+$("#tbClip").addEventListener("click",function(){
+  var on=panel.classList.toggle("on");
+  this.setAttribute("aria-expanded",on?"true":"false");
+  render();
+  if(on)setTimeout(function(){$("#clipSearch").focus()},80);
+});
+$("#clipClose").addEventListener("click",function(){panel.classList.remove("on");$("#tbClip").setAttribute("aria-expanded","false");});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"&&panel.classList.contains("on")){
+    if(document.activeElement===$("#clipSearch")&&$("#clipSearch").value){$("#clipSearch").value="";render();}
+    else{panel.classList.remove("on");$("#tbClip").setAttribute("aria-expanded","false");}
+    e.preventDefault();
+  }
+});
+document.addEventListener("click",function(e){
+  if(panel.classList.contains("on")&&!e.target.closest(".panel")&&!e.target.closest(".topbar")&&!e.target.closest(".demo")&&!e.target.closest(".toasts")){
+    panel.classList.remove("on");$("#tbClip").setAttribute("aria-expanded","false");
+  }
+});
+
+/* ===== data ===== */
+var SEQ=0;
+function mk(type,label,content,origin,minAgo,pinned,exp){
+  return {id:++SEQ,type:type,label:label,content:content,origin:origin,
+    ts:Date.now()-minAgo*60000,pinned:!!pinned,exp:exp||0,revealed:false};
+}
+var CLIPS=[
+mk("image","Screenshot from 11:02","shot-01.png","Screen recorder",12),
+mk("pass","Bank password","correct horse battery staple","Password vault, Firefox",47,0,10),
+mk("text","Standup notes","Tomorrow: ship the clipboard panel, then review the calendar…","Notes",63),
+mk("url","Repository","https://github.com/omorfos/desktop","Firefox",120),
+mk("secret","Deploy token","hf_9x2Kq7Lm3Pzq","Terminal",210),
+mk("file","prism-dark.png","~/Pictures/prism-dark.png","Files",290),
+mk("text","Address for the dinner","12 Kolokotroni Street, Athens","Messages",1560,true),
+mk("text","Wi-Fi password of the guest house","prism-guest-2026","Settings",1560)
+];
+var currentId=CLIPS[0].id;
+var revealSet={};
+
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+var TYPEICON={
+  text:'<svg viewBox="0 0 24 24"><path d="M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
+  url:'<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+  pass:'<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  secret:'<svg viewBox="0 0 24 24"><path d="M12 2 3 7v6c0 5 4 8 9 9 5-1 9-4 9-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>',
+  image:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L9 18"/></svg>',
+  file:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>'
+};
+function tsLabel(ts){
+  var d=new Date(ts),n=new Date();
+  if(d.toDateString()===n.toDateString())return two(d.getHours())+":"+two(d.getMinutes());
+  var yd=new Date(n.getTime()-86400000);
+  if(d.toDateString()===yd.toDateString())return "Yesterday "+two(d.getHours())+":"+two(d.getMinutes());
+  return d.getDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()];
+}
+function groupOf(ts){
+  var d=new Date(ts),n=new Date();
+  if(d.toDateString()===n.toDateString())return "Today";
+  var yd=new Date(n.getTime()-86400000);
+  if(d.toDateString()===yd.toDateString())return "Yesterday";
+  return "Earlier";
+}
+function matched(c,q){
+  if(!q)return true;
+  if(c.type==="pass"||c.type==="secret"){
+    return (c.label+" "+c.origin).toLowerCase().indexOf(q)>=0;
+  }
+  return (c.label+" "+c.content+" "+c.origin).toLowerCase().indexOf(q)>=0;
+}
+function snipFor(c){
+  var isSecret=(c.type==="pass"||c.type==="secret");
+  if(isSecret){
+    if(revealSet[c.id]){
+      return '<span class="snip sec">'+esc(c.content)+"</span>";
+    }
+    return "";
+  }
+  if(c.type==="image"){
+    return '<span class="snip">'+esc(c.content)+" · 2552 × 1360 · PNG · 2.4 MB</span>";
+  }
+  return '<span class="snip">'+esc(c.content)+"</span>";
+}
+function iconFor(c){
+  if(c.type==="image")return '<span class="thumb" title="A small picture of what was copied"></span>';
+  return '<span class="ci">'+TYPEICON[c.type]+"</span>";
+}
+function clipRow(c,idx,isCurrent){
+  var isSecret=(c.type==="pass"||c.type==="secret");
+  var revealed=!!revealSet[c.id];
+  var row='<div class="clip'+(isSecret?" secret":"")+(isCurrent?" current":"")+'" data-idx="'+idx+'" data-id="'+c.id+'" tabindex="-1">';
+  if(c.pinned)row+='<span class="pin-rail" title="Kept"></span>';
+  row+=iconFor(c);
+  row+='<div class="cc">';
+  row+='<div class="row1"><span class="cl">'+esc(c.label)+"</span>";
+  if(isSecret&&!revealed)row+='<span class="lab-secret">'+(c.type==="pass"?"password":"secret")+"</span>";
+  if(c.exp>0&&!revealed)row+='<span class="exp">'+c.exp+" min left</span>";
+  row+="</div>";
+  row+='<div class="meta">'+tsLabel(c.ts)+" · "+esc(c.origin)+(isSecret&&revealed?" · anyone at the shoulder can read this":"")+"</div>";
+  if(revealed||!isSecret)row+=snipFor(c);
+  row+='<div class="row3">';
+  row+='<button class="abtn" data-copy="'+c.id+'" aria-label="Copy again"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><span class="act-lab">copy</span>';
+  if(isSecret){
+    row+='<button class="abtn" data-reveal="'+c.id+'" aria-label="'+(revealed?"Hide":"Show")+'" aria-pressed="'+revealed+'"><svg viewBox="0 0 24 24">'+(revealed?'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><path d="m3 3 18 18"/>':'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>')+'</svg></button><span class="act-lab">'+(revealed?"hide":"reveal")+"</span>";
+  }
+  row+='<button class="abtn'+(c.pinned?" on":"")+'" data-pin="'+c.id+'" aria-label="'+(c.pinned?"Unkeep":"Keep")+'" aria-pressed="'+c.pinned+'"><svg viewBox="0 0 24 24"><path d="M12 17v5M9 10.8 5.4 3.4A2 2 0 0 1 7.2 2h9.6a2 2 0 0 1 1.8 1.4L15 10.8a6 6 0 1 1-6 0Z"/></svg></button><span class="act-lab">'+(c.pinned?"kept":"keep")+"</span>";
+  row+='<button class="abtn forget" data-forget="'+c.id+'" aria-label="Forget '+esc(c.label)+'"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6"/></svg></button>';
+  row+="</div></div></div>";
+  return row;
+}
+function render(){
+  var q=$("#clipSearch").value.trim().toLowerCase();
+  var pinned=[],current=null,groups={},order=[];
+  var visible=CLIPS.filter(function(c){return matched(c,q);});
+  visible.forEach(function(c){
+    if(c.id===currentId&&!q){current=c;return;}
+    if(c.pinned){pinned.push(c);return;}
+    var g=groupOf(c.ts);
+    if(!groups[g]){groups[g]=[];order.push(g);}
+    groups[g].push(c);
+  });
+  var html="";
+  if(!q&&current)html+='<div class="grouplab">Current</div>'+clipRow(current,CLIPS.indexOf(current),true);
+  if(q)html+='<div class="grouplab">'+visible.length+" found</div>";
+  if(pinned.length)html+='<div class="grouplab">Kept</div>'+pinned.map(function(c){return clipRow(c,CLIPS.indexOf(c),false);}).join("");
+  order.forEach(function(g){
+    html+='<div class="grouplab">'+g+"</div>"+groups[g].map(function(c){return clipRow(c,CLIPS.indexOf(c),false);}).join("");
+  });
+  if(!visible.length)html+='<div class="p-empty">'+(q?"Nothing matches. Secrets are searched by their label and their origin, never by what they hold.":"The clipboard is empty.")+"</div>";
+  $("#clipList").innerHTML=html;
+  $("#clipCount").textContent=CLIPS.length+(CLIPS.length===1?" item":" items");
+}
+
+/* toasts */
+function toast(title,body,withUndo,undoFn){
+  var stack=$("#toasts");
+  var t=document.createElement("div");
+  t.className="toast";
+  t.innerHTML='<div class="ti"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>'+
+    '<div class="tc"><div class="tt">'+esc(title)+'</div><div class="tb">'+esc(body)+"</div>"+
+    (withUndo?'<div class="acts"><button class="btn go">Undo</button><button class="btn ghost">Leave it</button></div>':"")+
+    "</div>";
+  stack.appendChild(t);
+  var done=false;
+  function kill(){if(done)return;done=true;t.classList.add("leaving");setTimeout(function(){t.remove()},110);}
+  var auto=setTimeout(kill,withUndo?5000:3500);
+  t.addEventListener("mouseenter",function(){clearTimeout(auto)});
+  t.addEventListener("mouseleave",function(){auto=setTimeout(kill,2000)});
+  t.addEventListener("click",function(e){
+    if(withUndo&&e.target.textContent==="Undo"){clearTimeout(auto);undoFn();kill();}
+    else if(e.target.tagName==="BUTTON"){clearTimeout(auto);kill();}
+  });
+}
+
+/* actions */
+function findClip(id){for(var i=0;i<CLIPS.length;i++){if(CLIPS[i].id===id)return CLIPS[i];}return null;}
+function copyClip(id){
+  var c=findClip(id);if(!c)return;
+  currentId=id;
+  if((c.type==="pass"||c.type==="secret")&&revealSet[id])delete revealSet[id];
+  render();
+  toast("Copied","“"+c.label+"” is on the clipboard again, ready to be pasted.");
+}
+$("#clipList").addEventListener("click",function(e){
+  var cp=e.target.closest("[data-copy]");
+  var rv=e.target.closest("[data-reveal]");
+  var pn=e.target.closest("[data-pin]");
+  var fg=e.target.closest("[data-forget]");
+  var row=e.target.closest(".clip");
+  if(cp){copyClip(+cp.getAttribute("data-copy"));return;}
+  if(rv){
+    var id=+rv.getAttribute("data-reveal");
+    if(revealSet[id])delete revealSet[id];else revealSet[id]=true;
+    render();return;
+  }
+  if(pn){
+    var c=findClip(+pn.getAttribute("data-pin"));
+    c.pinned=!c.pinned;
+    if(c.pinned)toast("Kept","“"+c.label+"” stays at hand until it is unkept or forgotten.");
+    render();return;
+  }
+  if(fg){forgetClip(+fg.getAttribute("data-forget"));return;}
+  if(row){copyClip(+row.getAttribute("data-id"));}
+});
+function forgetClip(id){
+  var idx=-1;
+  for(var i=0;i<CLIPS.length;i++){if(CLIPS[i].id===id)idx=i;}
+  if(idx<0)return;
+  var c=CLIPS[idx];
+  var wasCurrent=(currentId===id);
+  CLIPS.splice(idx,1);
+  delete revealSet[id];
+  if(wasCurrent)currentId=CLIPS.length?CLIPS[0].id:null;
+  render();
+  toast("Forgotten","“"+c.label+"” is gone from the history. Undo only while this note lasts.",true,function(){
+    CLIPS.splice(idx,0,c);
+    if(wasCurrent)currentId=c.id;
+    render();
+  });
+}
+/* forget all: armed */
+var clearArmed=false,clearTimer=null;
+$("#clearAll").addEventListener("click",function(){
+  if(!clearArmed){
+    clearArmed=true;
+    this.classList.add("armed");
+    this.textContent="Forget all — every clip?";
+    var self=this;
+    clearTimeout(clearTimer);
+    clearTimer=setTimeout(function(){clearArmed=false;self.classList.remove("armed");self.textContent="Forget all";},4000);
+    return;
+  }
+  clearTimeout(clearTimer);clearArmed=false;
+  this.classList.remove("armed");this.textContent="Forget all";
+  var backup=CLIPS.slice();
+  CLIPS=[];revealSet={};currentId=null;
+  render();
+  toast("Forgotten","The history is empty. Undo only while this note lasts.",true,function(){CLIPS=backup.slice();currentId=CLIPS.length?CLIPS[0].id:null;render();});
+});
+/* keyboard */
+var kbdIdx=-1;
+function kbdItems(){return Array.prototype.slice.call(document.querySelectorAll("#clipList .clip"));}
+document.addEventListener("keydown",function(e){
+  if(!panel.classList.contains("on")||document.activeElement===$("#clipSearch"))return;
+  var items=kbdItems();
+  if(!items.length)return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault();
+    kbdIdx+=(e.key==="ArrowDown"?1:-1);
+    if(kbdIdx<0)kbdIdx=items.length-1;
+    if(kbdIdx>=items.length)kbdIdx=0;
+    items.forEach(function(el,i){el.classList.toggle("kbd",i===kbdIdx);});
+    items[kbdIdx].scrollIntoView({block:"nearest"});
+  }else if(e.key==="Enter"&&kbdIdx>=0){
+    e.preventDefault();copyClip(+items[kbdIdx].getAttribute("data-id"));
+  }else if(e.key==="Delete"&&kbdIdx>=0){
+    e.preventDefault();forgetClip(+items[kbdIdx].getAttribute("data-id"));
+    kbdIdx=-1;
+  }
+});
+$("#clipSearch").addEventListener("input",function(){kbdIdx=-1;render();});
+$("#clipSearch").addEventListener("blur",function(){if(!this.value)render();});
+
+/* ===== demo copy sources ===== */
+function demoCopy(type,label,content,origin,exp){
+  CLIPS.unshift(mk(type,label,content,origin,0,false,exp||0));
+  currentId=CLIPS[0].id;
+  render();
+  toast("Copied","From "+origin+": “"+label+"” is now the current clip.");
+}
+$("#dText").addEventListener("click",function(){demoCopy("text","A sentence from the article","The quiet glass keeps the noise of the desktop from the work on it.","Reader");});
+$("#dPass").addEventListener("click",function(){demoCopy("pass","Site password","hunter2-but-longer-7b","Password vault, Firefox",10);});
+$("#dToken").addEventListener("click",function(){demoCopy("secret","API token","ghp_Qw3rTy9zXcVbNmLkJh","Terminal",10);});
+$("#dImg").addEventListener("click",function(){demoCopy("image","Screenshot","screenshot-04.png","Screen recorder");});
+$("#dFile").addEventListener("click",function(){demoCopy("file","Lease agreement","~/Documents/lease.pdf","Files");});
+$("#dUrl").addEventListener("click",function(){demoCopy("url","Issues page","https://github.com/omorfos/desktop/issues","Firefox");});
+
+/* toolbar */
+$("#dDark").addEventListener("click",function(){this.setAttribute("aria-pressed","true");$("#dLight").setAttribute("aria-pressed","false");document.body.classList.remove("light");});
+$("#dLight").addEventListener("click",function(){this.setAttribute("aria-pressed","true");$("#dDark").setAttribute("aria-pressed","false");document.body.classList.add("light");});
+$("#dRm").addEventListener("click",function(){var on=this.getAttribute("aria-pressed")!=="true";this.setAttribute("aria-pressed",on?"true":"false");document.body.classList.toggle("rm",on);});
+$("#dRt").addEventListener("click",function(){var on=this.getAttribute("aria-pressed")!=="true";this.setAttribute("aria-pressed",on?"true":"false");document.body.classList.toggle("rt",on);});
+
+render();
+</script>
+</body>
+</html>
