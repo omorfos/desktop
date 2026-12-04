@@ -1890,7 +1890,7 @@ the first than on the last.
             `--on-accent-<name>` for each of the six, in each scheme, and a
             colour of one's own checked against the grounds of the theme in
             use, worked out from it rather than written in the code.
-      - [ ] Slate, dark first: its glass at 91% ([finding
+      - [ ] Slate, in both schemes: its glass at 91% in the dark ([finding
             4](reviews/2026-12-04-two-more-schemes.md#4-slates-glass-at-86-is-under-the-floor-it-is-to-be-91)),
             a red that is read on its sealed glass ([finding
             5](reviews/2026-12-04-two-more-schemes.md#5-slates-red-cannot-be-read-as-the-notices-heading)),
@@ -1898,8 +1898,9 @@ the first than on the last.
             10](reviews/2026-12-04-two-more-schemes.md#10-neither-scheme-is-high-contrast-and-dusk-keeps-the-glare-where-most-of-the-screen-is)),
             named with a line under it ([finding
             11](reviews/2026-12-04-two-more-schemes.md#11-picking-among-five-the-names-say-nothing-without-the-picture-and-the-welcome-card-is-made-for-three));
-            its light, a cool neutral grey, once the maintainer has approved
-            the mock of it of 4 December.
+            and its light a cool neutral grey, with its values as ADR 132
+            gives them, approved by the maintainer from the mock of 4
+            December.
       - [x] Gone with Dusk, which the maintainer dropped on 4 December: a
             second accent for its navy ([finding
             2](reviews/2026-12-04-two-more-schemes.md#2-in-dusk-no-one-accent-red-amber-or-green-reads-on-both-the-navy-and-the-cream)),

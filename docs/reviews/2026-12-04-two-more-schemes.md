@@ -126,8 +126,8 @@ it, with the rest decided:
 
 Later the same day the maintainer dropped Dusk, and asked for Slate's
 light scheme to be proposed; it was drawn as a mock, a cool neutral grey
-beside Omorfos's warm cream, kept on the branch `mocks`, for the
-maintainer to approve by eye.
+beside Omorfos's warm cream, kept on the branch `mocks`, and the
+maintainer approved it by eye; ADR 132 gives its values.
 
 What that does to each finding: 1, 4, 5, 7, 10 and 11 stand, taken up
 in ADR 132's order; 2, 6 and 8 were Dusk's alone, and go with it; 3, 9

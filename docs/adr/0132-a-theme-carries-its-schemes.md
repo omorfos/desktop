@@ -87,10 +87,13 @@ theme, as high contrast will be; Dusk is not built.**
   as a look, less blue and calmer, and never as a setting for seeing,
   as its text is lower in contrast than Omorfos's dark. Its light is a
   cool, neutral grey where Omorfos's is a warm cream, with Omorfos's
-  light accents and signs and its glass at 89%; the values proposed
-  are in the mock of 4 December, kept on the branch `mocks`, and come
-  with Slate once the maintainer has approved them by eye. Until then
-  Slate comes dark alone.
+  light accents and signs and its glass at 89% (89% and 90% without
+  focus): `--background #e9ebef`, `--surface #f6f7f9`, `--surface-dim
+  #eceef1`, `--surface-raised #ffffff`, `--text #1f232b`, `--text-dim
+  #525a68`, `--text-faint #858c99`, `--border #d4d8df`, `--border-faint
+  #e2e5ea`, `--border-strong #6f7787`. The maintainer approved it by eye
+  on 4 December, from the mock kept on the branch `mocks`, so Slate
+  comes in both schemes.
 - **Dusk is dropped**, by the maintainer on 4 December 2026: cream
   windows under navy bars needs two accents in one scheme, and is
   whole only over windows omorfos frames, as most programs draw their
