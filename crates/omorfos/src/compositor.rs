@@ -20,8 +20,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use omorfos_brand::pointer::Shape;
 use omorfos_config::{
-    Action, Along, Application, Config, Debouncer, Half, Part, Scheme, Severity, State, States,
-    Store, Style, Theme, Watcher, WorkspaceNumber,
+    Action, Along, Application, Config, Debouncer, Following, Half, Part, Scheme, Severity, State,
+    States, Store, Style, Theme, WorkspaceNumber,
 };
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
 use omorfos_core::{
@@ -194,20 +194,24 @@ fn tell_scale(head: Option<&Head>, surface: &WlSurface, states: &SurfaceData) {
     }
 }
 
-/// Starts watching the configuration directory, creating it if need be.
-/// Failing to is not fatal: it is returned as a problem to tell the user.
-fn watch(store: &Store) -> (Option<Watcher>, Vec<String>) {
-    let watching =
-        fs::create_dir_all(store.directory()).and_then(|()| Watcher::new(store.directory()));
-    match watching {
-        Ok(watcher) => (Some(watcher), Vec::new()),
-        Err(error) => {
-            let problem = format!(
-                "{}: changes will not be picked up automatically: {error}",
-                store.directory().display()
-            );
-            (None, vec![problem])
-        }
+/// Starts following the configuration directory, creating it if need be.
+/// Failing to watch it is not fatal: it is looked at each second instead,
+/// and why is returned, to be told to the user while it is not watched.
+fn follow(store: &Store) -> (Following, Option<String>) {
+    let made = fs::create_dir_all(store.directory());
+    let (following, why) = Following::of(store);
+    let why = made.err().or(why);
+    (following, why.map(unwatched(store.directory())))
+}
+
+/// What is said of the configuration in `directory` when it cannot be
+/// watched, as it starts or after.
+fn unwatched(directory: &Path) -> impl Fn(io::Error) -> String + '_ {
+    move |error| {
+        format!(
+            "{}: looked at each second, as it cannot be watched for changes: {error}",
+            directory.display()
+        )
     }
 }
 
@@ -414,7 +418,11 @@ pub struct Compositor {
     pub(crate) called: Called,
 
     pub(crate) store: Store,
-    watcher: Option<Watcher>,
+    following: Following,
+    /// When it was last looked at, while it cannot be watched.
+    looked: Instant,
+    /// Why it could not be watched, last: a problem while it is not.
+    unwatched: Option<String>,
     debouncer: Debouncer,
     /// New versions of the programs that come with omorfos, being taken
     /// up.
@@ -555,7 +563,7 @@ impl Compositor {
         config_directory: impl Into<PathBuf>,
     ) -> Result<Self, Box<dyn Error>> {
         let store = Store::open(config_directory);
-        let (watcher, startup_problems) = watch(&store);
+        let (following, unwatched) = follow(&store);
 
         // Version 6 lets a surface be told the scale to draw at.
         let surfaces = CompositorState::new_v6::<Self>(&display);
@@ -632,7 +640,9 @@ impl Compositor {
                     words: Words::of(&COMPOSITOR),
                     called: Called::default(),
                     store,
-                    watcher,
+                    following,
+                    looked: Instant::now(),
+                    unwatched,
                     debouncer: Debouncer::new(RELOAD_DELAY),
                     updates: Updates::default(),
                     bindings: Bindings::new([]),
@@ -670,7 +680,7 @@ impl Compositor {
                     running: true,
                     holder: None,
                 };
-                compositor.apply_config(startup_problems);
+                compositor.apply_config(Vec::new());
                 compositor.wake_on_changes();
                 compositor
             })
@@ -1304,7 +1314,7 @@ impl Compositor {
     /// Has the event loop woken when the configuration changes, or a new
     /// version of a program is installed.
     fn wake_on_changes(&self) {
-        let watcher = self.watcher.as_ref().map(AsFd::as_fd);
+        let watcher = self.following.as_fd();
         for source in watcher.into_iter().chain(self.updates.versions.source()) {
             self.wake_on(source);
         }
@@ -1392,6 +1402,7 @@ impl Compositor {
             self.about_due(),
             self.welcome_due(),
             self.debouncer.deadline(),
+            self.following.longest().map(|wait| self.looked + wait),
             self.ipc.as_ref().and_then(|server| server.retry),
             self.x11.deadline(),
             self.hover.reveal.deadline(),
@@ -1441,11 +1452,11 @@ impl Compositor {
         }
         let epoch = *self.animation.epoch.get_or_insert(now);
         self.animation.clock = now.saturating_duration_since(epoch);
-        if self
-            .watcher
-            .as_mut()
-            .is_some_and(|watcher| watcher.drain().unwrap_or(false))
-        {
+        let looking = self.following.longest().map(|wait| self.looked + wait);
+        if looking.is_some_and(|due| now >= due) {
+            self.look(now);
+        }
+        if self.following.drain() {
             self.debouncer.trigger(now);
         }
         if self.debouncer.fire(now) {
@@ -1572,6 +1583,19 @@ impl Compositor {
         }
     }
 
+    /// Looks at the configuration, which cannot be watched, and applies it
+    /// if anything came of that; and has it watched from now on if it can
+    /// be.
+    fn look(&mut self, now: Instant) {
+        self.looked = now;
+        if self.following.look(&mut self.store) {
+            self.apply_config(Vec::new());
+        }
+        if let Some(watched) = self.following.as_fd() {
+            self.wake_on(watched);
+        }
+    }
+
     /// Reads the configuration again and applies it.
     pub fn reload_config(&mut self) {
         self.store.reload();
@@ -1583,9 +1607,16 @@ impl Compositor {
         // Read again when the scheme may change, if it goes by the time of
         // day, as though a file had changed.
         let due = self.store.due();
-        self.watcher
-            .iter_mut()
-            .for_each(|watcher| watcher.wake_at(due));
+        self.following.wake_at(due);
+        // A watcher that could not be read was let go, to be looked at
+        // instead; and why it is not watched is said for as long as it is
+        // not, whatever else is said meanwhile.
+        let lost = self.following.lost();
+        let lost = lost.map(unwatched(self.store.directory()));
+        self.unwatched = lost.or(self.unwatched.take());
+        if self.following.as_fd().is_none() {
+            problems.extend(self.unwatched.clone());
+        }
         self.switch.icons.set_theme(&config.general.icons.theme);
         self.light_the_night(&jiff::ZonedDateTime::now());
         let (advice, errors): (Vec<_>, Vec<_>) = self

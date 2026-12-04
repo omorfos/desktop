@@ -275,6 +275,8 @@ pub const UNWATCHED: Duration = Duration::from_secs(1);
 #[derive(Debug)]
 pub struct Following {
     watcher: Option<Watcher>,
+    /// Why it stopped being watched, until it is asked.
+    lost: Option<io::Error>,
 }
 
 impl Following {
@@ -290,12 +292,17 @@ impl Following {
             Ok(watcher) => (
                 Self {
                     watcher: Some(watcher),
+                    lost: None,
                 },
                 None,
             ),
             Err(error) => {
                 let worth = error.kind() != io::ErrorKind::NotFound;
-                (Self { watcher: None }, worth.then_some(error))
+                let following = Self {
+                    watcher: None,
+                    lost: None,
+                };
+                (following, worth.then_some(error))
             }
         }
     }
@@ -308,16 +315,74 @@ impl Following {
     ///
     /// As [`Watcher::refresh`].
     pub fn refresh(&mut self, store: &mut Store) -> io::Result<bool> {
-        if let Some(watcher) = self.watcher.as_mut() {
-            return watcher.refresh(store);
+        match self.watcher.as_mut() {
+            Some(watcher) => watcher.refresh(store),
+            None => Ok(self.watch_again(store)),
         }
+    }
+
+    /// While it is not watched, tries watching it again, and loads it again
+    /// whatever came of that, for a program that waits a while after a
+    /// change before loading, as [`Following::drain`] is for one while it
+    /// is watched. Returns whether the configuration in effect changed, or
+    /// what was found wrong in it, so that a file put right is said to be
+    /// where what is in effect is as it was: never while it is watched, as
+    /// it is not looked at then.
+    pub fn look(&mut self, store: &mut Store) -> bool {
+        if self.watcher.is_some() {
+            return false;
+        }
+        let said = store.diagnostics().to_vec();
+        self.watch_again(store) || store.diagnostics() != said
+    }
+
+    /// Tries watching it again, and loads it again whatever came of that.
+    /// Returns whether the configuration in effect changed.
+    fn watch_again(&mut self, store: &mut Store) -> bool {
         // Why it could not be watched was said as it first failed.
         self.watcher = Watcher::new(store.directory()).ok();
         let changed = store.reload();
-        if let Some(watcher) = self.watcher.as_mut() {
-            watcher.wake_at(store.due());
+        self.wake_at(store.due());
+        changed
+    }
+
+    /// Consumes what is pending, as [`Watcher::drain`] does, without
+    /// loading it, for a program that waits a while after a change before
+    /// it loads. Returns whether it is to be loaded again: never while it
+    /// is not watched, as [`Following::look`] looks at it then.
+    ///
+    /// A watcher that cannot be read is let go, and the configuration
+    /// looked at instead until it can be watched again, as one that could
+    /// not be watched at first is; it is to be loaded again then, as
+    /// anything may have changed, and why it was let go is kept for
+    /// [`Following::lost`]. What became readable is not again, though a
+    /// copy of it be kept.
+    pub fn drain(&mut self) -> bool {
+        let drained = self.watcher.as_mut().map(Watcher::drain);
+        match drained {
+            None => false,
+            Some(Ok(changed)) => changed,
+            Some(Err(error)) => {
+                self.watcher = None;
+                self.lost = Some(error);
+                true
+            }
         }
-        Ok(changed)
+    }
+
+    /// Why it stopped being watched since this was last asked, if it did,
+    /// for the program to say: once, and not why it could not be watched
+    /// at first, which [`Following::of`] gave.
+    pub fn lost(&mut self) -> Option<io::Error> {
+        self.lost.take()
+    }
+
+    /// As [`Watcher::wake_at`] while it is watched; while it is not, it is
+    /// looked at often enough for nothing to be needed.
+    pub fn wake_at(&mut self, at: Option<SystemTime>) {
+        if let Some(watcher) = self.watcher.as_mut() {
+            watcher.wake_at(at);
+        }
     }
 
     /// What becomes readable when there is something to refresh: nothing
@@ -667,10 +732,10 @@ mod tests {
         (directory, parent)
     }
 
-    /// Whether the watcher's descriptor becomes readable within `millis`.
-    fn readable(watcher: &Watcher, millis: i32) -> bool {
+    /// Whether the descriptor becomes readable within `millis`.
+    fn readable(source: &impl AsFd, millis: i32) -> bool {
         use rustix::event::{PollFd, PollFlags, Timespec, poll};
-        let mut sources = [PollFd::new(watcher, PollFlags::IN)];
+        let mut sources = [PollFd::new(source, PollFlags::IN)];
         let wait = Timespec {
             tv_sec: i64::from(millis / 1000),
             tv_nsec: i64::from(millis % 1000) * 1_000_000,
@@ -819,6 +884,95 @@ mod tests {
         fs::write(above.join("omorfos/theme.css"), "panel { height: 40px; }").unwrap();
         assert!(readable(watcher, 1000));
         assert!(following.refresh(&mut store).unwrap());
+    }
+
+    #[test]
+    fn a_configuration_followed_is_drained_by_whoever_waits_before_loading_it() {
+        let (directory, _parent) = quiet();
+        let mut store = Store::open(directory.path());
+        let (mut following, _) = Following::of(&store);
+        assert!(!following.drain(), "nothing yet");
+        assert!(
+            !following.look(&mut store),
+            "nothing to look at: it is watched"
+        );
+        assert!(following.as_fd().is_some(), "and still watched");
+        fs::write(directory.path().join("config.yaml"), "").unwrap();
+        assert!(following.drain());
+        assert!(following.lost().is_none());
+    }
+
+    #[test]
+    fn a_configuration_not_watched_has_nothing_to_drain_and_no_alarm() {
+        let parent = TempDir::new().unwrap();
+        let above = parent.path().join("above");
+        fs::write(&above, "").unwrap();
+        let store = Store::open(above.join("omorfos"));
+        let (mut following, _) = Following::of(&store);
+        following.wake_at(Some(SystemTime::now() + Duration::from_secs(60)));
+        assert!(!following.drain(), "looked at by the clock instead");
+        assert!(following.lost().is_none(), "why was said as it started");
+    }
+
+    #[test]
+    fn a_watcher_told_when_the_configuration_is_due_wakes_then() {
+        let (directory, _parent) = quiet();
+        let store = Store::open(directory.path());
+        let (mut following, _) = Following::of(&store);
+        following.wake_at(Some(SystemTime::now()));
+        let watcher = following.watcher.as_ref().unwrap();
+        assert!(readable(watcher, 1000));
+        assert!(following.drain());
+    }
+
+    #[test]
+    fn a_watcher_that_cannot_be_read_is_let_go_and_why_said_once() {
+        let (directory, _parent) = quiet();
+        let mut store = Store::open(directory.path());
+        let watcher = Watcher::with_buffer(directory.path(), vec![0; 1]).unwrap();
+        let mut following = Following {
+            watcher: Some(watcher),
+            lost: None,
+        };
+        // As an event loop keeps it, which the watcher's going does not
+        // take away.
+        let kept = following.as_fd().unwrap().try_clone_to_owned().unwrap();
+        let named = "workspaces: [web, code]\n";
+        fs::write(directory.path().join("config.yaml"), named).unwrap();
+
+        assert!(
+            following.drain(),
+            "loaded again, as anything may have changed"
+        );
+        assert!(following.as_fd().is_none());
+        assert_eq!(following.longest(), Some(UNWATCHED), "looked at instead");
+        assert!(following.lost().is_some(), "why");
+        assert!(following.lost().is_none(), "once");
+        fs::write(directory.path().join("keys.yaml"), "").unwrap();
+        assert!(!readable(&kept, 100), "what was kept wakes nothing");
+
+        assert!(following.look(&mut store), "watched again, and loaded");
+        assert!(following.as_fd().is_some());
+    }
+
+    #[test]
+    fn a_file_put_right_while_not_watched_is_looked_at_though_nothing_else_changed() {
+        let (directory, _parent) = quiet();
+        fs::write(directory.path().join("config.yaml"), "workspaces: 3\n").unwrap();
+        let mut store = Store::open(directory.path());
+        assert!(!store.diagnostics().is_empty(), "wrong at first");
+        let mut following = Following {
+            watcher: None,
+            lost: None,
+        };
+        fs::write(directory.path().join("config.yaml"), "").unwrap();
+        assert!(following.look(&mut store), "put right");
+        assert_eq!(store.diagnostics(), []);
+        let mut following = Following {
+            watcher: None,
+            lost: None,
+        };
+        assert!(!following.look(&mut store), "and nothing since");
     }
 
     #[test]

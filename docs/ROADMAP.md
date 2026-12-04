@@ -53,6 +53,12 @@ a known gap.
   notifications or the wallpaper cannot watch the configuration, and a
   change to `theme.css` still shows within a second or so. Set it back
   afterwards.
+- **The compositor following a configuration it cannot watch (#322).**
+  As for #309, with `fs.inotify.max_user_instances` set low enough that
+  the compositor itself cannot watch: the notice of problems says the
+  configuration is looked at each second, as it cannot be watched; a
+  change to `config.yaml` (a workspace added) still takes effect within
+  a second or so. Set it back afterwards.
 
 - **The volume's bar outlined (#180, finding 11).** Press the keys for
   the volume and the brightness, in the dark scheme and the light, over

@@ -1,5 +1,7 @@
 //! Configuration: what is applied at startup and when files change.
 
+use std::time::{Duration, Instant};
+
 use tempfile::TempDir;
 
 use crate::common::Session;
@@ -50,12 +52,70 @@ fn a_directory_that_cannot_be_used_is_reported_and_defaults_apply() {
 
     let problems = session.compositor().problems();
     assert!(
-        problems
-            .iter()
-            .any(|p| p.contains("changes will not be picked up automatically")),
+        problems.iter().any(|p| p.contains("cannot be watched")),
         "{problems:?}"
     );
     assert_eq!(session.compositor().desktop().workspace_count(), 1);
+}
+
+#[test]
+fn a_setting_saved_where_the_compositor_could_not_watch_is_taken_all_the_same() {
+    // Where its configuration is is under a file, so that it can neither be
+    // made nor watched, as when the user may have no more watchers (#322).
+    let home = TempDir::new().unwrap();
+    let above = home.path().join("above");
+    std::fs::write(&above, "").unwrap();
+    let directory = above.join("omorfos");
+    let mut session = Session::in_directory(home, &directory);
+    let problems = session.compositor().problems().to_vec();
+    let watching = problems.iter().filter(|p| p.contains("cannot be watched"));
+    assert_eq!(watching.count(), 1, "said once: {problems:?}");
+    session.advance(Duration::from_secs(2));
+    assert_eq!(session.compositor().problems(), problems, "and not again");
+    session.compositor_mut().reload_config();
+    let problems = session.compositor().problems();
+    let watching = problems.iter().filter(|p| p.contains("cannot be watched"));
+    assert_eq!(
+        watching.count(),
+        1,
+        "said while it is not watched: {problems:?}"
+    );
+    // Drawn, and what moved as it started settled, so that nothing is
+    // waited for but looking again.
+    session.draw();
+    session.advance(Duration::from_secs(1));
+    session.draw();
+    let by = session.compositor().deadline();
+    let soon = session.now + Duration::from_secs(1);
+    let next = by.is_some_and(|by| session.now < by && by <= soon);
+    assert!(next, "woken to look again: {by:?} by {soon:?}");
+
+    std::fs::remove_file(&above).unwrap();
+    std::fs::create_dir(&above).unwrap();
+    std::fs::create_dir(&directory).unwrap();
+    let named = "workspaces: [web, code]\n";
+    std::fs::write(directory.join("config.yaml"), named).unwrap();
+    session.eventually(|session| session.compositor().desktop().workspace_count() == 2);
+
+    // Watched from then on: a change is taken as soon as the directory goes
+    // quiet, well before it would be looked at again. Saved by renaming, as
+    // an editor does, which is heard of at once.
+    let named = "workspaces: [web, code, mail]\n";
+    std::fs::write(above.join("config.yaml"), named).unwrap();
+    std::fs::rename(above.join("config.yaml"), directory.join("config.yaml")).unwrap();
+    // The compositor, waiting for something to happen, is woken by it.
+    let waited = Instant::now();
+    let long = Duration::from_secs(5);
+    let now = session.now;
+    session.inner().dispatch(Some(long), now).unwrap();
+    assert!(waited.elapsed() < long, "woken by the change");
+    session.advance(Duration::from_millis(200));
+    assert_eq!(session.compositor().desktop().workspace_count(), 3);
+    assert_eq!(
+        session.compositor().problems(),
+        [""; 0],
+        "watched, nothing said"
+    );
 }
 
 #[test]

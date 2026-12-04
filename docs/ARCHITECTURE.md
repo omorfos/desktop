@@ -162,10 +162,13 @@ Files live in `$XDG_CONFIG_HOME/omorfos/` (default `~/.config/omorfos/`):
 optional; built-in defaults apply when a file is absent. The format is
 described in [the guide](guide/README.md).
 
-Live reload is three small pieces the compositor wires together: `Watcher`
-(an inotify descriptor that wakes the event loop), `Debouncer` (a pure
-timer state machine) and `Store` (the configuration in effect).
-The shell's programs and the portal follow it through `Following`, a
-`Watcher` where one can be made and, where it cannot, as when the user's
-inotify instances have run out, a look at the files at least each second,
-watching tried again before each (#309).
+Live reload is three small pieces the compositor wires together:
+`Following` (a `Watcher`, an inotify descriptor that wakes the event loop,
+where one can be made), `Debouncer` (a pure timer state machine) and
+`Store` (the configuration in effect). Where a `Watcher` cannot be made,
+as when the user's inotify instances have run out, or one cannot be read,
+`Following` has the files looked at at least each second instead,
+watching tried again before each, and says why for the program to tell
+(#309, #322). The shell's programs and the portal follow it the same
+way, without the wait after a change that the compositor's `Debouncer`
+gives.
