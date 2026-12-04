@@ -31,6 +31,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 # that what a test that fails only sometimes said is not lost to a filter.
 top=$PWD
 log=""
+coverage_ran=0
 
 # Runs a step, and stops the tier if it fails. A step whose failure needs
 # explaining is run with what explains it in `explain`.
@@ -110,7 +111,18 @@ uncovered() {
     ignored=${ignored//\\\\/\\}
     # A run in which tests failed reaches less than it would have, and
     # what it did not reach says nothing.
-    if grep -q "^test result: FAILED" "$log"; then
+    local check_log=$log candidate
+    if [ "$tier" = uncovered ]; then
+        check_log=""
+        for candidate in "$top/target/gates/handover.log" "$top/target/gates/rest.log" \
+            "$top/target/gates/all.log" "$top/target/gates/push.log"; do
+            [ -f "$candidate" ] || continue
+            if [ -z "$check_log" ] || [ "$candidate" -nt "$check_log" ]; then
+                check_log=$candidate
+            fi
+        done
+    fi
+    if [ -n "$check_log" ] && grep -q "^test result: FAILED" "$check_log" 2>/dev/null; then
         echo "Tests failed, so what coverage did not reach is not listed."
         return
     fi
@@ -126,6 +138,13 @@ uncovered() {
             printf '%s:%s:%s: %s\n' "${file#"$PWD"/}" "$line" "$column" \
                 "$(sed -n "${line}s/^ *//p" "$file")"
         done
+}
+
+cleanup_worktree() {
+    local wt=$1
+    [ -n "$wt" ] || return 0
+    git worktree remove --force "$wt" 2>/dev/null || rm -rf "$wt"
+    rmdir "${wt%/*}" 2>/dev/null || true
 }
 
 # Each commit after `base` by itself, oldest first, up to `tip`, in a
@@ -146,6 +165,9 @@ commits() {
     # Outside the repository: cargo reads the configuration of every folder
     # above the one it runs in, and would take the coverage alias twice.
     tree="$(mktemp -d)/commit"
+    trap 'cleanup_worktree "$tree"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     for commit in $list; do
         # One whose tree has passed already, as a commit unchanged by a
         # rebase has, would pass again: it is not checked twice.
@@ -171,8 +193,8 @@ commits() {
                     step typos &&
                     step cargo test -p omorfos-config --all-features --locked --test links
             ); then
-                git worktree remove --force "$tree"
-                rmdir "${tree%/*}"
+                cleanup_worktree "$tree"
+                trap - EXIT INT TERM
                 echo "FAILED at $(git log -1 --format='%h %s' "$commit"), the whole of it in $log"
                 exit 1
             fi
@@ -187,22 +209,22 @@ commits() {
                 step cargo clippy --workspace --all-targets --all-features --locked -- -D warnings &&
                 reaching "$crates"
         ); then
-            git worktree remove --force "$tree"
-            rmdir "${tree%/*}"
+            cleanup_worktree "$tree"
+            trap - EXIT INT TERM
             echo "FAILED at $(git log -1 --format='%h %s' "$commit"), the whole of it in $log"
             exit 1
         fi
         passed commits "$(git rev-parse "$commit^{tree}")"
     done
-    git worktree remove --force "$tree"
-    rmdir "${tree%/*}"
+    cleanup_worktree "$tree"
+    trap - EXIT INT TERM
 }
 
 # The commit a push's change is counted from: the last before `commit`,
 # back to what is pushed, on which everything has passed, as it had on
 # what is pushed before it went. Newest first.
 passed_before() {
-    local each
+    local each first
     for each in $(tools/unpushed.sh "$1" "$2~1" 2>/dev/null | tac); do
         each=$(git rev-parse "$each^{tree}")
         if has_passed push "$each" || has_passed all "$each"; then
@@ -210,6 +232,10 @@ passed_before() {
             return
         fi
     done
+    first=$(tools/unpushed.sh "$1" "$2" 2>/dev/null | head -1)
+    if [ -n "$first" ]; then
+        git rev-parse "$first^^{tree}" 2>/dev/null && return
+    fi
     git rev-parse "$1^{tree}"
 }
 
@@ -256,26 +282,42 @@ light() {
 # nothing new since one on which everything passed is not built and
 # tested again: what it reaches is.
 push() {
-    local upstream commit worktree reach
+    local upstream commit worktree reach first promise_base
     upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || echo origin/main)
     commit=$(git rev-parse HEAD)
     tree=$(git rev-parse "$commit^{tree}")
     echo "=== $(git log -1 --format='%h %s' "$commit")" | tee -a "$log"
+    first=$(tools/unpushed.sh "$upstream" "$commit" 2>/dev/null | head -1)
+    if [ -n "$first" ]; then
+        promise_base=$(git rev-parse "$first^" 2>/dev/null || true)
+        [ -z "$promise_base" ] || step .github/promises.sh "$promise_base" "$commit"
+    fi
     reach=$(reached "$(passed_before "$upstream" "$commit")" "$tree") || exit 1
     # Outside the repository, as in `commits`.
     worktree="$(mktemp -d)/push"
+    trap 'cleanup_worktree "$worktree"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     git worktree add -q --detach "$worktree" "$commit"
     if ! (
         cd "$worktree" &&
             export CARGO_TARGET_DIR="$top/target/commits" &&
-            if built "$reach"; then checked && rest && fuzzing "$reach"; else light "$reach"; fi
+            if built "$reach"; then
+                checked &&
+                    { [ "$coverage_ran" -eq 0 ] || passed coverage "$tree"; } &&
+                    rest &&
+                    fuzzing "$reach" &&
+                    case " $reach " in *" scripts "* | *" everything "*) scripts ;; esac
+            else
+                light "$reach"
+            fi
     ); then
-        git worktree remove --force "$worktree"
-        rmdir "${worktree%/*}"
+        cleanup_worktree "$worktree"
+        trap - EXIT INT TERM
         exit 1
     fi
-    git worktree remove --force "$worktree"
-    rmdir "${worktree%/*}"
+    cleanup_worktree "$worktree"
+    trap - EXIT INT TERM
     commits "$upstream" "$commit~1"
     passed push "$tree"
 }
@@ -470,17 +512,23 @@ checked() {
     # there, as it did #220 on 28 November 2026.
     step tools/affected.test.sh
     # `cargo coverage` is an alias defined in .cargo/config.toml. This is
-    # every test, once, with the coverage gate, as CI runs it.
-    explain=uncovered step tested cargo coverage --locked
-    passed coverage "$tree"
+    # every test, once, with the coverage gate, as CI runs it. Skipped if
+    # coverage already passed on this exact tree.
+    if ! has_passed coverage "$tree"; then
+        explain=uncovered step tested cargo coverage --locked
+        coverage_ran=1
+    else
+        echo "=== the coverage gate passed on this tree already: not run again" | tee -a "$log"
+    fi
     card
 }
 
 rest() {
     step cargo clippy --workspace --all-targets --locked -- -D warnings
     # As CI has it: the run `handover` made, if it made one on this tree.
-    if ! has_passed coverage "$tree"; then
+    if [ "$coverage_ran" -eq 0 ] && ! has_passed coverage "$tree"; then
         explain=uncovered step tested cargo coverage --locked
+        coverage_ran=1
     else
         echo "=== the coverage gate passed on this tree in handover: not run again" | tee -a "$log"
     fi
@@ -506,7 +554,9 @@ case "$tier" in
         ;;
 esac
 log="$top/target/gates/${tier:-none}.log"
-: >"$log"
+if [ "$tier" != uncovered ]; then
+    : >"$log"
+fi
 # What the tier runs on. A tier whose tree changes while it runs has
 # passed on neither, and is not written down as passed.
 tree=$(tree_now)
@@ -542,6 +592,7 @@ esac
 case "$tier" in
     commit | handover | rest | all)
         if [ "$(tree_now)" = "$tree" ]; then
+            [ "$coverage_ran" -eq 0 ] || passed coverage "$tree"
             passed "$tier" "$tree"
         else
             echo "The working copy changed while the gates ran: run them again." >&2
