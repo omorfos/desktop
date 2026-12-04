@@ -14,7 +14,7 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
-use omorfos_config::{Color, Font, Part, State, States, Store, Style, Theme};
+use omorfos_config::{Color, Font, KeyNames, Part, State, States, Store, Style, Theme};
 use omorfos_i18n::{Value, Words};
 use omorfos_shell::pasting::{Forms, Pasting};
 use omorfos_shell::shake::{FRAME, SHAKE, SHAKING, shaken};
@@ -38,7 +38,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 use crate::Failure;
 
 /// How large the box is, in units of layout.
-pub const SIZE: (u32, u32) = (440, 236);
+pub const SIZE: (u32, u32) = (440, 256);
 
 /// The room between the edge of the box and what is in it.
 const MARGIN: i32 = 20;
@@ -54,9 +54,9 @@ pub const EYE: Area = (MARGIN + 400 - 30, 124, 24, 24);
 /// shakes in.
 pub const SURFACE: (u32, u32) = (SIZE.0 + 2 * SHAKE.unsigned_abs(), SIZE.1);
 /// Where the button is that gives up.
-pub const CANCEL: Area = (168, 184, 120, 32);
+pub const CANCEL: Area = (168, 204, 120, 32);
 /// Where the button is that goes on.
-pub const GO: Area = (300, 184, 120, 32);
+pub const GO: Area = (300, 204, 120, 32);
 
 /// The left button of a mouse, as Linux numbers it.
 const LEFT_BUTTON: u32 = 0x110;
@@ -112,12 +112,17 @@ pub struct Labels {
     pub caps_lock: String,
     /// What the user can check to tell this sealed box from a fake (ADR 119).
     pub note: String,
+    /// What the foot's hint says before and after Escape, drawn as a key.
+    pub esc_hint: (String, String),
+    /// What the foot's hint says when keys are named in words.
+    pub esc_hint_words: String,
 }
 
 impl Labels {
     /// The words `words` has for them, for `user`'s password.
     #[must_use]
     pub fn of(words: &Words, user: &str) -> Self {
+        let escape = omorfos_ui::legend::ESCAPE;
         Self {
             password: words.say("password-for", &[("user", Value::Words(user))]),
             show: words.say("show-password", &[]),
@@ -125,6 +130,8 @@ impl Labels {
             cancel: words.say("cancel", &[]),
             caps_lock: words.say("caps-lock", &[]),
             note: words.say("real-note", &[]),
+            esc_hint: words.say_around_key("esc-cancels"),
+            esc_hint_words: words.say("esc-cancels", &[("key", Value::Words(escape.1))]),
         }
     }
 }
@@ -492,14 +499,23 @@ pub fn paint(
     looks: (i32, bool, Option<Button>),
 ) -> Canvas {
     let lines = wrapped(text, theme, asked.0);
-    paint_lines(theme, text, scale, &lines, asked, looks, (true, None))
+    paint_lines(
+        theme,
+        text,
+        scale,
+        &lines,
+        asked,
+        looks,
+        (true, None, KeyNames::Signs),
+    )
 }
 
 /// Paints the box as [`paint`] does, with what is asked for in `lines`
 /// as they were wrapped when it was asked: wrapping them for each frame
 /// held the box back as it shook. The cursor is drawn only if the `cursor`
-/// half of its blink is the one it is shown in, and `caps` is drawn under
-/// the field while Caps Lock is on.
+/// half of its blink is the one it is shown in, `caps` is drawn under the
+/// field while Caps Lock is on, and `key_names` chooses whether `Esc` at
+/// the foot is drawn as a key or named in words.
 fn paint_lines(
     theme: &Theme,
     text: &mut Text,
@@ -507,7 +523,7 @@ fn paint_lines(
     lines: &Body,
     (asking, (typed, marked), open): (&Asking, (&str, bool), bool),
     (shift, on_eye, focused): (i32, bool, Option<Button>),
-    (cursor, caps): (bool, Option<&str>),
+    (cursor, caps, key_names): (bool, Option<&str>, KeyNames),
 ) -> Canvas {
     let lower = lower(lines);
     let taller = lower.unsigned_abs();
@@ -600,6 +616,16 @@ fn paint_lines(
         (asking, caps),
         (by, lower),
     );
+    paint_foot(
+        &mut canvas,
+        (text, theme),
+        (&asking.labels, key_names),
+        (
+            (whole_box.border.left.width, whole_box.border.right.width),
+            by,
+            lower,
+        ),
+    );
     paint_buttons(&mut canvas, theme, text, (asking, focused), (by, lower));
     if (on_eye || focused == Some(Button::Show)) && !asking.open {
         paint_tooltip(
@@ -610,6 +636,39 @@ fn paint_lines(
         );
     }
     canvas
+}
+
+/// Paints the foot's hairline and `"Esc cancels"` hint in `--text-dim`,
+/// beside the buttons (ADR 119, finding 12).
+fn paint_foot(
+    canvas: &mut Canvas,
+    (text, theme): (&mut Text, &Theme),
+    (labels, key_names): (&Labels, KeyNames),
+    ((left, right), by, lower): ((u32, u32), i32, i32),
+) {
+    let said = match key_names {
+        KeyNames::Words => omorfos_ui::legend::Said {
+            before: labels.esc_hint_words.clone(),
+            key: None,
+            after: String::new(),
+        },
+        KeyNames::Signs => omorfos_ui::legend::Said {
+            before: labels.esc_hint.0.clone(),
+            key: Some(omorfos_ui::legend::ESCAPE.0),
+            after: labels.esc_hint.1.clone(),
+        },
+    };
+    let foot = along(
+        (
+            left.cast_signed(),
+            CANCEL.1 - 21 + lower,
+            SIZE.0.saturating_sub(left + right),
+            CANCEL.3 + 21,
+        ),
+        by,
+    );
+    let words = (CANCEL.0 - MARGIN - 8).unsigned_abs();
+    omorfos_ui::legend::paint(canvas, (text, theme), &said, (foot, words));
 }
 
 /// Paints the button that gives up and the one that goes on, `by` units
@@ -1024,7 +1083,9 @@ impl Shell {
         if !face.ready {
             return Ok(());
         }
-        let theme = &self.store.current().theme;
+        let config = self.store.current();
+        let theme = &config.theme;
+        let key_names = config.general.appearance.key_names;
         // Shaking, it is drawn again as each frame is shown, until it has
         // shaken for as long as it does.
         let elapsed = self.shaking.map(|(_, elapsed)| elapsed);
@@ -1046,7 +1107,7 @@ impl Shell {
             &self.lines,
             (asking, (&self.typed, self.marked), self.open),
             (shift, on_eye, focused),
-            (cursor, caps),
+            (cursor, caps, key_names),
         );
         // The box takes the pointer and the room it shakes in does not;
         // the compositor casts the box's shadow round that, as it goes.
@@ -1994,7 +2055,7 @@ mod tests {
             &lines,
             (&plain, ("", false), false),
             (0, false, None),
-            (true, Some(&plain.labels.caps_lock)),
+            (true, Some(&plain.labels.caps_lock), KeyNames::Signs),
         );
         assert!(has(&caps_only, warning), "Caps Lock drawn in --warning");
         assert!(!has(&caps_only, danger), "no error drawn");
@@ -2013,10 +2074,35 @@ mod tests {
             &lines,
             (&wrong, ("", false), false),
             (0, false, None),
-            (true, Some(&wrong.labels.caps_lock)),
+            (true, Some(&wrong.labels.caps_lock), KeyNames::Words),
         );
         assert!(has(&both, danger), "error drawn in --danger");
         assert!(has(&both, warning), "Caps Lock kept beside the error");
+        // Foot hint renders differently when Esc is drawn as a key vs named
+        // in words, and focused field is ringed 2 px outside FIELD (findings 10 & 12).
+        let foot_hint = (
+            MARGIN,
+            CANCEL.1,
+            (CANCEL.0 - MARGIN - 8).unsigned_abs(),
+            CANCEL.3,
+        );
+        assert_ne!(
+            pixels(&caps_only, foot_hint),
+            pixels(&both, foot_hint),
+            "Esc keycap vs word hint at the foot"
+        );
+        let ring = argb(
+            theme
+                .style(Part::PasswordInput, States::NONE.with(State::Focused))
+                .outline
+                .color,
+        );
+        let (rx, ry) = on((FIELD.0 - 3, FIELD.1 + 16));
+        assert_eq!(
+            caps_only.at(rx, ry),
+            ring,
+            "focused field ringed 2 px outside its border"
+        );
 
         // Neutral PAM info draws without error or warning colours.
         let info = Asking {
@@ -2031,7 +2117,7 @@ mod tests {
             &lines,
             (&info, ("", false), false),
             (0, false, None),
-            (true, None),
+            (true, None, KeyNames::Signs),
         );
         assert!(!has(&neutral, danger) && !has(&neutral, warning));
         assert_ne!(

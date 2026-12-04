@@ -27,6 +27,8 @@ not-same = The two were not the same.
 caps-lock = Caps Lock is on
 # What the user can check to tell this sealed box from a fake (ADR 119).
 real-note = Everything else is dimmed; Super does nothing.
+# What pressing Escape does, shown beside the buttons with $key drawn as a key (ADR 119).
+esc-cancels = { $key } cancels
 
 # What the field is, where PAM asks for $user's password.
 password-for = Password for { $user }
