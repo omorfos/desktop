@@ -229,8 +229,10 @@ notices it has not ended.
   give up after thirty seconds. What writes to it is often the
   compositor, which only the test's own thread steps, so a plain
   `read_to_string` waiting on it would wait for good. A program a test
-  runs on a thread of its own is waited for with `eventually` and
-  `is_finished` before it is joined, as `x11.rs` does.
+  runs on a thread of its own is waited for with `eventually` (or
+  `eventually_within` for real-time startup waits, scaled by
+  `OMORFOS_TEST_TIME_SCALE` for heavy stress runs) and `is_finished`
+  before it is joined, as `x11.rs` and `ask.rs` do.
 - Behind these, every run has a time it may take: each job of CI has a
   `timeout-minutes`, which `tools/timeouts.sh` holds every workflow to; the
   tests of CI are stopped after forty minutes, of the stress run after

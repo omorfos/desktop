@@ -245,8 +245,19 @@ fn start_with_door(
         .unwrap();
     let running =
         std::thread::spawn(move || crate::keeper::said(omorfos_ask::run(&places, theirs)));
-    session.eventually(|_| polkit.agent().is_some() || running.is_finished());
-    let agent = polkit.agent().unwrap();
+    // Starting omorfos-ask and registering with polkit depends on wall-clock
+    // scheduling under load (#312), so wait by real time scaled by
+    // OMORFOS_TEST_TIME_SCALE rather than a fixed turn count.
+    session.eventually_within(std::time::Duration::from_secs(10), |_| {
+        polkit.agent().is_some() || running.is_finished()
+    });
+    let agent = polkit.agent();
+    assert!(
+        agent.is_some(),
+        "omorfos-ask did not register with polkit (exited: {})",
+        running.is_finished()
+    );
+    let agent = agent.unwrap();
     Asker {
         polkit,
         agent,

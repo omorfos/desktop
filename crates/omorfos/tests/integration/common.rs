@@ -551,7 +551,8 @@ impl Session {
     /// of a test's waits it was.
     #[track_caller]
     pub(crate) fn eventually(&mut self, mut condition: impl FnMut(&mut Self) -> bool) {
-        for _ in 0..5000 {
+        let turns = 5000usize.saturating_mul(time_scale());
+        for _ in 0..turns {
             if condition(self) {
                 return;
             }
@@ -559,6 +560,31 @@ impl Session {
             std::thread::sleep(Duration::from_millis(1));
         }
         unreachable!("the expected state was never reached");
+    }
+
+    /// Keeps the compositor running, with its clock moving, until `condition`
+    /// holds or `base` (multiplied by `OMORFOS_TEST_TIME_SCALE`) of real time
+    /// has passed: for waits on outside programs such as polkit, PipeWire or
+    /// Xwayland whose startup depends on wall-clock scheduling (#312).
+    #[track_caller]
+    pub(crate) fn eventually_within(
+        &mut self,
+        base: Duration,
+        mut condition: impl FnMut(&mut Self) -> bool,
+    ) {
+        let limit = patience(base);
+        let deadline = Instant::now() + limit;
+        loop {
+            if condition(self) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the expected state was never reached within {limit:?}"
+            );
+            self.advance(Duration::from_millis(200));
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     /// Starts the IPC socket in the session's directory and returns its path.
@@ -3711,13 +3737,30 @@ pub(crate) fn read_text(pipe: impl std::io::Read + Send + 'static) -> String {
     String::from_utf8(read_all(pipe)).unwrap()
 }
 
+/// Multiplier for real-time test waits, read from `OMORFOS_TEST_TIME_SCALE`
+/// (default `1`), so heavy stress or sanitizer runs can give outside programs
+/// more wall-clock room without altering normal gate bounds (#312).
+pub(crate) fn time_scale() -> usize {
+    std::env::var("OMORFOS_TEST_TIME_SCALE")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .map_or(1, |scale| scale.clamp(1, 100))
+}
+
+/// Scales a real-time wait `base` by [`time_scale`].
+pub(crate) fn patience(base: Duration) -> Duration {
+    let scale = u32::try_from(time_scale()).unwrap_or(u32::MAX);
+    base.saturating_mul(scale)
+}
+
 /// Lets the compositor carry on until something is so, without time
 /// passing for it: for what the clock goes by, as how often an X server
 /// may be started again does, or what changes over time and is to be seen
 /// from its start.
 #[track_caller]
 pub(crate) fn wait(session: &mut Session, so: impl Fn(&Session) -> bool) {
-    for _ in 0..20_000 {
+    let turns = 20_000usize.saturating_mul(time_scale());
+    for _ in 0..turns {
         session.step();
         if so(session) {
             return;
