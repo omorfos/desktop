@@ -57,9 +57,9 @@ made to copy: copying is `Ctrl+c`, or what the program says.
 
 A program that needs every key, as a virtual machine, a remote desktop
 or a game may, can ask for them (`keyboard-shortcuts-inhibit`), and is
-given them while its window has the keyboard, the desktop's bindings and
-Super among them; a notice says so. `Super+Escape` always takes them
-back, until the program asks again.
+given every binding without Super while its window has the keyboard;
+Super stays the desktop's (ADR 119), and a notice says so.
+`Super+Escape` always takes the rest back, until the program asks again.
 
 ## Built-in bindings
 

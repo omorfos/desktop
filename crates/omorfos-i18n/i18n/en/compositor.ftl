@@ -108,8 +108,8 @@ a-program = A program
 # omorfos could not take on a program that connected, as it had no file
 # descriptors left; it tries again a moment later.
 no-descriptors = A program could not be connected, as omorfos has no file descriptors left: it is taken on once one is free. A program may be holding many open
-# $program asked for every key, and was given them.
-every-key = { $program } has every key while it has the keyboard, the desktop's among them: Super+Escape takes them back
+# $program asked for every key, and was given every key but Super (ADR 119).
+every-key = { $program } has every key but Super while it has the keyboard: Super+Escape takes them back
 # $program asked to do what it may only if omorfos started it with the
 # role $role, and was refused: $asked is which of these it asked.
 refused = `{ $program }` asked to { $asked ->

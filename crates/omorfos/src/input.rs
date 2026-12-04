@@ -839,9 +839,11 @@ impl Compositor {
     }
 
     /// What becomes of `code`, pressed with `held` as `keysym`, if what
-    /// has the keyboard was given every key (ADR 125): `Super+Escape` takes
-    /// them back from it, until it asks again, and anything else is its
-    /// own. Nothing, if it was given none.
+    /// has the keyboard was given every key (ADR 125, amended by ADR 119):
+    /// `Super+Escape` takes them back from it, until it asks again; Super
+    /// stays the desktop's so a fake at full screen cannot pass the check
+    /// that Super does nothing behind a real prompt; and anything else is
+    /// its own. Nothing, if it was given none.
     fn every_key(
         &mut self,
         held: &ModifiersState,
@@ -855,10 +857,18 @@ impl Compositor {
         let given = surface
             .and_then(|surface| self.seat.keyboard_shortcuts_inhibitor_for_surface(&surface));
         let given = given.filter(KeyboardShortcutsInhibitor::is_active)?;
-        if held.logo && keysym == Keysym::Escape {
-            given.inactivate();
-            self.taken.suppressed.push(code);
-            return Some(FilterResult::Intercept(None));
+        if held.logo {
+            if keysym == Keysym::Escape {
+                given.inactivate();
+                self.taken.suppressed.push(code);
+                return Some(FilterResult::Intercept(None));
+            }
+            return None;
+        }
+        // A key chain begun with Super finishes with the desktop, even when
+        // its later chords do not hold Super.
+        if self.bindings.is_pending() {
+            return None;
         }
         Some(FilterResult::Forward)
     }

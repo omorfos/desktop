@@ -823,20 +823,61 @@ fn a_program_that_asks_for_every_key_under_many_names_is_told_of_once_by_its_pro
 }
 
 #[test]
-fn a_program_given_every_key_has_the_desktops_keys_too_while_it_has_focus() {
-    let mut session = Session::new();
+fn a_program_given_every_key_has_non_super_bindings_while_super_stays_the_desktops() {
+    const ALT: u32 = 8;
+    const T_CODE: u32 = 20;
+    let keys = "bindings:\n  - { keys: Alt+q, action: close }\n  - { keys: \"Super+x t\", action: close }\n";
+    let mut session = Session::with_config(&[("keys.yaml", keys)]);
     let mut client = session.connect();
     every_key(&mut session, &mut client, "vm");
 
-    // Super+Q, which closes a window, reaches it as it is, Super held.
+    // A non-Super desktop binding (Alt+Q) reaches the inhibited program as typed.
+    press(&mut session, key::ALT);
+    press(&mut session, key::Q);
+    release(&mut session, key::Q);
+    release(&mut session, key::ALT);
+    session.roundtrip(&mut client);
+    let events = client.take_events();
+    assert!(!events.contains(&Event::Close), "not asked to close");
+    assert!(client.state.chords.contains(&(Q_CODE, true, ALT)));
+
+    // Super stays the desktop's even while a shortcuts inhibitor is active
+    // (ADR 119): an unbound Super chord never reaches the program, and a Super
+    // binding (Super+Q) or a Super-started key chain (Super+X then T) still
+    // acts on the desktop.
+    client.state.chords.clear();
+    press(&mut session, key::SUPER);
+    press(&mut session, key::C);
+    release(&mut session, key::C);
+    release(&mut session, key::SUPER);
+    session.roundtrip(&mut client);
+    assert!(client.state.chords.iter().all(|chord| chord.0 != C_CODE));
+
+    press(&mut session, key::SUPER);
+    press(&mut session, key::X);
+    release(&mut session, key::X);
+    release(&mut session, key::SUPER);
+    press(&mut session, key::T);
+    release(&mut session, key::T);
+    session.roundtrip(&mut client);
+    let events = client.take_events();
+    assert!(
+        events.contains(&Event::Close),
+        "Super+X then T still acts on the desktop: {events:?}"
+    );
+    assert!(client.state.chords.iter().all(|chord| chord.0 != T_CODE));
+
     press(&mut session, key::SUPER);
     press(&mut session, key::Q);
     release(&mut session, key::Q);
     release(&mut session, key::SUPER);
     session.roundtrip(&mut client);
     let events = client.take_events();
-    assert!(!events.contains(&Event::Close), "not asked to close");
-    assert!(client.state.chords.contains(&(Q_CODE, true, LOGO)));
+    assert!(
+        events.contains(&Event::Close),
+        "Super+Q still acts on the desktop: {events:?}"
+    );
+    assert!(client.state.chords.iter().all(|chord| chord.0 != Q_CODE));
 
     // Another window that has not asked has the desktop's keys as ever,
     // and a chord with Super that nothing binds reaches it not at all.
@@ -855,7 +896,8 @@ fn a_program_given_every_key_has_the_desktops_keys_too_while_it_has_focus() {
 
 #[test]
 fn super_escape_takes_every_key_back_from_the_program_that_has_them() {
-    let mut session = Session::new();
+    let keys = "bindings:\n  - { keys: Alt+q, action: close }\n";
+    let mut session = Session::with_config(&[("keys.yaml", keys)]);
     let mut client = session.connect();
     every_key(&mut session, &mut client, "vm");
 
@@ -877,8 +919,11 @@ fn super_escape_takes_every_key_back_from_the_program_that_has_them() {
     // Nor is it the menu's, which would have taken the keyboard.
     assert!(!events.contains(&Event::KeyboardLeave), "{events:?}");
 
-    // The desktop's keys are the desktop's again: Super+Q asks it to close.
-    super_tap(&mut session, key::Q);
+    // Non-Super desktop bindings are the desktop's again: Alt+Q asks it to close.
+    press(&mut session, key::ALT);
+    press(&mut session, key::Q);
+    release(&mut session, key::Q);
+    release(&mut session, key::ALT);
     session.roundtrip(&mut client);
     assert!(client.take_events().contains(&Event::Close));
 }

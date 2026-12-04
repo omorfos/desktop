@@ -22,8 +22,9 @@ action` lists every action there is. A chord with Super that nothing is
 bound to does nothing, and reaches no program, and a chord with Ctrl or
 Alt reaches the program as typed (see [Super, Ctrl and
 Alt](keys.yaml.md#super-ctrl-and-alt)). A program
-that asked for every key, as a virtual machine may, has the desktop's too
-while its window has the keyboard: `Super+Escape` takes them back.
+that asked for every key, as a virtual machine may, has every binding
+without Super while its window has the keyboard; Super stays the
+desktop's, and `Super+Escape` takes the rest back.
 
 ## What programs say
 

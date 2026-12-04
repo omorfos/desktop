@@ -77,7 +77,7 @@ glass-solid-untried = Szkło jest rysowane jako pełne: rozmycie tej karty grafi
 glass-solid-otherwise = Szkło jest rysowane jako pełne: rozmycie tej karty graficznej rozmywa inaczej, niż powinno, nawet o { $most } na 255
 
 a-program = Program
-every-key = { $program } ma wszystkie klawisze, gdy ma klawiaturę, także te pulpitu: Super+Escape je odbiera
+every-key = { $program } ma wszystkie klawisze poza Super, gdy ma klawiaturę: Super+Escape je odbiera
 refused = `{ $program }` chciał { $asked ->
     [capture] robić zdjęcia ekranu
     [pointer] śledzić wskaźnik
