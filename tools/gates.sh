@@ -524,7 +524,9 @@ checked() {
 }
 
 rest() {
-    step cargo clippy --workspace --all-targets --locked -- -D warnings
+    # Check default features without test/dev-dependency feature unification
+    # (omorfosctl's dev-dependencies enable omorfos-config/schema under --all-targets).
+    step cargo clippy --workspace --lib --bins --locked -- -D warnings
     # As CI has it: the run `handover` made, if it made one on this tree.
     if [ "$coverage_ran" -eq 0 ] && ! has_passed coverage "$tree"; then
         explain=uncovered step tested cargo coverage --locked
