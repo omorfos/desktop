@@ -42,6 +42,9 @@ strip = "symbols"
 # compiled in parallel, without link-time optimisation and keeping what did
 # not change, so that it is quick to build again. Packages are built with
 # `release`.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.nightly]
 inherits = "release"
 codegen-units = 16
