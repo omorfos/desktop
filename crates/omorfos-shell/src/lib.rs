@@ -16,6 +16,7 @@ use std::path::Path;
 pub mod clock;
 pub mod ended;
 pub mod month;
+pub mod pasting;
 pub mod popover;
 pub mod said;
 pub mod shake;

@@ -23,7 +23,7 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -343,37 +343,51 @@ fn serve(
             });
             continue;
         }
-        let asking = agent.asking();
-        let mut sources = vec![
-            PollFd::new(agent, PollFlags::IN),
-            PollFd::new(&asking, PollFlags::IN),
-            PollFd::new(&desk, PollFlags::IN),
-            PollFd::new(&woken, PollFlags::IN),
-        ];
-        sources.extend(door.map(|door| PollFd::new(door, PollFlags::IN)));
-        let pinentries = waiting.iter().filter_map(|waiting| match waiting {
-            Waiting::Key(passing) => Some(passing),
-            Waiting::Polkit(_) => None,
-        });
-        let current = match &asked {
-            Some(Current::Key(passing)) => Some(passing),
-            _ => None,
-        };
-        sources.extend(
-            pinentries
-                .chain(current)
-                .map(|passing| PollFd::new(passing, PollFlags::IN)),
-        );
-        // Until something is heard, or a key held is due to be done again.
-        let longest = desk
-            .deadline()
-            .map(|due| due.saturating_duration_since(Instant::now()));
-        let longest = longest.and_then(|longest| Timespec::try_from(longest).ok());
-        let _ = poll(&mut sources, longest.as_ref());
-        if !sources[0].revents().is_empty() {
+        if wait((agent, door), &desk, &woken, (&waiting, asked.as_ref())) {
             return "polkit can no longer be heard".into();
         }
     }
+}
+
+/// Waits until polkit, the compositor, a helper, a pinentry or a paste has
+/// something to say, or a key or cursor timer is due; returns whether
+/// polkit has gone.
+fn wait(
+    (agent, door): (&Agent, Option<&Door>),
+    desk: &Desk,
+    woken: &OwnedFd,
+    (waiting, asked): (&VecDeque<Waiting>, Option<&Current>),
+) -> bool {
+    let asking = agent.asking();
+    let clipboard = desk.pasting().unwrap_or_else(|| desk.as_fd());
+    let mut sources = vec![
+        PollFd::new(agent, PollFlags::IN),
+        PollFd::new(&asking, PollFlags::IN),
+        PollFd::new(desk, PollFlags::IN),
+        PollFd::new(woken, PollFlags::IN),
+        PollFd::new(&clipboard, PollFlags::IN),
+    ];
+    sources.extend(door.map(|door| PollFd::new(door, PollFlags::IN)));
+    let pinentries = waiting.iter().filter_map(|waiting| match waiting {
+        Waiting::Key(passing) => Some(passing),
+        Waiting::Polkit(_) => None,
+    });
+    let current = match asked {
+        Some(Current::Key(passing)) => Some(passing),
+        _ => None,
+    };
+    sources.extend(
+        pinentries
+            .chain(current)
+            .map(|passing| PollFd::new(passing, PollFlags::IN)),
+    );
+    // Until something is heard, or a key held is due to be done again.
+    let longest = desk
+        .deadline()
+        .map(|due| due.saturating_duration_since(Instant::now()));
+    let longest = longest.and_then(|longest| Timespec::try_from(longest).ok());
+    let _ = poll(&mut sources, longest.as_ref());
+    !sources[0].revents().is_empty()
 }
 
 /// Whether what waits is still wanted: a pinentry `gpg-agent` has given up

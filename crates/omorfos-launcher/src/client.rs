@@ -15,6 +15,7 @@ use std::time::{Duration, Instant, SystemTime};
 use omorfos_config::{Config, Easing, Mode, Part, States, Store, Theme};
 use omorfos_i18n::{LAUNCHER, Words};
 use omorfos_ipc::Client as Ipc;
+use omorfos_shell::pasting::{Forms, Pasting};
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::typing::{Key as Typed, Typing};
 use omorfos_shell::whole;
@@ -26,7 +27,7 @@ use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer, wl_keyboard,
     wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop};
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
@@ -35,7 +36,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::blossom::{Blossom, Fold};
 use crate::kept;
-use crate::pasting::{self, Pasting};
 use crate::{App, Icons, Key, ModeGlass, Numbers, Outcome, Picker, View};
 
 /// Why the launcher could not go on.
@@ -960,21 +960,7 @@ impl Shell {
     /// is typed once it has arrived. Pasting again before then pastes the
     /// later.
     fn paste(&mut self) {
-        let copied = self.copied.as_ref();
-        let forms = copied.and_then(|copied| copied.data::<Forms>());
-        let forms = forms.map_or_default(Forms::taken);
-        let text = pasting::TEXTS
-            .into_iter()
-            .find(|text| forms.iter().any(|form| form == text));
-        // A pipe that cannot be made is nothing pasted.
-        let piped = copied
-            .zip(text)
-            .and_then(|asked| io::pipe().ok().map(|pipe| (asked, pipe)));
-        let asked = piped.map(|((copied, text), (from, to))| {
-            copied.receive(text.to_owned(), to.as_fd());
-            Pasting::new(from)
-        });
-        self.pasting = asked;
+        self.pasting = self.copied.as_ref().and_then(Pasting::ask);
     }
 
     /// Types what was pasted once it has all arrived.
@@ -1678,17 +1664,6 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Shell {
     }
 }
 
-/// The forms what is on the clipboard can be had in, as they are offered.
-#[derive(Debug, Default)]
-struct Forms(std::sync::Mutex<Vec<String>>);
-
-impl Forms {
-    /// The forms offered so far.
-    fn taken(&self) -> Vec<String> {
-        self.0.lock().map_or_default(|forms| forms.clone())
-    }
-}
-
 impl Dispatch<wl_data_device::WlDataDevice, ()> for Shell {
     fn event(
         shell: &mut Self,
@@ -1718,10 +1693,7 @@ impl Dispatch<wl_data_offer::WlDataOffer, Forms> for Shell {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_data_offer::Event::Offer { mime_type } = event {
-            // Only this thread ever holds it.
-            let _ = forms.0.lock().map(|mut forms| forms.push(mime_type));
-        }
+        forms.offered(event);
     }
 }
 

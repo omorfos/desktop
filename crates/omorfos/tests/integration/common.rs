@@ -141,6 +141,7 @@ pub(crate) mod key {
     pub(crate) const TAB: Keycode = Keycode::new(23);
     pub(crate) const Q: Keycode = Keycode::new(24);
     pub(crate) const C: Keycode = Keycode::new(54);
+    pub(crate) const V: Keycode = Keycode::new(55);
     pub(crate) const T: Keycode = Keycode::new(28);
     pub(crate) const RETURN: Keycode = Keycode::new(36);
     pub(crate) const A: Keycode = Keycode::new(38);

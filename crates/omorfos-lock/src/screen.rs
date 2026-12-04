@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use omorfos_config::{Alarm, Color, Fit, Part, State, States, Store, Style, Theme, Transition};
 use omorfos_i18n::{LOCK, Words};
+use omorfos_shell::pasting::{Forms, Pasting};
 use omorfos_shell::said::Said;
 use omorfos_shell::shake::{FRAME, SHAKING, shaken};
 use omorfos_shell::sheet::Sheet;
@@ -25,8 +26,8 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::pipe::{PipeFlags, pipe_with};
 use wayland_client::backend::ReadEventsGuard;
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry,
-    wl_seat, wl_shm, wl_shm_pool, wl_surface,
+    wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer,
+    wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::ext::session_lock::v1::client::{
@@ -286,10 +287,15 @@ impl Lock {
             // Without an alarm, what wakes it from another thread stands in.
             let alarm = self.shell.alarm.as_ref();
             let alarm = alarm.map_or(self.woken.as_fd(), AsFd::as_fd);
+            // What is being pasted, as it arrives, wakes it too; with
+            // nothing being pasted, the connection is waited on twice.
+            let pasting = self.shell.pasting.as_ref().map(Pasting::source);
+            let pasting = pasting.unwrap_or_else(|| self.connection.as_fd());
             let mut sources = [
                 PollFd::new(&self.connection, readable),
                 PollFd::new(&self.woken, readable),
                 PollFd::new(&alarm, readable),
+                PollFd::new(&pasting, readable),
             ];
             // A wait that is interrupted is a wake-up like any other.
             let _ = poll(&mut sources, longest.as_ref());
@@ -311,6 +317,16 @@ struct Shell {
     viewporter: Option<wp_viewporter::WpViewporter>,
     scales: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
     manager: Option<ext_session_lock_manager_v1::ExtSessionLockManagerV1>,
+    seat: Option<wl_seat::WlSeat>,
+    clipboards: Option<wl_data_device_manager::WlDataDeviceManager>,
+    /// What the clipboard is offered to it through, while it has the
+    /// keyboard.
+    clipboard: Option<wl_data_device::WlDataDevice>,
+    /// What is on the clipboard, as last offered, with the forms it can be
+    /// had in.
+    copied: Option<wl_data_offer::WlDataOffer>,
+    /// What is being pasted, as far as it has arrived.
+    pasting: Option<Pasting>,
     /// The session lock, once asked for, and how far it has got.
     lock: Option<ext_session_lock_v1::ExtSessionLockV1>,
     held: Held,
@@ -438,6 +454,11 @@ impl Shell {
             viewporter: None,
             scales: None,
             manager: None,
+            seat: None,
+            clipboards: None,
+            clipboard: None,
+            copied: None,
+            pasting: None,
             lock: None,
             held: Held::Asking,
             screens: Vec::new(),
@@ -486,9 +507,17 @@ impl Shell {
             let lock = self.lock.take();
             lock.iter()
                 .for_each(ext_session_lock_v1::ExtSessionLockV1::unlock_and_destroy);
+            self.pasting = None;
             wipe(&mut self.typed);
             self.ways.stop();
             return Ok(true);
+        }
+        if self.clipboard.is_none() {
+            self.clipboard = self
+                .clipboards
+                .as_ref()
+                .zip(self.seat.as_ref())
+                .map(|(clipboards, seat)| clipboards.get_data_device(seat, handle, ()));
         }
         if self.lock.is_none() {
             self.lock = self
@@ -501,6 +530,11 @@ impl Shell {
         if let Some(code) = self.repeat.due(now) {
             let key = self.typing.pressed(code);
             self.key(key);
+            self.view = View::Awake { until: None };
+        }
+        if let Some(typed) = self.pasting.as_mut().and_then(Pasting::take) {
+            self.pasting = None;
+            self.key(Key::Typed(typed));
             self.view = View::Awake { until: None };
         }
         match self.view {
@@ -832,8 +866,8 @@ impl Shell {
     /// once and blinking from there.
     fn key(&mut self, key: Key) {
         self.blink.restart(self.now);
-        // What types, takes out or chooses is for the field.
-        if matches!(key, Key::Typed(_) | Key::Back(_) | Key::All) {
+        // What types, takes out, pastes or chooses is for the field.
+        if matches!(key, Key::Typed(_) | Key::Back(_) | Key::All | Key::Paste) {
             self.focused = None;
         }
         match key {
@@ -864,7 +898,7 @@ impl Shell {
             Key::Back(_) => {
                 self.typed.pop();
             }
-            Key::Typed(typed) => {
+            Key::Typed(mut typed) => {
                 // In place of all of it, if all is chosen.
                 if self.marked {
                     self.empty();
@@ -872,9 +906,12 @@ impl Shell {
                 // No more than a secret may be is kept.
                 let room = LONGEST.saturating_sub(self.typed.chars().count());
                 self.typed.extend(typed.chars().take(room));
+                wipe(&mut typed);
             }
+            Key::Paste => self.pasting = self.copied.as_ref().and_then(Pasting::ask),
             // There is no list to go up and down; nor, in a secret that is
-            // not shown, anywhere to move to, and nothing to copy or undo.
+            // not shown, anywhere to move to, and nothing to copy, cut or
+            // undo.
             Key::Up
             | Key::Down
             | Key::Delete(_)
@@ -883,7 +920,6 @@ impl Shell {
             | Key::Redo
             | Key::Copy
             | Key::Cut
-            | Key::Paste
             | Key::Mode(_)
             | Key::Nothing => {}
         }
@@ -892,6 +928,7 @@ impl Shell {
 
     /// Empties the field, wiping what was typed.
     fn empty(&mut self) {
+        self.pasting = None;
         wipe(&mut self.typed);
         self.marked = false;
     }
@@ -1221,7 +1258,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Shell {
                 shell.manager = Some(registry.bind(name, 1, handle, ()));
             }
             "wl_seat" => {
-                registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), handle, ());
+                shell.seat = Some(registry.bind(name, version.min(5), handle, ()));
+            }
+            "wl_data_device_manager" => {
+                shell.clipboards = Some(registry.bind(name, version.min(3), handle, ()));
             }
             "wl_output" => shell.screens.push(Screen {
                 global: name,
@@ -1465,7 +1505,43 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Shell {
     }
 }
 
+impl Dispatch<wl_data_device::WlDataDevice, ()> for Shell {
+    fn event(
+        shell: &mut Self,
+        _: &wl_data_device::WlDataDevice,
+        event: wl_data_device::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        // Of what is dragged over it, nothing is taken.
+        if let wl_data_device::Event::Selection { id } = event {
+            mem::replace(&mut shell.copied, id)
+                .iter()
+                .for_each(wl_data_offer::WlDataOffer::destroy);
+        }
+    }
+
+    wayland_client::event_created_child!(Shell, wl_data_device::WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, Forms::default()),
+    ]);
+}
+
+impl Dispatch<wl_data_offer::WlDataOffer, Forms> for Shell {
+    fn event(
+        _: &mut Self,
+        _: &wl_data_offer::WlDataOffer,
+        event: wl_data_offer::Event,
+        forms: &Forms,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        forms.offered(event);
+    }
+}
+
 delegate_noop!(Shell: wl_compositor::WlCompositor);
+delegate_noop!(Shell: wl_data_device_manager::WlDataDeviceManager);
 delegate_noop!(Shell: ignore wl_shm::WlShm);
 delegate_noop!(Shell: wl_shm_pool::WlShmPool);
 delegate_noop!(Shell: ignore wl_surface::WlSurface);

@@ -2141,3 +2141,63 @@ fn the_next_secret_is_asked_in_a_box_of_its_own() {
         "typed into the window: {told:?}"
     );
 }
+
+#[test]
+fn the_first_line_on_the_clipboard_is_pasted_into_the_prompt_and_nothing_copied_out() {
+    let mut session = Session::new();
+    let mut editor = session.connect();
+    session.open(&mut editor, "editor", (200, 100), crate::windows::RED);
+    editor.copy("atx\nand a second line, which is left out");
+    session.roundtrip(&mut editor);
+    let asker = start(&mut session);
+    let cookie = asker.directory.path().join("asked");
+    let me = rustix::process::getuid().as_raw();
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    wait_up(&mut session);
+    let chord = |session: &mut Session, code: Keycode| {
+        key_down(session, key::CONTROL, true);
+        tap(session, code);
+        key_down(session, key::CONTROL, false);
+    };
+    // "q" typed and chosen, for what is pasted to take its place.
+    let empty = field_row(&mut session);
+    tap(&mut session, key::Q);
+    chord(&mut session, key::A);
+    session.eventually(|session| field_row(session) != empty);
+    let marked = field_row(&mut session);
+    chord(&mut session, key::V);
+    // Let the prompt ask for the clipboard, the editor write it, and the
+    // prompt draw the pasted dots before pressing Enter.
+    session.eventually(|session| {
+        session.roundtrip(&mut editor);
+        editor.state.asked > 0 && field_row(session) != marked
+    });
+    // Copying or cutting out of a secret field does nothing: what was
+    // pasted stays in the field, and the clipboard stays as it was.
+    chord(&mut session, key::A);
+    chord(&mut session, key::C);
+    chord(&mut session, key::X);
+    tap(&mut session, key::RETURN);
+    session.eventually(|_| answer.is_finished());
+    assert_eq!(answer.join().unwrap(), Ok(()));
+    assert!(
+        helped(&cookie).ends_with("typed atx\n"),
+        "{}",
+        helped(&cookie)
+    );
+    // Once the box is down, the editor has the keyboard back and sees the
+    // clipboard still holds what it copied.
+    session.eventually(|session| {
+        session.roundtrip(&mut editor);
+        editor.state.selection.is_some()
+    });
+    let pipe = editor.paste();
+    session.roundtrip(&mut editor);
+    let text = pipe.map_or_default(crate::common::read_text);
+    assert_eq!(text, "atx\nand a second line, which is left out");
+}

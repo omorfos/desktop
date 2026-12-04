@@ -68,7 +68,9 @@ types nothing, so start typing your password after it. Backspace held
 down goes on taking out, at the pace of `keyboard.repeat_rate` and
 `repeat_delay`, and Ctrl+A chooses all of what you typed,
 which `lock > dialog > input::selection` marks, for Backspace to take it out at once
-or what you type next to take its place. Escape, or being
+or what you type next to take its place. Ctrl+V pastes the first line on
+the clipboard into the field, and nothing can be copied or cut out of it
+(ADR 119). Escape, or being
 left alone for 30 seconds, empties the field and shows only the time
 again, the rest going the way it came; a key, a button or the pointer
 moving counts as being there, though moving the pointer over the time

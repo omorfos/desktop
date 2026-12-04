@@ -1369,3 +1369,75 @@ fn the_time_is_read_again_by_the_clock_on_the_wall_though_no_time_passed_for_the
     settle_at(&mut session, &mut lock, held);
     assert_ne!(picture(&mut session), nine, "09:01 is drawn");
 }
+
+#[test]
+fn the_first_line_on_the_clipboard_is_pasted_into_the_lock_screen_and_nothing_copied_out() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut editor = session.connect();
+    session.open(&mut editor, "editor", (200, 100), RED);
+    editor.copy("atx\nand a second line, which is left out");
+    session.roundtrip(&mut editor);
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    let chord = |session: &mut Session, lock: &mut Lock, code: Keycode| {
+        session.compositor_mut().input(
+            Input::Key {
+                code: key::CONTROL,
+                pressed: true,
+            },
+            0,
+        );
+        tap(session, code);
+        session.compositor_mut().input(
+            Input::Key {
+                code: key::CONTROL,
+                pressed: false,
+            },
+            0,
+        );
+        settle(session, lock);
+    };
+    // "q" typed and chosen, for what is pasted to take its place.
+    typed(&mut session, &[key::Q]);
+    chord(&mut session, &mut lock, key::A);
+    let marked = field(&mut session);
+    chord(&mut session, &mut lock, key::V);
+    for _ in 0..20 {
+        lock.turn(Instant::now()).unwrap();
+        session.step();
+        session.roundtrip(&mut editor);
+        if editor.state.asked > 0 && field(&mut session) != marked {
+            break;
+        }
+    }
+    assert_eq!(
+        editor.state.asked, 1,
+        "the lock screen asked for the clipboard"
+    );
+    assert_ne!(
+        field(&mut session),
+        marked,
+        "the pasted text took its place"
+    );
+    // Copying or cutting out of a secret field does nothing: what was
+    // pasted stays in the field, and the clipboard stays as it was.
+    chord(&mut session, &mut lock, key::A);
+    chord(&mut session, &mut lock, key::C);
+    chord(&mut session, &mut lock, key::X);
+    entered(&mut session, &mut lock);
+    assert!(
+        !session.compositor().is_locked(),
+        "unlocked with the first line"
+    );
+    // Once the keyboard is handed back after unlocking, the editor sees
+    // the clipboard still holds what it copied.
+    session.advance(Duration::from_millis(600));
+    session.eventually(|session| {
+        session.roundtrip(&mut editor);
+        editor.state.selection.is_some()
+    });
+    let pipe = editor.paste();
+    session.roundtrip(&mut editor);
+    let text = pipe.map_or_default(crate::common::read_text);
+    assert_eq!(text, "atx\nand a second line, which is left out");
+}

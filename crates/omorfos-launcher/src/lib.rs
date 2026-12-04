@@ -15,7 +15,6 @@ mod apps;
 mod blossom;
 mod client;
 mod kept;
-mod pasting;
 mod picker;
 mod sources;
 
