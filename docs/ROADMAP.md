@@ -66,6 +66,18 @@ a known gap.
   clipboard, Ctrl+V in `omorfos-ask` and on `omorfos-lock` pastes only
   the first line, and Ctrl+C or Ctrl+X in the field leaves both the
   field and the clipboard as they were.
+- **Secret prompts: a box takes only what was sent to it once the
+  compositor had its picture (#348, ADR 48 and 119, addenda of 5
+  December).** What #348 is about, keys reaching a box before the
+  compositor has its picture, comes and goes far quicker than a key can
+  be timed by hand; the tests drive it, and here only that nothing else
+  changed is tried. Change a GnuPG key's passphrase (`gpg --passwd`): the box asking
+  for it again comes up empty, and GnuPG takes the same passphrase typed
+  into each. Run `pkexec true`, type a wrong password and Enter, and
+  press Escape as soon as the box says it was wrong: the box goes at
+  once. With two administrators, open the eye, type, and press Switch
+  user: the field is empty and the eye shut. Type a wrong password, then
+  Enter: the eye is shut for the next try too.
 - **Programs told the rate the screen refreshes at (#328).** On a
   screen that is not 60 Hz (an external screen at 75 or 144 Hz; the
   laptop's own may say 60.0 or 59.9-something), `wayland-info` (or
@@ -4113,6 +4125,78 @@ to be put right before a release of any kind, and the first release
       a clock, not by an answer". The bound for a program that never
       answers, its clock, the relay and whether ours answer are decided
       then, with what Smithay gives.
+- [x] **High, security: keys and presses sent to an answered box, or to
+      the next before the compositor had its picture, taken by the next
+      box that asks for a secret**
+      ([#348](https://github.com/omorfos/desktop/issues/348)).
+      `omorfos-ask` took every key and press as being for what it was
+      asking as it read it. Keys typed after Enter, in the same turn,
+      went into polkit's next question. Keys sent to a box taken down
+      went into the next, as GnuPG asked a new passphrase again; so did
+      keys sent to the next, or to the next question in the same box,
+      before the compositor had its picture. A click, or a button let go,
+      on the box gone pressed Switch user or the eye on the next; a key
+      held as a box was answered, or as the next question was asked, was
+      done again into the next question; a press that went down on one
+      question was let go on the next; and Authenticate's wait was not
+      had again in the next box. Now a key or press counts only on the
+      box's own surface, once the compositor has taken in a picture of
+      what is asked now (Escape: of anything asked in that box), and not
+      after an answer in the same turn. A key held or a button pressed is
+      dropped as a box is answered or the next question is asked, and
+      Authenticate waits its moment in each box. The compositor counts
+      Enter, Escape or a press as answering a prompt only once it has a
+      picture. The eye is shut for each try and each person (ADR 48 and
+      119, addenda of 5 December). This keeps out what was sent before
+      the compositor had a box's picture; between then and the screen
+      showing it, a key typed before the box could be seen may still
+      count, a gap the maintainer accepted. What is typed into a box once
+      shown, meant for the one before, is the two items below. Left as
+      the compositor decides it: a key typed between an answered box and
+      the next goes to the window under them.
+- [ ] **High, security: a box put up in place of one that went
+      unanswered takes what was being typed into the one before.** A box
+      goes without an answer when polkit withdraws its request, the
+      pinentry goes, or the helper that checks cannot be started; the
+      user may still be typing, and the box put up next takes the keys
+      as soon as it is shown. To change: in `omorfos-ask`, a box that
+      replaces one that went unanswered takes no key until the keyboard
+      has been quiet for `HELD_BACK` (every key up, each key seen putting
+      the end off), `Desk` being told how the box before it went; and
+      ADR 48's rule of 3 December amended for `omorfos-ask`'s boxes.
+      Decided by the maintainer on 5 December 2026: in `omorfos-ask`, not
+      the compositor, to follow #348.
+- [ ] **High, security: the keyboard given back without the half-second
+      hold after two boxes that ask for a secret come and go while a key
+      is down** ([#354](https://github.com/omorfos/desktop/issues/354)).
+      Found by the security review of #348, and there before it, in the
+      compositor's holding back of the keyboard (`withheld.rs`). It
+      touches the same changes of state as the item above, and is to be
+      done with it.
+- [ ] **High, security: GnuPG's two boxes for a new passphrase.** Once
+      the box for a new passphrase is answered it goes, and the box that
+      asks for it again comes up only after whatever else was waiting to
+      be asked; what is typed meanwhile goes where it should not. To
+      change: once the first is answered, the box stays up taking only
+      Escape, and the same pinentry's asking again, known by its process,
+      goes ahead of what waits, for no longer than a bound. Decided by
+      the maintainer on 5 December 2026.
+- [ ] Later, the general form of the item above: one connection to
+      ADR 58's door for each pinentry's session, which also covers a
+      passphrase asked again after a wrong one. A change to ADR 58.
+- [ ] **Security review of ADR 58's door.** It lets the installed
+      pinentry in when whatever started it has a program file named
+      `gpg-agent`. Whether that is enough, and what else the door should
+      know of what started a pinentry, is to be reviewed; the details
+      are for a private advisory, not this document.
+- [ ] Low, security (found by the security review of #348):
+      Authenticate's initial wait (`answering.shown`, ADR 111) starts
+      when `omorfos-ask` sends its buffer in `Shell::show` rather than
+      when `Taken` (`wl_display.sync`) confirms the compositor took it
+      in, so if the compositor is delayed by half a second or more
+      before taking the buffer in, a click straight after `Taken` is
+      accepted without waiting. To change: call `answering.shown` in
+      `Taken` when `face.is_some() && *question >= shell.question`.
 - [ ] Medium: the boxes that ask not answering alike
       ([finding 14](reviews/2026-11-26-accessibility-design-wcag.md#14-the-boxes-that-ask-do-not-answer-alike)).
       The portal's question, the one before leaving, the screens' and
