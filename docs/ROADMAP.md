@@ -5068,6 +5068,73 @@ in the order to take it. `main` passes every gate with all of it in:
 - [x] The gates' `commit` tier building `omorfos-pinentry` where it tests
       `omorfos` in a build folder with nothing in it
       ([seen in passing](reviews/2026-11-24-the-pull-requests-merged-on-23-november.md#seen-in-passing-for-later)) (#112).
+- [x] Text a program gives, as a window's title, a notification or what
+      a box asks, handed by `omorfos_ui::Text` to the font library only
+      as the library can set it, which ended the process over text made
+      to:
+      - each character that ends a paragraph (class B of UAX #9: a line
+        feed, a carriage return, U+001C to U+001E, U+0085 and U+2029) is
+        a space, as paragraphs of two directions in one line ended it
+        ([UPSTREAM.md](UPSTREAM.md#paragraphs-of-two-directions-in-one-line-end-the-process));
+        a line feed in a title is now a space on its one line, where it
+        began a second line no one saw, and text wrapped onto lines, as a
+        notification's is, is broken into words at these as it is drawn;
+      - each that embeds or overrides a direction (U+202A to U+202E) is
+        left out, as 62 of them deep before a long number ended it where
+        its ellipsis was
+        ([UPSTREAM.md](UPSTREAM.md#embeddings-as-deep-as-levels-go-end-the-process-where-a-line-is-reordered)).
+        Text that used them to reorder, as `file\u{202e}txt.exe` drawn
+        as `fileexe.txt`, is drawn in the order it is written; an
+        isolate (U+2066 to U+2069) still sets a direction.
+      Text with neither, as nearly all is, is handed on as it is, with
+      nothing allocated. Text drawn where there is no room, an area of no
+      height, is not drawn, where the library ended the process.
+- [ ] High: a character no font installed has, or only a face late in
+      the order fonts are fallen back through, makes the font library
+      shape each word of the text with face after face, at every draw;
+      and a program decides how often that is, as a titlebar is painted
+      again from nothing whenever its title changes. A program that
+      renames its window before every commit keeps the whole desktop
+      at a few frames a second until it is closed.
+      It is from before the change above, which leaves it as it was,
+      but for text with paragraph ends: all of it is now shaped at each
+      draw, where only its first two lines were before.
+      `cosmic-text` 0.19.0 shapes a word with the next face wherever a
+      glyph came out as 0, without first asking whether that face has
+      the character (`src/shape.rs:327-338`; `src/font/fallback/mod.rs:468-481`,
+      with its own `TODO: do not evaluate fonts more than once!`). The
+      reviews measured, for a title any program can set: about a third of
+      a second a titlebar for 1024 characters no face has, and 394 to
+      475 ms with 76 faces; 63 ms with 86 faces for 512 words of U+E000,
+      which only a late face has; 55 and 149 ms for Hangul fillers only
+      Unifont has. What a user sees is the whole screen held up while
+      such a title is drawn, and a box where the character is. For the
+      maintainer to choose among:
+      - (a) remember which face has each character met, kept for good
+        and in little room (as a set of bits a face), and hand the
+        library the text as runs, each in the family of the face that has
+        its characters (`Buffer::set_rich_text`), so that it falls back
+        through nothing. This is the only one of these that takes
+        away the cost of a character only a late face has.
+      - (b) set each character no face has as U+FFFD before the library
+        has it. Tried and taken out: a character with no entry of its
+        own in a face's map may still be drawn from its canonical
+        decomposition (U+0340 from U+0300, in DejaVu Serif), so these
+        would have to be checked; and what is passed over as needing no
+        glyph has to be the shaper's own list (`harfrust`'s, in
+        `src/hb/unicode.rs`), not Unicode's `Default_Ignorable_Code_Point`,
+        or the Hangul fillers, U+180F and U+1BCA0 to U+1BCA3, still made
+        the library walk every face, 394 to 475 ms a titlebar. It leaves
+        the cost of a character only a late face has.
+      - (c) upstream: an entry in the `cosmic-text` section of
+        [UPSTREAM.md](UPSTREAM.md), asking that a face's map of
+        characters be checked before a word is shaped with it.
+      - (d) hand the library no more of a text than its area could show,
+        as it shapes a whole line before cutting it to fit
+        (`ShapeLine::build`): each draw is then bounded by the width,
+        not the title's length, whatever (a) to (c) do. It changes what
+        `measure` says of long text, and can change the direction a
+        text starts in.
 
 ## 9. For others to build on
 

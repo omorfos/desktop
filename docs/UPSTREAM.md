@@ -556,6 +556,77 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   feedback told again the same says nothing new to any program. Debian
   could be asked to take the fix, a line, into 13's package.
 
+## cosmic-text
+
+The checks read the source of the version in `Cargo.lock`:
+
+```sh
+C=$(ls -d ~/.cargo/registry/src/*/cosmic-text-$(awk '/^name = "cosmic-text"/{getline; print $3}' Cargo.lock | tr -d '"'))
+```
+
+### Paragraphs of two directions in one line end the process
+
+- **Wrong:** `ShapeLine::build` asserts that every paragraph
+  `unicode-bidi` finds in a line has the direction of the first
+  (`assert_eq!(line_rtl, rtl)`), and `Buffer::set_text` breaks lines
+  only at line feeds and carriage returns. So text with another
+  character that ends a paragraph (U+001C to U+001E, U+0085, U+2029)
+  between a word set left to right and one set right to left, as
+  `"a\u{2029}\u{5d0}"`, panics as it is shaped.
+- **Fixed, not released:** on its `main` since 8 August 2026
+  (<https://github.com/pop-os/cosmic-text/pull/508>), which lays the
+  whole line out in the first paragraph's direction. 0.19.0, of 22 April
+  2026 and the newest release on 5 December 2026, has the assertion.
+  There is nothing to report.
+- **Meanwhile:** `omorfos_ui::Text` makes every character that ends a
+  paragraph a space before the text reaches the library
+  (`shapeable` in `crates/omorfos-ui/src/canvas.rs`), a line feed
+  and a carriage return among them, as what it sets is one line.
+- **Check:** `grep -n 'assert_eq!(line_rtl, rtl)' "$C"/src/shape.rs`
+  finds nothing once it is fixed. The replacement stays even then, for
+  the one line; only its reason changes.
+
+### Embeddings as deep as levels go end the process where a line is reordered
+
+- **Wrong:** a line is reordered by raising its lowest odd level until
+  it passes the highest (`new_lowest_ge_rtl().expect("Level error")` in
+  `ShapeLine`'s reordering, `src/shape.rs:1537` in 0.19.0), which fails
+  where every range left of the line is at 126, the deepest `unicode-bidi`
+  allows: 127 is past it. A line of a number inside 62 embeddings of
+  right to left (U+202B), `"1" + "\u{202B}"×62 + "1"×300 + "\u{5D0}"`,
+  laid out with an ellipsis at the end, has that: the ellipsis takes the
+  level of the range before it, and the first run, at a lower level, is
+  left out (the next entry). It panics as it is drawn into 200 pixels.
+  Measured without an ellipsis it does not.
+- **To report:** `main` still has the `expect` (`src/shape.rs:1565`, as
+  read on 5 December 2026). It keeps the first run there, so this text
+  may no longer reach it, but a line wrapped so that it holds only text
+  at level 126 would, as read and not run. The reordering could stop
+  raising at the deepest level instead of failing.
+- **Meanwhile:** `omorfos_ui::Text` leaves out every character that
+  embeds or overrides a direction (U+202A to U+202E) before the text
+  reaches the library (`shapeable`); an isolate (U+2066 to U+2069)
+  leaves the text before and after it at the level outside, so no line
+  is left wholly at 126: as read, and as tried with 726 texts of
+  isolates 61 to 130 deep, of each kind and by turns, at three widths.
+- **Check:** `grep -n 'expect("Level error")' "$C"/src/shape.rs` finds
+  nothing once it is fixed. The embeddings stay left out even then: an
+  override drawn as given reverses what a program's words seem to say.
+
+### The first run of a line set right to left is left out when it is left to right
+
+- **Wrong:** with no wrapping (`Wrap::None`), the run a line set right
+  to left begins with is left out of the line when that run is set left
+  to right (`src/shape.rs:1945-1946` in 0.19.0): `"123 \u{5D0}\u{5D1}"`
+  draws without `123`. Seen in passing, by the security review of the
+  fix for the entries above.
+- **Fixed, not released:** `main` keeps that run (`src/shape.rs`, near
+  1971, as read on 5 December 2026). There is nothing to report.
+- **Meanwhile:** nothing: such a line is drawn without its first run,
+  in a title, a notification or the launcher.
+- **Check:** `grep -n 'span_index == start.span && (start.word, start.glyph) != (0, 0)' "$C"/src/shape.rs`
+  finds it once it is fixed.
+
 ## The PipeWire bindings (`pipewire`)
 
 ### A listener let go of after what it listens to writes freed memory
