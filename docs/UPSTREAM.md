@@ -323,17 +323,55 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   is then asked for one it no longer has; cosmic-comp's `unwrap`s it too.
 - **Meanwhile:** `disconnected` in `crates/omorfos/src/x11.rs` keeps the
   manager let go of, `xwm_state` answers by id, and an X server whose
-  manager has gone is ended by cutting its connection. wayland-backend
-  lets go of a connection cut from this side only as clients are next
-  read, and `kill_client` called again before then, as dropping
-  `XWayland` does, tells `XWaylandClientData` a second time, which
-  `unwrap`s the process it took the first; so the session reads its
-  clients every turn, and the X server is dropped only once its
-  connection is gone.
+  manager has gone is ended by cutting its connection, which the session
+  lets go of by name in the same turn, as wayland-backend would not
+  while the X server says nothing ("A connection cut is let go of only
+  once some client speaks", below), and the X server is dropped only
+  once its connection is gone ("Xwayland's connection cut twice ends the
+  compositor").
 - **Check:** `grep -n -A20 'fn serial_commit_hook' "$S"/src/wayland/xwayland_shell.rs`
   shows whether the hook still asks for a manager whose id it has not
   checked; `xwm_state` returning an `Option`, or `X11Wm`'s `Drop` taking
   the id out of the client data, would mend it.
+
+### Xwayland's connection cut twice ends the compositor
+
+- **Wrong:** `XWaylandClientData::disconnected`
+  (`src/xwayland/xserver.rs`) takes the process it waits for with
+  `take().unwrap()`, so it panics if told a second time; and
+  `XWayland`'s `Drop` cuts the X server's connection whether or not it
+  was cut already. wayland-backend tells it again where the connection
+  was cut and not yet let go of ("A connection cut is let go of only
+  once some client speaks", under wayland-rs), and as the panic is in a
+  drop, a session that ends meanwhile, as one whose test failed does,
+  aborts the process (#347). Doing nothing where there is no process
+  left to wait for would mend it.
+- **Meanwhile:** where `disconnected` in `crates/omorfos/src/x11.rs`
+  cuts the X server's connection, the session lets go of it in the same
+  turn, before anything can drop the `XWayland`. That is not all that
+  cuts it: wayland-backend cuts it itself where it cannot write to it, as
+  once it keeps 1 MiB for an X server that is not reading
+  (`KEPT_FOR_A_PROGRAM`, `crates/omorfos/src/session.rs`), and lets go
+  of that cut only as of any other. Until then, `disconnected` cuts it
+  again, as does the `XWayland` dropped, and wayland-backend can itself
+  cut it twice in one send ("A connection cut is let go of only once
+  some client speaks", under wayland-rs). Letting go of that cut too, in
+  omorfos, is on the roadmap; it was so before #347.
+- **Check:** `grep -n -A10 'fn disconnected' "$S"/src/xwayland/xserver.rs`
+  shows whether the process is still `unwrap`ped.
+
+### What Xwayland's process is waited on with may not start
+
+- **Wrong:** `XWaylandClientData::disconnected`
+  (`src/xwayland/xserver.rs`) waits for the X server's process on a
+  thread it starts with `std::thread::spawn`, which panics where no
+  thread can be started, as where a session's limit of processes has
+  been reached (ADR 95). The compositor ends, where its X server alone
+  has. Starting it with `std::thread::Builder::spawn`, and waiting where
+  it cannot, or not at all, would mend it.
+- **Meanwhile:** nothing; it is on the roadmap.
+- **Check:** `grep -n -A12 'fn disconnected' "$S"/src/xwayland/xserver.rs | grep -n 'thread::spawn'`
+  shows whether it is still started so.
 
 ### Xwayland cannot be started when first asked for
 
@@ -528,6 +566,50 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
 - **Check:** `grep -n -A12 'fn bind_texture' "$S"/src/backend/renderer/gles/mod.rs | grep -n GenFramebuffers`
   and `grep -n -A25 'fn finish_internal' "$S"/src/backend/renderer/gles/mod.rs | grep -n EGLFence`.
   If either is gone, measure a blur's passes again as ADR 33 did.
+
+## wayland-rs (`wayland-backend`)
+
+The checks read the source of the version in `Cargo.lock`:
+
+```sh
+W=$(ls -d ~/.cargo/registry/src/*/wayland-backend-$(awk '/^name = "wayland-backend"/{getline; print $3}' Cargo.lock | tr -d '"'))
+```
+
+### A connection cut is let go of only once some client speaks
+
+- **Wrong:** `kill_client` only marks a client cut (`Client::kill`,
+  `src/rs/server_impl/client.rs`): its socket stays open, and what it is
+  asked, as its credentials, is still answered. It is let go of by
+  `cleanup`, which `dispatch_all_clients`
+  (`src/rs/server_impl/common_poll.rs`) runs only after a wait in which
+  some client had something to read; while every client is quiet, one
+  cut is never let go of. And `kill` is not idempotent: called on a
+  client cut and not yet let go of, it tells the client's `ClientData`
+  a second time that it was disconnected, which Smithay's for Xwayland
+  does not survive ("Xwayland's connection cut twice ends the
+  compositor", under Smithay). wayland-backend cuts a client itself too,
+  where a write to it fails, as once as much is kept for it as it may
+  be (`send_event`, `client.rs`; `attempt_write_message`,
+  `src/rs/socket.rs`), and then, where the event ends the object it is
+  sent to, writes again in `send_delete_id`, which does not look first
+  at whether the client is cut, fails again, and cuts it a second time
+  in the same send. `cleanup` run whatever the wait found, and `kill`
+  doing nothing to a client already cut, would mend them.
+- **Meanwhile:** `disconnected` in `crates/omorfos/src/x11.rs` says
+  which connection it cut, and the session reads that one by name in
+  the same turn (`let_go_of_cut` in `crates/omorfos/src/session.rs`):
+  `dispatch_single_client` runs `cleanup` whatever it reads, and reads
+  nothing from a client cut, saying only that the pipe is broken.
+- **Check:** `grep -n -B2 -A14 'fn dispatch_all_clients' "$W"/src/rs/server_impl/common_poll.rs`
+  shows whether `cleanup` is still reached only past a wait that found
+  something, and `grep -n -A4 'fn kill(' "$W"/src/rs/server_impl/client.rs`
+  whether `kill` looks first at whether the client is cut already;
+  `grep -n -B3 'self.kill(DisconnectReason::ConnectionClosed)' "$W"/src/rs/server_impl/client.rs`
+  shows where it cuts a client itself, `send_event`'s and
+  `send_delete_id`'s writes that fail among them, and
+  `grep -n -A9 'fn send_delete_id' "$W"/src/rs/server_impl/client.rs`
+  whether it still writes to a client cut. With the first mended,
+  `let_go_of_cut` and what `disconnected` says can go.
 
 ## GTK
 
