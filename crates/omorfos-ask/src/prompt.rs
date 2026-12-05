@@ -943,7 +943,7 @@ struct Shell {
     /// How Cancel and Authenticate are being answered (ADR 111):
     /// Authenticate not until the box has been up a moment, and either by
     /// a press only as it is let go on what it went down on. Made anew
-    /// with each request.
+    /// with each box, and each request asked afresh in it.
     answering: Answering<Instant, 2>,
     /// The button the pointer's button went down on, if one.
     down: Option<Button>,
@@ -996,6 +996,9 @@ impl Shell {
             .is_some_and(|(asking, _)| !asking.checking || matches!(answer, Answer::Cancel));
         if allowed && self.answer.is_none() {
             self.answer = Some(answer);
+            // A key held as the box is answered was pressed for it, and is
+            // not done again into what is asked next (#348).
+            self.repeat.stop();
         }
     }
 
@@ -1027,6 +1030,16 @@ impl Shell {
             let since = if now { self.question } else { face.first };
             self.taken >= since && on == Some(face.sheet.surface())
         })
+    }
+
+    /// Forgets the key held and the button pressed for what was asked: a
+    /// key held is not done again, and a button let go presses nothing, in
+    /// what is asked next, on the screen or not yet (#348).
+    fn let_go(&mut self) {
+        self.down = None;
+        self.repeat.stop();
+        // Let go on nothing, the press it kept answers nothing, and goes.
+        self.answering.press(None, false, self.now);
     }
 
     /// Takes in a key going down: what it types goes in the field, `⌫`
@@ -1427,13 +1440,13 @@ impl Desk {
     /// Returns whether it can be asked: it cannot if the compositor does
     /// not offer what the box is put on the screen with.
     pub fn ask(&mut self, asking: Asking, afresh: bool) -> bool {
+        self.shell.let_go();
         if afresh {
             wipe(&mut self.shell.typed);
             // Hidden again, for whoever is asked next or tries again
             // (ADR 119).
             self.shell.open = false;
             self.shell.marked = false;
-            self.shell.repeat.stop();
             self.shell.answer = None;
             self.shell.focused = None;
             self.shell.answering = Answering::new(CANCEL_AT);
@@ -1473,6 +1486,10 @@ impl Desk {
         // Its going is sent with the rest of the turn, ahead of anything
         // of the next box's, on the same connection.
         self.shell.face.take().into_iter().for_each(Face::close);
+        self.shell.let_go();
+        // The next waits its own moment before it takes a press of
+        // Authenticate (ADR 111).
+        self.shell.answering = Answering::new(CANCEL_AT);
         self.shell.over = None;
         self.shell.asked = None;
         self.shell.answer = None;
@@ -1480,7 +1497,6 @@ impl Desk {
         self.shell.focused = None;
         self.shell.marked = false;
         self.shell.pasting = None;
-        self.shell.repeat.stop();
         wipe(&mut self.shell.typed);
         self.shell.stale = true;
     }
