@@ -397,6 +397,21 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
 - **Meanwhile:** not offered (the roadmap's "Smaller protocols").
 - **Check:** `ls "$S"/src/wayland | grep -i tearing`.
 
+### A screen that went is forgotten by a clock, not by an answer
+
+- **Wrong:** no `wl_fixes`, in the core protocol from Wayland 1.26, whose
+  second version's `ack_global_remove` lets a program say it has been
+  told a global went, and a compositor forget the global once every
+  program told has answered. Nor can a compositor count the answers
+  itself: the registries a program has are known to `wayland-backend`
+  alone (`known_registries`, in `src/rs/server_impl/registry.rs`).
+- **Meanwhile:** what was told of a screen that went is kept for five
+  seconds (ADR 15), and a program that binds it later is ended (#323,
+  ADR 134).
+- **Check:** `grep -rln 'wl_fixes\|WlFixes\|ack_global_remove' "$S"/src`
+  shows whether Smithay offers it, and at which version. Once it does,
+  take up ADR 134 and the roadmap's item for #323.
+
 ### Importing a buffer with no damage uploads all of it
 
 - **Wrong:** the documentation of `ImportMemWl::import_shm_buffer` says

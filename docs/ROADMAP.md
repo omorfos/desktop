@@ -4061,13 +4061,15 @@ to be put right before a release of any kind, and the first release
       program often has more than one, its toolkit's and Mesa's. And a
       program the relay keeps (ADR 61) is told of screens through the
       relay, which keeps its own account of what was announced
-      (`omorfos-relay/src/keep.rs`), not looked into further. To be
-      decided, as an ADR (ADR 99,
-      what is agreed before anything of ours): whether to offer
-      `wl_fixes`, what the bound is for a program that never answers and
-      whether it is counted by a clock that stops with the machine, what
-      is done until the libraries allow it, and whether ours answer
-      first.
+      (`omorfos-relay/src/keep.rs`), not looked into further. Decided
+      in [ADR 134](adr/0134-a-forgotten-screen-waits-for-wl-fixes.md)
+      (5 December 2026): done with `wl_fixes.ack_global_remove` once
+      Smithay offers `wl_fixes` at its second version, not by a
+      `wl_fixes` of ours on Smithay 0.7, and nothing changed meanwhile;
+      the check is in `UPSTREAM.md`, "A screen that went is forgotten by
+      a clock, not by an answer". The bound for a program that never
+      answers, its clock, the relay and whether ours answer are decided
+      then, with what Smithay gives.
 - [ ] Medium: the boxes that ask not answering alike
       ([finding 14](reviews/2026-11-26-accessibility-design-wcag.md#14-the-boxes-that-ask-do-not-answer-alike)).
       The portal's question, the one before leaving, the screens' and
