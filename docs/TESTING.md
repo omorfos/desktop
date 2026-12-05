@@ -162,6 +162,24 @@ time unless the test says so.
   an action, with no step between, shows what was painted before it.
 - `session.settle()` steps, then moves the clock on a second: enough for
   anything the built-in theme fades in or changes the colour of.
+- A test's client reads only when the test has it read (`roundtrip`,
+  `Client::receive`, or what calls them), however far the clock is moved
+  meanwhile. What it was told of a screen is gone five seconds after the
+  screen is (ADR 15): one that reads of a screen only after that binds
+  what is gone, and the compositor ends it (#323). In a test that is
+  not about that, have it read as the screen comes, with `roundtrip`
+  twice: a turn to be told of it, and one for the compositor to take
+  what it bound.
+- A client the compositor ends for naming, on `wl_display`, an object
+  that is not there, as binding what is gone is, fails its read with
+  `EINVAL`, "Invalid argument", and not with what the compositor said:
+  the tests' client is built on libwayland wherever every feature is
+  on, as in every tier, and libwayland makes that errno of
+  `invalid_object`, and of `invalid_method`, on `wl_display`, so the
+  errno alone does not say which. What was said is in
+  `session.compositor_mut().take_logged()`, and, with the test run alone
+  with `WAYLAND_DEBUG=client` and `--nocapture`, in the last
+  `wl_display#1.error`.
 - A theme written by a test (`with_config`, `write_config`) has
   `* { transition: none; }` added, so things are there at once, and what
   goes is gone at once too, as nothing of it is kept to fade. A test of

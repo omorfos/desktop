@@ -3997,6 +3997,79 @@ to be put right before a release of any kind, and the first release
       without the role, to be refused and the user told what to write:
       the maintainer kept ADR 37's "refused, not hidden" (2 December
       2026), the unlock refused closing the hole.
+- [ ] A program told of a screen that reads of it only after the screen
+      has gone and been forgotten is ended
+      ([#323](https://github.com/omorfos/desktop/issues/323)): open, the
+      cause found and nothing of the compositor changed. Found writing a
+      test of #307 as "a client connected before a second screen was
+      added gets EINVAL on read when that screen is withdrawn"; being
+      connected before is not it. What programs were told of a screen is
+      kept to be bound five seconds after the screen goes (ADR 15,
+      `WITHDRAWN` and `forget_withdrawn` in `outputs.rs`), and the test's
+      program read nothing while the test's clock went on two minutes.
+      It then read, in one go, and asked as any program does:
+
+      ```text
+      wl_registry#2.global(41, "wl_output", 4)
+      wl_registry#2.global_remove(41)
+       -> wl_registry#2.bind(41, "wl_output", 4, new id [unknown]#49)
+      wl_display#1.error(wl_display#1, 0, "Invalid binding of wl_output version 4 for global 41.")
+      ```
+
+      The compositor ends it for that, and libwayland, which the tests'
+      client is built on wherever every feature is on, hands
+      `invalid_object` on `wl_display` to the program as `EINVAL`. A
+      program in a session loses the same race when it reads nothing for
+      five seconds while a screen comes and goes: stopped (Ctrl+Z, a
+      debugger) or starved while the machine is awake. A suspend does not
+      count, as the five seconds are counted by `Instant`, whose clock
+      stops while the machine sleeps. Ours are no
+      better than the test's: the panel binds `wl_output` as it is told of
+      it (`omorfos-panel/src/panel.rs`, `"wl_output" =>`), and so do the
+      wallpaper, the lock screen, the launcher, the notifier, the picker
+      and the portal. A longer wait only moves the race. What holds today:
+      a test that the program is ended for binding that screen and for
+      nothing before it
+      (`a_program_that_read_nothing_until_a_screen_that_came_and_went_was_forgotten_is_ended`),
+      and #307's test connecting before the screen comes, as it first
+      meant to, its program reading of the screen as it comes.
+
+      What is agreed for it is `wl_fixes.ack_global_remove`: the second
+      version of `wl_fixes`, in the core protocol (`wayland.xml`) from
+      Wayland 1.26, not in wayland-protocols. A program answers every
+      `wl_registry.global_remove` with it, whether or not it bound what
+      went, and the compositor forgets what was removed once every
+      program has answered. The crates in `Cargo.lock` have both ends of
+      it made from that file, `wayland-server` 0.31.14 and
+      `wayland-client` 0.31.15. Nothing offers or sends it yet: Smithay
+      0.7.0 has no `wl_fixes` at all, nor has omorfos, so it would be
+      offered by a handler of ours, with `destroy_registry`, which the
+      first version asks for; `wayland-client`'s own list of globals
+      binds the first version only and answers nothing (wayland-rs #944,
+      a draft). libwayland sends nothing by itself: each toolkit does,
+      and Qt, GTK 3 and 4, SDL, Xwayland, Mesa, Chromium and Firefox had
+      changes for it written in March 2026, whether each is released not
+      looked into. To offer it the compositor would keep what was removed
+      until every registry it was told to has answered, and no longer
+      than some bound for a program that never does, as one that bound
+      no `wl_fixes`, or its first version, never will: five seconds for
+      those, as now. In the way: the registries are known to
+      `wayland-backend` alone (`known_registries`, in its
+      `rs/server_impl/registry.rs`), which lets nothing outside it ask
+      which a program has, so answers cannot be counted against them
+      without a change there or to Smithay, to go by `UPSTREAM.md`; a
+      program often has more than one, its toolkit's and Mesa's. And a
+      program the relay keeps (ADR 61) is told of screens through the
+      relay, which keeps its own account of what was announced
+      (`omorfos-relay/src/keep.rs`), not looked into further. Decided
+      in [ADR 134](adr/0134-a-forgotten-screen-waits-for-wl-fixes.md)
+      (5 December 2026): done with `wl_fixes.ack_global_remove` once
+      Smithay offers `wl_fixes` at its second version, not by a
+      `wl_fixes` of ours on Smithay 0.7, and nothing changed meanwhile;
+      the check is in `UPSTREAM.md`, "A screen that went is forgotten by
+      a clock, not by an answer". The bound for a program that never
+      answers, its clock, the relay and whether ours answer are decided
+      then, with what Smithay gives.
 - [ ] Medium: the boxes that ask not answering alike
       ([finding 14](reviews/2026-11-26-accessibility-design-wcag.md#14-the-boxes-that-ask-do-not-answer-alike)).
       The portal's question, the one before leaving, the screens' and

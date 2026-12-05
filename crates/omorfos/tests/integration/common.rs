@@ -1185,6 +1185,9 @@ pub(crate) struct ClientState {
     pub(crate) keyboard: Option<wl_keyboard::WlKeyboard>,
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) outputs: usize,
+    /// What the registry calls each output this client bound, in the order
+    /// it was told of them.
+    pub(crate) output_names: Vec<u32>,
     /// The serial of the most recent input event, for requests that need one.
     pub(crate) serial: u32,
     /// The serial of the last time the pointer entered one of this
@@ -2592,6 +2595,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for ClientState {
             "wl_output" => {
                 state.screens.push(registry.bind(name, version, handle, ()));
                 state.outputs += 1;
+                state.output_names.push(name);
             }
             "ext_session_lock_manager_v1" => {
                 state.lockers = Some(registry.bind(name, version, handle, ()));
