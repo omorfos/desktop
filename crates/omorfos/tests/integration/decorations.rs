@@ -9,7 +9,9 @@ use wayland_protocols::xdg::shell::client::xdg_toplevel::State;
 
 use std::time::Duration;
 
-use crate::common::{Client, Event, FOUR_WORKSPACES, HEIGHT, Session, WIDTH, between, half_way};
+use crate::common::{
+    Client, Event, FOUR_WORKSPACES, HEIGHT, Session, Toplevel, WIDTH, between, half_way,
+};
 use crate::windows::{BACKGROUND, BLUE, RED, shaded};
 
 /// The default theme's frame: a 1 pixel border and a 48 pixel titlebar.
@@ -386,6 +388,71 @@ fn the_title_is_written_on_the_titlebar() {
         inked > 30,
         "expected glyphs on the window > titlebar, found {inked} changed pixels"
     );
+}
+
+/// The titlebar of a window at the top left of the screen, as far as 300
+/// pixels across, as `title` is drawn on it once its program has named the
+/// window so.
+fn titlebar_titled(
+    session: &mut Session,
+    client: &mut Client,
+    window: &Toplevel,
+    title: &str,
+) -> Vec<u32> {
+    window.role.set_title(title.to_owned());
+    session.roundtrip(client);
+    let picture = session.draw();
+    let titlebar = (1..47).flat_map(|y| (1..299).map(move |x| (x, y)));
+    titlebar.map(|(x, y)| picture.at(x, y)).collect()
+}
+
+#[test]
+fn a_title_of_paragraphs_in_two_directions_is_written_on_the_titlebar_as_one_line() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "foot", (300, 100), RED);
+    let first = titlebar_titled(&mut session, &mut client, &window, "foot window");
+
+    // Each character that ends a paragraph, between left to right and
+    // right to left, and with nothing before it: written as the same
+    // title with a space for it is, which is not the title before.
+    for end in [
+        '\u{2029}', '\n', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}',
+    ] {
+        for (title, spaced) in [
+            (
+                "a window{end}\u{5d0}\u{5d1} and its title",
+                "a window \u{5d0}\u{5d1} and its title",
+            ),
+            (
+                "{end}\u{5d0}\u{5d1} a window and its title",
+                " \u{5d0}\u{5d1} a window and its title",
+            ),
+        ] {
+            let title = title.replace("{end}", &end.to_string());
+            let seen = titlebar_titled(&mut session, &mut client, &window, &title);
+            assert!(seen != first, "{title:?} is written, not the title before");
+            let expected = titlebar_titled(&mut session, &mut client, &window, spaced);
+            assert!(seen == expected, "{title:?} is written as {spaced:?}");
+        }
+    }
+}
+
+#[test]
+fn a_title_embedded_too_deep_to_be_reordered_is_written_on_a_titlebar_too_narrow_for_it() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "foot", (200, 100), RED);
+    let first = titlebar_titled(&mut session, &mut client, &window, "foot window");
+
+    // Right to left 62 deep, as deep as levels go, then a number that
+    // runs on past the titlebar's end, where its ellipsis is.
+    let title = format!("1{}{}\u{5d0}", "\u{202b}".repeat(62), "1".repeat(300));
+    let seen = titlebar_titled(&mut session, &mut client, &window, &title);
+    assert!(seen != first, "it is written, not the title before");
+    let plain = title.replace('\u{202b}', "");
+    let expected = titlebar_titled(&mut session, &mut client, &window, &plain);
+    assert!(seen == expected, "as it is without its embeddings");
 }
 
 #[test]
