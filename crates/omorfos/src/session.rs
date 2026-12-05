@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use omorfos_ipc::hold::{self, Told};
 use omorfos_ipc::relay::{Hand, Received};
 
+use smithay::reexports::calloop;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{
@@ -83,9 +84,11 @@ impl Session {
             .and_then(|(event_loop, mut display, compositor)| {
                 // The descriptor that says when clients have something to
                 // say is duplicated only to wake the loop. What they said is
-                // read each turn, once the loop's sources have been heard,
-                // so that a connection one of them cut is let go of in the
-                // same turn, not when a program next speaks.
+                // read each turn, once the loop's sources have been heard.
+                // A connection cut is let go of only where some client has
+                // said something (`docs/UPSTREAM.md`, under wayland-rs),
+                // but for the X server's where the compositor itself cuts
+                // it, which `let_go_of_cut` lets go of in the same turn.
                 let clients = display.backend().poll_fd().try_clone_to_owned();
                 clients
                     .map(|clients| Generic::new(clients, Interest::READ, Mode::Level))
@@ -288,9 +291,12 @@ impl Session {
         now: impl FnOnce() -> Instant,
         then: impl FnOnce(&mut Compositor),
     ) -> Result<(), Box<dyn Error>> {
-        self.event_loop
-            .dispatch(timeout, &mut self.compositor)
-            .map_err(Box::from)
+        let dispatched = self.event_loop.dispatch(timeout, &mut self.compositor);
+        // Let go of whether or not the loop failed: a session ended with the
+        // X server's connection cut and not let go of would cut it again
+        // as it is dropped, which Smithay does not survive.
+        let swept = self.let_go_of_cut();
+        either_failed(dispatched, swept)
             .and_then(|()| {
                 let read = self.display.dispatch_clients(&mut self.compositor);
                 read.map_err(Box::from)
@@ -300,6 +306,28 @@ impl Session {
                 then(&mut self.compositor);
                 self.compositor.display.flush_clients().map_err(Box::from)
             })
+    }
+
+    /// Lets go of the X server's connection, if the compositor cut it in
+    /// the loop's turn, before anything else is read from clients.
+    ///
+    /// Cut, a connection is only marked so, and is closed where clients
+    /// are next read from, and only if one of them has said something.
+    /// Read from by name, one marked is read nothing from and closed, and
+    /// the read says the pipe is broken. Nothing but this lets go of it
+    /// before then, so that is all it can say; any other answer, as
+    /// something read, is the turn's error, as one in reading any client
+    /// is.
+    fn let_go_of_cut(&mut self) -> Result<(), Box<dyn Error>> {
+        let cut = self.compositor.x11.take_cut();
+        let backend = self.display.backend();
+        let read = cut.map(|client| backend.dispatch_single_client(&mut self.compositor, client));
+        let wrong = read.and_then(|read| {
+            let read_anything = io::Error::other("a connection that was cut was read from");
+            read.and(Err::<(), _>(read_anything)).err()
+        });
+        let wrong = wrong.filter(|error| error.kind() != io::ErrorKind::BrokenPipe);
+        wrong.map_or(Ok(()), Err).map_err(Box::from)
     }
 
     /// Takes turns until the session is asked to end. After each one `turn`
@@ -507,4 +535,53 @@ fn accept_all(
             .and_then(|_| socket.next());
     }
     waiting.map(drop)
+}
+
+/// What a turn ends with as far as the loop and the letting go of a cut
+/// connection after it: the error of whichever failed, or, where both did,
+/// one that says both, so that neither is lost.
+fn either_failed(
+    dispatched: Result<(), calloop::Error>,
+    swept: Result<(), Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    match (dispatched, swept) {
+        (Ok(()), swept) => swept,
+        (Err(dispatched), Ok(())) => Err(Box::from(dispatched)),
+        (Err(dispatched), Err(swept)) => Err(Box::from(format!("{dispatched}, and then {swept}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_in_which_nothing_failed_has_not_failed() {
+        assert!(either_failed(Ok(()), Ok(())).is_ok());
+    }
+
+    #[test]
+    fn a_turn_fails_with_the_loops_error_or_with_what_letting_go_said() {
+        let dispatched = calloop::Error::IoError(io::Error::other("the loop broke"));
+        let failed = either_failed(Err(dispatched), Ok(())).unwrap_err();
+        assert_eq!(failed.to_string(), "underlying IO error: the loop broke");
+
+        let swept = Box::from("a connection that was cut was read from");
+        let failed = either_failed(Ok(()), Err(swept)).unwrap_err();
+        assert_eq!(
+            failed.to_string(),
+            "a connection that was cut was read from"
+        );
+    }
+
+    #[test]
+    fn a_turn_in_which_both_failed_says_both() {
+        let dispatched = calloop::Error::IoError(io::Error::other("the loop broke"));
+        let swept = Box::from("a connection that was cut was read from");
+        let failed = either_failed(Err(dispatched), Err(swept)).unwrap_err();
+        assert_eq!(
+            failed.to_string(),
+            "underlying IO error: the loop broke, and then a connection that was cut was read from"
+        );
+    }
 }

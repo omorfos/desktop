@@ -27,7 +27,7 @@ use smithay::input::Seat;
 use smithay::input::keyboard::{KeyboardTarget, KeysymHandle, ModifiersState};
 use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
-use smithay::reexports::wayland_server::backend::DisconnectReason;
+use smithay::reexports::wayland_server::backend::{ClientId, DisconnectReason};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DisplayHandle};
 use smithay::utils::{IsAlive, Logical, Rectangle, Serial, Size};
@@ -424,6 +424,9 @@ pub(crate) struct X11 {
     /// a surface that X server named. It is answered with this one until
     /// another is let go of, and is never the one an X server waits for.
     lost: Option<X11Wm>,
+    /// The X server's connection to the compositor, once it has been cut
+    /// in this turn, for the session to let go of before the turn is out.
+    cut: Option<ClientId>,
     /// Windows that are to be shown and are not part of the desktop, the
     /// last to come last: those that manage themselves, which menus and
     /// tooltips are, and any that have yet to draw anything.
@@ -495,6 +498,7 @@ impl X11 {
             held: None,
             wm: None,
             lost: None,
+            cut: None,
             apart: Vec::new(),
             clipboard: Holding::default(),
             primary: Holding::default(),
@@ -507,6 +511,12 @@ impl X11 {
     pub(crate) fn unmanaged(&self) -> impl DoubleEndedIterator<Item = &(X11Surface, WlSurface)> {
         let apart = self.apart.iter();
         apart.filter(|(window, _)| window.is_override_redirect())
+    }
+
+    /// The X server's connection to the compositor, if it was cut since
+    /// this was last asked, to be let go of.
+    pub(crate) const fn take_cut(&mut self) -> Option<ClientId> {
+        self.cut.take()
     }
 
     /// When to try again to start an X server in place of one that
@@ -1208,14 +1218,19 @@ impl XwmHandler for Compositor {
         // manager's connection, as X11 lets any program do to any other.
         // Its windows would be shown unmanaged, and nothing would ever
         // start another manager for it, so it is ended, and started again
-        // as one that stops is: its connection to us is cut, which the
-        // session lets go of before the turn is out, and Xwayland ends as
-        // it is closed.
+        // as one that stops is: its connection to us is cut, and Xwayland
+        // ends as it is closed. Cutting it only marks it so; it is closed
+        // where clients are next read from, and only if one of them has
+        // said something, which an idle X server need never do. So the
+        // session lets go of it by name before the turn is out
+        // (`docs/UPSTREAM.md`).
         let backend = self.display.backend_handle();
         let ended = |server: &Server| {
-            backend.kill_client(server.client.id(), DisconnectReason::ConnectionClosed);
+            let client = server.client.id();
+            backend.kill_client(client.clone(), DisconnectReason::ConnectionClosed);
+            client
         };
-        self.x11.server.iter().for_each(ended);
+        self.x11.cut = self.x11.server.as_ref().map(ended);
     }
 }
 
