@@ -2280,6 +2280,14 @@ impl Lockstep {
         }
     }
 
+    /// Has the box's turns from now on taken `at` after it was made: time
+    /// goes on, and never back.
+    #[track_caller]
+    fn at(&self, at: std::time::Duration) {
+        assert!(at >= self.at.get(), "time went back");
+        self.at.set(at);
+    }
+
     /// Has the box do `step`, and says what came of it.
     fn told(&self, step: Step) -> Stepped {
         self.tell.as_ref().unwrap().send(step).unwrap();
@@ -2452,6 +2460,38 @@ fn a_click_sent_to_a_box_gone_presses_nothing_on_the_next() {
         true,
     );
     assert_eq!(desk.turn(), None, "the click pressed the next box's button");
+}
+
+#[test]
+fn a_button_let_go_once_its_box_has_gone_presses_nothing_on_the_next() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    desk.ask(
+        among_others("Authentication is needed to install software"),
+        true,
+    );
+    lockstep_up(&mut session, &desk);
+    let first = boxed(&mut session);
+    // The pointer's button goes down on Switch user...
+    let (x, y) = on_prompt(SWITCH);
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    session.compositor_mut().input(left_button(true), 0);
+    session.step();
+    assert_eq!(desk.turn(), None);
+    // ... the request is given up on meanwhile, as polkit may, and the
+    // next is asked, its box where the last was ...
+    desk.dismiss();
+    desk.ask(
+        among_others("Authentication is needed to change the time"),
+        true,
+    );
+    shown_by(&mut session, &desk, |session| {
+        up(session) && boxed(session) != first
+    });
+    // ... and it is let go there.
+    session.compositor_mut().input(left_button(false), 0);
+    session.step();
+    assert_eq!(desk.turn(), None, "the next box's button was pressed");
 }
 
 /// The eye at the end of the field, as it is drawn.
@@ -2645,6 +2685,173 @@ fn the_question_before_having_been_drawn_does_not_let_keys_into_the_next() {
     );
 }
 
+/// The pointer's left button going down or up.
+fn left_button(pressed: bool) -> Input {
+    Input::Button {
+        button: 0x110,
+        pressed,
+    }
+}
+
+/// So many milliseconds.
+fn ms(millis: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(millis)
+}
+
+#[test]
+fn a_press_on_the_eye_let_go_once_the_next_question_is_shown_shows_nothing() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // The pointer off the box, which draws it over nothing of it.
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 0.0, y: 0.0 }, 0);
+    taps(&mut session, &[key::A, key::T]);
+    assert_eq!(desk.turn(), None);
+    session.step();
+    let hidden = eye(&mut session);
+    // The pointer's button goes down on the eye...
+    let (x, y) = on_prompt(EYE);
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    session.compositor_mut().input(left_button(true), 0);
+    session.step();
+    desk.at(ms(1000));
+    assert_eq!(desk.turn(), None);
+    // ... PAM asks something more in the same box, keeping what is typed,
+    // and the box shows it ...
+    desk.ask(more(message), false);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && typing(session)
+    });
+    // ... and the button is let go on the eye there.
+    session.compositor_mut().input(left_button(false), 0);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 0.0, y: 0.0 }, 0);
+    session.step();
+    desk.at(ms(2000));
+    assert_eq!(desk.turn(), None);
+    session.step();
+    assert!(
+        eye(&mut session) == hidden,
+        "a press that went down on the question before opened the eye on the next"
+    );
+}
+
+#[test]
+fn a_press_on_authenticate_let_go_once_the_next_question_is_shown_gives_nothing() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    taps(&mut session, &[key::A]);
+    assert_eq!(desk.turn(), None);
+    // The pointer's button goes down on Authenticate, long after the box
+    // was put up...
+    let (x, y) = on_prompt(GO);
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    session.compositor_mut().input(left_button(true), 0);
+    session.step();
+    desk.at(ms(2000));
+    assert_eq!(desk.turn(), None);
+    // ... PAM asks something more in the same box, keeping what is typed,
+    // and the box shows it ...
+    desk.ask(more(message), false);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && typing(session)
+    });
+    // ... and the button is let go on Authenticate there, past any wait.
+    session.compositor_mut().input(left_button(false), 0);
+    session.step();
+    desk.at(ms(4000));
+    assert_eq!(
+        desk.turn(),
+        None,
+        "a press that went down on the question before answered the next"
+    );
+    // Pressed on it and let go again, it answers.
+    session.compositor_mut().input(left_button(true), 0);
+    session.step();
+    desk.at(ms(5000));
+    assert_eq!(desk.turn(), None);
+    session.compositor_mut().input(left_button(false), 0);
+    session.step();
+    desk.at(ms(5100));
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_key_held_as_the_next_question_is_asked_is_not_done_again_into_it() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // A key goes down, and is held...
+    key_down(&mut session, key::A, true);
+    session.step();
+    desk.at(ms(1000));
+    assert_eq!(desk.turn(), None);
+    // ... as PAM asks something more in the same box, keeping what is
+    // typed; the box takes its turn long after the key would be done
+    // again.
+    desk.ask(more(message), false);
+    desk.at(ms(3000));
+    assert_eq!(desk.turn(), None);
+    key_down(&mut session, key::A, false);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && typing(session)
+    });
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned())),
+        "the key held as the next question was asked was done again into it"
+    );
+}
+
+#[test]
+fn a_key_held_as_the_box_is_answered_by_a_click_is_not_done_again_into_what_comes_next() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // A key goes down, and is held...
+    key_down(&mut session, key::A, true);
+    session.step();
+    desk.at(ms(1000));
+    assert_eq!(desk.turn(), None);
+    // ... as Authenticate is clicked, which the box takes in in the turn
+    // the key is due to be done again.
+    click(&mut session, on_prompt(GO));
+    session.step();
+    desk.at(ms(2000));
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+    // PAM asks something more in the same box, keeping what is typed.
+    desk.ask(more(message), false);
+    key_down(&mut session, key::A, false);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && typing(session)
+    });
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed(String::new())),
+        "the key held as the box was answered was done again into the next question"
+    );
+}
+
 #[test]
 fn a_click_on_the_eye_after_the_box_is_answered_shows_nothing_of_what_comes_next() {
     let mut session = Session::new();
@@ -2667,6 +2874,30 @@ fn a_click_on_the_eye_after_the_box_is_answered_shows_nothing_of_what_comes_next
     assert!(
         eye(&mut session) == hidden,
         "the eye was opened on what was asked next"
+    );
+}
+
+#[test]
+fn authenticate_waits_its_moment_again_in_each_box_put_up() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    desk.ask(asking("Authentication is needed to install software"), true);
+    lockstep_up(&mut session, &desk);
+    let first = boxed(&mut session);
+    // Long after the first box was put up, it is taken down and the next
+    // put up where it was, without anything being asked afresh.
+    desk.dismiss();
+    desk.at(ms(1000));
+    desk.ask(asking("Authentication is needed to change the time"), false);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && boxed(session) != first
+    });
+    click(&mut session, on_prompt(GO));
+    session.step();
+    assert_eq!(
+        desk.turn(),
+        None,
+        "Authenticate took a click as soon as the next box was up"
     );
 }
 

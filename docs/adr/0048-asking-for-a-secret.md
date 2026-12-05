@@ -366,9 +366,19 @@ what is asked, and only until it is answered.**
   shows one request at a time, and Escape gives up on that request
   whichever of its questions is on the screen, so it refuses at once as
   ADR 111 has it, also while a new question is on its way.
-- A press counts only on the box shown for what is asked now, and not
-  after an answer in the same turn. Nothing reaching a box gone is kept
-  for the next.
+- A press counts only on the box shown for what is asked now, and only
+  on the question it went down on, and not after an answer in the same
+  turn; a button that went down on a box gone, or on the question
+  before, presses nothing as it is let go on the next. Nothing reaching
+  a box gone is kept for the next.
+- A key held as the box is answered, or as the next question is asked,
+  is not done again: it was pressed for what was asked before. Whatever
+  was held or pressed down across two questions is dropped, and is to
+  be pressed again. Authenticate's wait (ADR 111) is had again in each
+  box put up, not only for each request asked afresh; a new question in
+  the same box does not start it again, as the last turn's time, by
+  which it would be measured, may be long gone by the time the question
+  is shown.
 
 **A box is shown for what is asked once the compositor has taken in a
 picture of it.** Each question asked, a new one in the same box among
