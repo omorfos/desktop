@@ -959,6 +959,15 @@ fn ring_coverage(x: u32, y: u32, outer: u32, inner: u32) -> u32 {
     u32::try_from(count).unwrap_or(SAMPLES)
 }
 
+/// The most pictures of glyphs [`Text`] keeps to draw again once a line is
+/// drawn: those of a few thousand characters at a size or two, some
+/// megabytes. Beyond it what is kept is let go of, the room for it too,
+/// and drawn anew as it is next needed, as what is drawn may be any of the
+/// hundred thousand characters there are, at any size. While a line is
+/// drawn, as many more are kept as it has glyphs not kept before it, and
+/// let go of after: the most at once is this and one line's glyphs.
+const MOST_GLYPHS: usize = 2048;
+
 /// Lays out and rasterises text. Holds the system's fonts, so it is created
 /// once and kept. Text is set as one line whatever is in it: a line feed,
 /// or anything else that ends a paragraph, is set as a space, and what
@@ -1247,6 +1256,10 @@ impl Text {
                 }
             },
         );
+        if self.glyphs.image_cache.len() > MOST_GLYPHS {
+            // A new table, as one emptied keeps its room for as many again.
+            self.glyphs.image_cache = HashMap::default();
+        }
     }
 }
 
@@ -2527,6 +2540,38 @@ mod tests {
                 assert!(drawn.bytes() == expected.bytes(), "{said:?} in {wide}");
             }
         }
+    }
+
+    #[test]
+    fn the_glyphs_kept_to_be_drawn_again_are_bounded() {
+        let mut text = Text::new();
+        let black = Color::rgba(0, 0, 0, 255);
+        let printable: String = (' '..='~').collect();
+        let mut canvas = Canvas::new(8000, 100);
+        let mut emptied = 0;
+        for size in 6..=72 {
+            let font = Font {
+                size: omorfos_config::Bounded::clamped(size),
+                ..font("sans-serif")
+            };
+            let before = text.glyphs.image_cache.len();
+            text.draw(&mut canvas, &printable, (0, 0, 8000, 100), black, &font);
+            let kept = text.glyphs.image_cache.len();
+            assert!(kept <= MOST_GLYPHS, "{kept} kept at {size}");
+            if kept < before {
+                // Let go of, room and all.
+                let room = text.glyphs.image_cache.capacity();
+                assert!(room < MOST_GLYPHS, "room for {room} kept at {size}");
+                emptied += 1;
+            }
+        }
+        assert!(emptied > 0, "what was kept was let go of");
+        // What is drawn after is drawn as before.
+        let font = font("sans-serif");
+        let (mut again, mut fresh) = (Canvas::new(120, 24), Canvas::new(120, 24));
+        text.draw(&mut again, "Terminal", (0, 0, 120, 24), black, &font);
+        Text::new().draw(&mut fresh, "Terminal", (0, 0, 120, 24), black, &font);
+        assert!(again.bytes() == fresh.bytes(), "drawn after as before");
     }
 
     #[test]

@@ -5014,8 +5014,12 @@ in the order to take it. `main` passes every gate with all of it in:
         as `fileexe.txt`, is drawn in the order it is written; an
         isolate (U+2066 to U+2069) still sets a direction.
       Text with neither, as nearly all is, is handed on as it is, with
-      nothing allocated. Text drawn where there is no room, an area of no
-      height, is not drawn, where the library ended the process.
+      nothing allocated. The pictures of glyphs kept to draw again are
+      let go of, with the room for them, beyond 2048 once a line is drawn,
+      which a title of a few thousand characters no font repeats could
+      grow by megabytes for good. Text drawn where there is no room, an
+      area of no height, is not drawn, where the library ended the
+      process.
 - [ ] High: a character no font installed has, or only a face late in
       the order fonts are fallen back through, makes the font library
       shape each word of the text with face after face, at every draw;
