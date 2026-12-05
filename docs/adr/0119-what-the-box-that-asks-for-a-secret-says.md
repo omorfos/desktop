@@ -148,3 +148,14 @@ fake by what it does, which no program can do.**
   the box asks the user, and offers the other.
 - At 22pt on a screen 384 tall: the box is wholly on the screen, and no
   line of what is asked or of the command is cut.
+
+## Addendum, 5 December 2026: the eye is shut for each try and each person
+
+The eye, opened to see what was typed, stayed open after Switch user and
+after a wrong password: only a box taken down shut it (#348). The person
+picked next types their own password in the clear without having chosen
+to, and so does a user trying again, perhaps with someone now beside
+them. **Whenever what is typed is asked for afresh, the eye is shut**, as
+the field is emptied: for another person, after a wrong try, and for each
+new request. While one try is being checked, or PAM asks something more
+of the same try, the eye stays as it is.
