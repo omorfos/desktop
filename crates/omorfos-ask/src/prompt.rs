@@ -26,7 +26,8 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use wayland_client::backend::ReadEventsGuard;
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer,
-    wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+    wl_display, wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool,
+    wl_surface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::fractional_scale::v1::client::{
@@ -791,6 +792,9 @@ struct Face {
     /// Whether the compositor has made room for it.
     ready: bool,
     scale: Scale,
+    /// The question it was put up for, counted as [`Shell::question`]
+    /// counts them: the first that may have been shown on it.
+    first: u64,
 }
 
 impl Face {
@@ -845,6 +849,20 @@ struct Shell {
     answer: Option<Answer>,
     /// Where the pointer is on the box, while it is over it.
     over: Option<(i32, i32)>,
+    /// The surfaces the compositor last gave the keyboard and the pointer
+    /// to, which what they do is for until it gives them to another: a box
+    /// gone, and the next before it is shown, are not the box shown (#348).
+    keyboard_on: Option<wl_surface::WlSurface>,
+    pointer_on: Option<wl_surface::WlSurface>,
+    /// What the compositor is asked through whether it has taken in a
+    /// picture: what it answers comes after every key it sent before.
+    display: wl_display::WlDisplay,
+    /// How many times something has been asked, the question now among
+    /// them; and of which of them the compositor last took in a picture.
+    /// Until it has taken in one of the question now, the screen does not
+    /// show it (#348).
+    question: u64,
+    taken: u64,
     /// The button the keyboard is on, reached with Tab; on none, it is on
     /// the field.
     focused: Option<Button>,
@@ -925,17 +943,40 @@ impl Shell {
         }
     }
 
+    /// Whether `on`, the surface the keyboard or the pointer is on, is the
+    /// box, and the compositor has taken in a picture on it: of what is
+    /// asked `now`, or else of anything asked in the box. What it sent
+    /// before then was sent while the screen showed something else, the
+    /// box before or the question before, and meant for that (#348).
+    fn shown_on(&self, on: Option<&wl_surface::WlSurface>, now: bool) -> bool {
+        self.face.as_ref().is_some_and(|face| {
+            let since = if now { self.question } else { face.first };
+            self.taken >= since && on == Some(face.sheet.surface())
+        })
+    }
+
     /// Takes in a key going down: what it types goes in the field, `⌫`
     /// takes the last character out, Enter goes on and Escape gives up. Tab
     /// and Shift with it move the keyboard to each button and back to the
     /// field, and Enter on a button presses it.
     fn pressed(&mut self, code: u32) {
+        // A key is for what is asked only if it went to the box shown for
+        // it, and before it was answered: one after Enter in the same turn,
+        // to a box gone, or to the next before it is shown, would be kept
+        // for what is asked next (#348).
+        let on = self.keyboard_on.as_ref();
+        if self.answer.is_some() || !self.shown_on(on, false) {
+            return;
+        }
         let key = self.typing.pressed(code);
         let checking = self
             .asked
             .as_ref()
             .is_none_or(|(asking, _)| asking.checking);
-        if checking {
+        // Until the compositor has the question now, the screen shows the
+        // one before in the same box, of the same request: Escape gives that
+        // up as it would this, and nothing else counts.
+        if checking || !self.shown_on(on, true) {
             // Escape always refuses at once (ADR 111, #318).
             if matches!(key, Key::Escape) {
                 self.answered(Answer::Cancel);
@@ -1135,12 +1176,18 @@ impl Shell {
             self.over = None;
             return Ok(());
         };
+        // A turn that has already produced an answer (as when Enter and
+        // the box's screen going arrive together) never opens a new box
+        // with the old question's counter (#348).
+        if self.face.is_none() && self.answer.is_some() {
+            return Ok(());
+        }
         let lower = lower(&self.lines);
         let on_eye = self.pointed() == Some(Button::Show);
         let focused = self.focus();
         let face = self
             .face
-            .get_or_insert_with(|| Face::new(globals, handle, lower));
+            .get_or_insert_with(|| Face::new(globals, handle, lower, self.question));
         if !face.ready {
             return Ok(());
         }
@@ -1180,6 +1227,11 @@ impl Shell {
         let size = (SURFACE.0, SURFACE.1 + lower.unsigned_abs());
         face.layer.set_size(size.0, size.1);
         let put = face.sheet.put(&globals.shm, &canvas, size, handle);
+        // The compositor answers once it has taken in what came before,
+        // the picture among it: after every key it sent while it had not.
+        if put.is_ok() && self.taken != self.question {
+            self.display.sync(handle, Taken(self.question));
+        }
         // Up from when it is first drawn, and answering nothing that goes
         // on until a moment after.
         self.answering.shown(self.now);
@@ -1189,8 +1241,8 @@ impl Shell {
 
 impl Face {
     /// Puts the box on the screen, `lower` units taller than it is with
-    /// what is asked for on one line.
-    fn new(globals: &Globals, handle: &QueueHandle<Shell>, lower: i32) -> Self {
+    /// what is asked for on one line, for the question counted `first`.
+    fn new(globals: &Globals, handle: &QueueHandle<Shell>, lower: i32, first: u64) -> Self {
         let surface = globals.compositor.create_surface(handle, ());
         let layer = globals.layers.get_layer_surface(
             &surface,
@@ -1212,6 +1264,7 @@ impl Face {
             fraction,
             ready: false,
             scale: Scale::ONE,
+            first,
         }
     }
 }
@@ -1260,6 +1313,11 @@ impl Desk {
                 open: false,
                 answer: None,
                 over: None,
+                keyboard_on: None,
+                pointer_on: None,
+                display: connection.display(),
+                question: 0,
+                taken: 0,
                 focused: None,
                 answering: Answering::new(CANCEL_AT),
                 down: None,
@@ -1309,6 +1367,9 @@ impl Desk {
         if afresh || asking.checking {
             self.shell.pasting = None;
         }
+        // What is asked now takes nothing until the compositor has taken
+        // in a picture of it (#348).
+        self.shell.question = self.shell.question.wrapping_add(1);
         let theme = &self.shell.store.current().theme;
         self.shell.lines = wrapped(&mut self.shell.text, theme, &asking);
         let globals = self.shell.globals();
@@ -1335,6 +1396,8 @@ impl Desk {
         // The box goes at once, and the next request, which may be asked
         // in the same turn, has one of its own: an answer the compositor
         // saw given to this box is not taken for one to the next (ADR 48).
+        // Its going is sent with the rest of the turn, ahead of anything
+        // of the next box's, on the same connection.
         self.shell.face.take().into_iter().for_each(Face::close);
         self.shell.over = None;
         self.shell.asked = None;
@@ -1445,8 +1508,8 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for Shell {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        shell.stale = true;
         if let zwlr_layer_surface_v1::Event::Configure { serial, .. } = event {
+            shell.stale = true;
             layer.ack_configure(serial);
             shell.face.iter_mut().for_each(|face| face.ready = true);
             return;
@@ -1510,6 +1573,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        // Which surface the keys are for is all an Enter says to it; the
+        // rest of what comes with one is not needed, and it goes on to the
+        // arm for what is not.
+        if let wl_keyboard::Event::Enter { surface, .. } = &event {
+            shell.keyboard_on = Some(surface.clone());
+        }
         match event {
             wl_keyboard::Event::Keymap { fd, size, .. } => shell.typing.learn_layout(fd, size),
             wl_keyboard::Event::Modifiers {
@@ -1552,21 +1621,31 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
     ) {
         match event {
             wl_pointer::Event::Enter {
+                surface,
                 surface_x,
                 surface_y,
                 ..
+            } => {
+                shell.pointer_on = Some(surface);
+                shell.point(Some((whole(surface_x), whole(surface_y))));
             }
-            | wl_pointer::Event::Motion {
+            wl_pointer::Event::Motion {
                 surface_x,
                 surface_y,
                 ..
             } => shell.point(Some((whole(surface_x), whole(surface_y)))),
             wl_pointer::Event::Leave { .. } => shell.point(None),
+            // A press on a box gone, or on the next before it is shown, is
+            // not one on the box shown; nor is one after it was answered,
+            // in the same turn, which would open the eye on what is asked
+            // next (#348).
             wl_pointer::Event::Button {
                 button,
                 state: WEnum::Value(state),
                 ..
-            } => shell.clicked(button, state == wl_pointer::ButtonState::Pressed),
+            } if shell.answer.is_none() && shell.shown_on(shell.pointer_on.as_ref(), true) => {
+                shell.clicked(button, state == wl_pointer::ButtonState::Pressed);
+            }
             _ => {}
         }
     }
@@ -1592,6 +1671,25 @@ impl Dispatch<wl_callback::WlCallback, ()> for Shell {
             *elapsed = now.saturating_sub(began);
             shell.stale = true;
         }
+    }
+}
+
+/// Which question, counted as [`Shell::question`] counts them, a picture
+/// was put up for, as the compositor is asked whether it has taken it in.
+struct Taken(u64);
+
+impl Dispatch<wl_callback::WlCallback, Taken> for Shell {
+    fn event(
+        shell: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        Taken(question): &Taken,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        // All the compositor says is that it has taken in the picture,
+        // which may be of a question before the one now.
+        shell.taken = *question;
     }
 }
 

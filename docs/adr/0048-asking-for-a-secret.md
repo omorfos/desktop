@@ -325,3 +325,96 @@ it promised still holds. The machine has a table of every event in
 every state, and every sequence of six of two keys, two prompts, the
 lock, a press, an answer and time is run against what it promises. A
 turn with a key held allocates nothing more than one with none.
+
+## Addendum, 5 December 2026: what `omorfos-ask` takes in is for the box it was sent to
+
+The compositor decides who has the keyboard (above), but `omorfos-ask`
+took in every key and press on its connection as being for what it was
+asking at the moment it read it (#348). Three ways followed in which
+part of one secret was typed into the next, or a button pressed on a
+box that was not the one shown:
+
+- **Keys after an answer, in the same turn.** Enter and the keys typed
+  straight after it, read together, put those keys in the field after
+  what was handed over. polkit's next question, asked in the same box,
+  keeps what is typed, and was handed them.
+- **Keys and presses for a box gone.** What the compositor sent to a
+  box taken down, before it had taken in its going, was read as typed
+  into the next: keys typed into GnuPG's box for a new passphrase after
+  it was answered went into the box asking for it again, or into the box
+  of the request that came next. A click on the old box, or a button let
+  go on the next that went down on the old, pressed Switch user, or the
+  eye, on the next.
+- **Keys for the next box, or the next question, before it was shown.**
+  The compositor gives a box put up in place of another the keyboard
+  before it has a picture, and polkit's next question is drawn in the
+  same box. A key sent before the compositor had the picture was typed
+  while the screen showed something else, and went into a secret its
+  user could not know was being asked.
+
+**What the keyboard and the pointer do counts only on the box shown for
+what is asked, and only until it is answered.**
+
+- A box's going is sent with the rest of the turn, ahead of anything of
+  the next box on the same connection, so the compositor takes it in
+  first; when it reads it is not known, and nothing here needs it to be.
+- `omorfos-ask` keeps the surface the compositor last said the keyboard
+  is on, and the one the pointer is on. A key goes into what is asked
+  only if its surface is the box's, the box is shown for what is asked
+  now (below), and no answer has been given in that turn. Escape needs
+  only a picture of the box shown, of anything asked in it: the box
+  shows one request at a time, and Escape gives up on that request
+  whichever of its questions is on the screen, so it refuses at once as
+  ADR 111 has it, also while a new question is on its way.
+- A press counts only on the box shown for what is asked now, and not
+  after an answer in the same turn. Nothing reaching a box gone is kept
+  for the next.
+
+**A box is shown for what is asked once the compositor has taken in a
+picture of it.** Each question asked, a new one in the same box among
+them, is counted, and after the first picture of each the box sends
+`wl_display.sync`. The compositor answers it once it has taken in all
+that came before, that picture among it, and it sends events in order:
+every key and press it sent before the answer was sent while it did not
+yet have the picture, and is dropped. One sent after it was sent once
+the compositor had it. An answer for a question before the one now
+shows nothing of this one.
+
+Taken in is not yet on the screen. What the compositor has taken in is
+shown when that screen is next drawn: after any frame still queued
+there, which it does not draw over, and, if drawing fails, once it can
+draw again. Until then a key typed before the box could be seen may be
+taken for it. Waiting longer was weighed and rejected:
+
+- A frame callback says no more. omorfos's hardware backend tells every
+  surface on a screen of each frame shown there, at the screen's next
+  refresh, whatever that frame held, so one asked with the picture can
+  come for a frame drawn before it.
+- `wp_presentation`'s feedback says the picture itself reached the
+  screen, but says it is discarded where no frame with it is shown, and
+  waits on the screen: a box behind the lock, or on screens turned off,
+  would take no Escape until shown, and one whose frame was dropped
+  would wait for the next change to be drawn.
+
+The window that is left runs from the compositor having the picture to
+the screen showing it, a far smaller one than #348 had, which ran from
+the box's own picture to however long the compositor took to read it.
+
+**The compositor counts an answer only on a prompt with a picture.**
+Enter, Escape or a press on a prompt that has no picture yet was meant
+for what is on the screen, and does not count as answering it; one
+withdrawn before it has a picture holds the keyboard back as an
+unanswered one does (3 December, above).
+
+**Not changed:**
+
+- A key typed after one box is answered and before the next is up goes
+  where the compositor sends it, as the addenda above say: an answered
+  box hands the keyboard back as it goes. When GnuPG asks again for a new
+  passphrase, what is typed between the two boxes reaches the window
+  under them.
+- What is typed into a box once it is shown is taken as typed for it,
+  though the user may have been typing for the box before it: a box put
+  up in place of one withdrawn, and GnuPG's box asking for a new
+  passphrase again. What is to change for each is decided and on the
+  roadmap, to follow this.
