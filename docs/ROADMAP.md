@@ -25,6 +25,19 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **An X server whose window manager's connection is cut, with nothing
+  open (#347).** With no program written for X11 open, cut the window
+  manager's connection as any X11 program may:
+  `xkill -id $(xprop -root _NET_SUPPORTING_WM_CHECK | awk '{print $NF}')`.
+  Within a second the notice says the X server has been started again,
+  `echo $DISPLAY` in a new terminal says what it said before, and
+  `xterm` opens there in a frame like any other window. Before, nothing
+  was said, no X server was started in its place, and `xterm` came up
+  without a frame or did not come up. Restarting the compositor
+  afterwards (`omorfosctl action restart_compositor`) brings the session
+  back as usual, and `coredumpctl list` shows no new core of `omorfos`:
+  the compositor stepping down had panicked in a drop and aborted where
+  the connection was cut and not let go of.
 - **Secret prompts: cleaned polkit command, real-or-fake note, focus ring,
   Esc hint, multi-admin switcher, Caps Lock + error, and GnuPG mismatch
   retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`: the
@@ -3817,6 +3830,36 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       is gone. The manager let go of is kept, and Smithay is answered by
       its id; an X server that loses its manager is ended, and started
       again as one that stops is.
+- [x] An X server ended so, with nothing to say after, was never let go
+      of (#347): its connection, cut, was closed only once some client
+      next said something, so it kept its number and none was started in
+      its place, and a session ended meanwhile cut it again and aborted
+      in Smithay. The session now lets go of it by name in the turn it is
+      cut (`docs/UPSTREAM.md`, under wayland-rs). The test that shows it,
+      holding the X server stopped, comes with the runner it needs
+      (`common::apart`, from #321): where the fault is, it would wait for
+      good or end the whole run, and it is to be one failed test.
+- [ ] Low, from before #347, seen by its security review: an X server
+      that does not read is cut by wayland-backend itself once 1 MiB is
+      kept for it (`KEPT_FOR_A_PROGRAM`), and that cut is let go of only
+      once some client speaks, as #347's was. Until then `disconnected`
+      cutting it again, or the `XWayland` dropped with the session, tells
+      Smithay a second time, which aborts in its `take().unwrap()`
+      (`docs/UPSTREAM.md`, "Xwayland's connection cut twice ends the
+      compositor"). In omorfos: `disconnected` notes that the X server is
+      to be cut rather than cutting it, and `let_go_of_cut` reads it by
+      name, cuts it only where it is not cut already, and reads it again;
+      the same before the X server is dropped. Shown by a test that holds
+      the X server stopped, moves the pointer over its window some 37,000
+      turns, so that 1 MiB is kept, and ends the session in a child
+      process, which must exit with 0. wayland-backend cutting a client
+      twice in one send, in `send_delete_id`, is upstream's alone.
+- [ ] Low, seen in passing with #347: Smithay waits for an X server that
+      has stopped on a thread it starts with `std::thread::spawn`
+      (`XWaylandClientData::disconnected`), which panics where no thread
+      can be started (ADR 95), so the compositor ends where its X server
+      alone has (`docs/UPSTREAM.md`, "What Xwayland's process is waited
+      on with may not start"). To be raised upstream.
 - [ ] To be looked at: any program written for X11 may freeze the
       compositor with `GrabServer`, as asking which screen is primary
       did; Xwayland listens on the abstract socket with no `-auth`, so a
