@@ -2009,17 +2009,15 @@ fn next_screens(session: &mut Session) {
 #[test]
 fn a_waiting_prompt_whose_screen_goes_as_a_way_tried_runs_out_in_the_turn_the_hold_ends_starts_no_other()
  {
-    // Two screens, and a window on the first that has the keyboard.
-    let mut session = Session::new();
+    // A window that has the keyboard, and a second screen plugged in
+    // after: its program reads of the screen as it comes and binds it, a
+    // turn for each, as one running does. One that read nothing while this
+    // session's clock went on two minutes would bind a screen long
+    // forgotten, and be ended for it (#323, ADR 15).
+    let (mut session, mut app) = busy();
     let second = session.add_output((WIDTH, HEIGHT));
-    session.step();
-    let mut app = session.connect();
-    session.open(&mut app, "app", (200, 100), RED);
-    session
-        .compositor_mut()
-        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
     session.roundtrip(&mut app);
-    app.take_events();
+    session.roundtrip(&mut app);
     // The first screen alone is kept: the way to go back to.
     next_screens(&mut session);
     next_screens(&mut session);

@@ -171,6 +171,60 @@ fn a_program_told_of_an_output_just_before_it_went_may_still_bind_it() {
 }
 
 #[test]
+fn a_program_that_read_nothing_until_a_screen_that_came_and_went_was_forgotten_is_ended() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+
+    // A screen comes and goes, and what the program was told of it is
+    // gone for good, before the program reads any of it: stopped, as by
+    // Ctrl+Z in a terminal, or in a test whose clock moved on without it
+    // (#323).
+    let brief = session.add_output((320, 240));
+    session.step();
+    session.compositor_mut().remove_output(&brief);
+    session.step();
+    session.advance(Duration::from_secs(5));
+
+    // It reads all it was told at once: that the screen came, which it
+    // binds as any program does, and only then that it went. Nothing is
+    // wrong with it yet, and the compositor, which has not been asked
+    // for the screen, has nothing against it.
+    client.receive().unwrap();
+    assert_eq!(client.state.outputs, 2, "told of the screen");
+    assert_eq!(client.state.outputs_left, [Left::Gone], "and that it went");
+    let gone = client.state.output_names[1];
+    session.step();
+    client.receive().unwrap();
+    assert_eq!(session.compositor_mut().take_logged(), Vec::<String>::new());
+
+    // What it asked reaches the compositor: the screen forgotten, which
+    // the compositor can only take as a mistake of the protocol's
+    // (ADR 15), and says so of that screen and no other.
+    client.flush();
+    let mut logged = Vec::new();
+    for _ in 0..10 {
+        session.step();
+        logged.extend(session.compositor_mut().take_logged());
+    }
+    let [said] = &logged[..] else {
+        unreachable!("the compositor said {logged:?} of a screen forgotten being bound");
+    };
+    assert!(said.contains("was disconnected for asking"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "wl_display@1: Invalid binding of wl_output version 4 for global {gone}."
+        )),
+        "ended for something else: {said}"
+    );
+    // And the program is ended, as it reads next.
+    assert!(client.receive().is_err(), "it was let go on");
+    // Nobody else is harmed, and one that comes after is offered what is
+    // there.
+    let late = session.connect();
+    assert_eq!(late.state.outputs, 1);
+}
+
+#[test]
 fn what_was_told_of_an_output_that_went_is_let_go_of_when_due_on_a_quiet_session() {
     let mut session = Session::new();
     let brief = session.add_output((320, 240));
