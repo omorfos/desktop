@@ -14,6 +14,7 @@ use omorfos_config::{Part, States};
 use omorfos_ui::Area;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::element::solid::{SolidColorBuffer, SolidColorRenderElement};
+use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::backend::renderer::{ImportAll, ImportMem, Renderer, Texture};
 use smithay::desktop::{LayerSurface, WindowSurfaceType, layer_map_for_output};
 use smithay::output::Output;
@@ -89,6 +90,15 @@ impl Compositor {
                 let at = head.area().loc + within;
                 (head.output.clone(), layer.wl_surface().clone(), at)
             })
+        })
+    }
+
+    /// Whether the prompt that asks for a secret has a picture on it: until
+    /// it has, nobody can see it, and Enter, Escape or a press is meant
+    /// for what is on the screen, not taken for its answer (ADR 48).
+    pub(crate) fn sealed_drawn(&self) -> bool {
+        self.sealed().is_some_and(|(_, surface, _)| {
+            with_renderer_surface_state(&surface, |state| state.buffer().is_some()) == Some(true)
         })
     }
 

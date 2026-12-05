@@ -395,10 +395,12 @@ impl Compositor {
             }
             Placed::Button { button, pressed } => {
                 // A press of the pointer on a prompt answers it, or chooses
-                // where to type, which a key does not undo.
+                // where to type, which a key does not undo: on one with a
+                // picture on it, which can be seen.
                 if pressed && !self.is_locked() {
                     let now = self.clock();
-                    self.withholding.typed(true, now);
+                    let drawn = self.sealed_drawn();
+                    self.withholding.typed(drawn, now);
                 }
                 let state = if pressed {
                     ButtonState::Pressed
@@ -457,10 +459,13 @@ impl Compositor {
             // Enter and Escape answer a prompt; any other key is more of
             // what is being typed into it. Behind a lock they are the lock
             // screen's, and answer nothing: the compositor cannot see its
-            // field, so the lock is never taken as answered (ADR 52).
+            // field, so the lock is never taken as answered (ADR 52). Nor
+            // do they answer a prompt with no picture on it yet, which
+            // nobody has seen to answer.
             if pressed && !compositor.is_locked() {
                 let sym = key.modified_sym();
-                let answer = matches!(sym, Keysym::Return | Keysym::KP_Enter | Keysym::Escape);
+                let answer = matches!(sym, Keysym::Return | Keysym::KP_Enter | Keysym::Escape)
+                    && compositor.sealed_drawn();
                 let now = compositor.clock();
                 compositor.withholding.typed(answer, now);
             }

@@ -401,6 +401,71 @@ fn a_key_typed_while_the_keyboard_is_held_back_holds_it_back_longer() {
 }
 
 #[test]
+fn enter_on_a_prompt_with_nothing_on_it_yet_answers_nothing() {
+    let (mut session, mut app) = busy();
+    // A prompt that has the keyboard and nothing on the screen: what is
+    // typed into it is meant for the window, which it is not seen to cover.
+    let mut asker = session.connect_as(Roles::ASK);
+    let (surface, role) = asker.layer(&prompt_shape());
+    session.roundtrip(&mut asker);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    // It is taken down within the moment an answer lasts.
+    answered(&mut session, (asker, surface, role));
+    session.compositor_mut().input(
+        Input::Key {
+            code: key::A,
+            pressed: true,
+        },
+        0,
+    );
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "Enter on a prompt nobody could see was taken for its answer"
+    );
+    session.compositor_mut().input(
+        Input::Key {
+            code: key::A,
+            pressed: false,
+        },
+        0,
+    );
+    session.step();
+    session.advance(Duration::from_millis(500));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+}
+
+#[test]
+fn a_press_on_a_prompt_with_nothing_on_it_yet_answers_nothing() {
+    let (mut session, mut app) = busy();
+    let mut asker = session.connect_as(Roles::ASK);
+    let (surface, role) = asker.layer(&prompt_shape());
+    session.roundtrip(&mut asker);
+    session.roundtrip(&mut app);
+    app.take_events();
+    tap(&mut session, key::A);
+    for pressed in [true, false] {
+        session.compositor_mut().input(
+            Input::Button {
+                button: 0x110,
+                pressed,
+            },
+            0,
+        );
+    }
+    answered(&mut session, (asker, surface, role));
+    tap(&mut session, key::A);
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "a press on a prompt nobody could see was taken for its answer"
+    );
+}
+
+#[test]
 fn a_prompt_answered_with_enter_hands_the_keyboard_back_at_once() {
     let (mut session, mut app) = busy();
     let asking = ask(&mut session, Roles::ASK);
