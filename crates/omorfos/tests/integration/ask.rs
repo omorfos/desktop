@@ -2179,6 +2179,178 @@ fn the_next_secret_is_asked_in_a_box_of_its_own() {
     );
 }
 
+/// What a box driven turn by turn is told to do.
+enum Step {
+    /// Ask this, afresh or not.
+    Ask(Box<omorfos_ask::Asking>, bool),
+    /// Take one turn, the time being so much after the box was made.
+    Turn(std::time::Duration),
+}
+
+/// What a box driven turn by turn says it did: what was answered in its
+/// turn, if anything, or why it cannot go on.
+type Stepped = Result<Option<omorfos_ask::Answer>, String>;
+
+/// A box that asks, on a thread of its own, that does nothing but what the
+/// test tells it, one thing at a time, and says when it has done it. The
+/// compositor is stepped only by the test, between them: what reaches the
+/// box in which of its turns is the test's to say, and no race of the
+/// machine's. So is the time each turn is taken at, which goes on only as
+/// the test says, however long the machine takes over it.
+struct Lockstep {
+    tell: Option<std::sync::mpsc::Sender<Step>>,
+    done: std::sync::mpsc::Receiver<Stepped>,
+    worker: Option<JoinHandle<()>>,
+    /// How long after the box was made its turns are taken.
+    at: std::cell::Cell<std::time::Duration>,
+}
+
+impl Lockstep {
+    /// A box over `stream`, once it has been told what the compositor
+    /// offers.
+    fn start(session: &mut Session, stream: UnixStream) -> Self {
+        let config = session.config.path().to_owned();
+        let (tell, told) = std::sync::mpsc::channel::<Step>();
+        let (said, done) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let store = omorfos_config::Store::open(config).starting_from(None);
+            let mut desk = omorfos_ask::Desk::new(stream, store).unwrap();
+            let made = std::time::Instant::now();
+            // Made, which the test waits for; and then each step done.
+            if said.send(Ok(None)).is_err() {
+                return;
+            }
+            for step in &told {
+                let stepped = match step {
+                    Step::Ask(asking, afresh) => desk
+                        .ask(*asking, afresh)
+                        .then_some(None)
+                        .ok_or_else(|| "it cannot be asked".to_owned()),
+                    Step::Turn(at) => desk.turn(made + at).map_err(|failure| failure.to_string()),
+                };
+                if said.send(stepped).is_err() {
+                    return;
+                }
+            }
+        });
+        // Made once the compositor has answered what it asks as it starts.
+        without_time(session, |_| match done.try_recv() {
+            Ok(_) => true,
+            Err(std::sync::mpsc::TryRecvError::Empty) => false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                unreachable!("lockstep worker exited before starting");
+            }
+        });
+        Self {
+            tell: Some(tell),
+            done,
+            worker: Some(worker),
+            at: std::cell::Cell::default(),
+        }
+    }
+
+    /// Has the box do `step`, and says what came of it.
+    fn told(&self, step: Step) -> Stepped {
+        self.tell.as_ref().unwrap().send(step).unwrap();
+        self.done
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap()
+    }
+
+    #[track_caller]
+    fn ask(&self, asking: omorfos_ask::Asking, afresh: bool) {
+        assert_eq!(self.told(Step::Ask(Box::new(asking), afresh)), Ok(None));
+    }
+
+    /// One turn of the box: what it takes in of what the compositor sent,
+    /// and what it sends back.
+    #[track_caller]
+    fn turn(&self) -> Option<omorfos_ask::Answer> {
+        self.told(Step::Turn(self.at.get())).unwrap()
+    }
+}
+
+impl Drop for Lockstep {
+    fn drop(&mut self) {
+        drop(self.tell.take());
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+/// A box that asks, driven turn by turn, for a session.
+fn lockstep(session: &mut Session) -> Lockstep {
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    session
+        .compositor_mut()
+        .insert_client(ours, Roles::ASK)
+        .unwrap();
+    Lockstep::start(session, theirs)
+}
+
+/// Takes turns of the box and of the compositor, one after the other,
+/// until `shown` holds of the screen, then one more of the box's, so that
+/// it has taken in all the compositor said meanwhile. Nothing is answered
+/// meanwhile.
+#[track_caller]
+fn shown_by(session: &mut Session, desk: &Lockstep, mut shown: impl FnMut(&mut Session) -> bool) {
+    for _ in 0..200 {
+        assert_eq!(desk.turn(), None);
+        session.step();
+        if shown(session) {
+            assert_eq!(desk.turn(), None);
+            return;
+        }
+    }
+    unreachable!("the box was never shown");
+}
+
+/// Waits for the box to be up and typed into.
+#[track_caller]
+fn lockstep_up(session: &mut Session, desk: &Lockstep) {
+    shown_by(session, desk, |session| up(session) && typing(session));
+}
+
+/// What a box asks, saying `message`, of one of several who may answer.
+fn among_others(message: &str) -> omorfos_ask::Asking {
+    omorfos_ask::Asking {
+        account: omorfos_ask::Account::OwnAmongOthers,
+        ..asking(message)
+    }
+}
+
+/// The eye at the end of the field, as it is drawn.
+fn eye(session: &mut Session) -> Vec<u32> {
+    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + EYE.0;
+    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + EYE.1;
+    let picture = session.draw();
+    let rows = top..top + EYE.3.cast_signed();
+    let places = rows.flat_map(|y| (left..left + EYE.2.cast_signed()).map(move |x| (x, y)));
+    places.map(|(x, y)| picture.at(x, y)).collect()
+}
+
+#[test]
+fn what_is_typed_is_hidden_again_for_the_next_try_or_person_asked() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(among_others(message), true);
+    lockstep_up(&mut session, &desk);
+    let hidden = eye(&mut session);
+    click(&mut session, on_prompt(EYE));
+    shown_by(&mut session, &desk, |session| eye(session) != hidden);
+    // Another administrator picked, as polkit's agent asks for them:
+    // afresh. So it is after a wrong password.
+    click(&mut session, on_prompt(SWITCH));
+    session.step();
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Switch));
+    desk.ask(among_others(message), true);
+    assert_eq!(desk.turn(), None);
+    session.step();
+    assert!(eye(&mut session) == hidden, "what is typed is still shown");
+}
+
 #[test]
 fn the_first_line_on_the_clipboard_is_pasted_into_the_prompt_and_nothing_copied_out() {
     let mut session = Session::new();

@@ -1290,12 +1290,16 @@ impl Desk {
     }
 
     /// Asks, or says anew what is asked, as when what was typed is being
-    /// checked or was not right. What is typed is kept unless `afresh`.
+    /// checked or was not right. What is typed is kept, and shown if it
+    /// was, unless `afresh`.
     /// Returns whether it can be asked: it cannot if the compositor does
     /// not offer what the box is put on the screen with.
     pub fn ask(&mut self, asking: Asking, afresh: bool) -> bool {
         if afresh {
             wipe(&mut self.shell.typed);
+            // Hidden again, for whoever is asked next or tries again
+            // (ADR 119).
+            self.shell.open = false;
             self.shell.marked = false;
             self.shell.repeat.stop();
             self.shell.answer = None;
