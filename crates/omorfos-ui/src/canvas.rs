@@ -10,6 +10,7 @@ use cosmic_text::{
     Attrs, Buffer, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics, Shaping,
     Style as Slant, SwashCache, Weight, Wrap,
 };
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -959,7 +960,9 @@ fn ring_coverage(x: u32, y: u32, outer: u32, inner: u32) -> u32 {
 }
 
 /// Lays out and rasterises text. Holds the system's fonts, so it is created
-/// once and kept.
+/// once and kept. Text is set as one line whatever is in it: a line feed,
+/// or anything else that ends a paragraph, is set as a space, and what
+/// embeds or overrides a direction is left out.
 pub struct Text {
     fonts: FontSystem,
     glyphs: SwashCache,
@@ -1082,8 +1085,9 @@ impl Text {
         let size = points * 96.0 / 72.0 * scale;
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size));
         buffer.set_wrap(Wrap::None);
+        let text = shapeable(text);
         let family = chosen(&mut self.chosen, &self.fonts, &font.family);
-        buffer.set_text(text, &attributes(font, family), Shaping::Advanced, None);
+        buffer.set_text(&text, &attributes(font, family), Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
         let widest = buffer.layout_runs().map(|run| run.line_w);
         #[expect(
@@ -1099,11 +1103,12 @@ impl Text {
     /// set in `font`, at the spaces between its words. There are at most
     /// `most` lines, and at least one: what is left over stays on the last,
     /// to be cut short when it is drawn. A word wider than a line has a
-    /// line to itself.
+    /// line to itself. The words are those of the text as it is set, so
+    /// that what ends a paragraph parts words here as it does when drawn.
     pub fn wrap(&mut self, text: &str, width: u32, font: &Font, most: usize) -> Vec<String> {
         let mut lines: Vec<String> = Vec::new();
         let mut line = String::new();
-        for word in text.split_whitespace() {
+        for word in shapeable(text).split_whitespace() {
             let longer = format!("{line} {word}");
             let last = lines.len() + 1 >= most;
             if line.is_empty() {
@@ -1201,6 +1206,11 @@ impl Text {
         color: Color,
         font: &Font,
     ) {
+        // A line has to be some pixels tall to be set at all, and in none
+        // nothing of it would be seen.
+        if height == 0 {
+            return;
+        }
         let float = |length: u32| f32::from(u16::try_from(length).unwrap_or(u16::MAX));
         // Font sizes are in points, at the conventional 96 units per inch.
         let scale = scale_of(canvas);
@@ -1215,8 +1225,9 @@ impl Text {
         }
         let shown = cut.unwrap_or(0..width);
         let shown = i64::from(shown.start)..i64::from(shown.end);
+        let text = shapeable(text);
         let family = chosen(&mut self.chosen, &self.fonts, &font.family);
-        buffer.set_text(text, &attributes(font, family), Shaping::Advanced, None);
+        buffer.set_text(&text, &attributes(font, family), Shaping::Advanced, None);
         let ink = cosmic_text::Color::rgba(color.red, color.green, color.blue, color.alpha);
         buffer.draw(
             &mut self.fonts,
@@ -1236,6 +1247,41 @@ impl Text {
                 }
             },
         );
+    }
+}
+
+/// `text` as the font library can set it, as one line: each character that
+/// ends a paragraph, to the rules text of two directions is set by (class
+/// B of UAX #9, a line feed and a carriage return among them), a space;
+/// and each that embeds or overrides a direction (U+202A to U+202E) left
+/// out.
+///
+/// Text is whatever a program chose to call its window or to say, and the
+/// font library ends the process over paragraphs of two directions in one
+/// line, and over embeddings as deep as levels go. An isolate (U+2066 to
+/// U+2069) is kept, which leaves the text around it at the level outside
+/// it, whatever is inside. Nearly
+/// no text has any of these, and that text is handed on as it is, with
+/// nothing allocated.
+fn shapeable(text: &str) -> Cow<'_, str> {
+    if text.contains(|character| set_as(character) != Some(character)) {
+        Cow::Owned(text.chars().filter_map(set_as).collect())
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// What `character` is set as, if as anything: see [`shapeable`].
+fn set_as(character: char) -> Option<char> {
+    const ENDS: [char; 7] = [
+        '\n', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2029}',
+    ];
+    if ENDS.contains(&character) {
+        Some(' ')
+    } else if ('\u{202a}'..='\u{202e}').contains(&character) {
+        None
+    } else {
+        Some(character)
     }
 }
 
@@ -2390,6 +2436,162 @@ mod tests {
         let before = square.clone();
         square.round_top_corners(0);
         assert_eq!(square, before, "a radius of zero changes nothing");
+    }
+
+    /// Every character that ends a paragraph, to the rules text of two
+    /// directions is set by (class B of UAX #9).
+    const ENDS: [char; 7] = [
+        '\n', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2029}',
+    ];
+
+    #[test]
+    fn text_with_a_paragraph_separator_between_two_directions_is_measured_and_drawn() {
+        let mut text = Text::new();
+        let font = font("sans-serif");
+        let said = "a\u{2029}\u{5d0}";
+        assert!(text.measure(said, &font) >= text.measure("a", &font));
+        let mut canvas = Canvas::new(120, 24);
+        let black = Color::rgba(0, 0, 0, 255);
+        text.draw(&mut canvas, said, (0, 0, 120, 24), black, &font);
+        assert!(inked(&canvas, 0..120, 0) > 0);
+    }
+
+    #[test]
+    fn text_is_one_line_whatever_ends_a_paragraph_in_it_and_wherever() {
+        let mut text = Text::new();
+        let font = font("sans-serif");
+        let black = Color::rgba(0, 0, 0, 255);
+        // Left to right and then right to left, the other way about, a
+        // first paragraph with nothing in it, one of neither direction,
+        // and several ends together and at the end.
+        let around = [
+            ("ab", "\u{5d0}"),
+            ("\u{5d0}", "ab"),
+            ("", "\u{5d0}ab"),
+            ("12 ", "\u{627}b"),
+            ("ab\u{2029}", "\n\u{5d0}\r\n"),
+            ("\u{5d0}\u{85}ab", ""),
+        ];
+        for (end, (before, after)) in ENDS.into_iter().flat_map(|end| around.map(|by| (end, by))) {
+            let said = format!("{before}{end}{after}");
+            let spaced = format!("{before} {after}").replace(ENDS, " ");
+            let wide = text.measure(&said, &font);
+            assert_eq!(wide, text.measure(&spaced, &font), "{said:?} as {spaced:?}");
+
+            // Drawn each way, where the same with a space is and nowhere
+            // else: on one line, and not one under another.
+            let (mut drawn, mut expected) = (Canvas::new(120, 72), Canvas::new(120, 72));
+            for (canvas, said) in [(&mut drawn, &said), (&mut expected, &spaced)] {
+                text.draw(canvas, said, (0, 0, 120, 24), black, &font);
+                text.draw_centered(canvas, said, (0, 24, 120, 24), black, &font);
+                text.draw_cut(canvas, said, (0, 48, 120, 24), 0..120, black, &font);
+            }
+            assert!(inked(&drawn, 0..120, 0) > 0, "{said:?} is drawn");
+            assert!(drawn.bytes() == expected.bytes(), "{said:?} as {spaced:?}");
+        }
+    }
+
+    /// The characters that embed or override a direction, which push a
+    /// level each (U+202A to U+202E: LRE, RLE, PDF, LRO and RLO).
+    const EMBEDDINGS: [char; 5] = ['\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}'];
+
+    /// Text embedded right to left 62 deep, or left and right by turns,
+    /// before a long number: as deep as levels go, so that the number and
+    /// an ellipsis after it cannot be reordered.
+    fn embedded_too_deep() -> [String; 3] {
+        let deep = "\u{202b}".repeat(62);
+        let by_turns: String = (0..123)
+            .map(|at| if at % 2 == 0 { '\u{202a}' } else { '\u{202b}' })
+            .collect();
+        [
+            format!("1{deep}{}\u{5d0}", "1".repeat(300)),
+            format!("1{by_turns}{}\u{5d0}", "\u{660}".repeat(300)),
+            format!("1{deep}{}\u{5d0}", "1".repeat(12)),
+        ]
+    }
+
+    #[test]
+    fn text_embedded_too_deep_to_be_reordered_is_drawn_as_it_is_without_its_embeddings() {
+        let mut text = Text::new();
+        let font = font("sans-serif");
+        let black = Color::rgba(0, 0, 0, 255);
+        for said in embedded_too_deep() {
+            let plain = said.replace(EMBEDDINGS, "");
+            for wide in [200, 60] {
+                let (mut drawn, mut expected) = (Canvas::new(wide, 48), Canvas::new(wide, 48));
+                for (canvas, said) in [(&mut drawn, &said), (&mut expected, &plain)] {
+                    text.draw(canvas, said, (0, 0, wide, 24), black, &font);
+                    text.draw_centered(canvas, said, (0, 24, wide, 24), black, &font);
+                }
+                assert!(inked(&drawn, 0..wide, 0) > 0, "{said:?} is drawn");
+                assert!(drawn.bytes() == expected.bytes(), "{said:?} in {wide}");
+            }
+        }
+    }
+
+    #[test]
+    fn text_drawn_where_there_is_no_room_draws_nothing() {
+        let mut text = Text::new();
+        let font = font("sans-serif");
+        let black = Color::rgba(0, 0, 0, 255);
+        for scale in [Scale::ONE, Scale::new(1.5)] {
+            for area in [(0, 0, 120, 0), (0, 0, 0, 24), (0, 0, 0, 0)] {
+                let mut canvas = Canvas::scaled(120, 24, scale);
+                text.draw(&mut canvas, "Terminal", area, black, &font);
+                text.draw_centered(&mut canvas, "Terminal", area, black, &font);
+                text.draw_cut(&mut canvas, "Terminal", area, 0..120, black, &font);
+                let wide = canvas.width();
+                assert_eq!(inked(&canvas, 0..wide, 0), 0, "{area:?} at {scale:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn text_with_nothing_the_font_library_cannot_set_is_handed_to_it_with_nothing_allocated() {
+        // A tab, a line separator and what is ignored where no font has it
+        // (joiners, a selector of a variant, a mark and isolates of
+        // direction, a tag), which are set as they are; and characters no
+        // font has, which the library falls back over as it would.
+        for said in [
+            "",
+            "Terminal",
+            "a b\tc\u{2028}",
+            "\u{5d0} a \u{200d}\u{fe0f}\u{200f}\u{2066}b\u{2069}\u{e0041}",
+            "\u{50000}\u{10ffff}\u{e000}",
+        ] {
+            let made = allocation_counter::measure(|| {
+                assert!(matches!(shapeable(said), Cow::Borrowed(same) if same == said));
+            });
+            assert_eq!(made.count_total, 0, "{said:?}");
+        }
+    }
+
+    #[test]
+    fn what_ends_a_paragraph_is_set_as_a_space_and_what_embeds_a_direction_left_out() {
+        for end in ENDS {
+            let said = format!("a{end}{end}\u{5d0}{end}");
+            assert_eq!(shapeable(&said), "a  \u{5d0} ", "{said:?}");
+        }
+        for embedding in EMBEDDINGS {
+            let said = format!("{embedding}a{embedding}\u{5d0}{embedding}");
+            assert_eq!(shapeable(&said), "a\u{5d0}", "{said:?}");
+        }
+    }
+
+    #[test]
+    fn text_is_wrapped_as_it_is_set_whatever_ends_a_paragraph_or_embeds_a_direction_in_it() {
+        let mut text = Text::new();
+        let font = font("sans-serif");
+        let spaced = "one two three four five six";
+        let narrow = text.measure("one two three", &font);
+        let lines = text.wrap(spaced, narrow, &font, 3);
+        assert!(lines.len() > 1, "{lines:?} is wrapped");
+        for end in ENDS {
+            let said = spaced.replace(' ', &end.to_string());
+            assert_eq!(text.wrap(&said, narrow, &font, 3), lines, "{said:?}");
+        }
+        let embedded = spaced.replace(' ', " \u{202b}");
+        assert_eq!(text.wrap(&embedded, narrow, &font, 3), lines);
     }
 
     #[test]
