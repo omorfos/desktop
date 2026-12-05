@@ -346,8 +346,12 @@ fn serve(
                         Answer::Typed(typed) => Some(typed),
                         Answer::Cancel | Answer::Switch => None,
                     };
-                    passing.give(typed);
+                    // Taken down first: whatever gpg-agent asks next, once
+                    // the pinentry has its answer, is put up in a box that
+                    // comes after this one's going on the same connection
+                    // (#348).
                     desk.dismiss();
+                    passing.give(typed);
                     None
                 }
             });

@@ -1625,6 +1625,7 @@ fn gnupg_waits_its_turn_behind_polkit_and_is_asked_once_polkit_gives_up() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(!signed.is_finished(), "it waits");
+    let polkits = said_above(&mut session);
     let reply = asker.polkit.connection.call_method(
         Some(asker.agent.as_str()),
         PATH,
@@ -1634,6 +1635,9 @@ fn gnupg_waits_its_turn_behind_polkit_and_is_asked_once_polkit_gives_up() {
     );
     reply.unwrap();
     session.eventually(|_| answer.is_finished());
+    // What is typed into polkit's box once it has gone, or into GnuPG's
+    // before it is shown, is not for GnuPG (#348).
+    session.eventually(|session| up(session) && said_above(session) != polkits);
     wait_up(&mut session);
     for code in [key::A, key::T, key::X] {
         tap(&mut session, code);
@@ -1723,13 +1727,15 @@ fn dotted(session: &mut Session) -> bool {
 }
 
 /// Types `word` in the sealed prompt for the pinentry that has knocked,
-/// and goes on; then waits for the asker to have given it what was typed,
-/// so that what is typed next is for the next.
+/// once it shows something else above its field than `before` did, and
+/// goes on; then waits for the asker to have given it what was typed, so
+/// that what is typed next is for the next. Returns what the prompt
+/// showed above its field, for the next to be told from it.
 ///
-/// What is on the screen does not say when either is: once what was typed
-/// is taken, the prompt shows an empty field until it is taken down, and
-/// what is typed meanwhile is for nobody.
-fn type_in(session: &mut Session, asker: &Asker, word: &[Keycode]) {
+/// What is on the screen does not say when the asker has given it: once
+/// what was typed is taken, the prompt shows an empty field until it is
+/// taken down, and what is typed meanwhile is for nobody.
+fn type_in(session: &mut Session, asker: &Asker, before: &[u32], word: &[Keycode]) -> Vec<u32> {
     let mut asking = Vec::new();
     let knocked = || {
         asking = let_in(asker);
@@ -1740,7 +1746,12 @@ fn type_in(session: &mut Session, asker: &Asker, word: &[Keycode]) {
         knocked,
         "GnuPG's pinentry did not knock in a minute",
     );
+    // The box answered before may still be up, taking nothing more; nor
+    // does the next take anything before the compositor has its picture
+    // (#348).
+    session.eventually(|session| up(session) && said_above(session) != before);
     wait_up(session);
+    let shown = said_above(session);
     for code in word {
         tap(session, *code);
     }
@@ -1766,6 +1777,7 @@ fn type_in(session: &mut Session, asker: &Asker, word: &[Keycode]) {
             "nothing typed"
         },
     );
+    shown
 }
 
 #[test]
@@ -1778,9 +1790,9 @@ fn a_new_passphrase_is_asked_for_twice_in_the_sealed_prompt() {
         std::thread::spawn(move || changing.output().is_ok_and(|done| done.status.success()));
 
     // The one it has, then the new one, and the new one again.
-    type_in(&mut session, &asker, &[key::A, key::T, key::X]);
-    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
-    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
+    let had = type_in(&mut session, &asker, &[], &[key::A, key::T, key::X]);
+    let new = type_in(&mut session, &asker, &had, &[key::Q, key::A, key::T]);
+    type_in(&mut session, &asker, &new, &[key::Q, key::A, key::T]);
     finished(&mut session, &changed);
     assert!(changed.join().unwrap());
     let signed = gnupg
@@ -1812,7 +1824,7 @@ fn a_passphrase_a_program_asks_gpg_agent_for_itself_names_no_key() {
         ]);
     let given = std::thread::spawn(move || asking.output().unwrap().stdout);
 
-    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
+    type_in(&mut session, &asker, &[], &[key::Q, key::A, key::T]);
     finished(&mut session, &given);
     let given = String::from_utf8(given.join().unwrap()).unwrap();
     assert!(given.contains("D qat"), "{given}");
@@ -1886,7 +1898,7 @@ fn polkit_waits_its_turn_behind_gnupg() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(helped(&cookie).is_empty(), "its helper is not started yet");
-    type_in(&mut session, &asker, &[key::A, key::T, key::X]);
+    type_in(&mut session, &asker, &[], &[key::A, key::T, key::X]);
     finished(&mut session, &signed);
     assert!(signed.join().unwrap());
     session.eventually(|_| !helped(&cookie).is_empty());
@@ -2022,12 +2034,25 @@ fn a_box_that_cannot_be_drawn_ends_the_agent_and_says_why() {
 
 /// The prompt's box as it is drawn.
 fn boxed(session: &mut Session) -> Vec<u32> {
+    box_down_to(session, SIZE.1.cast_signed())
+}
+
+/// The box above its field, which says what is asked, and for what:
+/// nothing typed, taken or blinking in the field changes it while one
+/// box is shown.
+fn said_above(session: &mut Session) -> Vec<u32> {
+    box_down_to(session, FIELD.1)
+}
+
+/// The prompt's box as it is drawn, from its top down to `down` units
+/// below it.
+fn box_down_to(session: &mut Session, down: i32) -> Vec<u32> {
     let (left, top) = (
         (WIDTH - SIZE.0.cast_signed()) / 2,
         (HEIGHT - SIZE.1.cast_signed()) / 2,
     );
     let picture = session.draw();
-    let rows = (top..top + SIZE.1.cast_signed()).step_by(2);
+    let rows = (top..top + down).step_by(2);
     let places = rows.flat_map(|y| {
         let across = (left..left + SIZE.0.cast_signed()).step_by(2);
         across.map(move |x| (x, y))
@@ -2183,6 +2208,8 @@ fn the_next_secret_is_asked_in_a_box_of_its_own() {
 enum Step {
     /// Ask this, afresh or not.
     Ask(Box<omorfos_ask::Asking>, bool),
+    /// Take the box down.
+    Dismiss,
     /// Take one turn, the time being so much after the box was made.
     Turn(std::time::Duration),
 }
@@ -2226,6 +2253,10 @@ impl Lockstep {
                         .ask(*asking, afresh)
                         .then_some(None)
                         .ok_or_else(|| "it cannot be asked".to_owned()),
+                    Step::Dismiss => {
+                        desk.dismiss();
+                        Ok(None)
+                    }
                     Step::Turn(at) => desk.turn(made + at).map_err(|failure| failure.to_string()),
                 };
                 if said.send(stepped).is_err() {
@@ -2260,6 +2291,11 @@ impl Lockstep {
     #[track_caller]
     fn ask(&self, asking: omorfos_ask::Asking, afresh: bool) {
         assert_eq!(self.told(Step::Ask(Box::new(asking), afresh)), Ok(None));
+    }
+
+    #[track_caller]
+    fn dismiss(&self) {
+        assert_eq!(self.told(Step::Dismiss), Ok(None));
     }
 
     /// One turn of the box: what it takes in of what the compositor sent,
@@ -2312,12 +2348,110 @@ fn lockstep_up(session: &mut Session, desk: &Lockstep) {
     shown_by(session, desk, |session| up(session) && typing(session));
 }
 
+/// Gives the compositor keys going down and up, which it sends in its next
+/// step, all together, to whatever has the keyboard.
+fn taps(session: &mut Session, codes: &[Keycode]) {
+    for code in codes {
+        tap(session, *code);
+    }
+    session.step();
+}
+
+#[test]
+fn keys_typed_after_an_answer_are_not_kept_for_what_is_asked_next() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    desk.ask(asking("Authentication is needed to install software"), true);
+    lockstep_up(&mut session, &desk);
+    // Enter and the keys after it come to the box in one turn, as a quick
+    // typist's or a password manager's do.
+    taps(&mut session, &[key::RETURN, key::A, key::T]);
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Typed(String::new())));
+    // As polkit's agent does: what was typed is checked, and PAM asks
+    // something more, in the same box, keeping what is typed as each
+    // question after the first does.
+    let checking = omorfos_ask::Asking {
+        checking: true,
+        ..asking("Authentication is needed to install software")
+    };
+    desk.ask(checking, false);
+    assert_eq!(desk.turn(), None);
+    desk.ask(
+        omorfos_ask::Asking {
+            question: "Verification code: ".to_owned(),
+            ..asking("Authentication is needed to install software")
+        },
+        false,
+    );
+    assert_eq!(desk.turn(), None);
+    session.step();
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed(String::new())),
+        "the keys typed after Enter were taken for the next question"
+    );
+}
+
+#[test]
+fn keys_sent_to_a_box_gone_or_to_the_next_before_it_is_shown_are_not_typed_into_it() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    desk.ask(asking("Enter the passphrase you want for the key"), true);
+    lockstep_up(&mut session, &desk);
+    let first = boxed(&mut session);
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Typed(String::new())));
+    // The next passphrase, typed straight after: to the box answered,
+    // which the compositor has not yet been told has gone.
+    taps(&mut session, &[key::A]);
+    // As GnuPG asks a new passphrase again, keeping what is typed.
+    desk.dismiss();
+    desk.ask(asking("Enter the same passphrase again"), false);
+    assert_eq!(desk.turn(), None);
+    session.step();
+    // To the next box, which the compositor gives the keyboard as soon as
+    // it is there, before it is drawn.
+    taps(&mut session, &[key::T]);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && boxed(session) != first
+    });
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed(String::new())),
+        "keys typed before the box was shown were typed into it"
+    );
+}
+
 /// What a box asks, saying `message`, of one of several who may answer.
 fn among_others(message: &str) -> omorfos_ask::Asking {
     omorfos_ask::Asking {
         account: omorfos_ask::Account::OwnAmongOthers,
         ..asking(message)
     }
+}
+
+#[test]
+fn a_click_sent_to_a_box_gone_presses_nothing_on_the_next() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    desk.ask(
+        among_others("Authentication is needed to install software"),
+        true,
+    );
+    lockstep_up(&mut session, &desk);
+    taps(&mut session, &[key::ESCAPE]);
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Cancel));
+    // A click where the box had Switch user, sent to the box given up on.
+    click(&mut session, on_prompt(SWITCH));
+    session.step();
+    desk.dismiss();
+    desk.ask(
+        among_others("Authentication is needed to change the time"),
+        true,
+    );
+    assert_eq!(desk.turn(), None, "the click pressed the next box's button");
 }
 
 /// The eye at the end of the field, as it is drawn.
@@ -2349,6 +2483,191 @@ fn what_is_typed_is_hidden_again_for_the_next_try_or_person_asked() {
     assert_eq!(desk.turn(), None);
     session.step();
     assert!(eye(&mut session) == hidden, "what is typed is still shown");
+}
+
+/// What PAM asks next, in the same box, after the password.
+fn more(message: &str) -> omorfos_ask::Asking {
+    omorfos_ask::Asking {
+        question: "Verification code: ".to_owned(),
+        ..asking(message)
+    }
+}
+
+#[test]
+fn a_key_sent_before_the_compositor_has_the_box_drawn_is_not_typed_into_it() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    desk.ask(asking("Authentication is needed to install software"), true);
+    lockstep_up(&mut session, &desk);
+    // The box is taken down and the next made in its place, which the
+    // compositor says how big it is to be and gives the keyboard.
+    desk.dismiss();
+    desk.ask(asking("Authentication is needed to change the time"), true);
+    assert_eq!(desk.turn(), None);
+    session.step();
+    // The box puts its first picture on it, which has not yet reached the
+    // compositor when keys do: typed into what was on the screen, Escape
+    // among them, which gives up on what the screen shows and not on this.
+    assert_eq!(desk.turn(), None);
+    taps(&mut session, &[key::A, key::ESCAPE]);
+    lockstep_up(&mut session, &desk);
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed(String::new())),
+        "a key sent before the compositor had the box's picture was typed into it"
+    );
+}
+
+#[test]
+fn a_key_sent_before_the_compositor_has_the_next_question_drawn_is_not_typed_into_it() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // PAM asks something more in the same box, keeping what is typed; the
+    // box draws it, and a key reaches the box before the compositor has
+    // what it drew.
+    desk.ask(more(message), false);
+    assert_eq!(desk.turn(), None);
+    taps(&mut session, &[key::A]);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && typing(session)
+    });
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed(String::new())),
+        "a key typed while the question before was shown went into the next"
+    );
+}
+
+#[test]
+fn a_click_sent_before_the_compositor_has_the_next_question_drawn_presses_nothing() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    let hidden = eye(&mut session);
+    // PAM asks something more in the same box; the box draws it, and a
+    // click on the eye reaches the box before the compositor has what it
+    // drew, the pointer then going off the box.
+    desk.ask(more(message), false);
+    assert_eq!(desk.turn(), None);
+    click(&mut session, on_prompt(EYE));
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 0.0, y: 0.0 }, 0);
+    session.step();
+    shown_by(&mut session, &desk, |session| {
+        up(session) && typing(session)
+    });
+    session.step();
+    assert!(
+        eye(&mut session) == hidden,
+        "a click sent while the question before was shown opened the eye on the next"
+    );
+}
+
+#[test]
+fn escape_gives_up_while_the_compositor_has_not_yet_the_next_question_in_the_same_box() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // Escape, pressed while the screen shows the question before, of the
+    // same request, gives that request up, as it would have then.
+    desk.ask(more(message), false);
+    assert_eq!(desk.turn(), None);
+    taps(&mut session, &[key::ESCAPE]);
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Cancel));
+}
+
+#[test]
+fn escape_on_a_box_reopened_after_its_screen_goes_before_it_is_drawn_cancels_nothing() {
+    let mut session = Session::new();
+    let _other = session.add_output((WIDTH, HEIGHT));
+    session.step();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // Enter and the screen going arrive in one turn: the box is answered
+    // with what was typed while its surface is closed.
+    let first = session.output();
+    tap(&mut session, key::RETURN);
+    session.compositor_mut().remove_output(&first);
+    session.step();
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Typed(String::new())));
+    // As polkit's agent does while checking: a new box is put on the
+    // surviving screen, which gets the keyboard before it has a picture.
+    let checking = omorfos_ask::Asking {
+        checking: true,
+        ..asking(message)
+    };
+    desk.ask(checking, false);
+    assert_eq!(desk.turn(), None);
+    session.step();
+    // Escape sent before the new box has a picture cancels nothing.
+    taps(&mut session, &[key::ESCAPE]);
+    assert_eq!(
+        desk.turn(),
+        None,
+        "Escape cancelled a box put on another screen before it was drawn"
+    );
+}
+
+#[test]
+fn the_question_before_having_been_drawn_does_not_let_keys_into_the_next() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // A question is drawn, and the compositor says it has it, as PAM asks
+    // the next, before the box has heard so.
+    desk.ask(more(message), false);
+    assert_eq!(desk.turn(), None);
+    session.step();
+    desk.ask(asking(message), false);
+    taps(&mut session, &[key::A]);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && typing(session)
+    });
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed(String::new())),
+        "a key typed while the question before was shown went into the next"
+    );
+}
+
+#[test]
+fn a_click_on_the_eye_after_the_box_is_answered_shows_nothing_of_what_comes_next() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    let hidden = eye(&mut session);
+    // Enter, and a click on the eye straight after, taken in together.
+    tap(&mut session, key::RETURN);
+    click(&mut session, on_prompt(EYE));
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 0.0, y: 0.0 }, 0);
+    session.step();
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Typed(String::new())));
+    desk.ask(more(message), false);
+    assert_eq!(desk.turn(), None);
+    session.step();
+    assert!(
+        eye(&mut session) == hidden,
+        "the eye was opened on what was asked next"
+    );
 }
 
 #[test]
@@ -2549,9 +2868,9 @@ fn mismatched_new_passphrases_ask_again_instead_of_cancelling_gnupg() {
 
     // Current passphrase, then two differing new passphrases: the box asks
     // again with an error instead of returning CANCELLED to GnuPG (#180, finding 9).
-    type_in(&mut session, &asker, &[key::A, key::T, key::X]);
-    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
-    type_in(&mut session, &asker, &[key::A, key::T, key::X]);
+    let had = type_in(&mut session, &asker, &[], &[key::A, key::T, key::X]);
+    let new = type_in(&mut session, &asker, &had, &[key::Q, key::A, key::T]);
+    let again = type_in(&mut session, &asker, &new, &[key::A, key::T, key::X]);
     assert!(
         !changed.is_finished(),
         "GnuPG was not cancelled on mismatch"
@@ -2563,8 +2882,8 @@ fn mismatched_new_passphrases_ask_again_instead_of_cancelling_gnupg() {
     );
     session.eventually(|session| under_field(session).contains(&danger));
     // Now two matching passphrases succeed.
-    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
-    type_in(&mut session, &asker, &[key::Q, key::A, key::T]);
+    let new = type_in(&mut session, &asker, &again, &[key::Q, key::A, key::T]);
+    type_in(&mut session, &asker, &new, &[key::Q, key::A, key::T]);
     finished(&mut session, &changed);
     assert!(changed.join().unwrap());
     let signed = gnupg
