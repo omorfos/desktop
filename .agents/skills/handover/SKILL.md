@@ -83,11 +83,12 @@ is the order things are done in, and what the maintainer expects to be told.
 ## 3. Gates
 
 Before running the `handover` tier, run the read-only `verify` subagent,
-telling it the base: the commit the work started from, or else
-`@{upstream}`. It reads everything from there, committed, uncommitted
-and untracked, and checks that no errors were swallowed (`let _ =`,
-`.ok()`), no coverage was left unasserted, no logic was added to excluded
-files, no scope was silently dropped, and no referee files were altered
+giving it the base and head of this unit of work and identifying any
+uncommitted and untracked changes. Keep unrelated work out of the unit.
+On the first pass it reads the full unit and checks that no errors were
+swallowed (`let _ =`, `.ok()`), no coverage was left unasserted, no logic
+was added to excluded files, no scope was silently dropped, and no referee
+files were altered
 without approval. Include its verdict in the handover report, and with
 it, as a command prints it rather than as anyone says it, what changed
 among the referee files:
@@ -99,6 +100,11 @@ paths="tools .githooks .cargo .github .agents deny.toml clippy.toml \
 git diff --stat <base> -- $paths
 git status --porcelain -uall -- $paths
 ```
+
+After a fix, give the next verifier the earlier findings and the delta
+between the reviewed trees. Have it read the full unit if the base, scope,
+shared test helpers or referee files changed materially. After two passes,
+bring remaining blockers to the maintainer before continuing.
 
 With `verify`, and at once with it, start the reviewers the change calls
 for, over the same range, each as the `review` skill says under "Start
