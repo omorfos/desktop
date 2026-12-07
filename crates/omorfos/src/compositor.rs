@@ -4356,6 +4356,8 @@ impl Compositor {
     /// Draws on the output that is mirror `at` what the output it mirrors
     /// shows: drawn as for that one, made as large as fits and put in the
     /// middle, with black either side where the two are not of a shape.
+    /// While locked, draws black alone so the lock surface is never shown
+    /// on a mirrored screen (#352).
     fn render_mirror<R, P>(
         &mut self,
         at: usize,
@@ -4368,6 +4370,18 @@ impl Compositor {
         R::TextureId: Clone + Texture + Send + 'static,
         P: std::fmt::Debug + 'static,
     {
+        if self.is_locked() {
+            // While locked, a mirror is drawn black rather than mirroring
+            // the source screen's lock surface: the locker is never told of
+            // a mirror (ADR 15), so a mirrored screen or projector must not
+            // show the lock screen or anything revealed in it (#352).
+            let none: &[Element<R>] = &[];
+            let drawn = tracker.render_output(renderer, framebuffer, age, none, BLACK);
+            let head = &self.aside.mirrors[at].head;
+            head.blanked.set(drawn.is_ok());
+            let output = head.output.clone();
+            return self.drawn(&output, &output, drawn);
+        }
         let source = self.aside.mirrors[at].source.clone();
         let room = self.aside.mirrors[at].head.upright();
         let head = self.head(&source);
@@ -4385,20 +4399,13 @@ impl Compositor {
                 SolidColorRenderElement::from_buffer(buffer, bar.loc, 1.0, 1.0, Kind::Unspecified);
             elements.push(Mirrored::Bar(bar));
         }
-        let locked = self.is_locked();
-        let (drawn, behind) = if locked {
-            (self.locked_elements(renderer, &source, view), BLACK)
-        } else {
-            let shown = Extras {
-                pointer: true,
-                mark: true,
-            };
-            let desktop = self.config().theme.style(Part::Desktop, States::NONE);
-            (
-                self.scene::<R, P>(renderer, &source, (view, shown), frosting),
-                color(desktop.ground()),
-            )
+        let shown_extras = Extras {
+            pointer: true,
+            mark: true,
         };
+        let desktop = self.config().theme.style(Part::Desktop, States::NONE);
+        let drawn = self.scene::<R, P>(renderer, &source, (view, shown_extras), frosting);
+        let behind = color(desktop.ground());
         elements.extend(drawn.into_iter().map(|element| {
             let made = RescaleRenderElement::from_element(element, (0, 0).into(), zoom);
             Mirrored::Shown(RelocateRenderElement::from_element(
@@ -4408,9 +4415,8 @@ impl Compositor {
             ))
         }));
         let drawn = tracker.render_output(renderer, framebuffer, age, &elements, behind);
-        // Showing nothing of the session once that is drawn, as above.
         let head = &self.aside.mirrors[at].head;
-        head.blanked.set(locked && drawn.is_ok());
+        head.blanked.set(false);
         let output = head.output.clone();
         self.drawn(&output, &source, drawn)
     }

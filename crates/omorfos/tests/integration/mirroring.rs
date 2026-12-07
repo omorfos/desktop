@@ -164,10 +164,121 @@ fn a_locked_session_is_hidden_on_a_mirror_before_it_is_said_to_be_locked() {
         !locker.take_events().contains(&Event::Locked),
         "not while the mirror may still show the session"
     );
-    assert_eq!(session.draw_on(1).at(10, 10), GREEN);
+    assert_eq!(session.draw_on(1).at(10, 10), BLACK);
     session.send_frames(Duration::from_millis(32));
     session.roundtrip(&mut locker);
     assert!(locker.take_events().contains(&Event::Locked));
+}
+
+#[test]
+fn a_mirror_is_drawn_black_while_locked_and_resumes_mirroring_after_unlock() {
+    let mut session = Session::with_config(&[("config.yaml", MIRRORED)]);
+    session.add_output((WIDTH, HEIGHT));
+    let has_blue = |picture: &Picture| {
+        (0..HEIGHT)
+            .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+            .any(|(x, y)| picture.at(x, y) == BLUE)
+    };
+    let mut app = session.connect();
+    session.open(&mut app, "app", (WIDTH, HEIGHT), BLUE);
+    assert!(has_blue(&session.draw_on(1)));
+
+    let mut locker = session.connect();
+    let lock = locker.lock();
+    let surface = locker.lock_surface(&lock);
+    session.roundtrip(&mut locker);
+    locker.fill(&surface, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    // Enable and move the pointer onto the source screen so an active pointer
+    // element is drawn on screen 0 and must stay absent from the mirror.
+    session.compositor_mut().show_pointer();
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 40.0, y: 40.0 }, 1);
+    session.step();
+    let source = session.draw();
+    assert_eq!(source.at(10, 10), GREEN);
+    let pointer_drawn = (0..HEIGHT)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .any(|(x, y)| source.at(x, y) != GREEN);
+    assert!(
+        pointer_drawn,
+        "pointer is active and drawn on source screen"
+    );
+    let mirrored = session.draw_on(1);
+    let all_black = (0..HEIGHT)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .all(|(x, y)| mirrored.at(x, y) == BLACK);
+    assert!(
+        all_black,
+        "mirror must be wholly black while locked (no lock surface, app, or pointer)"
+    );
+    session.send_frames(Duration::from_millis(16));
+    session.roundtrip(&mut locker);
+    assert!(locker.take_events().contains(&Event::Locked));
+
+    // Unlocking restores the mirrored desktop immediately.
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    assert!(
+        has_blue(&session.draw_on(1)),
+        "mirror resumes showing the mirrored desktop after unlock"
+    );
+
+    // Locking again still requires the mirror to draw black before Locked.
+    let second = locker.lock();
+    let second_surface = locker.lock_surface(&second);
+    session.roundtrip(&mut locker);
+    locker.fill(&second_surface, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(10, 10), GREEN);
+    session.send_frames(Duration::from_millis(32));
+    session.roundtrip(&mut locker);
+    assert!(
+        !locker.take_events().contains(&Event::Locked),
+        "second lock must wait for mirror to blank again"
+    );
+    assert_eq!(session.draw_on(1).at(10, 10), BLACK);
+    session.send_frames(Duration::from_millis(48));
+    session.roundtrip(&mut locker);
+    assert!(locker.take_events().contains(&Event::Locked));
+    second.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+}
+
+#[test]
+fn a_standing_screen_that_becomes_a_mirror_while_locking_must_blank_before_locked() {
+    let mut session = Session::new();
+    let second = session.add_output((WIDTH, HEIGHT));
+    let mut locker = session.connect();
+    let lock = locker.lock();
+    let first_surface = locker.lock_surface(&lock);
+    let second_surface = locker.lock_surface_on(&lock, 1);
+    session.roundtrip(&mut locker);
+    locker.fill(&first_surface, (WIDTH, HEIGHT), GREEN);
+    locker.fill(&second_surface, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    // Draw only the second (standing) screen so its `blanked` is set while
+    // `Locked` is still unconfirmed (screen 0 has not drawn yet).
+    assert_eq!(session.draw_on(1).at(10, 10), GREEN);
+    // Switch the second screen to mirror the first before screen 0 draws.
+    session.write_config("config.yaml", MIRRORED);
+    session.eventually(|session| session.compositor().area_of(&second).is_empty());
+    // Drawing screen 0 alone must not confirm Locked until the new mirror
+    // draws black over its prior lock surface.
+    assert_eq!(session.draw().at(10, 10), GREEN);
+    session.send_frames(Duration::from_millis(16));
+    session.roundtrip(&mut locker);
+    assert!(
+        !locker.take_events().contains(&Event::Locked),
+        "new mirror must draw black before Locked is confirmed"
+    );
+    assert_eq!(session.draw_on(1).at(10, 10), BLACK);
+    session.send_frames(Duration::from_millis(32));
+    session.roundtrip(&mut locker);
+    assert!(locker.take_events().contains(&Event::Locked));
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
 }
 
 #[test]
@@ -207,7 +318,7 @@ fn a_locked_frame_a_mirror_refused_is_not_taken_as_shown() {
     locker.fill(&surface, (WIDTH, HEIGHT), GREEN);
     session.roundtrip(&mut locker);
     session.draw();
-    assert_eq!(session.draw_on(1).at(10, 10), GREEN);
+    assert_eq!(session.draw_on(1).at(10, 10), BLACK);
     session.compositor_mut().not_shown(&mirror);
     session.send_frames(Duration::from_millis(16));
     session.roundtrip(&mut locker);

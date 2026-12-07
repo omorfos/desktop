@@ -396,6 +396,10 @@ impl Compositor {
             let head = self.withdraw(at);
             match source {
                 Some(source) => {
+                    // A standing screen that already drew a lock surface
+                    // must draw black as a mirror before lock confirmation
+                    // counts it as blanked (#352).
+                    head.blanked.set(false);
                     let bars =
                         std::array::from_fn(|_| SolidColorBuffer::new((0, 0), Color32F::BLACK));
                     self.aside.mirrors.push(Mirror { head, source, bars });

@@ -69,7 +69,10 @@ output is given the other's scale, since Smithay sizes much of what it
 draws by the scale of the output it is drawn on, and only then is the
 whole made to fit. A mirror counts
 among the screens a locked session must have been hidden on before the
-locker is told it is locked.
+locker is told it is locked, and while locked is drawn black rather than
+mirroring the other screen's lock surface (#352): the locker is never
+told of a mirror, and a mirrored screen or projector must not show the
+lock screen or what is typed into it.
 
 *Amended:* a listed screen may be off (`enabled: false`). It is taken out
 of the space and out of what programs are told of, as a mirror is, and
