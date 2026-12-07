@@ -767,7 +767,8 @@ fn a_program_following_the_pointer_is_told_where_it_is_and_given_its_picture() {
     assert_eq!(picture.at(4, 4), 0);
 
     // Leaving the screen and coming back is told; away from the
-    // application that hid it, the pointer is shown again.
+    // application that hid it, the pointer is shown again, which is told
+    // once it is back: nothing of it is told between leaving and entering.
     session.add_output((WIDTH, HEIGHT));
     let on_the_second = Input::Motion {
         x: f64::from(WIDTH + 10),
@@ -775,12 +776,17 @@ fn a_program_following_the_pointer_is_told_where_it_is_and_given_its_picture() {
     };
     session.compositor_mut().input(on_the_second, 0);
     let events = develop(&mut session, &mut camera);
-    assert_eq!(events, [Event::PointerLeft, Event::PointerTip(1, 1)]);
+    assert_eq!(events, [Event::PointerLeft]);
     session
         .compositor_mut()
         .input(Input::Motion { x: 20.0, y: 30.0 }, 0);
     let events = develop(&mut session, &mut camera);
-    assert_eq!(events, [Event::PointerEntered, Event::PointerAt(20, 30)]);
+    let back = [
+        Event::PointerEntered,
+        Event::PointerTip(1, 1),
+        Event::PointerAt(20, 30),
+    ];
+    assert_eq!(events, back);
 
     // A program that lets go of the pointer's pictures is still told where
     // it is; one that stops following it is told nothing more.
@@ -823,7 +829,51 @@ fn a_picture_of_the_pointer_is_taken_only_in_a_buffer_it_fits_and_not_while_lock
     session.send_frames(Duration::from_millis(16));
     session.roundtrip(&mut locker);
     let (events, _) = point(&mut session, &mut camera, &taking);
-    assert_eq!(events, [Event::ShotFailed(FailureReason::Unknown)]);
+    let failed = Event::ShotFailed(FailureReason::Unknown);
+    assert_eq!(events, [Event::PointerLeft, failed]);
+}
+
+#[test]
+fn a_program_following_the_pointer_is_told_nothing_of_it_while_locked() {
+    let mut session = pointing();
+    let mut camera = camera(&mut session);
+    let (_cursor, _taking) = camera.capture_pointer(0);
+    session.roundtrip(&mut camera);
+    session.step();
+    session.roundtrip(&mut camera);
+    let told = camera.take_events();
+    assert!(told.contains(&Event::PointerAt(300, 200)), "{told:?}");
+
+    // Locking takes the pointer away from it, and moving it over the
+    // lock screen is not told.
+    let mut locker = session.connect();
+    let lock = locker.lock();
+    let surface = locker.lock_surface(&lock);
+    session.roundtrip(&mut locker);
+    locker.fill(&surface, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    session.draw();
+    session.send_frames(Duration::from_millis(16));
+    session.roundtrip(&mut locker);
+    assert!(session.compositor().is_locked());
+    let events = develop(&mut session, &mut camera);
+    assert_eq!(events, [Event::PointerLeft], "and nothing after it");
+    for (x, y) in [(310.0, 205.0), (40.0, 30.0)] {
+        session.compositor_mut().input(Input::Motion { x, y }, 0);
+        assert_eq!(develop(&mut session, &mut camera), []);
+    }
+
+    // Unlocked, it is told where the pointer is again, and as it moves;
+    // the hotspot it was last told has not changed, and is not told again.
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+    let events = develop(&mut session, &mut camera);
+    assert_eq!(events, [Event::PointerEntered, Event::PointerAt(40, 30)]);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 30.0 }, 0);
+    let events = develop(&mut session, &mut camera);
+    assert_eq!(events, [Event::PointerAt(50, 30)]);
 }
 
 #[test]

@@ -101,5 +101,6 @@ program written for X11 with a private window are left out of a picture
 of the screen, as are those of a Wayland program. A window that is out of sight, minimized or
 on another workspace, can have its picture taken all the same.
 
-Nothing is given while the session is locked. The pointer is in a picture
+Nothing is given while the session is locked, not even where the pointer
+is to a program following it. The pointer is in a picture
 only if the program asks for it, and `omorfos-screenshot` does not.

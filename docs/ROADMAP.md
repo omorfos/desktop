@@ -562,6 +562,9 @@ calls for them.
       taken that is not in them. `omorfos-screenshot` saves one of every
       screen, and `Print` starts it. It is written through the file
       behind the program's buffer, without `unsafe` (ADR 115).
+- [x] Nothing of the pointer told while locked: a program following it
+      (`ext-image-copy-capture-cursor-session-v1`) is told it has left,
+      and where it is again only once unlocked (#362, ADR 37).
 - [x] A picture put on the clipboard instead of, or as well as, saved:
       `screenshots.destination`, `--to`, and `Shift+Print`. With it the
       `clipboard` role and `ext-data-control-v1`, since a program

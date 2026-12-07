@@ -201,7 +201,9 @@ struct Following {
     /// if it is over it.
     at: Option<Point<i32, Physical>>,
     /// Where in the pointer's picture it was last told its position is,
-    /// if it is shown.
+    /// if it is shown. It is told only while the pointer is over what it
+    /// follows, as the protocol has it: a change while it is not waits
+    /// until it is again.
     tip: Option<(u32, u32)>,
     /// Which picture of the pointer it was last given, by its serial: 0
     /// while it is hidden. Nothing, before the first.
@@ -220,15 +222,16 @@ impl Following {
         if was.is_some() && at.is_none() {
             self.cursor.leave();
         }
-        if tip != tipped {
+        if at.is_some() && tip != tipped {
             let (x, y) = tip.unwrap_or_default();
             self.cursor.hotspot(x.cast_signed(), y.cast_signed());
+            self.tip = tip;
         }
         let moved = at.filter(|_| at != was);
         if let Some(at) = moved {
             self.cursor.position(at.x, at.y);
         }
-        (self.at, self.tip) = (at, tip);
+        self.at = at;
     }
 }
 
@@ -1247,7 +1250,8 @@ impl Compositor {
     /// Keeps programs following the pointer in step: one over a screen that
     /// has gone is told there will be no more pictures; the rest are told
     /// where the pointer is, and given a picture of it that is new, unless
-    /// the session is locked.
+    /// the session is locked: then they are told it has left, and nothing
+    /// more until it is unlocked.
     pub(crate) fn settle_following(&mut self) {
         let following = self.capture.following.iter();
         let there: Vec<_> = following
@@ -1273,11 +1277,13 @@ impl Compositor {
                 .iter()
                 .for_each(ExtImageCopyCaptureSessionV1::stopped);
         }
+        let locked = self.is_locked();
+        // While locked, the pointer is over the lock screen, of which
+        // nothing is given: it is as if it were over nothing captured.
         let following = self.capture.following.iter();
         let pointed: Vec<_> = following
-            .map(|following| self.pointed(&following.over))
+            .map(|following| self.pointed(&following.over).filter(|_| !locked))
             .collect();
-        let locked = self.is_locked();
         // A program following the pointer is told where it is, and given
         // a picture of it that is new.
         let clock = self.clock();

@@ -215,7 +215,9 @@ the moment a program may take pictures of it until a second and a half
 after it stops, so that one picture cannot be taken unseen. It is drawn
 after a picture has been read back, which is what keeps it out of the
 pictures without a second way of drawing the screen. While the session
-is locked a picture asked for fails.
+is locked a picture asked for fails, and a program following the pointer
+is told it has left and nothing more until the session is unlocked
+(#362): where the pointer goes over the lock screen is not given either.
 
 *Amended:* a picture of the screen is drawn whole in a picture
 of its own, as one of a window by itself or of a turned screen was
