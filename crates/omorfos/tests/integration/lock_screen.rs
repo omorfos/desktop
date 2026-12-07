@@ -520,9 +520,15 @@ fn with_motion_reduced_the_time_and_who_is_to_unlock_come_into_view_in_their_pla
     let reduced = ("config.yaml", "appearance: { reduce_motion: true }\n");
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::with_config(&[moving, reduced]);
-    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
-    // Held at one moment: a minute that began meanwhile would draw other
-    // digits, whose ink can begin a row higher (#251).
+    // Different clock digits can put their ink on different rows (#251).
+    let mut lock = joined(&mut session, there.path(), &[Way::Password])
+        .reading_the_time_by(|| ("09:00".to_owned(), Duration::from_secs(60)));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    settle(&mut session, &mut lock);
     let held = Instant::now();
     let mut tops = Vec::new();
     for shown in 1..30 {
