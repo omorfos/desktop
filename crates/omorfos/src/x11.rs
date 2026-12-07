@@ -1298,30 +1298,22 @@ mod tests {
         }
         let resources =
             ["Xft.dpi", "Xcursor.size", "Xcursor.theme"].map(|name| (name, "1".to_owned()));
+        let (done, finished) = std::sync::mpsc::channel();
         let setting = omorfos_ipc::threads::start("resources", move || {
             set_resources(&display, &resources);
+            done.send(()).unwrap();
         })
         .unwrap();
-        let until = Instant::now() + Duration::from_secs(10);
-        let mut reached = Vec::new();
-        loop {
-            let finished = setting.is_finished();
-            reached.extend(
-                listening
-                    .iter()
-                    .filter_map(|listener| listener.accept().ok()),
-            );
-            if finished || !reached.is_empty() || Instant::now() > until {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        // Another X server on that port, as one forwarded by SSH, is not
-        // told the session's settings.
-        let reached: Vec<_> = reached.into_iter().map(|(_, from)| from).collect();
-        assert_eq!(reached, [], "connected over TCP");
         // Nor is it waited on where nothing there answers.
-        assert!(setting.is_finished(), "still connecting after ten seconds");
+        finished.recv_timeout(Duration::from_secs(10)).unwrap();
+        // Another X server on that port, as one forwarded by SSH, is not
+        // told the session's settings. A connection, if made, is queued
+        // by the time the worker has finished.
+        let reached: Vec<_> = listening
+            .iter()
+            .filter_map(|listener| listener.accept().ok().map(|(_, from)| from))
+            .collect();
+        assert_eq!(reached, [], "connected over TCP");
         setting.join().unwrap();
     }
 
