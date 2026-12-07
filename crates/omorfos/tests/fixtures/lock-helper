@@ -6,11 +6,19 @@
 # there is a file `pin`, is plugged in if there is a file `key` and touched
 # once there is a file `touched`, and else is not there; there is no
 # reader for a finger if there is a file `no-reader`. With a file
-# `locked`, a wrong password is told about, as pam_faillock does.
+# `locked`, a wrong password is told about, as pam_faillock does. With a
+# file `locked-out`, the password helper logs a line to `starts`, says the
+# account is locked and fails without asking.
 service=$2
 there=$3
 case "$service" in
     omorfos-lock)
+        if [ -e "$there/locked-out" ]; then
+            printf '1\n' >> "$there/starts"
+            printf 'PAM_ERROR_MSG The account is locked\n'
+            printf 'FAILURE\n'
+            exit
+        fi
         printf 'PAM_PROMPT_ECHO_OFF Password: \n'
         read -r typed
         if [ "$typed" = atx ]; then

@@ -209,8 +209,21 @@ impl Lock {
         while rustix::io::read(&self.woken, &mut drained).is_ok_and(|read| read > 0) {}
         let heard: Vec<(Way, Said)> = self.heard.try_iter().collect();
         for said in heard {
-            // A finger that did not match is shown, if only the time was.
-            if matches!(said.1, Said::Error(_)) {
+            // A finger that did not match is shown, if only the time was, as
+            // is any other way's error, and what PAM says of a password a
+            // try was made with; a password helper failing before a try
+            // does not wake a resting lock screen or reset the idle rest
+            // timer (#351).
+            let tried = || {
+                let mut asking = self.shell.ways.asking.iter();
+                asking.any(|asking| asking.way == Way::Password && asking.answered)
+            };
+            let shown = match said {
+                (Way::Password, Said::Error(_)) => tried(),
+                (_, Said::Error(_)) => true,
+                _ => false,
+            };
+            if shown {
                 self.shell.wake();
             }
             match self.shell.ways.heard(said, now) {

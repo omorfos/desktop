@@ -1447,3 +1447,174 @@ fn the_first_line_on_the_clipboard_is_pasted_into_the_lock_screen_and_nothing_co
     let text = pipe.map_or_default(crate::common::read_text);
     assert_eq!(text, "atx\nand a second line, which is left out");
 }
+
+#[test]
+fn what_pam_says_of_a_password_handed_to_it_wakes_a_lock_screen_put_to_rest_meanwhile() {
+    let there = tempfile::TempDir::new().unwrap();
+    std::fs::write(there.path().join("locked"), "").unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    // A wrong password handed over, and Escape at once, before PAM has
+    // said anything of it: until the helper asks, Enter goes nowhere and
+    // the next key only shows the field again.
+    let wrong = there.path().join("wrong");
+    for _ in 0..500 {
+        typed(&mut session, &EMPTIED);
+        typed(&mut session, &[key::A, key::RETURN, key::ESCAPE]);
+        settle(&mut session, &mut lock);
+        if wrong.exists() {
+            break;
+        }
+    }
+    assert!(wrong.exists(), "a wrong try was heard");
+    // The helper marks the try before it says what PAM said of it.
+    let mut shown = false;
+    for _ in 0..100 {
+        settle(&mut session, &mut lock);
+        shown = inked(&mut session, FIELD_ROW);
+        if shown {
+            break;
+        }
+    }
+    assert!(shown, "what PAM said of the try is shown");
+}
+
+/// Once the wait is over at `retry`, the helper is started again and
+/// refuses again with the field in view: the frames straight after that
+/// refusal show the field as it was at `rest`, for longer than a shake
+/// would last.
+#[track_caller]
+fn refused_again_in_view(
+    (session, lock): (&mut Session, &mut Lock),
+    there: &Path,
+    retry: Instant,
+    rest: &[u32],
+) {
+    let step_at = |session: &mut Session, lock: &mut Lock| {
+        lock.turn(retry).unwrap();
+        session.step();
+        session.draw();
+    };
+    let starts = || std::fs::read_to_string(there.join("starts")).unwrap();
+    let mut refused = false;
+    for _ in 0..5000 {
+        step_at(session, lock);
+        if starts().lines().count() == 2 && lock.deadline() == Some(retry + Duration::from_secs(1))
+        {
+            refused = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(refused, "the helper was started again and refused again");
+    for shown in 70..95 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        step_at(session, lock);
+        assert!(
+            apart(&field(session), rest) <= CURSOR,
+            "field shook on a conversation that never asked"
+        );
+    }
+}
+
+#[test]
+fn a_password_helper_that_fails_without_asking_waits_a_second_and_does_not_shake_the_field() {
+    let there = tempfile::TempDir::new().unwrap();
+    std::fs::write(there.path().join("locked-out"), "").unwrap();
+    let mut session =
+        Session::with_config(&[("theme.css", "lock > dialog { transition: 120ms; }\n")]);
+    let mut lock = joined(&mut session, there.path(), &[Way::Password])
+        .reading_the_time_by(|| ("09:00".to_owned(), Duration::from_secs(60)));
+    // Past the 10 s steady-cursor mark so the cursor stays visible and
+    // `lock.deadline()` reflects only the 1 s helper retry wait.
+    let now = Instant::now() + Duration::from_secs(11);
+    let wait_deadline = Some(now + Duration::from_secs(1));
+    let step_at = |session: &mut Session, lock: &mut Lock, at: Instant| {
+        lock.turn(at).unwrap();
+        session.step();
+        session.draw();
+    };
+    let mut settled = false;
+    for _ in 0..5000 {
+        step_at(&mut session, &mut lock, now);
+        if session.compositor().is_locked()
+            && there.path().join("starts").exists()
+            && lock.deadline() == wait_deadline
+        {
+            settled = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(settled, "locked and refusing helper scheduled 1 s backoff");
+    // Advance frames while still resting so a spurious wake() would finish
+    // its 120 ms entrance transition and paint the field.
+    for shown in 1..20 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        step_at(&mut session, &mut lock, now);
+    }
+    assert!(
+        !inked(&mut session, FIELD_ROW),
+        "refusing password error did not wake the resting lock screen"
+    );
+    // Wake the lock screen and finish its 120 ms entrance transition while
+    // holding `now` fixed so the 1 s retry wait cannot elapse under load.
+    tap(&mut session, key::SHIFT);
+    for shown in 20..40 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        step_at(&mut session, &mut lock, now);
+    }
+    let picture = session.draw();
+    let has_message = (410..445)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .any(|(x, y)| picture.at(x, y) != BACKGROUND);
+    assert!(has_message, "lockout message shown");
+    let rest = field(&mut session);
+    // Within the 1 s wait the helper is not restarted.
+    let half_second = now + Duration::from_millis(500);
+    for shown in 40..70 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        step_at(&mut session, &mut lock, half_second);
+    }
+    let starts = || std::fs::read_to_string(there.path().join("starts")).unwrap();
+    assert_eq!(
+        starts().lines().count(),
+        1,
+        "helper restarted before the one-second wait: {:?}",
+        starts()
+    );
+    refused_again_in_view(
+        (&mut session, &mut lock),
+        there.path(),
+        now + Duration::from_secs(1),
+        &rest,
+    );
+    // Once the refusal clears and the one-second wait passes, the helper
+    // starts again, shows the caret, and accepts the password.
+    std::fs::remove_file(there.path().join("locked-out")).unwrap();
+    let later = now + Duration::from_secs(3);
+    let (start, plain) = (169, 200);
+    let mut asked = false;
+    for _ in 0..5000 {
+        step_at(&mut session, &mut lock, later);
+        let row = field(&mut session);
+        if row[start] != row[plain] {
+            asked = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(asked, "restarted helper asked after the one-second wait");
+    typed(&mut session, &[key::A, key::T, key::X, key::RETURN]);
+    for _ in 0..5000 {
+        step_at(&mut session, &mut lock, later);
+        if !session.compositor().is_locked() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(
+        !session.compositor().is_locked(),
+        "unlocked after the one-second wait"
+    );
+}

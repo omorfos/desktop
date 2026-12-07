@@ -12,9 +12,9 @@ use std::time::{Duration, Instant};
 use omorfos_i18n::Words;
 use omorfos_shell::said::{Said, heard};
 
-/// How long a way other than the password waits to be asked again after
-/// it failed, so that one that fails at once does not keep the lock screen
-/// busy starting it.
+/// How long a way waits to be asked again after it failed without a try
+/// being submitted (or on a way other than the password), so that one that
+/// fails at once does not keep the lock screen busy starting it (#351).
 const AGAIN: Duration = Duration::from_secs(1);
 
 /// A way of unlocking.
@@ -59,6 +59,11 @@ pub(crate) struct Asking {
     pub(crate) said: String,
     /// Whether it is asking for the secret, which may be typed now.
     pub(crate) asks: bool,
+    /// Whether the user has submitted an answer in the current conversation,
+    /// so a failure before an answer (such as `pam_faillock` set to
+    /// `requisite` or a helper that dies at once) waits before restarting
+    /// and is not counted as a wrong try (#351).
+    pub(crate) answered: bool,
     /// Whether it has been found not to be set up here, and is not shown.
     pub(crate) gone: bool,
     helper: Option<Helper>,
@@ -141,6 +146,7 @@ impl Ways {
             way: *way,
             said: String::new(),
             asks: false,
+            answered: false,
             gone: false,
             helper: None,
             again: Some(Instant::now()),
@@ -204,18 +210,17 @@ impl Ways {
                         asking.said.clear();
                     }
                     let unavailable = said == Said::Unavailable;
+                    let answered = std::mem::replace(&mut asking.answered, false);
+                    let wrong_try = password && !unavailable && answered;
                     // The password is never left off, whatever its helper
                     // says, and is asked again at once after a wrong try;
-                    // another a moment later, so that one that fails at once
-                    // does not keep the lock screen busy.
+                    // a conversation that ended without an answer, or
+                    // another way, waits a second so a fast failure does
+                    // not spin (#351).
                     asking.gone = unavailable && !password;
-                    let wait = if password && !unavailable {
-                        Duration::ZERO
-                    } else {
-                        AGAIN
-                    };
+                    let wait = if wrong_try { Duration::ZERO } else { AGAIN };
                     asking.again = (!asking.gone).then_some(now + wait);
-                    if password && !unavailable {
+                    if wrong_try {
                         if asking.said.is_empty() {
                             asking.said = self.words.say("wrong", &[]);
                         }
@@ -236,6 +241,7 @@ impl Ways {
             return false;
         };
         password.asks = false;
+        password.answered = true;
         password.said.clear();
         let told = password.helper.as_mut().map(|helper| &mut helper.told);
         // One that has gone says so, and is asked again.
@@ -317,5 +323,46 @@ mod tests {
             says(&["pl"], locked, Way::Password),
             "The account is locked"
         );
+    }
+
+    #[test]
+    fn a_password_conversation_that_failed_without_an_answer_waits_and_is_not_a_wrong_try() {
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+
+        // A helper that dies silently before asking waits AGAIN, does not
+        // return Came::Wrong, and does not claim the password was wrong.
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(ways.asking[0].again, Some(now + AGAIN));
+        assert_eq!(ways.asking[0].said, "");
+
+        // pam_faillock set to requisite: tells why and fails without asking.
+        heard(&mut ways, Said::Info("The account is locked".to_owned()));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(ways.asking[0].again, Some(now + AGAIN));
+        assert_eq!(ways.asking[0].said, "The account is locked");
+
+        // A helper that asked, then died before any answer was submitted,
+        // still waits AGAIN and is not counted as a wrong try.
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert!(ways.asking[0].asks);
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert!(!ways.asking[0].asks);
+        assert_eq!(ways.asking[0].again, Some(now + AGAIN));
+
+        // Once the user answers and it fails, it counts as a wrong try and
+        // restarts immediately.
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert!(ways.answer("wrong"));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        assert_eq!(ways.asking[0].again, Some(now));
+        assert_eq!(ways.asking[0].said, "That was not right");
+
+        // A subsequent conversation that fails without an answer does not
+        // inherit the previous try's answered flag.
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(ways.asking[0].again, Some(now + AGAIN));
     }
 }
