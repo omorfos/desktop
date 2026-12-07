@@ -22,6 +22,7 @@ pub mod question;
 mod scale;
 pub mod scrolling;
 mod shadow;
+pub mod sign;
 mod tooltip;
 
 pub use answering::{Answering, Held};

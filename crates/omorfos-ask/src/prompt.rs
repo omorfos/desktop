@@ -14,7 +14,7 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
-use omorfos_config::{Color, Font, KeyNames, Part, State, States, Store, Style, Theme};
+use omorfos_config::{Font, KeyNames, Part, State, States, Store, Style, Theme};
 use omorfos_i18n::{Value, Words};
 use omorfos_shell::pasting::{Forms, Pasting};
 use omorfos_shell::shake::{FRAME, SHAKE, SHAKING, shaken};
@@ -283,86 +283,12 @@ pub fn eye_says(labels: &Labels, open: bool) -> &str {
     if open { &labels.hide } else { &labels.show }
 }
 
-/// Paints an anti-aliased shape in `area`, in `ink`, sampling each pixel in
-/// four places so that curves and edges are smooth.
-fn paint_shape(
-    canvas: &mut Canvas,
-    (area, scale): (Area, Scale),
-    ink: Color,
-    inside: impl Fn(f64, f64) -> bool,
-) {
-    let (left, top, across, down) = area;
-    let (left, top) = (scale.pixels(left), scale.pixels(top));
-    let (across, down) = (
-        scale.pixels(across.cast_signed()),
-        scale.pixels(down.cast_signed()),
-    );
-    for row in 0..down {
-        for column in 0..across {
-            let (x, y) = (f64::from(column), f64::from(row));
-            let quarters = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
-            let hit = quarters
-                .iter()
-                .filter(|(dx, dy)| inside(x + dx, y + dy))
-                .count();
-            let coverage = u8::try_from(hit * 255 / 4).unwrap_or(u8::MAX);
-            if hit > 0 {
-                canvas.blend(left + column, top + row, ink, coverage);
-            }
-        }
-    }
-}
-
-/// Paints an eye in `area`, in `ink`: open, as what is typed is shown; or
-/// struck through, as it is hidden.
-fn paint_eye(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color, open: bool) {
-    let (across, down) = (
-        scale.pixels(area.2.cast_signed()),
-        scale.pixels(area.3.cast_signed()),
-    );
-    let (wide, high) = (f64::from(across), f64::from(down));
-    let thick = f64::from(scale.pixels(2).max(1));
-    paint_shape(canvas, (area, scale), ink, |x, y| {
-        // From the middle, the eye half as wide as the area and its lids
-        // meeting at its corners.
-        let (u, v) = ((x - wide / 2.0) / (wide * 0.45), y - high / 2.0);
-        let lid = wide * 0.45 * 0.55 * (1.0 - u * u);
-        let outline = u.abs() <= 1.0 && (v.abs() - lid).abs() <= thick / 2.0;
-        let pupil = (x - wide / 2.0).hypot(v) <= wide * 0.16;
-        // Hidden, a stroke from one corner to the other.
-        let stroke = (x * high - y * wide).abs() / wide.hypot(high) <= thick / 2.0;
-        outline || pupil || (!open && stroke)
-    });
-}
-
-/// How wide and tall a sign beside what is said under the field is, in
-/// units, and the room between it and its words.
-const SIGN: u32 = 12;
-const SIGN_GAP: u32 = 5;
-
-/// Paints a ringed exclamation sign in `area`, in `ink`, beside an error.
-fn paint_error_sign(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color) {
-    let half = f64::from(scale.pixels(area.2.cast_signed())) / 2.0;
-    paint_shape(canvas, (area, scale), ink, |x, y| {
-        let (u, v) = ((x - half) / half, (y - half) / half);
-        let ring = (u.hypot(v) - 0.82).abs() <= 0.14;
-        let stem = u.abs() <= 0.13 && (-0.48..=0.14).contains(&v);
-        let dot = u.hypot(v - 0.42) <= 0.14;
-        ring || stem || dot
-    });
-}
-
-/// Paints a Caps Lock sign (an upward arrow over a bar) in `area`, in `ink`.
-fn paint_caps_sign(canvas: &mut Canvas, (area, scale): (Area, Scale), ink: Color) {
-    let half = f64::from(scale.pixels(area.2.cast_signed())) / 2.0;
-    paint_shape(canvas, (area, scale), ink, |x, y| {
-        let (u, v) = ((x - half) / half, (y - half) / half);
-        let head = (-0.82..=-0.05).contains(&v) && u.abs() <= (v + 0.82) * 0.95;
-        let shaft = u.abs() <= 0.28 && (-0.05..=0.42).contains(&v);
-        let bar = u.abs() <= 0.46 && (0.62..=0.84).contains(&v);
-        head || shaft || bar
-    });
-}
+// The shared eye and signs before what went wrong and before "Caps Lock is
+// on" (#180, finding 9).
+use omorfos_ui::sign::{
+    GAP as SIGN_GAP, SIZE as SIGN, caps as paint_caps_sign, error as paint_error_sign,
+    eye as paint_eye,
+};
 
 /// Paints what was said under the field (an error in `--danger` after its
 /// sign, or neutral info in `--text-dim`) and, while Caps Lock is on, its
@@ -1727,6 +1653,7 @@ delegate_noop!(Shell: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1
 
 #[cfg(test)]
 mod tests {
+    use omorfos_config::Color;
     use omorfos_i18n::ASK;
 
     use super::*;

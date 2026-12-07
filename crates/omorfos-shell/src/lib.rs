@@ -13,6 +13,7 @@ use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
+pub mod clean;
 pub mod clock;
 pub mod ended;
 pub mod month;
