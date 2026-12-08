@@ -282,8 +282,11 @@ fn a_screen_unplugged_while_locked_takes_its_lock_surface_with_it() {
 #[test]
 fn a_locker_that_ends_with_the_session_locked_is_started_again_a_few_times() {
     let mut session = Session::with_config(&[("config.yaml", "locker: [\"true\"]\n")]);
-    // Locked by another, as by a locker that then crashed.
-    let (_locker, _held, _surface) = crate::lock::lock(&mut session);
+    // Locked by another, as by a locker that then crashed: once it has gone,
+    // what was drawn of it goes, and the lock is held by nothing.
+    let locker = crate::lock::lock(&mut session);
+    drop(locker);
+    session.eventually(|session| session.draw().at(50, 50) != GREEN);
     session
         .compositor_mut()
         .perform(&omorfos_config::Action::Lock);

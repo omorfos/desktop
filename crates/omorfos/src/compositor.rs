@@ -1826,6 +1826,9 @@ impl Compositor {
             Action::FocusPanel => self.focus_panel(),
             Action::ShowWelcome => self.show_welcome(),
             Action::About | Action::ShowKeys => self.toggle_card(*action == Action::ShowKeys),
+            // Held by a locker, as one that took over from one that died
+            // and is not yet told it is locked, it needs no other.
+            Action::Lock if self.is_locked() && !self.is_held_by_none() => {}
             Action::Lock => self.start_locker(),
             Action::Sleep => self.ask_session(&["sleep"]),
             Action::Restart => self.leave(crate::leaving::Leaving::Restart),
@@ -2789,6 +2792,11 @@ impl Compositor {
                 let program = [("program", Value::Words(&program))];
                 let said = self.words.say("keeps-stopping", &program);
                 self.problems.push(said);
+            }
+            // Given up on, or not started again, nothing is left to say
+            // that the machine woke (ADR 127).
+            if component.kind == Program::Session && component.process.is_none() {
+                self.take_as_awake();
             }
         }
         self.components = components;

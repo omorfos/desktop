@@ -19,7 +19,8 @@
 //!
 //! The session stays locked if the locker dies. Only an unlock from the
 //! locker that locked it, or a new locker taking over from a dead one,
-//! changes that.
+//! changes that; and an unlock as the machine goes to sleep leaves it
+//! locked, for a locker started then to take (ADR 127).
 //!
 //! See `docs/adr/0014-idle-and-session-lock.md`.
 
@@ -180,6 +181,21 @@ pub(crate) struct Presence {
     /// How long the machine has slept since it started, in milliseconds,
     /// as a test says it; the clocks say it otherwise.
     asleep: Option<Arc<AtomicU64>>,
+    /// Whether the machine is about to sleep, as `omorfos-session` says,
+    /// until it says the machine has woken: an unlock meanwhile would have
+    /// it sleep and wake unlocked, and leaves the session locked instead.
+    machine: Machine,
+}
+
+/// Whether the machine is about to sleep, as `omorfos-session` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Machine {
+    /// Awake, or nothing said.
+    Awake,
+    /// About to sleep, or asleep, until it is said to have woken: what
+    /// says so says it again each time it starts, so that a word lost as
+    /// it ended while the machine slept is not lost for good.
+    GoingToSleep,
 }
 
 /// The session kept awake, as the user asked: whatever else is so, the
@@ -254,6 +270,7 @@ impl Default for Presence {
             slept_for: None,
             awake: None,
             asleep: None,
+            machine: Machine::Awake,
         }
     }
 }
@@ -269,6 +286,13 @@ impl Compositor {
             unconfirmed: None,
             veil: Veil::Off,
         });
+    }
+
+    /// Takes the machine to be awake, whatever was last said: what would
+    /// say it woke has been given up on, and an unlock would otherwise be
+    /// refused for good.
+    pub(crate) const fn take_as_awake(&mut self) {
+        self.presence.machine = Machine::Awake;
     }
 
     /// Whether the session is locked.
@@ -312,6 +336,11 @@ impl Compositor {
     /// sleep with the session locked, what the locker shows is covered on
     /// every screen; woken, it is shown again once the locker has drawn.
     pub(crate) fn sleeping(&mut self, sleeping: bool) {
+        self.presence.machine = if sleeping {
+            Machine::GoingToSleep
+        } else {
+            Machine::Awake
+        };
         let Some(lock) = self.lock.as_mut() else {
             return;
         };
@@ -709,11 +738,14 @@ impl SessionLockHandler for Compositor {
         for head in self.every_head() {
             head.blanked.set(false);
         }
+        // Taking over a lock nobody holds as the machine sleeps, what it
+        // draws is covered as what the one before drew was.
+        let veil = self.lock.as_ref().map_or(Veil::Off, |lock| lock.veil);
         self.lock = Some(Lock {
             by: Some(confirmation.ext_session_lock().clone()),
             surfaces: Vec::new(),
             unconfirmed: Some(confirmation),
-            veil: Veil::Off,
+            veil,
         });
         // The keyboard and pointer leave whatever had them at once, not
         // when the session is next brought up to date: input handled in
@@ -740,6 +772,21 @@ impl SessionLockHandler for Compositor {
     }
 
     fn unlock(&mut self) {
+        // Unlocked as the machine goes to sleep, after `omorfos-session`
+        // has let the sleep go, it could sleep before anything locked it
+        // again, and wake unlocked (#355). So it stays locked, held by
+        // nobody, as when a locker dies, covered as it was, and a locker is
+        // started to take it; unless none is set, which could never
+        // unlock it. Until it is said to have woken: an unlock made as
+        // the lid closed may be handled only once it is open again.
+        let locker = self.config().general.locker.command().is_some();
+        let going = self.presence.machine == Machine::GoingToSleep;
+        if let Some(lock) = self.lock.as_mut().filter(|_| going && locker) {
+            lock.by = None;
+            lock.surfaces.clear();
+            self.start_locker();
+            return;
+        }
         self.lock = None;
         // Whatever a launcher ended as the session locked kept on its way
         // out is forgotten too, before anyone can open it again (ADR 122).

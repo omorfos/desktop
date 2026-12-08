@@ -98,7 +98,12 @@ screen; it shows the locker again at the first thing it draws after the
 machine woke, so that a clock it showed as the machine went to sleep is never
 what the screen shows on waking
 ([ADR 127](adr/0127-the-locker-covered-as-the-machine-sleeps.md)).
-Unlocked, it does nothing.
+Unlocked, nothing is covered. From `true` until `false`, an unlock by
+the locker leaves the session locked, and the locker named in the
+configuration is started again to unlock it, so that the machine never
+sleeps and wakes unlocked; with none named, it unlocks.
+`omorfos-session` says `false` each time it starts, unless the machine is
+about to sleep, so that a `false` lost as one before it ended is said.
 
 After `"subscribe"` the connection carries updates only. Each update is the
 whole state, not a difference, so a client never has to reconstruct

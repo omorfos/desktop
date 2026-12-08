@@ -101,3 +101,53 @@ woken and the locker has drawn anew.**
   them, and the first frame as they come on again is drawn covered.
 - A compositor older than this answers the request with an error, and
   `omorfos-session` lets the machine sleep at once, as before.
+
+## Addendum, 8 December 2026: an unlock as the machine sleeps (#355)
+
+Told that the machine is about to sleep, and until told it has woken,
+the compositor does not let the locker unlock the session. Once
+`omorfos-session` has let the sleep go, logind no longer waits, and the
+machine could sleep before anything locked it again, and wake showing
+the session. So an unlock then leaves the session locked, held by
+nobody, as a locker that died leaves it, with nothing of it shown or
+reached, and the locker the configuration names is started to take the
+lock. What the locker that takes it draws is covered as the one before
+was, and shown once it draws after waking. With no locker named, nothing
+could unlock the session again, and it is unlocked as before.
+
+Only the word that the machine woke ends this, and not the machine
+having slept by the clock that counts sleep, as the veil is ended: an
+unlock made as the lid closed may be handled only once it is open again,
+and a machine that sleeps in two steps, to memory and then to disk, runs
+between them. So the word is not to be lost. `omorfos-session` says it
+each time it starts, unless logind says the machine is about to sleep
+(`PreparingForSleep`), for one before it that ended while the machine
+slept, and before it holds sleep back, which may fail; and one that
+cannot say it on waking ends, to be started again and say it then. Once
+the compositor has given up starting it again, or could not start it, as
+when an update has moved it, nothing is left to say it, and the machine
+is taken to be awake.
+
+logind documents `PreparingForSleep` as true from its first
+`PrepareForSleep` to its second, which is what this counts on. A review
+recalled logind's code clearing it once nothing holds the sleep back,
+before the machine has slept; if so, one started again after the one
+before ended while holding the sleep, in the seconds before the machine
+sleeps, says the machine woke, and an unlock made then is let through.
+It is on the roadmap, to be checked against logind's code.
+
+An unlock between the machine waking and the word that it woke, as by a
+finger as the lid opens, is refused like one before the sleep, and the
+locker asks again.
+
+Asked to lock a session a live locker holds, the compositor starts no
+other: `omorfos-session` asks whenever it sees a lock go before a sleep,
+and a locker that took over from one that died is said to be unlocked
+until it has been told it holds the lock.
+
+The user who unlocked just as the machine went to sleep unlocks again
+on waking. It is the cost of a machine that never wakes unlocked. Any
+program that can reach the compositor's socket can, by saying the
+machine is about to sleep when it is not, have each unlock lead to the
+locker again until it is said to have woken; it could lock the session
+as easily.

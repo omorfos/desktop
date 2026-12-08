@@ -25,6 +25,15 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Unlocking just as a locked machine goes to sleep (#355).** Lock
+  the session, and put the machine to sleep from the lock screen, or by
+  closing the lid; as the screen goes black, unlock (with a finger, or
+  the password typed ahead and Enter). On waking, the lock screen is
+  shown, not the session, and asks again; nothing typed reaches a
+  window. Woken first and then unlocked, it unlocks at once as before;
+  unlocked with a finger the moment the lid opens, before the session
+  has heard the machine woke, the lock screen may ask once more.
+
 - **An X server whose window manager's connection is cut, with nothing
   open (#347).** With no program written for X11 open, cut the window
   manager's connection as any X11 program may:
@@ -4176,6 +4185,61 @@ to be put right before a release of any kind, and the first release
       compositor's holding back of the keyboard (`withheld.rs`). It
       touches the same changes of state as the item above, and is to be
       done with it.
+- [x] **High, security: a session unlocked as a locked sleep begins
+      could sleep unlocked**
+      ([#355](https://github.com/omorfos/desktop/issues/355)). Found by
+      the security review of #350, and there before it. Unlocked after
+      `omorfos-session` had let a locked sleep go and before the machine
+      slept, it slept and woke unlocked; unlocked while the sleep was
+      held, it waited out logind's delay and slept unlocked with a
+      warning. Now, while the sleep is held, `omorfos-session` has the
+      session locked again and covered before it lets the sleep go; and
+      once the compositor is told the machine is about to sleep, it does
+      not unlock until told it has woken, leaving the session locked for
+      a locker it starts, unless no locker is named; `omorfos-session`
+      says it has woken each time it starts, so that the word is not lost
+      (ADR 35 and 127, addenda of 8 December).
+- [ ] Low, security (found by the security review of #355): a session
+      unlocked while its sleep is held, whose compositor then refuses to
+      lock it again because no locker is named any longer, is let sleep
+      at once without the warning that it slept unlocked. The compositor
+      says that nothing is set to lock with.
+- [ ] Low, security (found by the security review of #355): an unlock
+      refused as the machine goes to sleep starts the locker named, but
+      a locker that cannot be started (a program not installed) leaves
+      the session black and locked with nothing to start another, and
+      these starts are outside `relock`'s three a minute. To decide:
+      unlock as with no locker named, which leaves that sleep open, or
+      say "the locker keeps stopping", which tells how to unlock from
+      elsewhere.
+- [ ] Low, security (found by the security review of #355): any program
+      that can reach the IPC socket can say the machine is about to
+      sleep when it is not, and each unlock then leads to the locker
+      again until the machine is said to have woken. Whether
+      `sleeping` is to be for `omorfos-session` alone is to be decided
+      with the other requests only it sends.
+- [ ] Low, security (found by the security review of #355, from
+      memory of logind's code, to be checked there): `omorfos-session`
+      started again after the one before ended while holding a sleep
+      back may read logind's `PreparingForSleep` as false before the
+      machine has slept, though logind documents it as true until its
+      second `PrepareForSleep`; it would then say the machine woke, and
+      an unlock made before the machine sleeps would be let through
+      (ADR 127, addendum of 8 December).
+- [ ] Low, reliability (found by the reliability review of #355, from
+      memory of logind's code, to be checked there): logind may refuse a
+      new hold on sleep while a sleep waits on others' holds, so that
+      `omorfos-session`, started again in that moment, fails at once
+      each time and is given up on, and the compositor, taking the
+      machine to be awake, lets an unlock through before it sleeps. To
+      change, once checked: go on without a hold until the machine has
+      woken, rather than end.
+- [ ] Low, security (found by the security review of #355): the
+      compositor may step down for its own new version between being
+      told the machine is about to sleep and being told it woke, and the
+      one that comes up takes the machine to be awake, so an unlock then
+      is let through. To change: hold the step-down back while the
+      machine is about to sleep, as while the screens are off.
 - [ ] **High, security: GnuPG's two boxes for a new passphrase.** Once
       the box for a new passphrase is answered it goes, and the box that
       asks for it again comes up only after whatever else was waiting to

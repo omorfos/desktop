@@ -800,7 +800,11 @@ fn with_every_screen_off_the_locker_is_covered_without_a_frame_being_drawn() {
 
 #[test]
 fn a_session_not_locked_is_not_covered_as_the_machine_sleeps() {
-    let (mut session, _app) = busy();
+    // With nothing named to lock it again, an unlock as the machine sleeps
+    // is let through (ADR 127, addendum of 8 December).
+    let mut session = Session::with_config(&[("config.yaml", "locker: null\n")]);
+    let mut app = session.connect();
+    session.open(&mut app, "app", (200, 100), RED);
     let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
     sleeping(&mut session, &mut peer, true);
     show_frame(&mut session);
@@ -820,6 +824,205 @@ fn a_session_not_locked_is_not_covered_as_the_machine_sleeps() {
     session.roundtrip(&mut locker);
     assert!(!said_veiled(&mut session, &mut peer));
     assert_eq!(session.draw().at(50, 50), RED);
+}
+
+/// A session whose locker, when started, adds a line to the file at what
+/// is returned, with a window under the pointer.
+fn busy_with_locker(directory: &tempfile::TempDir) -> (Session, Client, std::path::PathBuf) {
+    let started = directory.path().join("started");
+    let config = format!(
+        "locker: [sh, -c, 'echo started >> \"$0\"; exec sleep 5', '{}']\n",
+        started.display()
+    );
+    let mut session = Session::with_config(&[("config.yaml", &config)]);
+    let mut app = session.connect();
+    session.open(&mut app, "app", (200, 100), RED);
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 50.0, y: 50.0 }, 0);
+    session.roundtrip(&mut app);
+    app.take_events();
+    (session, app, started)
+}
+
+#[test]
+fn a_session_unlocked_as_the_machine_goes_to_sleep_stays_locked_until_it_has_woken() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let (mut session, mut app, started) = busy_with_locker(&directory);
+    let (locker, lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+
+    // Unlocked after the sleep was let go: the machine may sleep at any
+    // moment, before any locker started now could lock it.
+    unlocked(&mut session, (locker, lock));
+    assert!(session.compositor().is_locked(), "it would wake unlocked");
+    assert_eq!(session.draw().at(50, 50), BLACK);
+    tap(&mut session, key::A);
+    assert_eq!(keyed(&mut session, &mut app), (false, false));
+    session.eventually(|_| started.exists());
+
+    // The locker started takes the lock, still covered as the machine
+    // sleeps, and is shown once it draws after waking.
+    let (mut locker, lock, surface) = lock_again(&mut session);
+    assert_eq!(session.draw().at(50, 50), BLACK, "covered till woken");
+    sleeping(&mut session, &mut peer, false);
+    locker.fill(&surface, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLUE);
+    unlocked(&mut session, (locker, lock));
+    assert!(!session.compositor().is_locked(), "woken, it unlocks");
+    assert_eq!(session.draw().at(50, 50), RED);
+}
+
+#[test]
+fn a_session_unlocked_as_the_machine_goes_to_sleep_with_nothing_to_lock_it_again_unlocks() {
+    // Else it would stay black with nothing that could unlock it.
+    let mut session = Session::with_config(&[("config.yaml", "locker: null\n")]);
+    let (locker, lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+    unlocked(&mut session, (locker, lock));
+    assert!(!session.compositor().is_locked());
+}
+
+#[test]
+fn a_session_told_the_machine_slept_and_woke_unlocks_as_ever() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let (mut session, _app, started) = busy_with_locker(&directory);
+    let (locker, lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+    sleeping(&mut session, &mut peer, false);
+    unlocked(&mut session, (locker, lock));
+    assert!(!session.compositor().is_locked());
+    assert_eq!(session.draw().at(50, 50), RED);
+    // Nor is it told so before it was locked: unlocked, it stays so.
+    sleeping(&mut session, &mut peer, true);
+    let (locker, lock, _surface) = lock_again(&mut session);
+    sleeping(&mut session, &mut peer, false);
+    unlocked(&mut session, (locker, lock));
+    assert!(!session.compositor().is_locked());
+    // The one locker started is the one asked for now.
+    lock_by_hand(&mut session, &mut peer);
+    assert_eq!(
+        starts(&mut session, &started),
+        1,
+        "a locker was started before"
+    );
+}
+
+#[test]
+fn an_unlock_handled_once_the_machine_has_slept_stays_refused_until_it_is_said_to_have_woken() {
+    // Made as the lid closed, it is handled once it is open again: the
+    // machine went to sleep with it on its way, and is not to wake so.
+    let directory = tempfile::TempDir::new().unwrap();
+    let (mut session, _app, started) = busy_with_locker(&directory);
+    let slept = asleep(&mut session);
+    let (locker, lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+    slept.fetch_add(60_000, Ordering::Relaxed);
+    unlocked(&mut session, (locker, lock));
+    assert!(session.compositor().is_locked());
+    assert_eq!(session.draw().at(50, 50), BLACK);
+    let (locker, lock, _surface) = lock_again(&mut session);
+    sleeping(&mut session, &mut peer, false);
+    unlocked(&mut session, (locker, lock));
+    assert!(!session.compositor().is_locked());
+    assert_eq!(session.draw().at(50, 50), RED);
+    assert_eq!(
+        starts(&mut session, &started),
+        1,
+        "only for the first unlock"
+    );
+}
+
+/// Whether the session unlocks as the machine goes to sleep, once what
+/// says the machine woke, written as `script`, has stopped for good, and
+/// the user been told `told`.
+#[expect(clippy::unwrap_used, reason = "a setup that fails fails the test")]
+fn unlocks_once_the_session_is_gone(script: &str, told: &str) -> bool {
+    let directory = tempfile::TempDir::new().unwrap();
+    let (mut session, _app, _started) = busy_with_locker(&directory);
+    let (locker, lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+    let program = directory.path().join("omorfos-session");
+    crate::common::runnable(&program, script);
+    session.compositor_mut().set_session(&program);
+    session.compositor_mut().autostart();
+    // No time passes for the compositor meanwhile: how often it starts
+    // something again goes by the clock.
+    let gone = |session: &Session| session.compositor().problems().join("\n").contains(told);
+    for _ in 0..20_000 {
+        session.step();
+        if gone(&session) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(gone(&session), "never told {told:?}");
+    unlocked(&mut session, (locker, lock));
+    !session.compositor().is_locked() && session.draw().at(50, 50) == RED
+}
+
+#[test]
+fn with_what_says_the_machine_woke_given_up_on_the_session_unlocks_again() {
+    // It keeps stopping: nothing is left to say the machine woke, and
+    // every unlock would be refused for good.
+    assert!(unlocks_once_the_session_is_gone(
+        "#!/bin/sh\nexit 1\n",
+        "keeps stopping"
+    ));
+}
+
+#[test]
+fn with_what_says_the_machine_woke_not_found_again_the_session_unlocks_again() {
+    // Gone from where it was, as an update may move it.
+    let script = "#!/bin/sh\nrm \"$0\"\nexit 1\n";
+    assert!(unlocks_once_the_session_is_gone(script, "omorfos-session"));
+}
+
+/// Asks the compositor to lock the session, as a key bound to it does.
+fn lock_by_hand(session: &mut Session, peer: &mut omorfos_ipc::Client) {
+    let asked = omorfos_ipc::Request::Perform {
+        action: serde_json::Value::from("lock"),
+    };
+    assert_eq!(session.ask(peer, &asked), omorfos_ipc::Reply::Done);
+}
+
+/// How many times a locker was started, once the last asked for has been:
+/// those started before it have written by then.
+fn starts(session: &mut Session, started: &std::path::Path) -> usize {
+    let count = || {
+        let written = std::fs::read_to_string(started).unwrap_or_default();
+        written.lines().count()
+    };
+    session.eventually(|_| count() > 0);
+    // One started before the last, but slower, is given time to show.
+    std::thread::sleep(Duration::from_millis(100));
+    count()
+}
+
+#[test]
+fn asked_to_lock_a_session_a_locker_holds_starts_no_other() {
+    // As a locker that took over from one that died is not yet told the
+    // session is locked, `omorfos-session` sees an unlock, and asks.
+    let directory = tempfile::TempDir::new().unwrap();
+    let (mut session, _app, started) = busy_with_locker(&directory);
+    let (locker, lock, surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    lock_by_hand(&mut session, &mut peer);
+    // Held by nobody once the locker has died, one is started.
+    drop((lock, surface, locker));
+    session.eventually(|session| session.draw().at(50, 50) == BLACK);
+    lock_by_hand(&mut session, &mut peer);
+    assert_eq!(
+        starts(&mut session, &started),
+        1,
+        "a second locker was started"
+    );
 }
 
 #[test]
