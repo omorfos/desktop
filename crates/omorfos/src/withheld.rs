@@ -99,6 +99,13 @@ pub(crate) enum Phase {
     KeysUp {
         /// When the five seconds of keys down count from.
         since: Duration,
+        /// Whether a prompt waits for the keys to be up that was put up as
+        /// the keyboard was held back for half a second, as one typed into
+        /// went unanswered or a session taken over was not yet shown: if it
+        /// goes before it has the keyboard, the half second is owed still,
+        /// and the hold is [`Phase::Half`] again (#354). A press of the
+        /// pointer ends that half second, as it ends any.
+        owed: bool,
     },
 }
 
@@ -240,9 +247,9 @@ impl<P: Clone + PartialEq> Withholding<P> {
             | (None, Phase::Free) => None,
             (
                 Some(Up::Prompt { .. }),
-                Phase::Half { all: true, since } | Phase::KeysUp { since },
+                Phase::Half { all: true, since } | Phase::KeysUp { since, .. },
             )
-            | (None, Phase::Half { since, .. } | Phase::KeysUp { since }) => Some(since),
+            | (None, Phase::Half { since, .. } | Phase::KeysUp { since, .. }) => Some(since),
         }
     }
 
@@ -254,7 +261,7 @@ impl<P: Clone + PartialEq> Withholding<P> {
         let since = match self.phase {
             _ if self.coming_up => None,
             Phase::Free => None,
-            Phase::Half { since, .. } | Phase::KeysUp { since } => Some(since),
+            Phase::Half { since, .. } | Phase::KeysUp { since, .. } => Some(since),
         };
         let after = if self.down.is_empty() {
             Some(HELD_BACK)
@@ -352,13 +359,20 @@ impl<P: Clone + PartialEq> Withholding<P> {
         self.come_up(facts.up_now == Some(Guard::Lock), unshown, now);
         let seen = self.observe(facts.up_now, facts.others, now);
         let had = self.holder() != Holder::Nothing;
+        // A press ends the half second owed for a prompt waiting in place
+        // of one gone, as it would have without it.
+        if let Phase::KeysUp { since, owed: true } = self.phase
+            && !unshown
+        {
+            self.phase = Phase::KeysUp { since, owed: false };
+        }
         if let Phase::Half { since, .. } = self.phase
             && !unshown
         {
             self.phase = if self.down.is_empty() || had {
                 Phase::Free
             } else {
-                Phase::KeysUp { since }
+                Phase::KeysUp { since, owed: false }
             };
         }
         self.settled(before) || seen
@@ -393,7 +407,7 @@ impl<P: Clone + PartialEq> Withholding<P> {
         if self.coming_up {
             if !lock {
                 self.phase = match self.phase {
-                    Phase::KeysUp { .. } => Phase::KeysUp { since: now },
+                    Phase::KeysUp { owed, .. } => Phase::KeysUp { since: now, owed },
                     Phase::Half { all, .. } => Phase::Half { all, since: now },
                     Phase::Free => Phase::Half {
                         all: false,
@@ -457,11 +471,21 @@ impl<P: Clone + PartialEq> Withholding<P> {
                         since: now,
                     };
                 } else if down {
-                    self.phase = Phase::KeysUp { since: now };
+                    self.phase = Phase::KeysUp {
+                        since: now,
+                        owed: false,
+                    };
                 }
             }
-            // One that only waited was typed nothing into.
-            Some(Up::Prompt { has: false, .. }) | None => {}
+            // One that only waited was typed nothing into; but if it was
+            // put up as the keyboard was held back for half a second, that
+            // half second is owed still.
+            Some(Up::Prompt { has: false, .. }) => {
+                if let Phase::KeysUp { since, owed: true } = self.phase {
+                    self.phase = Phase::Half { all: false, since };
+                }
+            }
+            None => {}
         }
         match up_now {
             Some(Guard::Lock) => {
@@ -482,7 +506,7 @@ impl<P: Clone + PartialEq> Withholding<P> {
                     if was_beside {
                         self.phase = Phase::Half { all: true, since };
                     } else if down {
-                        self.phase = Phase::KeysUp { since };
+                        self.phase = Phase::KeysUp { since, owed: true };
                     } else if !self.coming_up {
                         self.phase = Phase::Free;
                     }
@@ -605,7 +629,10 @@ mod tests {
                 let all = if all { "all" } else { "half" };
                 write!(said, " {all}@{}", since.as_millis())
             }
-            Phase::KeysUp { since } => write!(said, " up@{}", since.as_millis()),
+            Phase::KeysUp { since, owed } => {
+                let owed = if owed { "-owed" } else { "" };
+                write!(said, " up{owed}@{}", since.as_millis())
+            }
         };
         let keys = |codes: &[Keycode]| codes.iter().map(|code| named(*code)).collect::<String>();
         let _ = write!(said, " [{}]", keys(&machine.down));
@@ -673,6 +700,7 @@ mod tests {
             has,
             answered,
         };
+        let keys_up = |owed| Phase::KeysUp { since: SINCE, owed };
         let (up, phase, down, coming_up): (_, _, &[Keycode], _) = match name {
             St::Free => (None, Phase::Free, &[], false),
             St::FreeA => (None, Phase::Free, &[A], false),
@@ -712,8 +740,8 @@ mod tests {
                 &[A],
                 false,
             ),
-            St::UpA => (None, Phase::KeysUp { since: SINCE }, &[A], false),
-            St::UpAB => (None, Phase::KeysUp { since: SINCE }, &[A, B], false),
+            St::UpA => (None, keys_up(false), &[A], false),
+            St::UpAB => (None, keys_up(false), &[A, B], false),
             St::Lock => (Some(Up::Lock), Phase::Free, &[], false),
             St::LockA => (Some(Up::Lock), Phase::Free, &[A], false),
             St::Had => (Some(prompt(true, None)), Phase::Free, &[], false),
@@ -728,12 +756,7 @@ mod tests {
                 &[],
                 false,
             ),
-            St::WaitsA => (
-                Some(prompt(false, None)),
-                Phase::KeysUp { since: SINCE },
-                &[A],
-                false,
-            ),
+            St::WaitsA => (Some(prompt(false, None)), keys_up(true), &[A], false),
             St::HadHalf => (
                 Some(prompt(true, None)),
                 Phase::Half {
@@ -867,7 +890,7 @@ mod tests {
         (St::HalfA, Ev::Turn500, "- half@1000 [A] f[F]", "given", false, 0, Some(6000)),
         (St::HalfA, Ev::Turn5000, "- free [] f[FA]", "given", true, 1, None),
         (St::HalfA, Ev::ToNone, "- half@1000 [A] f[F]", "given", false, 0, Some(6000)),
-        (St::HalfA, Ev::ToP2, "P2 up@1000 [A] f[F]", "given", true, 0, Some(6000)),
+        (St::HalfA, Ev::ToP2, "P2 up-owed@1000 [A] f[F]", "given", true, 0, Some(6000)),
         (St::HalfA, Ev::ToLock, "lock free [A] f[F]", "given", true, 0, None),
         (St::HalfA, Ev::Turn1000, "- half@1000 [A] f[F]", "given", false, 0, Some(6000)),
         (St::All, Ev::PressC, "- all@1100 [C] f[F]", "withheld", false, 0, Some(6100)),
@@ -957,7 +980,7 @@ mod tests {
         (St::HadA, Ev::Turn500, "P1+ free [A] f[F]", "given", false, 0, None),
         (St::HadA, Ev::Turn5000, "P1+ free [A] f[F]", "given", false, 0, None),
         (St::HadA, Ev::ToNone, "- half@1100 [A] f[F]", "given", true, 0, Some(6100)),
-        (St::HadA, Ev::ToP2, "P2 up@1100 [A] f[F]", "given", true, 0, Some(6100)),
+        (St::HadA, Ev::ToP2, "P2 up-owed@1100 [A] f[F]", "given", true, 0, Some(6100)),
         (St::HadA, Ev::ToLock, "lock free [A] f[F]", "given", true, 0, None),
         (St::HadA, Ev::Turn1000, "P1+ free [A] f[F]", "given", false, 0, None),
         (St::AnsweredA, Ev::PressC, "P1+@1000 free [AC] f[F]", "given", false, 0, None),
@@ -982,18 +1005,18 @@ mod tests {
         (St::Waits, Ev::ToP2, "P2 all@1000 [] f[F]", "given", true, 0, Some(1500)),
         (St::Waits, Ev::ToLock, "lock free [] f[F]", "given", true, 0, None),
         (St::Waits, Ev::Turn1000, "P1+ free [] f[F]", "given", true, 0, None),
-        (St::WaitsA, Ev::PressC, "P1 up@1100 [AC] f[F]", "withheld", false, 0, Some(6100)),
-        (St::WaitsA, Ev::RepeatA, "P1 up@1000 [A] f[F]", "withheld", false, 0, Some(6000)),
+        (St::WaitsA, Ev::PressC, "P1 up-owed@1100 [AC] f[F]", "withheld", false, 0, Some(6100)),
+        (St::WaitsA, Ev::RepeatA, "P1 up-owed@1000 [A] f[F]", "withheld", false, 0, Some(6000)),
         (St::WaitsA, Ev::LastUpA, "P1+ free [] f[F]", "withheld", true, 0, None),
-        (St::WaitsA, Ev::ForgottenUpF, "P1 up@1000 [A]", "dropped", false, 0, Some(6000)),
+        (St::WaitsA, Ev::ForgottenUpF, "P1 up-owed@1000 [A]", "dropped", false, 0, Some(6000)),
         (St::WaitsA, Ev::Click, "P1 up@1000 [A] f[F]", "given", false, 0, Some(6000)),
-        (St::WaitsA, Ev::Turn499, "P1 up@1000 [A] f[F]", "given", false, 0, Some(6000)),
-        (St::WaitsA, Ev::Turn500, "P1 up@1000 [A] f[F]", "given", false, 0, Some(6000)),
+        (St::WaitsA, Ev::Turn499, "P1 up-owed@1000 [A] f[F]", "given", false, 0, Some(6000)),
+        (St::WaitsA, Ev::Turn500, "P1 up-owed@1000 [A] f[F]", "given", false, 0, Some(6000)),
         (St::WaitsA, Ev::Turn5000, "P1+ free [] f[FA]", "given", true, 1, None),
-        (St::WaitsA, Ev::ToNone, "- up@1000 [A] f[F]", "given", true, 0, Some(6000)),
-        (St::WaitsA, Ev::ToP2, "P2 up@1000 [A] f[F]", "given", true, 0, Some(6000)),
+        (St::WaitsA, Ev::ToNone, "- half@1000 [A] f[F]", "given", true, 0, Some(6000)),
+        (St::WaitsA, Ev::ToP2, "P2 up-owed@1000 [A] f[F]", "given", true, 0, Some(6000)),
         (St::WaitsA, Ev::ToLock, "lock free [A] f[F]", "given", true, 0, None),
-        (St::WaitsA, Ev::Turn1000, "P1 up@1000 [A] f[F]", "given", false, 0, Some(6000)),
+        (St::WaitsA, Ev::Turn1000, "P1 up-owed@1000 [A] f[F]", "given", false, 0, Some(6000)),
         (St::HadHalf, Ev::PressC, "P1+ half@1000 [C] f[F]", "given", false, 0, None),
         (St::HadHalf, Ev::ForgottenUpF, "P1+ half@1000 []", "dropped", false, 0, Some(1500)),
         (St::HadHalf, Ev::Click, "P1+ free [] f[F]", "given", false, 0, None),
@@ -1031,7 +1054,7 @@ mod tests {
         (St::HadA, Ev::UpCNotDown, "P1+ free [A] f[F]", "given", false, 0, None),
         (St::AnsweredA, Ev::UpCNotDown, "P1+@1000 free [A] f[F]", "given", false, 0, None),
         (St::Waits, Ev::UpCNotDown, "P1 all@1000 [] f[F]", "withheld", false, 0, Some(1500)),
-        (St::WaitsA, Ev::UpCNotDown, "P1 up@1000 [A] f[F]", "withheld", false, 0, Some(6000)),
+        (St::WaitsA, Ev::UpCNotDown, "P1 up-owed@1000 [A] f[F]", "withheld", false, 0, Some(6000)),
         (St::HadHalf, Ev::UpCNotDown, "P1+ half@1000 [] f[F]", "given", false, 0, Some(1500)),
         (St::Coming, Ev::UpCNotDown, "- half@1100 [] f[F]", "withheld", false, 0, Some(1600)),
     ];
@@ -1356,6 +1379,11 @@ mod tests {
         held_since: [bool; 2],
         /// Whether this walk began from a session taken over.
         taken_over: bool,
+        /// Since a prompt that had the keyboard went unanswered, with
+        /// nothing since to end the hold that follows: when its half second
+        /// counts from, the later of its going and the last change in keys
+        /// down.
+        owed: Option<Duration>,
         /// What led here, formatted only when needed for a new pair or failure.
         trail: Vec<Next>,
     }
@@ -1396,6 +1424,7 @@ mod tests {
         flags: [bool; 3],
         pressed: [bool; 2],
         held_since: [bool; 2],
+        owed_age: Option<Duration>,
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1412,7 +1441,7 @@ mod tests {
     enum MemoPhase {
         Free,
         Half { all: bool, age: Duration },
-        KeysUp { age: Duration },
+        KeysUp { age: Duration, owed: bool },
     }
 
     impl MemoKey {
@@ -1432,8 +1461,9 @@ mod tests {
                     all,
                     age: now.saturating_sub(since),
                 },
-                Phase::KeysUp { since } => MemoPhase::KeysUp {
+                Phase::KeysUp { since, owed } => MemoPhase::KeysUp {
                     age: now.saturating_sub(since),
+                    owed,
                 },
             };
             let up_now = walk.up_now.as_ref().map(|guard| match guard {
@@ -1455,6 +1485,7 @@ mod tests {
                 flags: [walk.machine.coming_up, walk.unshown, walk.others],
                 pressed: walk.pressed,
                 held_since: walk.held_since,
+                owed_age: walk.owed.map(|since| now.saturating_sub(since)),
             }
         }
     }
@@ -1486,7 +1517,8 @@ mod tests {
             Phase::Free => "free",
             Phase::Half { all: false, .. } => "half",
             Phase::Half { all: true, .. } => "all",
-            Phase::KeysUp { .. } => "up",
+            Phase::KeysUp { owed: false, .. } => "up",
+            Phase::KeysUp { owed: true, .. } => "up owed",
         };
         // Whether one key is down or more is told by the event.
         let keys = if machine.down.is_empty() {
@@ -1618,6 +1650,9 @@ mod tests {
         );
         seen.entry(pair).or_insert_with(|| walk.trail_text());
         let was = walk.machine.phase;
+        let any_down = walk.pressed.contains(&true);
+        let went = gone_unanswered(&walk.machine, &facts, walk.now);
+        let unshown = facts.unshown;
         // Whether the key going up went down: a release of one that did
         // not is nobody's concern here.
         let was_down = match event {
@@ -1645,7 +1680,72 @@ mod tests {
             Event::Key { .. } | Event::Click | Event::Turn => None,
         };
         holds(walk, (was, done), turn, release);
+        owes(walk, (event, unshown), (any_down, was_down, went), done);
         Some(done)
+    }
+
+    /// Whether a prompt that had the keyboard goes, with `facts` as they
+    /// are at `now`, other than answered.
+    fn gone_unanswered(machine: &Machine, facts: &Facts<'_, u8>, now: Duration) -> bool {
+        let Some(Up::Prompt {
+            id,
+            has: true,
+            answered,
+        }) = &machine.up
+        else {
+            return false;
+        };
+        let answered = answered.is_some_and(|at| now <= at + ANSWER_LASTS);
+        !answered && facts.up_now != Some(Guard::Prompt(*id))
+    }
+
+    /// Checks, after a step that took in `event`, the session `unshown`
+    /// or not, with a key `any_down` before it, the key it moved
+    /// `was_down`, and a prompt that had the keyboard `went` unanswered in
+    /// it, the promise of the hold such a going begins: no key going down
+    /// reaches the session until a press of the pointer, half a second
+    /// after the last change in keys down with none down, keys down let go
+    /// of, or a prompt or the lock screen that has had the keyboard since
+    /// (#354).
+    fn owes(
+        walk: &mut Walk,
+        (event, unshown): (Event, bool),
+        flags: (bool, bool, bool),
+        done: Done,
+    ) {
+        let (any_down, was_down, went) = flags;
+        if went {
+            walk.owed = Some(walk.now);
+        }
+        if let Event::Key { pressed, .. } = event
+            && pressed != was_down
+        {
+            // A key pressed with none down half a second after the last
+            // change comes after the hold.
+            let over = walk
+                .owed
+                .is_some_and(|since| pressed && !any_down && walk.now >= since + HELD_BACK);
+            if over {
+                walk.owed = None;
+            }
+            let given = done.verdict == "given" && walk.machine.holder() == Holder::Session;
+            let said = format!("{} after{}", written(&walk.machine), walk.trail_text());
+            assert!(
+                !(pressed && given && walk.owed.is_some()),
+                "a key given to the session within the hold: {said}"
+            );
+            if let Some(since) = &mut walk.owed {
+                *since = walk.now;
+            }
+        }
+        let had = match &walk.machine.up {
+            Some(Up::Lock | Up::Prompt { has: true, .. }) => true,
+            Some(Up::Prompt { has: false, .. }) | None => false,
+        };
+        let pressed = event == Event::Click && !unshown;
+        if had || pressed || done.let_go > 0 {
+            walk.owed = None;
+        }
     }
 
     /// Checks what the machine promises, after a step from the phase it
@@ -1779,6 +1879,7 @@ mod tests {
             pressed: [false, false],
             held_since: [false, false],
             taken_over,
+            owed: None,
             trail: Vec::with_capacity(8),
         }
     }
@@ -1868,7 +1969,7 @@ mod tests {
         (true, &[AD, AD, AD, AD], BD, "- half@1000 [AB] coming", "withheld", false, 0, None),
         (true, &[AD], AD, "- half@1000 [A] coming", "withheld", false, 0, None),
         (true, &[AD, AD, AD, AD], SHOWN, "- half@1000 [A]", "given", false, 0, Some(6000)),
-        (true, &[AD, AD, AD, AD], P1, "P1 up@1000 [A] coming", "given", true, 0, None),
+        (true, &[AD, AD, AD, AD], P1, "P1 up-owed@1000 [A] coming", "given", true, 0, None),
         (true, &[AD, AD, AD, AD], LOCK, "lock free [A] coming", "given", true, 0, None),
         (true, &[AD, AD, AD, AD], W100, "- half@1100 [A] coming", "given", false, 0, None),
         (true, &[AD, AD, AD, AD], BU, "- half@1000 [A] coming", "withheld", false, 0, None),
@@ -1880,16 +1981,16 @@ mod tests {
         (true, &[AD, AD, AD, AU], LOCK, "lock free [] coming", "given", true, 0, None),
         (true, &[AD, AD, AD, AU], AU, "- half@1000 [] coming", "withheld", false, 0, None),
         (false, &[AD, AD, P1, ANSWER, NONE], BU, "- up@1000 [A]", "withheld", false, 0, Some(6000)),
-        (true, &[AD, AD, P1, NONE], CLICK, "- up@1000 [A] coming", "given", false, 0, None),
+        (true, &[AD, AD, P1, NONE], CLICK, "- half@1000 [A] coming", "given", false, 0, None),
         (true, &[AD, AD, P1, NONE], AU, "- half@1000 [] coming", "withheld", false, 0, None),
-        (true, &[AD, AD, P1, NONE], BD, "- up@1000 [AB] coming", "withheld", false, 0, None),
-        (true, &[AD, AD, P1, NONE], AD, "- up@1000 [A] coming", "withheld", false, 0, None),
-        (true, &[AD, AD, P1, NONE], SHOWN, "- up@1000 [A]", "given", false, 0, Some(6000)),
-        (true, &[AD, AD, P1, NONE], P1, "P1 up@1000 [A] coming", "given", true, 0, None),
+        (true, &[AD, AD, P1, NONE], BD, "- half@1000 [AB] coming", "withheld", false, 0, None),
+        (true, &[AD, AD, P1, NONE], AD, "- half@1000 [A] coming", "withheld", false, 0, None),
+        (true, &[AD, AD, P1, NONE], SHOWN, "- half@1000 [A]", "given", false, 0, Some(6000)),
+        (true, &[AD, AD, P1, NONE], P1, "P1 up-owed@1000 [A] coming", "given", true, 0, None),
         (true, &[AD, AD, P1, NONE], LOCK, "lock free [A] coming", "given", true, 0, None),
-        (true, &[AD, AD, P1, NONE], W100, "- up@1100 [A] coming", "given", false, 0, None),
-        (true, &[AD, AD, P1, NONE], BU, "- up@1000 [A] coming", "withheld", false, 0, None),
-        (true, &[AD, BD, P1, NONE], AU, "- up@1000 [B] coming", "withheld", false, 0, None),
+        (true, &[AD, AD, P1, NONE], W100, "- half@1100 [A] coming", "given", false, 0, None),
+        (true, &[AD, AD, P1, NONE], BU, "- half@1000 [A] coming", "withheld", false, 0, None),
+        (true, &[AD, BD, P1, NONE], AU, "- half@1000 [B] coming", "withheld", false, 0, None),
         (false, &[AD, AD, AD, LOCK, P1], CLICK, "P1 up@1000 [A]", "given", false, 0, Some(6000)),
         (false, &[AD, AD, AD, LOCK, P1], AU, "P1 all@1000 []", "withheld", false, 0, Some(1500)),
         (false, &[AD, AD, AD, LOCK, P1], BD, "P1 all@1000 [AB]", "withheld", false, 0, Some(6000)),
@@ -1921,19 +2022,19 @@ mod tests {
         (true, &[AD, AU, LOCK, P1], NONE, "- all@1000 [] coming", "given", true, 0, None),
         (true, &[AD, AU, LOCK, P1], W100, "P1 all@1100 [] coming", "given", false, 0, None),
         (true, &[AD, AU, LOCK, P1], AU, "P1 all@1000 [] coming", "withheld", false, 0, None),
-        (false, &[AD, AD, AD, P1, P2], BU, "P2 up@1000 [A]", "withheld", false, 0, Some(6000)),
-        (false, &[AD, AD, BD, P1, P2], AU, "P2 up@1000 [B]", "withheld", false, 0, Some(6000)),
-        (true, &[AD, AD, AD, P1], CLICK, "P1 up@1000 [A] coming", "given", false, 0, None),
+        (false, &[AD, AD, AD, P1, P2], BU, "P2 up-owed@1000 [A]", "withheld", false, 0, Some(6000)),
+        (false, &[AD, AD, BD, P1, P2], AU, "P2 up-owed@1000 [B]", "withheld", false, 0, Some(6000)),
+        (true, &[AD, AD, AD, P1], CLICK, "P1 up-owed@1000 [A] coming", "given", false, 0, None),
         (true, &[AD, AD, AD, P1], AU, "P1+ half@1000 [] coming", "withheld", true, 0, None),
-        (true, &[AD, AD, AD, P1], BD, "P1 up@1000 [AB] coming", "withheld", false, 0, None),
-        (true, &[AD, AD, AD, P1], AD, "P1 up@1000 [A] coming", "withheld", false, 0, None),
-        (true, &[AD, AD, AD, P1], SHOWN, "P1 up@1000 [A]", "given", false, 0, Some(6000)),
-        (true, &[AD, AD, AD, P1], P2, "P2 up@1000 [A] coming", "given", true, 0, None),
+        (true, &[AD, AD, AD, P1], BD, "P1 up-owed@1000 [AB] coming", "withheld", false, 0, None),
+        (true, &[AD, AD, AD, P1], AD, "P1 up-owed@1000 [A] coming", "withheld", false, 0, None),
+        (true, &[AD, AD, AD, P1], SHOWN, "P1 up-owed@1000 [A]", "given", false, 0, Some(6000)),
+        (true, &[AD, AD, AD, P1], P2, "P2 up-owed@1000 [A] coming", "given", true, 0, None),
         (true, &[AD, AD, AD, P1], LOCK, "lock free [A] coming", "given", true, 0, None),
-        (true, &[AD, AD, AD, P1], NONE, "- up@1000 [A] coming", "given", true, 0, None),
-        (true, &[AD, AD, AD, P1], W100, "P1 up@1100 [A] coming", "given", false, 0, None),
-        (true, &[AD, AD, AD, P1], BU, "P1 up@1000 [A] coming", "withheld", false, 0, None),
-        (true, &[AD, AD, BD, P1], AU, "P1 up@1000 [B] coming", "withheld", false, 0, None),
+        (true, &[AD, AD, AD, P1], NONE, "- half@1000 [A] coming", "given", true, 0, None),
+        (true, &[AD, AD, AD, P1], W100, "P1 up-owed@1100 [A] coming", "given", false, 0, None),
+        (true, &[AD, AD, AD, P1], BU, "P1 up-owed@1000 [A] coming", "withheld", false, 0, None),
+        (true, &[AD, AD, BD, P1], AU, "P1 up-owed@1000 [B] coming", "withheld", false, 0, None),
         (false, &[AD, AD, AD, P1, ANSWER], BU, "P1+@1000 free [A]", "given", false, 0, None),
         (false, &[AD, AD, BD, P1, ANSWER], AU, "P1+@1000 free [B]", "given", false, 0, None),
         (false, &[AD, AD, AU, P1, ANSWER], CLICK, "P1+@1000 free []", "given", false, 0, None),
@@ -1991,7 +2092,7 @@ mod tests {
         (true, &[AU, P1, AD, SHOWN], BD, "P1+ half@1000 [AB]", "given", false, 0, None),
         (true, &[AU, P1, AD, SHOWN], AD, "P1+ half@1000 [A]", "given", false, 0, None),
         (true, &[AU, P1, AD, SHOWN], W100, "P1+ half@1000 [A]", "given", false, 0, None),
-        (true, &[AU, P1, AD, SHOWN], P2, "P2 up@1000 [A]", "given", true, 0, Some(6000)),
+        (true, &[AU, P1, AD, SHOWN], P2, "P2 up-owed@1000 [A]", "given", true, 0, Some(6000)),
         (true, &[AU, P1, AD, SHOWN], LOCK, "lock free [A]", "given", true, 0, None),
         (true, &[AU, P1, AD, SHOWN], NONE, "- half@1000 [A]", "given", true, 0, Some(6000)),
         (true, &[AU, P1, AD, SHOWN], BU, "P1+ half@1000 [A]", "given", false, 0, None),
@@ -2001,7 +2102,7 @@ mod tests {
         (true, &[AD, AU, P1, AD], BD, "P1+ half@1000 [AB] coming", "given", false, 0, None),
         (true, &[AD, AU, P1, AD], AD, "P1+ half@1000 [A] coming", "given", false, 0, None),
         (true, &[AD, AU, P1, AD], SHOWN, "P1+ half@1000 [A]", "given", false, 0, None),
-        (true, &[AD, AU, P1, AD], P2, "P2 up@1000 [A] coming", "given", true, 0, None),
+        (true, &[AD, AU, P1, AD], P2, "P2 up-owed@1000 [A] coming", "given", true, 0, None),
         (true, &[AD, AU, P1, AD], LOCK, "lock free [A] coming", "given", true, 0, None),
         (true, &[AD, AU, P1, AD], NONE, "- half@1000 [A] coming", "given", true, 0, None),
         (true, &[AD, AU, P1, AD], W100, "P1+ half@1100 [A] coming", "given", false, 0, None),
@@ -2022,7 +2123,7 @@ mod tests {
         (true, &[P1, AD, SHOWN, CLICK], AD, "P1+ free [A]", "given", false, 0, None),
         (true, &[P1, AD, SHOWN, CLICK], W5000, "P1+ free [A]", "given", false, 0, None),
         (true, &[P1, AD, SHOWN, CLICK], W100, "P1+ free [A]", "given", false, 0, None),
-        (true, &[P1, AD, SHOWN, CLICK], P2, "P2 up@1000 [A]", "given", true, 0, Some(6000)),
+        (true, &[P1, AD, SHOWN, CLICK], P2, "P2 up-owed@1000 [A]", "given", true, 0, Some(6000)),
         (true, &[P1, AD, SHOWN, CLICK], LOCK, "lock free [A]", "given", true, 0, None),
         (true, &[P1, AD, SHOWN, CLICK], NONE, "- half@1000 [A]", "given", true, 0, Some(6000)),
         (true, &[P1, AD, SHOWN, CLICK], BU, "P1+ free [A]", "given", false, 0, None),
@@ -2069,19 +2170,19 @@ mod tests {
         (true, &[AU, LOCK, P1, UNPLUG], SHOWN, "- all@1000 []", "given", true, 0, Some(1500)),
         (true, &[AU, LOCK, P1, UNPLUG], AU, "- all@1000 [] coming", "withheld", true, 0, None),
         (false, &[AD, AD, P1, P2, UNPLUG], CLICK, "- up@1000 [A]", "given", true, 0, Some(6000)),
-        (false, &[AD, AD, P1, P2, UNPLUG], AU, "- free []", "withheld", true, 0, None),
-        (false, &[AD, AD, P1, P2, UNPLUG], BD, "- up@1000 [AB]", "withheld", true, 0, Some(6000)),
-        (false, &[AD, AD, P1, P2, UNPLUG], AD, "- up@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[AD, AD, P1, P2, UNPLUG], AU, "- half@1000 []", "withheld", true, 0, Some(1500)),
+        (false, &[AD, AD, P1, P2, UNPLUG], BD, "- half@1000 [AB]", "withheld", true, 0, Some(6000)),
+        (false, &[AD, AD, P1, P2, UNPLUG], AD, "- half@1000 [A]", "withheld", true, 0, Some(6000)),
         (false, &[AD, AD, P1, P2, UNPLUG], W5000, "- free [] f[A]", "given", true, 1, None),
-        (false, &[AD, AD, P1, P2, UNPLUG], BU, "- up@1000 [A]", "withheld", true, 0, Some(6000)),
-        (false, &[AD, BD, P1, P2, UNPLUG], AU, "- up@1000 [B]", "withheld", true, 0, Some(6000)),
-        (true, &[AD, AD, P1, UNPLUG], CLICK, "- up@1000 [A] coming", "given", true, 0, None),
+        (false, &[AD, AD, P1, P2, UNPLUG], BU, "- half@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[AD, BD, P1, P2, UNPLUG], AU, "- half@1000 [B]", "withheld", true, 0, Some(6000)),
+        (true, &[AD, AD, P1, UNPLUG], CLICK, "- half@1000 [A] coming", "given", true, 0, None),
         (true, &[AD, AD, P1, UNPLUG], AU, "- half@1000 [] coming", "withheld", true, 0, None),
-        (true, &[AD, AD, P1, UNPLUG], BD, "- up@1000 [AB] coming", "withheld", true, 0, None),
-        (true, &[AD, AD, P1, UNPLUG], AD, "- up@1000 [A] coming", "withheld", true, 0, None),
-        (true, &[AD, AD, P1, UNPLUG], SHOWN, "- up@1000 [A]", "given", true, 0, Some(6000)),
-        (true, &[AD, AD, P1, UNPLUG], BU, "- up@1000 [A] coming", "withheld", true, 0, None),
-        (true, &[AD, BD, P1, UNPLUG], AU, "- up@1000 [B] coming", "withheld", true, 0, None),
+        (true, &[AD, AD, P1, UNPLUG], BD, "- half@1000 [AB] coming", "withheld", true, 0, None),
+        (true, &[AD, AD, P1, UNPLUG], AD, "- half@1000 [A] coming", "withheld", true, 0, None),
+        (true, &[AD, AD, P1, UNPLUG], SHOWN, "- half@1000 [A]", "given", true, 0, Some(6000)),
+        (true, &[AD, AD, P1, UNPLUG], BU, "- half@1000 [A] coming", "withheld", true, 0, None),
+        (true, &[AD, BD, P1, UNPLUG], AU, "- half@1000 [B] coming", "withheld", true, 0, None),
         (false, &[AD, AD, P1, ANSWER, UNPLUG], CLICK, "- up@1000 [A]", "given", true, 0, Some(6000)),
         (false, &[AD, AD, P1, ANSWER, UNPLUG], AU, "- free []", "withheld", true, 0, None),
         (false, &[AD, AD, P1, ANSWER, UNPLUG], BD, "- up@1000 [AB]", "withheld", true, 0, Some(6000)),
@@ -2238,10 +2339,10 @@ mod tests {
         (false, &[P1, AU, LOCK, BOTH, UNPLUG1], AU, "P2 all@1000 []", "withheld", true, 0, Some(1500)),
         (false, &[P1, AD, NONE, BOTH, UNPLUG1], CLICK, "P2 up@1000 [A]", "given", true, 0, Some(6000)),
         (false, &[P1, AD, NONE, BOTH, UNPLUG1], AU, "P2+ free []", "withheld", true, 0, None),
-        (false, &[P1, AD, NONE, BOTH, UNPLUG1], BD, "P2 up@1000 [AB]", "withheld", true, 0, Some(6000)),
-        (false, &[P1, AD, NONE, BOTH, UNPLUG1], AD, "P2 up@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[P1, AD, NONE, BOTH, UNPLUG1], BD, "P2 up-owed@1000 [AB]", "withheld", true, 0, Some(6000)),
+        (false, &[P1, AD, NONE, BOTH, UNPLUG1], AD, "P2 up-owed@1000 [A]", "withheld", true, 0, Some(6000)),
         (false, &[P1, AD, NONE, BOTH, UNPLUG1], W5000, "P2+ free [] f[A]", "given", true, 1, None),
-        (false, &[P1, AD, NONE, BOTH, UNPLUG1], BU, "P2 up@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[P1, AD, NONE, BOTH, UNPLUG1], BU, "P2 up-owed@1000 [A]", "withheld", true, 0, Some(6000)),
         (false, &[P1, AD, ANSWER, BOTH, UNPLUG1], CLICK, "P2 up@1000 [A]", "given", true, 0, Some(6000)),
         (false, &[P1, AD, ANSWER, BOTH, UNPLUG1], AU, "P2+ free []", "withheld", true, 0, None),
         (false, &[P1, AD, ANSWER, BOTH, UNPLUG1], BD, "P2 up@1000 [AB]", "withheld", true, 0, Some(6000)),
@@ -2252,10 +2353,10 @@ mod tests {
         (false, &[P1, AU, ANSWER, BOTH, UNPLUG1], AU, "P2+ free []", "given", true, 0, None),
         (false, &[P1, AD, AD, BOTH, UNPLUG1], CLICK, "P2 up@1000 [A]", "given", true, 0, Some(6000)),
         (false, &[P1, AD, AD, BOTH, UNPLUG1], AU, "P2+ free []", "withheld", true, 0, None),
-        (false, &[P1, AD, AD, BOTH, UNPLUG1], BD, "P2 up@1000 [AB]", "withheld", true, 0, Some(6000)),
-        (false, &[P1, AD, AD, BOTH, UNPLUG1], AD, "P2 up@1000 [A]", "withheld", true, 0, Some(6000)),
-        (false, &[P1, AD, AD, BOTH, UNPLUG1], BU, "P2 up@1000 [A]", "withheld", true, 0, Some(6000)),
-        (false, &[P1, AD, BD, BOTH, UNPLUG1], AU, "P2 up@1000 [B]", "withheld", true, 0, Some(6000)),
+        (false, &[P1, AD, AD, BOTH, UNPLUG1], BD, "P2 up-owed@1000 [AB]", "withheld", true, 0, Some(6000)),
+        (false, &[P1, AD, AD, BOTH, UNPLUG1], AD, "P2 up-owed@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[P1, AD, AD, BOTH, UNPLUG1], BU, "P2 up-owed@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[P1, AD, BD, BOTH, UNPLUG1], AU, "P2 up-owed@1000 [B]", "withheld", true, 0, Some(6000)),
         (false, &[P1, AD, AU, BOTH, UNPLUG1], CLICK, "P2+ free []", "given", true, 0, None),
         (false, &[P1, AD, AU, BOTH, UNPLUG1], AD, "P2+ free [A]", "given", true, 0, None),
         (false, &[P1, AD, AU, BOTH, UNPLUG1], AU, "P2+ free []", "given", true, 0, None),
@@ -2268,6 +2369,43 @@ mod tests {
         // place has the keyboard at once.
         (false, &[P1, BOTH, AD, AU], OTHER_GOES, "P1+ free []", "given", false, 0, None),
         (false, &[P1, BOTH, AD, AU, OTHER_GOES], P2, "P2+ free []", "given", true, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], CLICK, "- up@1000 [A] coming", "given", false, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], AU, "- half@1000 [] coming", "withheld", false, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], BD, "- up@1000 [AB] coming", "withheld", false, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], AD, "- up@1000 [A] coming", "withheld", false, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], SHOWN, "- up@1000 [A]", "given", false, 0, Some(6000)),
+        (true, &[P1, AD, ANSWER, NONE], P1, "P1 up@1000 [A] coming", "given", true, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], LOCK, "lock free [A] coming", "given", true, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], W100, "- up@1100 [A] coming", "given", false, 0, None),
+        (true, &[P1, AD, ANSWER, NONE], BU, "- up@1000 [A] coming", "withheld", false, 0, None),
+        (false, &[AD, BD, P1, ANSWER, P2], CLICK, "P2 up@1000 [AB]", "given", false, 0, Some(6000)),
+        (false, &[AD, P1, ANSWER, P2, UNPLUG], CLICK, "- up@1000 [A]", "given", true, 0, Some(6000)),
+        (false, &[AD, P1, ANSWER, W100, P2], AU, "P2+ free []", "withheld", true, 0, None),
+        (false, &[AD, P1, ANSWER, P2, UNPLUG], AU, "- free []", "withheld", true, 0, None),
+        (false, &[AD, P1, ANSWER, W100, P2], BD, "P2 up@1100 [AB]", "withheld", false, 0, Some(6100)),
+        (false, &[AD, P1, ANSWER, P2, UNPLUG], BD, "- up@1000 [AB]", "withheld", true, 0, Some(6000)),
+        (false, &[AD, BD, P1, ANSWER, P2], AD, "P2 up@1000 [AB]", "withheld", false, 0, Some(6000)),
+        (false, &[AD, P1, ANSWER, P2, UNPLUG], AD, "- up@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[AD, BD, P1, ANSWER, P2], W5000, "P2+ free [] f[AB]", "given", true, 2, None),
+        (false, &[AD, P1, ANSWER, P2, UNPLUG], W5000, "- free [] f[A]", "given", true, 1, None),
+        (false, &[AD, BD, P1, ANSWER, P2], W100, "P2 up@1000 [AB]", "given", false, 0, Some(6000)),
+        (false, &[AD, BD, P1, ANSWER, P2], P1, "P1 up@1000 [AB]", "given", true, 0, Some(6000)),
+        (false, &[AD, BD, P1, ANSWER, P2], LOCK, "lock free [AB]", "given", true, 0, None),
+        (false, &[AD, BD, P1, ANSWER, P2], NONE, "- up@1000 [AB]", "given", true, 0, Some(6000)),
+        (false, &[AD, P1, ANSWER, W100, P2], BU, "P2 up@1100 [A]", "withheld", false, 0, Some(6100)),
+        (false, &[AD, P1, ANSWER, P2, UNPLUG], BU, "- up@1000 [A]", "withheld", true, 0, Some(6000)),
+        (false, &[AD, BD, P1, ANSWER, P2], AU, "P2 up@1000 [B]", "withheld", false, 0, Some(6000)),
+        (true, &[P1, AD, ANSWER, P2], CLICK, "P2 up@1000 [A] coming", "given", false, 0, None),
+        (true, &[P1, AD, ANSWER, P2], AU, "P2+ half@1000 [] coming", "withheld", true, 0, None),
+        (true, &[P1, AD, ANSWER, P2], BD, "P2 up@1000 [AB] coming", "withheld", false, 0, None),
+        (true, &[P1, AD, ANSWER, P2], AD, "P2 up@1000 [A] coming", "withheld", false, 0, None),
+        (true, &[P1, AD, ANSWER, P2], SHOWN, "P2 up@1000 [A]", "given", false, 0, Some(6000)),
+        (true, &[P1, AD, ANSWER, P2], P1, "P1 up@1000 [A] coming", "given", true, 0, None),
+        (true, &[P1, AD, ANSWER, P2], LOCK, "lock free [A] coming", "given", true, 0, None),
+        (true, &[P1, AD, ANSWER, P2], NONE, "- up@1000 [A] coming", "given", true, 0, None),
+        (true, &[P1, AD, ANSWER, P2], W100, "P2 up@1100 [A] coming", "given", false, 0, None),
+        (true, &[P1, AD, ANSWER, P2], BU, "P2 up@1000 [A] coming", "withheld", false, 0, None),
+        (false, &[P1, AD, NONE, P2, CLICK, NONE], AU, "- free []", "withheld", true, 0, None),
     ];
 
     #[test]

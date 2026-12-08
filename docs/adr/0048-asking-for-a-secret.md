@@ -428,3 +428,30 @@ unanswered one does (3 December, above).
   up in place of one withdrawn, and GnuPG's box asking for a new
   passphrase again. What is to change for each is decided and on the
   roadmap, to follow this.
+
+## Addendum, 8 December 2026: a box put up in place of another goes before it has the keyboard
+
+The security review of #348 found the half second lost (#354). A box
+that goes unanswered with a key down holds the keyboard back from
+everything until every key is up and half a second has gone by. A box
+put up in its place while that key is down waits for it to be up (2
+December, above). If that box went too before the key was up, having
+never had the keyboard, the keyboard was given back at the last key up,
+with no half second: the hold had become a wait for keys up alone, as
+after an answered box.
+
+Now the wait for keys up remembers whether it was put in place of the
+half second: as a box went unanswered, or as a session taken over was
+not yet shown. A box that waited in it and goes before it has the
+keyboard leaves the half second owed: once every key is up, the
+keyboard is held back for half a second after the last change, as if
+that box had never been put up; and a press of the pointer meanwhile
+ends that half second, as it would have. After an answered box nothing
+changes: the keys are given back once they are up, whatever came and
+went while they were down.
+
+The machine's tests now promise it as well as test it: after a box that
+had the keyboard goes unanswered, no key going down reaches the session
+until a press of the pointer, half a second after the last change in
+keys down with none down, keys down let go of after five seconds, or a
+box or the lock screen that has had the keyboard since.

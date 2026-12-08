@@ -34,6 +34,14 @@ a known gap.
   unlocked with a finger the moment the lid opens, before the session
   has heard the machine woke, the lock screen may ask once more.
 
+- **Two boxes for a secret come and go while a key is held (#354).**
+  Run `pkexec true` and start typing the password; hold a key down, and
+  meanwhile end the request (`pkill -f 'pkexec true'` from another
+  terminal or over ssh) and start it again and end it once more, so that
+  a second box comes and goes while the key is still down. Let the key
+  go: the window underneath has no key until half a second after it
+  went up, and nothing typed in that half second reaches it.
+
 - **An X server whose window manager's connection is cut, with nothing
   open (#347).** With no program written for X11 open, cut the window
   manager's connection as any X11 program may:
@@ -4178,13 +4186,20 @@ to be put right before a release of any kind, and the first release
       ADR 48's rule of 3 December amended for `omorfos-ask`'s boxes.
       Decided by the maintainer on 5 December 2026: in `omorfos-ask`, not
       the compositor, to follow #348.
-- [ ] **High, security: the keyboard given back without the half-second
+- [x] **High, security: the keyboard given back without the half-second
       hold after two boxes that ask for a secret come and go while a key
       is down** ([#354](https://github.com/omorfos/desktop/issues/354)).
       Found by the security review of #348, and there before it, in the
-      compositor's holding back of the keyboard (`withheld.rs`). It
-      touches the same changes of state as the item above, and is to be
-      done with it.
+      compositor's holding back of the keyboard (`withheld.rs`). A box
+      put up in place of one that went unanswered, with a key down, waits
+      for every key to be up; if it went too before then, the keyboard was
+      given back at the last key up. Now the wait remembers the half
+      second it stands in for, and a box that goes without having had the
+      keyboard leaves it owed; after an answered box, nothing changes. The
+      walk of every sequence checks it as a promise (ADR 48, addendum of
+      8 December). The item above, on what a box put up in place of
+      another takes once it has the keyboard, is `omorfos-ask`'s and
+      still to do.
 - [x] **High, security: a session unlocked as a locked sleep begins
       could sleep unlocked**
       ([#355](https://github.com/omorfos/desktop/issues/355)). Found by
@@ -4199,6 +4214,14 @@ to be put right before a release of any kind, and the first release
       a locker it starts, unless no locker is named; `omorfos-session`
       says it has woken each time it starts, so that the word is not lost
       (ADR 35 and 127, addenda of 8 December).
+- [ ] Low, security (seen by the security review of #354, and there
+      before it): a box that was up beside the one typed into, which by
+      #333 does not take the rest of the secret, takes it after all if
+      another box comes and goes between them: `beside` is cleared as the
+      first goes, so the one beside it, up next, is taken as put up in its
+      place. It needs a program with the role to ask that puts up a box as
+      the first goes. To change: what was beside the box typed into is
+      kept until the hold it began is over, not only until it goes.
 - [ ] Low, security (found by the security review of #355): a session
       unlocked while its sleep is held, whose compositor then refuses to
       lock it again because no locker is named any longer, is let sleep

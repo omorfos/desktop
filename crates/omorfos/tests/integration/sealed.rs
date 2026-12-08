@@ -919,6 +919,36 @@ fn a_prompt_put_up_in_place_of_another_is_not_told_of_a_key_typed_into_that_one(
 }
 
 #[test]
+fn a_prompt_put_up_in_place_of_another_and_gone_before_the_keys_are_up_still_holds_half_a_second() {
+    let (mut session, mut app) = busy();
+    let first = ask(&mut session, Roles::ASK);
+    // A key of the secret is down as what asked gives up, and another
+    // prompt is put up in its place; it goes too, before the key is up and
+    // so before it has had the keyboard (#354).
+    key_going(&mut session, key::A, true);
+    session.step();
+    answered(&mut session, first);
+    let second = ask(&mut session, Roles::ASK);
+    session.step();
+    answered(&mut session, second);
+    session.roundtrip(&mut app);
+    app.take_events();
+    key_going(&mut session, key::A, false);
+    session.step();
+    assert_eq!(
+        keyed(&mut session, &mut app),
+        (false, false),
+        "handed back at the last key up"
+    );
+    session.advance(Duration::from_millis(499));
+    assert_eq!(keyed(&mut session, &mut app), (false, false), "not yet");
+    session.advance(Duration::from_millis(1));
+    assert_eq!(keyed(&mut session, &mut app), (false, true));
+    tap(&mut session, key::A);
+    assert!(keyed(&mut session, &mut app).0);
+}
+
+#[test]
 fn keys_held_down_five_seconds_after_a_prompt_are_let_go_and_the_keyboard_handed_back() {
     let (mut session, mut app) = busy();
     let asking = ask(&mut session, Roles::ASK);
