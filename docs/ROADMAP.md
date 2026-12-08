@@ -34,6 +34,12 @@ a known gap.
   unlocked with a finger the moment the lid opens, before the session
   has heard the machine woke, the lock screen may ask once more.
 
+- **A security key that asks for its PIN on the lock screen (#363).**
+  With `pam_u2f` set to ask for a PIN, lock the session and wait a
+  minute: the key is not offered, the password unlocks, and
+  what PAM says in `journalctl -t omorfos-lock-key` is from one start,
+  not from one a second.
+
 - **Two boxes for a secret come and go while a key is held (#354).**
   Run `pkexec true` and start typing the password; hold a key down, and
   meanwhile end the request (`pkill -f 'pkexec true'` from another
@@ -4214,6 +4220,26 @@ to be put right before a release of any kind, and the first release
       a locker it starts, unless no locker is named; `omorfos-session`
       says it has woken each time it starts, so that the word is not lost
       (ADR 35 and 127, addenda of 8 December).
+- [x] **Reliability: the lock screen started a helper again every
+      second after ending it for asking what it may not**
+      ([#363](https://github.com/omorfos/desktop/issues/363)). Found by
+      the reliability review of #351. A way other than the password that
+      asks for something to be typed, as a key for its PIN, is ended and
+      not asked again; but the end of what its helper said came back as a
+      try that failed, and the helper was started again a second later,
+      for as long as the session was locked. Now a way ended stays ended,
+      and nothing its helper says after counts as a try or unlocks.
+- [ ] Low, experience (seen by the reliability review of #363, and there
+      before it): a key whose PAM asks for its PIN is left out without a
+      word. The line `types` in `lock.ftl` is set as it goes, but the lock
+      screen draws no way that has gone, and nothing is logged. To decide:
+      say it under the password's line, or take the message out and log
+      why once.
+- [ ] Low, reliability (seen by the reliability review of #363, and there
+      before it): a way gone as `UNAVAILABLE`, as a fingerprint reader not
+      yet back as the machine wakes, is not asked again until the session
+      is unlocked and locked again. To change: a way gone that way is
+      asked again after a while, or when a device is plugged in.
 - [ ] Low, security (seen by the security review of #354, and there
       before it): a box that was up beside the one typed into, which by
       #333 does not take the rest of the secret, takes it after all if

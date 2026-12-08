@@ -185,7 +185,10 @@ impl Ways {
     /// Takes in what `way` said, at `now`.
     pub(crate) fn heard(&mut self, (way, said): (Way, Said), now: Instant) -> Came {
         let password = way == Way::Password;
-        for asking in self.asking.iter_mut().filter(|asking| asking.way == way) {
+        // A way ended is not asked again, and what its helper's thread says
+        // as it ends, as the end of what it read, is not a try (#363).
+        let asked = self.asking.iter_mut().filter(|asking| asking.way == way);
+        for asking in asked.filter(|asking| !asking.gone) {
             match &said {
                 Said::Right => return Came::Right,
                 // What PAM asks is said in the field; what it said before
@@ -196,6 +199,7 @@ impl Ways {
                 Said::Secret(_) | Said::Open(_) => {
                     asking.said = self.words.say("types", &[]);
                     asking.gone = true;
+                    asking.again = None;
                     asking.helper.take().into_iter().for_each(Helper::stop);
                 }
                 Said::Info(what) => asking.said = shown(&self.words, asking.way, false, what),
@@ -363,6 +367,41 @@ mod tests {
         // A subsequent conversation that fails without an answer does not
         // inherit the previous try's answered flag.
         assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(ways.asking[0].again, Some(now + AGAIN));
+    }
+
+    #[test]
+    fn a_way_ended_for_asking_what_is_typed_stays_ended_whatever_its_helper_says_after() {
+        let words = Words::in_languages(&LOCK, &[]);
+        let ways = [Way::Password, Way::Key];
+        let mut ways = Ways::new(&ways, PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Key, said), now);
+        let key = |ways: &Ways| {
+            let asking = &ways.asking[1];
+            (asking.gone, asking.again, asking.said.clone())
+        };
+        let ended = (
+            true,
+            None,
+            "asks for something to be typed, which only the password is".to_owned(),
+        );
+
+        // A key asks for its PIN: it is ended and not asked again.
+        heard(&mut ways, Said::Secret("PIN: ".to_owned()));
+        assert_eq!(key(&ways), ended);
+        // Its reader comes to the end of what the helper said, as one
+        // stopped does, and says so; nothing it says then counts (#363).
+        assert_eq!(
+            heard(&mut ways, Said::Error("gone".to_owned())),
+            Came::Going
+        );
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(heard(&mut ways, Said::Unavailable), Came::Going);
+        assert_eq!(key(&ways), ended);
+        assert_eq!(heard(&mut ways, Said::Right), Came::Going);
+        // The password is asked as ever.
+        assert_eq!(ways.heard((Way::Password, Said::Wrong), now), Came::Going);
         assert_eq!(ways.asking[0].again, Some(now + AGAIN));
     }
 }

@@ -249,6 +249,36 @@ fn a_key_that_asks_for_its_pin_is_not_asked_here() {
 }
 
 #[test]
+fn a_key_that_asks_for_its_pin_is_ended_once_and_not_started_again() {
+    let there = tempfile::TempDir::new().unwrap();
+    std::fs::write(there.path().join("pin"), "").unwrap();
+    let mut session = Session::new();
+    let mut lock = joined(&mut session, there.path(), &[Way::Password, Way::Key]);
+    let starts = || {
+        let starts = std::fs::read_to_string(there.path().join("key-starts"));
+        starts.map_or(0, |starts| starts.lines().count())
+    };
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    // The key's helper is started, and asks for its PIN.
+    until(&mut session, &mut lock, |_| starts() == 1);
+    // Each turn two seconds after the last, past any wait for a helper to
+    // be started again, the key's helper, ended for asking for its PIN,
+    // would be started again; the end of what it said is not a try (#363).
+    let start = Instant::now();
+    for turn in 0..500 {
+        lock.turn(start + Duration::from_secs(2 * turn)).unwrap();
+        session.step();
+        if starts() > 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(starts(), 1, "the key's helper was started again");
+}
+
+#[test]
 fn a_session_another_locker_holds_is_not_locked_again() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();
