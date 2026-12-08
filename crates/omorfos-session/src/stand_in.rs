@@ -102,6 +102,8 @@ struct Manager {
     inhibitors: Asked<Inhibitor>,
     /// How long it waits for sleep to be let go, in microseconds.
     delay: u64,
+    /// Whether it last said the machine is about to sleep.
+    preparing: Arc<AtomicBool>,
 }
 
 #[zbus::interface(name = "org.freedesktop.login1.Manager")]
@@ -175,6 +177,11 @@ impl Manager {
     const fn inhibit_delay_max(&self) -> u64 {
         self.delay
     }
+
+    #[zbus(property, name = "PreparingForSleep")]
+    fn preparing_for_sleep(&self) -> bool {
+        self.preparing.load(Ordering::Relaxed)
+    }
 }
 
 /// Where the stand-in's session is.
@@ -197,6 +204,7 @@ pub(crate) struct Logind {
     /// The programs it says keep the machine from something.
     pub(crate) inhibitors: Asked<Inhibitor>,
     refusing: Arc<AtomicBool>,
+    preparing: Arc<AtomicBool>,
 }
 
 impl Logind {
@@ -208,6 +216,7 @@ impl Logind {
 
     /// Says that the machine is about to sleep, or has woken.
     pub(crate) fn sleeping(&self, sleeping: bool) {
+        self.preparing.store(sleeping, Ordering::Relaxed);
         let manager = "org.freedesktop.login1.Manager";
         let nobody: Option<&str> = None;
         let path = "/org/freedesktop/login1";
@@ -257,6 +266,7 @@ pub(crate) fn logind_waiting(daemon: &Daemon, delay: Duration) -> Logind {
     let can = Arc::new(Mutex::new(["yes"; 3]));
     let inhibitors = Asked::default();
     let refusing = Arc::new(AtomicBool::new(false));
+    let preparing = Arc::new(AtomicBool::new(false));
     let manager = Manager {
         asked: Arc::clone(&asked),
         held: Arc::clone(&held),
@@ -264,6 +274,7 @@ pub(crate) fn logind_waiting(daemon: &Daemon, delay: Duration) -> Logind {
         can: Arc::clone(&can),
         inhibitors: Arc::clone(&inhibitors),
         delay: u64::try_from(delay.as_micros()).unwrap(),
+        preparing: Arc::clone(&preparing),
     };
     let connection = Builder::address(daemon.address.as_str())
         .unwrap()
@@ -283,6 +294,7 @@ pub(crate) fn logind_waiting(daemon: &Daemon, delay: Duration) -> Logind {
         can,
         inhibitors,
         refusing,
+        preparing,
     }
 }
 
@@ -459,6 +471,8 @@ pub(crate) struct Compositor {
     pub(crate) path: PathBuf,
     /// Whether it refuses to lock, as one with no locker does.
     refusing: Arc<AtomicBool>,
+    /// Whether it hangs up on what it is asked without answering.
+    mute: Arc<AtomicBool>,
     subscribers: Asked<UnixStream>,
     pub(crate) asked: Asked<String>,
     _directory: tempfile::TempDir,
@@ -477,6 +491,8 @@ impl Compositor {
         let (kept, heard) = (Arc::clone(&subscribers), Arc::clone(&asked));
         let refusing = Arc::new(AtomicBool::new(false));
         let refuses = Arc::clone(&refusing);
+        let mute = Arc::new(AtomicBool::new(false));
+        let hangs_up = Arc::clone(&mute);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
@@ -487,6 +503,9 @@ impl Compositor {
                     kept.lock().unwrap().push(stream);
                 } else {
                     heard.lock().unwrap().push(line.trim().to_owned());
+                    if hangs_up.load(Ordering::Relaxed) {
+                        continue;
+                    }
                     let message = "nothing is set to lock the session with".to_owned();
                     let answer = [Reply::Done, Reply::Error { message }];
                     let answer = &answer[usize::from(refuses.load(Ordering::Relaxed))];
@@ -497,10 +516,22 @@ impl Compositor {
         Self {
             path,
             refusing,
+            mute,
             subscribers,
             asked,
             _directory: directory,
         }
+    }
+
+    /// Can no longer be asked anything, though those following the state
+    /// still hear it.
+    pub(crate) fn unreachable(&self) {
+        std::fs::remove_file(&self.path).unwrap();
+    }
+
+    /// Hangs up on what it is asked from now on, answering nothing.
+    pub(crate) fn mute(&self) {
+        self.mute.store(true, Ordering::Relaxed);
     }
 
     /// Refuses to lock from now on.

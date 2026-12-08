@@ -291,6 +291,21 @@ the leave is taken again.
   (`InhibitDelayMaxUSec`), five seconds unless set otherwise. A locker
   that has not locked by then leaves the machine to sleep unlocked, and
   a warning says so, to be read on waking.
+- **A sleep that was to be locked is locked whatever comes before it**
+  (added 8 December 2026, #355). The session unlocked while sleep is
+  held for it, or after it was let go and before logind has put the
+  machine to sleep, is locked again at once: held, sleep then waits for
+  the lock as it did at first. Let go, logind no longer waits and takes
+  no new delay for a sleep under way, and a locker started then could
+  not lock in time; so the compositor, told the machine is about to
+  sleep, does not unlock until told it has woken, and the session stays
+  locked until a locker it starts takes the lock, unless none is named
+  (ADR 127, addendum of 8 December). That it has woken is said each
+  time `omorfos-session` starts, unless logind says a sleep is under
+  way, and one that cannot say it on waking ends, to be started again.
+  `omorfos-session` asks for a lock all the same, for a compositor that
+  was not told: one locked only after the sleep was let go. Unlocked
+  once the compositor has been told the machine woke, it stays unlocked.
 - **Only logind is heard.** The bus delivers what is said in its name
   only from whoever has the name, so another program cannot make the
   session lock, or think the machine has woken. `Lock` is heeded for
