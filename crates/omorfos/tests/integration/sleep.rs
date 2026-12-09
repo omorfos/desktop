@@ -239,6 +239,15 @@ fn a_locked_machine_sleeps_only_once_its_locker_is_covered_and_shows_it_again_on
     logind.sleeping(false);
     session.eventually(|_| logind.holds() == [false, true]);
     assert_eq!(session.draw().at(50, 50), BLACK, "until it draws anew");
+    // A frame committed before acknowledging the post-wake configure stays
+    // covered; once the configure is acknowledged, a commit lifts it.
+    locker.fill(&surface, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(
+        session.draw().at(50, 50),
+        BLACK,
+        "pre-ack commit stays covered"
+    );
     locker.fill(&surface, (WIDTH, HEIGHT), RED);
     session.roundtrip(&mut locker);
     assert_eq!(session.draw().at(50, 50), RED);

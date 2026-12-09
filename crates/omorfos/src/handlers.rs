@@ -140,8 +140,9 @@ impl CompositorHandler for Compositor {
         }
         // The pointer an application draws may be what has changed.
         self.pointer_changed(&root);
-        // The locker, covered as the machine slept, may have drawn anew.
-        self.lock_drawn(&root);
+        // The locker, covered as the machine slept, may have answered: by a
+        // commit of its lock surface itself, not of one under it.
+        self.lock_drawn(surface);
 
         // A panel, dock or wallpaper: lay the layers out again and tell it
         // the size it has been given.

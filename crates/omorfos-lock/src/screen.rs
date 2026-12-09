@@ -735,7 +735,8 @@ impl Shell {
     }
 
     /// Acknowledges the size the lock surface on the screen numbered
-    /// `global` is given, and notes it. Returns whether that is news.
+    /// `global` is given, notes it, and returns whether to redraw now
+    /// (always once locked, including same-size post-wake configures, #353).
     fn sized(
         &mut self,
         lock: &ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
@@ -748,11 +749,10 @@ impl Shell {
             .screens
             .iter_mut()
             .filter(|screen| screen.global == global);
-        let mut news = false;
         for face in screens.filter_map(|screen| screen.face.as_mut()) {
-            news |= mem::replace(&mut face.size, size) != size;
+            face.size = size;
         }
-        news
+        self.held == Held::Locked
     }
 
     /// Notes how many pixels the screen numbered `global` has to a unit.
@@ -1518,14 +1518,14 @@ impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, u32> for She
         _: &QueueHandle<Self>,
     ) {
         // What a lock surface is told before the session is locked is drawn
-        // once it is, all at once; after, as it comes.
+        // once it is, all at once; after, every configure (even with the
+        // same size, as on waking from sleep, #353) draws and commits anew.
         if let ext_session_lock_surface_v1::Event::Configure {
             serial,
             width,
             height,
         } = event
             && shell.sized(lock, serial, *global, (width, height))
-            && shell.held == Held::Locked
         {
             shell.stale = true;
         }

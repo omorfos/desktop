@@ -8,7 +8,10 @@ use std::time::Duration;
 use omorfos::{Input, Roles, Scale};
 use omorfos_config::Action;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1;
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_surface_v1::Error as SurfaceError;
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
+    Error as LockError, ExtSessionLockV1,
+};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 
 use crate::common::{Client, Event, HEIGHT, Session, WIDTH, key};
@@ -647,6 +650,9 @@ fn sleeping(session: &mut Session, peer: &mut omorfos_ipc::Client, sleeping: boo
 fn as_the_machine_sleeps_the_locker_is_covered_until_it_draws_after_waking() {
     let (mut session, mut app) = busy();
     let (mut locker, _lock, surface) = lock(&mut session);
+    // A surface of the locker's own under its lock surface.
+    let child = locker.subsurface(&surface, (0, 0), (20, 20), GREEN);
+    session.roundtrip(&mut locker);
     let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
     assert!(!said_veiled(&mut session, &mut peer));
     locker.request_frame(&surface);
@@ -675,16 +681,59 @@ fn as_the_machine_sleeps_the_locker_is_covered_until_it_draws_after_waking() {
     sleeping(&mut session, &mut peer, true);
     assert!(said_veiled(&mut session, &mut peer), "told twice, still so");
 
-    // Woken, it stays covered until the locker draws again: what it drew
-    // before has the time the machine went to sleep.
+    // Woken, it stays covered until the locker acknowledges the fresh
+    // post-wake configure and then commits its lock surface: a frame
+    // already in flight before the configure arrived must not lift the
+    // cover (#353).
     sleeping(&mut session, &mut peer, false);
     assert!(!said_veiled(&mut session, &mut peer));
     // Another program drawing is not the locker.
     session.open(&mut app, "other", (100, 100), BLUE);
     assert_eq!(session.draw().at(50, 50), BLACK);
+    // Committed before the locker has received and acknowledged the
+    // post-wake configure: stays covered, while the roundtrip delivers and
+    // acknowledges the post-wake configure.
     locker.fill(&surface, (WIDTH, HEIGHT), RED);
     session.roundtrip(&mut locker);
-    assert_eq!(session.draw().at(50, 50), RED);
+    assert_eq!(
+        session.draw().at(50, 50),
+        BLACK,
+        "pre-ack commit must not lift the veil"
+    );
+    assert!(
+        locker.take_events().contains(&Event::LockSize(
+            WIDTH.unsigned_abs(),
+            HEIGHT.unsigned_abs()
+        )),
+        "compositor sent a fresh post-wake configure"
+    );
+    // Acknowledged, and nothing committed: still covered.
+    assert_eq!(
+        session.draw().at(50, 50),
+        BLACK,
+        "an ack alone lifts nothing"
+    );
+    // The surface under the lock surface, committed: not the lock surface
+    // drawing, and still covered.
+    locker.fill(&child, (20, 20), BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(
+        session.draw().at(50, 50),
+        BLACK,
+        "a child's commit lifts nothing"
+    );
+    // The lock surface committed after the acknowledgement, though with the
+    // buffer it had: the locker has answered, and is shown (ADR 127 promises
+    // an answer to the configure, not fresh pixels).
+    surface.commit();
+    session.roundtrip(&mut locker);
+    let picture = session.draw();
+    assert_eq!(
+        picture.at(50, 50),
+        RED,
+        "the lock surface's own commit lifts it"
+    );
+    assert_eq!(picture.at(10, 10), BLUE, "with what it holds");
 }
 
 /// Has the compositor tell how long the machine has slept by what is
@@ -708,13 +757,24 @@ fn a_locker_that_draws_after_waking_is_shown_before_the_session_says_it_woke() {
     sleeping(&mut session, &mut peer, true);
     show_frame(&mut session);
     assert!(said_veiled(&mut session, &mut peer));
-    // Woken, the locker draws before what says it woke has come.
+    // Woken, the locker commits before what says it woke has come: the
+    // first commit may still be from before the sleep, so the compositor
+    // sends a fresh post-wake configure and keeps the cover down until the
+    // lock surface is committed after acknowledging it (#353), still before
+    // `sleeping(false)`.
     slept.fetch_add(60_000, Ordering::Relaxed);
     locker.fill(&surface, (WIDTH, HEIGHT), RED);
     session.roundtrip(&mut locker);
-    assert_eq!(session.draw().at(50, 50), RED);
+    assert_eq!(
+        session.draw().at(50, 50),
+        BLACK,
+        "first post-sleep commit before configure ack stays covered"
+    );
+    locker.fill(&surface, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLUE);
     sleeping(&mut session, &mut peer, false);
-    assert_eq!(session.draw().at(50, 50), RED);
+    assert_eq!(session.draw().at(50, 50), BLUE);
 }
 
 #[test]
@@ -737,9 +797,14 @@ fn what_the_locker_draws_before_the_machine_sleeps_stays_covered_on_waking() {
     session.roundtrip(&mut locker);
     assert_eq!(session.draw().at(50, 50), BLACK);
 
-    // Woken, it is shown once it draws again.
+    // Woken, a commit queued before the post-wake configure is acknowledged
+    // stays covered; once the locker acknowledges it and commits a fresh
+    // buffer, the cover lifts (#353).
     slept.fetch_add(60_000, Ordering::Relaxed);
     sleeping(&mut session, &mut peer, false);
+    assert_eq!(session.draw().at(50, 50), BLACK);
+    locker.fill(&surface, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
     assert_eq!(session.draw().at(50, 50), BLACK);
     locker.fill(&surface, (WIDTH, HEIGHT), GREEN);
     session.roundtrip(&mut locker);
@@ -863,16 +928,54 @@ fn a_session_unlocked_as_the_machine_goes_to_sleep_stays_locked_until_it_has_wok
     session.eventually(|_| started.exists());
 
     // The locker started takes the lock, still covered as the machine
-    // sleeps, and is shown once it draws after waking.
+    // sleeps, and is shown once it draws after waking, in answer to the
+    // configure sent it then (#353).
     let (mut locker, lock, surface) = lock_again(&mut session);
     assert_eq!(session.draw().at(50, 50), BLACK, "covered till woken");
     sleeping(&mut session, &mut peer, false);
+    assert_eq!(session.draw().at(50, 50), BLACK, "covered till it answers");
+    session.roundtrip(&mut locker);
     locker.fill(&surface, (WIDTH, HEIGHT), BLUE);
     session.roundtrip(&mut locker);
     assert_eq!(session.draw().at(50, 50), BLUE);
     unlocked(&mut session, (locker, lock));
     assert!(!session.compositor().is_locked(), "woken, it unlocks");
     assert_eq!(session.draw().at(50, 50), RED);
+}
+
+#[test]
+fn a_locker_that_takes_the_lock_once_the_machine_has_woken_is_shown_once_it_has_answered() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let (mut session, _app, started) = busy_with_locker(&directory);
+    let (locker, lock, _surface) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    unlocked(&mut session, (locker, lock));
+    session.eventually(|_| started.exists());
+    sleeping(&mut session, &mut peer, false);
+    assert_eq!(session.draw().at(50, 50), BLACK, "held by none");
+
+    // Taking the lock once woken, though what was before is still covered,
+    // its first configure is the one it answers.
+    let mut locker = session.connect_as(Roles::ALL.without(Roles::ASK));
+    locker.state.unacked_lock_serials = Some(Vec::new());
+    let lock = locker.lock();
+    let (surface, role) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    let sent = sizes_sent(&mut locker);
+    assert_eq!(sent.len(), 1);
+    role.ack_configure(sent[0].0);
+    session.roundtrip(&mut locker);
+    assert_eq!(
+        session.draw().at(50, 50),
+        BLACK,
+        "an ack alone lifts nothing"
+    );
+    locker.fill(&surface, sent[0].1, BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLUE, "not left black");
+    assert!(!session.compositor().is_veiled());
 }
 
 #[test]
@@ -2296,5 +2399,510 @@ fn a_waiting_prompt_whose_screen_goes_as_a_way_tried_runs_out_in_the_turn_the_ho
         keyed(&mut session, &mut app),
         (true, true),
         "SWALLOWED: the prompt given the keyboard in the turn its screen went started a hold"
+    );
+}
+
+#[test]
+fn the_veil_over_two_screens_lifts_per_screen_only_once_each_acknowledges_its_wake_configure() {
+    let mut session = Session::new();
+    let second = session.add_output((WIDTH, HEIGHT));
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, _r0) = locker.lock_surface_pair(&lock, 0);
+    let (s1, _r1) = locker.lock_surface_pair(&lock, 1);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), GREEN);
+    locker.fill(&s1, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    session.draw();
+    session.draw_on(1);
+    session.send_frames(Duration::from_millis(16));
+    session.roundtrip(&mut locker);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+
+    // Sleep and cover both screens.
+    sleeping(&mut session, &mut peer, true);
+    session.draw();
+    session.draw_on(1);
+    session.send_frames(Duration::from_millis(32));
+    assert!(said_veiled(&mut session, &mut peer));
+
+    // Wake: both surfaces get a fresh configure. Committing only screen 0
+    // uncovers screen 0 while keeping screen 1 covered black so screen 1
+    // never flashes a pre-sleep frame.
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), RED, "screen 0 uncovered");
+    assert_eq!(
+        session.draw_on(1).at(50, 50),
+        BLACK,
+        "screen 1 still veiled"
+    );
+    assert!(
+        session.compositor().is_veiled(),
+        "still Lifting until screen 1 finishes"
+    );
+    // Re-sleeping after screen 0 uncovered requires covering screen 0 anew.
+    sleeping(&mut session, &mut peer, true);
+    assert!(
+        !said_veiled(&mut session, &mut peer),
+        "screen 0 drew since wake, so black must be shown anew"
+    );
+    session.draw();
+    session.draw_on(1);
+    session.send_frames(Duration::from_millis(48));
+    assert!(said_veiled(&mut session, &mut peer));
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), RED);
+    locker.fill(&s1, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), RED);
+    assert_eq!(session.draw_on(1).at(50, 50), BLUE);
+    assert!(!session.compositor().is_veiled());
+
+    // Double sleep: acknowledging wake 1 does not satisfy wake 2.
+    sleeping(&mut session, &mut peer, true);
+    session.draw();
+    session.draw_on(1);
+    session.send_frames(Duration::from_millis(64));
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    sleeping(&mut session, &mut peer, true);
+    assert!(said_veiled(&mut session, &mut peer));
+    sleeping(&mut session, &mut peer, false);
+    // Committing before receiving wake 2's configure must stay black.
+    locker.fill(&s0, (WIDTH, HEIGHT), GREEN);
+    locker.fill(&s1, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLACK, "wake 1 ack cleared");
+
+    // Screen 0 commits for wake 2, then screen 1 is unplugged before it
+    // commits: the veil finishes lifting cleanly.
+    locker.fill(&s0, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert!(session.compositor().is_veiled());
+    session.compositor_mut().remove_output(&second);
+    assert!(!session.compositor().is_veiled());
+    assert_eq!(session.draw().at(50, 50), RED);
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+}
+
+#[test]
+fn hotplugged_and_destroyed_lock_surfaces_keep_the_veil_consistent() {
+    let (mut session, _app) = busy();
+    let (mut locker, lock, s0) = lock(&mut session);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+
+    // Hotplugging a screen while Lifting (with black still on screen 0) and
+    // sleeping again requires drawing black on the hotplugged screen first.
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    sleeping(&mut session, &mut peer, false);
+    let _second = session.add_output((WIDTH, HEIGHT));
+    sleeping(&mut session, &mut peer, true);
+    assert!(
+        !said_veiled(&mut session, &mut peer),
+        "new screen has not yet shown black"
+    );
+    session.draw_all();
+    session.send_frames(Duration::from_millis(80));
+    assert!(said_veiled(&mut session, &mut peer));
+
+    // A lock surface created while Lifting receives a post-wake configure;
+    // destroying its role object (and committing the leftover wl_surface)
+    // lifts the veil, as does destroying a second screen's wl_surface alone.
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    let (s2, r2) = locker.lock_surface_pair(&lock, 1);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
+    assert!(
+        session.compositor().is_veiled(),
+        "waiting for hotplugged screen"
+    );
+    r2.destroy();
+    session.roundtrip(&mut locker);
+    s2.commit();
+    session.roundtrip(&mut locker);
+    assert!(!session.compositor().is_veiled());
+
+    let (s3, _r3) = locker.lock_surface_pair(&lock, 1);
+    session.roundtrip(&mut locker);
+    locker.fill(&s3, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    sleeping(&mut session, &mut peer, true);
+    session.draw_all();
+    session.send_frames(Duration::from_millis(96));
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), RED);
+    session.roundtrip(&mut locker);
+    assert!(session.compositor().is_veiled());
+    s3.destroy();
+    session.roundtrip(&mut locker);
+    assert!(
+        !session.compositor().is_veiled(),
+        "destroying wl_surface alone prunes the surface and lifts the veil"
+    );
+
+    // If the locker disconnects mid-Lifting after one screen uncovered, the
+    // veil stays Lifting rather than flipping Off during teardown.
+    let (s4, r4) = locker.lock_surface_pair(&lock, 1);
+    session.roundtrip(&mut locker);
+    locker.fill(&s4, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    sleeping(&mut session, &mut peer, true);
+    session.draw_all();
+    session.send_frames(Duration::from_millis(112));
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    locker.fill(&s4, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw_on(1).at(50, 50), BLUE);
+    drop((s4, r4, s0, lock, locker));
+    session.eventually(|session| session.draw_on(1).at(50, 50) == BLACK);
+    assert!(session.compositor().is_locked() && session.compositor().is_veiled());
+}
+
+#[test]
+fn lock_surface_configure_queue_bounds_and_withdrawn_outputs_are_handled() {
+    // 1. Calling get_lock_surface on a withdrawn output yields an inert
+    //    surface (no 0x0 configure) that never wedges the veil.
+    let mut session = Session::new();
+    let second = session.add_output((WIDTH, HEIGHT));
+    let mut locker = session.connect_as(Roles::LOCK);
+    session.compositor_mut().remove_output(&second);
+    let lock = locker.lock();
+    let (s0, r0) = locker.lock_surface_pair(&lock, 0);
+    let (_s1, _r1) = locker.lock_surface_pair(&lock, 1);
+    session.roundtrip(&mut locker);
+    let events = locker.take_events();
+    assert!(
+        !events.contains(&Event::LockSize(0, 0)),
+        "no 0x0 configure sent for withdrawn output: {events:?}"
+    );
+    // Cropping a larger buffer via wp_viewport.set_source without destination
+    // satisfies the configured dimensions.
+    let viewport = locker.fill_cropped(&s0, (WIDTH + 200, HEIGHT + 100), (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    show_frame(&mut session);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), GREEN);
+    viewport.destroy();
+
+    // 2. Acknowledging a pre-sleep configure serial after wake does not
+    //    satisfy the post-wake configure.
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    locker.state.unacked_lock_serials = Some(Vec::new());
+    let half = (WIDTH / 2, HEIGHT / 2);
+    session.suggest_scale(Scale::new(2.0));
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    let serials = locker.state.unacked_lock_serials.as_ref().unwrap();
+    let (pre_sleep, post_wake) = (serials[0], serials[1]);
+    r0.ack_configure(pre_sleep);
+    locker.fill(&s0, half, RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(
+        session.draw().at(50, 50),
+        BLACK,
+        "acking pre-sleep serial must not uncover"
+    );
+    r0.ack_configure(post_wake);
+    locker.fill(&s0, half, BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLUE);
+    assert!(!session.compositor().is_veiled());
+
+    // 3. A locker that acknowledges nothing is sent 64 configures at most,
+    //    none of them forgotten: the oldest may still be acknowledged, and
+    //    what was asked for meanwhile is then sent, once, as last asked.
+    locker.state.unacked_lock_serials = Some(Vec::new());
+    locker.take_events();
+    for step in 0..70 {
+        let scale = if step % 2 == 0 { 1.0 } else { 2.0 };
+        session.suggest_scale(Scale::new(scale));
+    }
+    session.roundtrip(&mut locker);
+    let sent = sizes_sent(&mut locker);
+    assert_eq!(sent.len(), 64, "no more than 64 unacknowledged");
+    r0.ack_configure(sent[0].0);
+    session.roundtrip(&mut locker);
+    assert_eq!(locker.error(), None, "the oldest is still known");
+    let more = sizes_sent(&mut locker);
+    assert_eq!(
+        more.iter().map(|&(_, size)| size).collect::<Vec<_>>(),
+        [half]
+    );
+
+    // 4. Woken with 64 unacknowledged, the configure owed for waking is
+    //    sent once there is room, and it covers until it is acknowledged
+    //    and the lock surface committed.
+    sleeping(&mut session, &mut peer, true);
+    show_frame(&mut session);
+    sleeping(&mut session, &mut peer, false);
+    session.roundtrip(&mut locker);
+    assert!(sizes_sent(&mut locker).is_empty(), "no room yet");
+    r0.ack_configure(sent[1].0);
+    locker.fill(&s0, sent[1].1, RED);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLACK, "owed is not answered");
+    let owed = sizes_sent(&mut locker);
+    assert_eq!(owed.len(), 1, "sent once there was room");
+    r0.ack_configure(owed[0].0);
+    locker.fill(&s0, owed[0].1, BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLUE);
+    assert!(!session.compositor().is_veiled());
+    lock.unlock_and_destroy();
+    session.roundtrip(&mut locker);
+}
+
+/// The configures sent to `locker`'s lock surfaces since this was last
+/// asked, unacknowledged, each with the size it gave.
+fn sizes_sent(locker: &mut Client) -> Vec<(u32, (i32, i32))> {
+    let serials = locker.state.unacked_lock_serials.replace(Vec::new());
+    let sizes = locker
+        .take_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::LockSize(width, height) => Some((width.cast_signed(), height.cast_signed())),
+            _ => None,
+        });
+    serials.unwrap_or_default().into_iter().zip(sizes).collect()
+}
+
+/// The protocol error a lock or lock surface is expected to post, as
+/// `Client::error` reads it.
+fn posted(interface: &str, code: u32) -> (String, u32) {
+    (interface.to_owned(), code)
+}
+
+#[test]
+fn session_lock_protocol_errors_and_cleanup_are_enforced() {
+    // 1. Destroying the manager and a refused lock + inert lock surface.
+    let mut session = Session::new();
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, r0) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    show_frame(&mut session);
+    session.roundtrip(&mut locker);
+    locker.let_go_of_session_lock_manager();
+    session.roundtrip(&mut locker);
+
+    // A second locker is refused; its lock surface is inert (ack/destroy ignored).
+    let mut second = session.connect_as(Roles::LOCK);
+    let refused = second.lock();
+    let (_rs, rr) = second.lock_surface_pair(&refused, 0);
+    rr.ack_configure(1);
+    rr.destroy();
+    refused.destroy();
+    session.roundtrip(&mut second);
+
+    // 2. DuplicateOutput on the same output.
+    let _ = locker.lock_surface_pair(&lock, 0);
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_v1",
+            LockError::DuplicateOutput as u32
+        )),
+        "DuplicateOutput ends client"
+    );
+    drop((r0, s0, lock, locker));
+
+    // 3. InvalidDestroy on an active confirmed lock.
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, _r0) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    show_frame(&mut session);
+    session.roundtrip(&mut locker);
+    lock.destroy();
+    locker.flush();
+    session.step();
+    // A destructor: the client has let the object go before the error
+    // naming it comes back, and knows its interface no longer.
+    assert_eq!(
+        locker.error(),
+        Some(posted("", LockError::InvalidDestroy as u32)),
+        "InvalidDestroy ends client"
+    );
+    drop((s0, locker));
+
+    // 4a. Role error (surface already has xdg_surface role).
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let roled = locker.toplevel("already-roled", "already-roled");
+    let _ = locker.lock_surface_from(&lock, &roled.surface, 0);
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted("ext_session_lock_v1", LockError::Role as u32)),
+        "Role error ends client"
+    );
+    drop((roled, lock, locker));
+
+    // 4b. Role error (reusing a wl_surface that already had lock-surface role).
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, r0) = locker.lock_surface_pair(&lock, 0);
+    r0.destroy();
+    session.roundtrip(&mut locker);
+    let _ = locker.lock_surface_from(&lock, &s0, 0);
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted("ext_session_lock_v1", LockError::Role as u32)),
+        "reused lock surface Role error"
+    );
+    drop((s0, lock, locker));
+
+    // 5. AlreadyConstructed (surface already has a buffer attached).
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let buffered = locker.surface();
+    locker.fill(&buffered, (WIDTH, HEIGHT), GREEN);
+    let _ = locker.lock_surface_from(&lock, &buffered, 0);
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_v1",
+            LockError::AlreadyConstructed as u32
+        )),
+        "AlreadyConstructed ends client"
+    );
+}
+
+#[test]
+fn lock_surface_commit_and_serial_errors_are_enforced() {
+    let mut session = Session::new();
+
+    // 6. CommitBeforeFirstAck.
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, _r0) = locker.lock_surface_pair(&lock, 0);
+    s0.commit();
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_surface_v1",
+            SurfaceError::CommitBeforeFirstAck as u32
+        )),
+        "CommitBeforeFirstAck ends client"
+    );
+    drop((s0, lock, locker));
+
+    // 7a. NullBuffer (attaching None buffer after ack).
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, _r0) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    s0.attach(None, 0, 0);
+    s0.commit();
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_surface_v1",
+            SurfaceError::NullBuffer as u32
+        )),
+        "NullBuffer ends client"
+    );
+    drop((s0, lock, locker));
+
+    // 7b. NullBuffer (bufferless commit when no buffer was ever attached).
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, _r0) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    s0.commit();
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_surface_v1",
+            SurfaceError::NullBuffer as u32
+        )),
+        "bufferless first commit NullBuffer"
+    );
+    drop((s0, lock, locker));
+
+    // 8a. DimensionsMismatch on new buffer.
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, _r0) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH - 10, HEIGHT), GREEN);
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_surface_v1",
+            SurfaceError::DimensionsMismatch as u32
+        )),
+        "DimensionsMismatch ends client"
+    );
+    drop((s0, lock, locker));
+
+    // 8b. DimensionsMismatch on bufferless commit changing scale.
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (s0, _r0) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    locker.fill(&s0, (WIDTH, HEIGHT), GREEN);
+    session.roundtrip(&mut locker);
+    s0.set_buffer_scale(2);
+    s0.commit();
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_surface_v1",
+            SurfaceError::DimensionsMismatch as u32
+        )),
+        "bufferless scale change DimensionsMismatch"
+    );
+    drop((s0, lock, locker));
+
+    // 9. InvalidSerial.
+    let mut locker = session.connect_as(Roles::LOCK);
+    let lock = locker.lock();
+    let (_s0, r0) = locker.lock_surface_pair(&lock, 0);
+    session.roundtrip(&mut locker);
+    r0.ack_configure(999_999);
+    locker.flush();
+    session.step();
+    assert_eq!(
+        locker.error(),
+        Some(posted(
+            "ext_session_lock_surface_v1",
+            SurfaceError::InvalidSerial as u32
+        )),
+        "InvalidSerial ends client"
     );
 }

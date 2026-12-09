@@ -61,6 +61,14 @@ a known gap.
   back as usual, and `coredumpctl list` shows no new core of `omorfos`:
   the compositor stepping down had panicked in a drop and aborted where
   the connection was cut and not let go of.
+
+- **The lock screen after a sleep shows the time it is (#353, ADR 127).**
+  With two screens, lock the session and let the clock show a minute,
+  then suspend and wake the machine some minutes later. Each screen stays
+  black until the lock screen has drawn on it again, and then shows the
+  time it is now, never the minute it went to sleep at, not even for a
+  frame.
+
 - **Secret prompts: cleaned polkit command, real-or-fake note, focus ring,
   Esc hint, multi-admin switcher, Caps Lock + error, and GnuPG mismatch
   retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`: the
@@ -1158,13 +1166,70 @@ what only games and touchpads need last.
       finger or key touched as the lid shut takes no effect after waking,
       unless its answer was already being taken in (#350, ADR 52,
       addendum of 5 December 2026).
+- [x] A frame a locker sent before a sleep and handled after it is not
+      shown: on waking each lock surface is sent a configure of its own,
+      and shown again only once the locker has acknowledged it and
+      committed the lock surface after; `omorfos-lock` draws anew on
+      every configure once locked. The compositor serves
+      `ext-session-lock-v1` itself, as Smithay's cannot send a configure
+      of an unchanged size (UPSTREAM.md), posts each of its protocol
+      errors, and sends a locker that acknowledges nothing 64 configures
+      at most (#353, ADR 127, addendum of 9 December 2026).
+- [ ] Low, reliability (left by #353): the cover is said lifted by the
+      clock that counts sleep at a full second, where the watch that
+      drops presses from before a sleep counts 995 ms. Either alone is
+      safe, as the cover lifts only once the locker has answered; to
+      tidy, have both ask `SleepWatch`.
+- [ ] Medium, security (found by the review of #353): `omorfos-session`
+      tells the compositor of a sleep with the session locked only when
+      it last heard the cover was off, and lets the sleep go on that;
+      what the compositor said of itself before a wake, read after it,
+      lets a sleep straight after go uncovered. To change: tell it of
+      every locked sleep, and let it go on what it answers when asked.
+- [ ] Low, security (found by the security review of #353): a locker
+      the relay kept across a compositor restart before it ever drew is
+      ended with `null_buffer`, as the relay replays its lock surface
+      with a commit and nothing attached, which Smithay let through and
+      the compositor now refuses as wlroots does. The session stays
+      locked and a locker is started again. To change, in the relay's
+      `configured` (`omorfos-relay/src/keep.rs`): a lock surface with
+      nothing attached passes the configure on to the locker to draw.
+      Also to trace: a restart while the machine sleeps, where the relay
+      would answer the wake configure itself with the frame from before.
+- [ ] Low, reliability (found by the reliability review of #353): a
+      `wl_output` whose global was withdrawn names the same screen when
+      it stands again, so a locker asking for a lock surface on the old
+      and then on the new one is ended with `duplicate_output`; Smithay
+      told them apart by the object. To change: a lock surface asked on
+      a withdrawn global is inert.
+- [ ] Medium, security (seen by the security review of #353, older
+      than it): an ordinary program can make the compositor's state
+      larger than `omorfos-ipc` reads in one message (`MAX_MESSAGE`, 64
+      KiB), as some 64 windows with titles of 1024 characters do. The
+      thread of `omorfos-session` that follows the state then ends, and
+      with it the watcher, which lets go of sleep: until it is started
+      again, the machine sleeps without the session being locked first.
+      To change: a state for the watcher without
+      the windows, or the state the compositor says kept within the
+      bound; a test first through a client with that many windows.
+- [ ] Low, security (seen by the security review of #353, older than
+      it): with the session held by a locker the configuration does not
+      name and no `locker` set, a sleep heard before the watcher knows
+      the session is locked asks for a lock, is refused, and is let go
+      without the compositor being told of the sleep.
+- [ ] Low (seen in the reviews of #353): a lock surface still covered
+      after a wake is still given the pointer, the keyboard and
+      presentation feedback, so a click on the black may press one of the
+      locker's buttons before it has answered; and `sleeping()` counts
+      screens turned off in the configuration among those to be black,
+      so a sleep straight after a wake waits a frame it need not.
 - [ ] Medium, security (left by #350): a password, finger or security
       key whose right answer the lock screen is taking in, in the turn the
       machine goes to sleep, unlocks as it wakes, if `omorfos-session` has
-      by then said it woke (#355). To close once the compositor configures
-      lock surfaces itself (#353): send each a configure on waking, and
-      refuse an unlock that comes before the locker has acknowledged one,
-      as #355 refuses one as the machine goes to sleep.
+      by then said it woke (#355). The compositor now sends each lock
+      surface a configure on waking (#353); what is left is to refuse an
+      unlock that comes before the locker has acknowledged it, as #355
+      refuses one as the machine goes to sleep.
 - [ ] Low, security (found by the security review of #350): when all
       eight clock brackets in one check are wider than 5 ms, the check
       says no sleep; if that is so of both the lock screen's checks in its

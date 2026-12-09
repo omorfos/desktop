@@ -31,21 +31,30 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use omorfos_config::{Forgotten, SLEPT, SleepWatch, monotonic_ms};
 
 use smithay::backend::input::{Axis, ButtonState, KeyState};
+use smithay::backend::renderer::buffer_dimensions;
+use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::under_from_surface_tree;
 use smithay::input::keyboard::{FilterResult, Keycode, Keysym};
 use smithay::input::pointer::{AxisFrame, ButtonEvent};
 use smithay::output::Output;
-use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
-use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1::ExtSessionLockSurfaceV1;
+use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_manager_v1::{
+    self, ExtSessionLockManagerV1,
+};
+use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1::{
+    self, ExtSessionLockSurfaceV1,
+};
 use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::{
     self, ExtSessionLockV1,
 };
 use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::SERIAL_COUNTER;
-use smithay::wayland::compositor::get_parent;
+use smithay::utils::{SERIAL_COUNTER, Serial};
+use smithay::wayland::compositor::{
+    self, BufferAssignment, SurfaceAttributes, get_parent, with_states,
+};
 use smithay::wayland::idle_inhibit::IdleInhibitHandler;
 use smithay::reexports::wayland_protocols::ext::idle_notify::v1::server::ext_idle_notification_v1::{
     self, ExtIdleNotificationV1,
@@ -55,21 +64,21 @@ use smithay::reexports::wayland_protocols::ext::idle_notify::v1::server::ext_idl
 };
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, delegate_dispatch, delegate_global_dispatch,
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, delegate_global_dispatch,
 };
 use smithay::wayland::idle_notify::{
     IdleNotificationUserData, IdleNotifierHandler, IdleNotifierState,
 };
-use smithay::wayland::session_lock::{
-    ExtLockSurfaceUserData, LockSurface, SessionLockHandler, SessionLockManagerGlobalData,
-    SessionLockManagerState, SessionLockState, SessionLocker,
-};
+use smithay::wayland::viewporter::ViewportCachedState;
 use smithay::delegate_idle_inhibit;
 
 use crate::Input;
 use crate::compositor::Compositor;
 use crate::input::{Placed, virtual_terminal};
 use crate::roles::{Asked, Roles};
+
+/// Surface role for `ext-session-lock-v1` surfaces.
+const LOCK_SURFACE_ROLE: &str = "ext_session_lock_surface_v1";
 
 /// A lock on the session. While the compositor holds one, the session is
 /// locked.
@@ -81,12 +90,137 @@ pub(crate) struct Lock {
     by: Option<ExtSessionLockV1>,
     /// What the locker shows on each output, once it has something to
     /// show there.
-    surfaces: Vec<(Output, LockSurface)>,
-    /// The promise to tell the locker that the session is locked, kept once
-    /// a frame without anything of the session in it has been shown.
-    unconfirmed: Option<SessionLocker>,
+    surfaces: Vec<GuardSurface>,
+    /// Whether the locker has not yet been told `locked`, waiting for a
+    /// frame without anything of the session in it to be shown on every
+    /// output.
+    unconfirmed: bool,
     /// Whether what the locker shows is covered, as the machine sleeps.
     veil: Veil,
+}
+
+/// A lock surface held by the active locker on one output, together with
+/// its configures and where it stands with the one sent on waking (#353).
+#[derive(Debug)]
+struct GuardSurface {
+    output: Output,
+    surface: WlSurface,
+    protocol: ExtSessionLockSurfaceV1,
+    /// Configures sent and not yet acknowledged: `(serial, (width, height))`.
+    pending: Vec<(Serial, (u32, u32))>,
+    /// The size last asked for that could not be sent, as the locker had
+    /// [`MAX_PENDING_CONFIGURES`] unacknowledged: sent once it
+    /// acknowledges one.
+    unsent: Option<(u32, u32)>,
+    /// The last configure acknowledged by the locker.
+    acked: Option<(Serial, (u32, u32))>,
+    /// Where it stands with the configure sent on waking.
+    woken: Woken,
+    /// Whether the commit being handled was found valid as the protocol
+    /// asks (set in the pre-commit hook and taken by `lock_drawn`).
+    valid: bool,
+}
+
+/// Where a lock surface stands with the configure it is sent as the
+/// machine wakes: covered until it has answered it (#353).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Woken {
+    /// Nothing is asked of it: shown as the veil allows.
+    Answered,
+    /// One is owed, not yet sent, as the locker has not acknowledged
+    /// enough of those sent before.
+    Owed,
+    /// Sent with this serial, and not yet acknowledged.
+    Sent(Serial),
+    /// Acknowledged: the next valid commit of the lock surface answers it.
+    Acked,
+}
+
+/// The most configures a lock surface is sent that it has not
+/// acknowledged, so that one that acknowledges none cannot grow
+/// `GuardSurface::pending` without bound. None sent is forgotten, as a
+/// locker may acknowledge any of them; what is asked for beyond is sent,
+/// as last asked, once it acknowledges one.
+const MAX_PENDING_CONFIGURES: usize = 64;
+
+impl GuardSurface {
+    /// Asks for a configure of `size`, sent now unless
+    /// [`MAX_PENDING_CONFIGURES`] are unacknowledged. Unless `force` is
+    /// set, nothing is asked for if `size` is what was last asked for.
+    fn configure(&mut self, size: (u32, u32), force: bool) -> Option<Serial> {
+        let last = self.unsent.or_else(|| {
+            let last = self.pending.last().or(self.acked.as_ref());
+            last.map(|&(_, last)| last)
+        });
+        if !force && last == Some(size) {
+            return None;
+        }
+        if self.pending.len() >= MAX_PENDING_CONFIGURES {
+            self.unsent = Some(size);
+            return None;
+        }
+        Some(self.send(size))
+    }
+
+    /// Sends a configure of `size`.
+    fn send(&mut self, size: (u32, u32)) -> Serial {
+        let serial = SERIAL_COUNTER.next_serial();
+        self.pending.push((serial, size));
+        self.protocol.configure(serial.into(), size.0, size.1);
+        serial
+    }
+
+    /// Sends the configure of `size` that it is to answer on waking, or
+    /// owes it until there is room.
+    fn wake(&mut self, size: (u32, u32)) {
+        self.woken = self.configure(size, true).map_or(Woken::Owed, Woken::Sent);
+    }
+
+    /// Acknowledges a pending configure `serial`, and those sent before it.
+    /// Returns whether `serial` was among the pending configures.
+    fn ack(&mut self, serial: Serial) -> bool {
+        let Some(pos) = self.pending.iter().position(|&(s, _)| s == serial) else {
+            return false;
+        };
+        let (_, size) = self.pending[pos];
+        let acked = &self.pending[..=pos];
+        if matches!(self.woken, Woken::Sent(need) if acked.iter().any(|&(sent, _)| sent == need)) {
+            self.woken = Woken::Acked;
+        }
+        self.pending.drain(..=pos);
+        self.acked = Some((serial, size));
+        if let Some(size) = self.unsent.take() {
+            let sent = self.send(size);
+            if self.woken == Woken::Owed {
+                self.woken = Woken::Sent(sent);
+            }
+        }
+        true
+    }
+}
+
+/// Whether `surface` already has a buffer attached (pending or committed).
+fn has_buffer(surface: &WlSurface) -> bool {
+    let pending = with_states(surface, |states| {
+        let mut guard = states.cached_state.get::<SurfaceAttributes>();
+        matches!(guard.pending().buffer, Some(BufferAssignment::NewBuffer(_)))
+    });
+    pending
+        || with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
+}
+
+/// Logical size of `buffer` on `surface`, honouring `wp_viewport` if set.
+fn committed_size(
+    viewport: &ViewportCachedState,
+    attrs: &SurfaceAttributes,
+    buffer: &WlBuffer,
+) -> Option<(u32, u32)> {
+    buffer_dimensions(buffer).map(|size| {
+        let logical = viewport
+            .size()
+            .unwrap_or_else(|| size.to_logical(attrs.buffer_scale, attrs.buffer_transform.into()));
+        (logical.w.unsigned_abs(), logical.h.unsigned_abs())
+    })
 }
 
 /// Whether what the locker shows is covered with black, as it is while
@@ -100,38 +234,11 @@ enum Veil {
     /// Covered: how long the machine had slept, since it started, when it
     /// was; and whether it has been shown so on every screen.
     Covered { slept: Duration, shown: bool },
-    /// The machine has woken, and it stays covered until the locker draws;
-    /// and whether it had been shown covered on every screen.
+    /// The machine has woken, a post-wake configure has been sent to every
+    /// live lock surface, and each surface stays covered until it is
+    /// committed after acknowledging its post-wake configure; and whether every
+    /// screen still holds the black shown before sleep (#353).
     Lifting { shown: bool },
-}
-
-impl Veil {
-    /// As the machine is about to sleep, having slept for `slept` since it
-    /// started, or has woken. Covered and shown so, black is still on
-    /// every screen.
-    const fn sleeping(self, sleeping: bool, slept: Duration) -> Self {
-        match (sleeping, self) {
-            (true, Self::Off) => Self::Covered {
-                slept,
-                shown: false,
-            },
-            (true, Self::Lifting { shown }) => Self::Covered { slept, shown },
-            (false, Self::Covered { shown, .. }) => Self::Lifting { shown },
-            (_, veil) => veil,
-        }
-    }
-
-    /// Once the locker has drawn, the machine having slept for `slept`
-    /// since it started. What it drew before the machine slept has the
-    /// time it went to sleep at, and stays covered; what it drew after,
-    /// which may come before the session says the machine woke, is shown.
-    fn drawn(self, slept: Duration) -> Self {
-        match self {
-            Self::Covered { slept: before, .. } if slept >= before + SLEPT => Self::Off,
-            Self::Lifting { .. } => Self::Off,
-            veil => veil,
-        }
-    }
 }
 
 /// Reconstructs the full 64-bit monotonic millisecond timestamp of a
@@ -265,6 +372,11 @@ impl Default for Presence {
 }
 
 impl Compositor {
+    /// Offers the `ext-session-lock-v1` global to clients outside a sandbox.
+    pub(crate) fn register_session_lock(display: &DisplayHandle) {
+        display.create_global::<Self, ExtSessionLockManagerV1, ()>(1, ());
+    }
+
     /// Locks the session with nobody holding the lock, as a compositor
     /// started again while it was locked comes up: nothing of the session
     /// is shown or reached until a locker takes the lock and lets it go.
@@ -272,7 +384,7 @@ impl Compositor {
         self.lock = Some(Lock {
             by: None,
             surfaces: Vec::new(),
-            unconfirmed: None,
+            unconfirmed: false,
             veil: Veil::Off,
         });
     }
@@ -302,9 +414,7 @@ impl Compositor {
     /// frame with nothing of the session in it has been shown on every
     /// output. Until then what was on the screen may still be.
     pub(crate) fn is_locked_for_certain(&self) -> bool {
-        self.lock
-            .as_ref()
-            .is_some_and(|lock| lock.unconfirmed.is_none())
+        self.lock.as_ref().is_some_and(|lock| !lock.unconfirmed)
     }
 
     /// Whether what the locker shows is covered on every screen, as it is
@@ -314,8 +424,9 @@ impl Compositor {
         lock.is_some_and(|lock| matches!(lock.veil, Veil::Covered { shown: true, .. }))
     }
 
-    /// Whether what the locker shows is covered, and is not to be drawn.
-    pub(crate) fn is_veiled(&self) -> bool {
+    /// Whether what the locker shows is covered on any screen.
+    #[must_use]
+    pub fn is_veiled(&self) -> bool {
         self.lock
             .as_ref()
             .is_some_and(|lock| lock.veil != Veil::Off)
@@ -323,35 +434,130 @@ impl Compositor {
 
     /// Says that the machine is about to sleep, or has woken. About to
     /// sleep with the session locked, what the locker shows is covered on
-    /// every screen; woken, it is shown again once the locker has drawn.
+    /// every screen; woken, each live lock surface is sent a fresh
+    /// configure and stays covered until it is committed after
+    /// acknowledging it (#353).
     pub(crate) fn sleeping(&mut self, sleeping: bool) {
         self.presence.machine = if sleeping {
             Machine::GoingToSleep
         } else {
             Machine::Awake
         };
-        let Some(lock) = self.lock.as_mut() else {
+        let Some(was) = self.lock.as_ref().map(|lock| lock.veil) else {
             return;
         };
-        let was = lock.veil;
-        lock.veil = was.sleeping(sleeping, self.presence.asleep());
+        let all_blanked = self.presence.screens == Screens::Off
+            || self.every_head().all(|head| head.blanked.get());
+        let slept = self.presence.asleep();
+        let next = match (sleeping, was) {
+            (true, Veil::Off) => Veil::Covered {
+                slept,
+                shown: false,
+            },
+            (true, Veil::Lifting { shown }) => Veil::Covered {
+                slept,
+                shown: shown && all_blanked,
+            },
+            (false, Veil::Covered { shown, .. }) => Veil::Lifting { shown },
+            (_, veil) => veil,
+        };
+        self.lock.iter_mut().for_each(|lock| lock.veil = next);
         // Shown covered once a frame drawn from now on has been shown on
         // every screen, as a lock is.
-        if was == Veil::Off && sleeping {
+        if sleeping && matches!(next, Veil::Covered { shown: false, .. }) {
             for head in self.every_head() {
                 head.blanked.set(false);
             }
         }
+        match (was, next) {
+            (Veil::Covered { .. }, Veil::Lifting { .. }) => self.wake_lock_surfaces(),
+            (Veil::Lifting { .. }, Veil::Covered { .. }) => {
+                // Putting the machine back to sleep clears any pending wake
+                // ack so it cannot satisfy the next wake (#353).
+                for entry in self.lock.iter_mut().flat_map(|lock| &mut lock.surfaces) {
+                    entry.woken = Woken::Answered;
+                }
+            }
+            _ => {}
+        }
     }
 
-    /// Notes that `surface` has drawn, which, if it is the locker's, may
-    /// end its being covered.
+    /// Notes that `surface` has committed, which, if it is a live lock
+    /// surface itself and the commit was valid, either notices that the
+    /// machine has woken (sending post-wake configures while keeping the
+    /// cover down) or, once it has acknowledged its post-wake configure,
+    /// answers it (#353). Whether the commit brought a new buffer does not
+    /// matter: what is promised is an answer, not fresh pixels.
     pub(crate) fn lock_drawn(&mut self, surface: &WlSurface) {
-        let ours = self
-            .lock_surfaces()
-            .any(|(_, shown)| shown.wl_surface() == surface);
-        if let Some(lock) = self.lock.as_mut().filter(|_| ours) {
-            lock.veil = lock.veil.drawn(self.presence.asleep());
+        let asleep = self.presence.asleep();
+        let Some(lock) = self.lock.as_mut() else {
+            return;
+        };
+        let Some(entry) = lock
+            .surfaces
+            .iter_mut()
+            .find(|entry| entry.surface == *surface)
+        else {
+            return;
+        };
+        if !std::mem::take(&mut entry.valid) {
+            return;
+        }
+        match lock.veil {
+            Veil::Covered {
+                slept: before,
+                shown,
+            } if asleep >= before + SLEPT => {
+                lock.veil = Veil::Lifting { shown };
+                self.wake_lock_surfaces();
+            }
+            Veil::Lifting { .. } if entry.woken == Woken::Acked => {
+                entry.woken = Woken::Answered;
+                lock.veil = Veil::Lifting { shown: false };
+                self.maybe_lift_veil();
+            }
+            Veil::Off | Veil::Covered { .. } | Veil::Lifting { .. } => {}
+        }
+    }
+
+    /// Lifts `Veil::Lifting` to `Veil::Off` once at least one live lock
+    /// surface exists and none still awaits a post-wake configure (#353).
+    fn maybe_lift_veil(&mut self) {
+        let Some(lock) = self.lock.as_mut() else {
+            return;
+        };
+        if matches!(lock.veil, Veil::Lifting { .. })
+            && lock.by.as_ref().is_some_and(Resource::is_alive)
+            && !lock.surfaces.is_empty()
+            && !lock
+                .surfaces
+                .iter()
+                .any(|entry| entry.woken != Woken::Answered)
+        {
+            lock.veil = Veil::Off;
+        }
+    }
+
+    /// Sends a fresh post-wake configure to every live lock surface and
+    /// requires each to acknowledge it before a commit can uncover that
+    /// surface (#353).
+    fn wake_lock_surfaces(&mut self) {
+        let sizes: Vec<(u32, u32)> = self
+            .lock
+            .iter()
+            .flat_map(|lock| &lock.surfaces)
+            .map(|entry| {
+                let size = self.area_of(&entry.output).size;
+                (size.w.unsigned_abs(), size.h.unsigned_abs())
+            })
+            .collect();
+        for (entry, size) in self
+            .lock
+            .iter_mut()
+            .flat_map(|lock| &mut lock.surfaces)
+            .zip(sizes)
+        {
+            entry.wake(size);
         }
     }
 
@@ -381,17 +587,37 @@ impl Compositor {
     }
 
     /// The surfaces the locker is showing, and the output each is on.
-    fn lock_surfaces(&self) -> impl Iterator<Item = &(Output, LockSurface)> {
-        let surfaces = self.lock.iter().flat_map(|lock| &lock.surfaces);
-        surfaces.filter(|(_, surface)| surface.alive())
+    fn lock_surfaces(&self) -> impl Iterator<Item = &GuardSurface> {
+        self.lock.iter().flat_map(|lock| &lock.surfaces)
     }
 
     /// The surface the locker is showing on `output`, if the session is
     /// locked and it has one there.
     pub(crate) fn lock_surface_on(&self, output: &Output) -> Option<&WlSurface> {
         self.lock_surfaces()
-            .find(|(on, _)| on == output)
-            .map(|(_, surface)| surface.wl_surface())
+            .find(|entry| entry.output == *output)
+            .map(|entry| &entry.surface)
+    }
+
+    /// The surface to draw on `output` while locked: hidden while covered
+    /// for sleep or while this surface still awaits its post-wake configure
+    /// (#353).
+    pub(crate) fn shown_lock_surface_on(&self, output: &Output) -> Option<&WlSurface> {
+        self.lock
+            .iter()
+            .filter(|lock| !matches!(lock.veil, Veil::Covered { .. }))
+            .flat_map(|lock| &lock.surfaces)
+            .find(|entry| entry.output == *output && entry.woken == Woken::Answered)
+            .map(|entry| &entry.surface)
+    }
+
+    /// Removes `surface` from the active lock surfaces when its `wl_surface`
+    /// is destroyed, and rechecks whether the veil may lift.
+    fn lock_surface_destroyed(&mut self, surface: &WlSurface) {
+        self.lock
+            .iter_mut()
+            .for_each(|lock| lock.surfaces.retain(|entry| entry.surface != *surface));
+        self.maybe_lift_veil();
     }
 
     /// The lock surface that has the keyboard: the one on the output the
@@ -399,17 +625,15 @@ impl Compositor {
     pub(crate) fn lock_focus(&self) -> Option<&WlSurface> {
         let here = self.pointer_head().map(|head| &head.output);
         here.and_then(|output| self.lock_surface_on(output))
-            .or_else(|| {
-                let any = self.lock_surfaces().next();
-                any.map(|(_, surface)| surface.wl_surface())
-            })
+            .or_else(|| self.lock_surfaces().next().map(|entry| &entry.surface))
     }
 
     /// Stops showing a lock surface on an output that has gone.
     pub(crate) fn forget_lock_surface(&mut self, output: &Output) {
         if let Some(lock) = &mut self.lock {
-            lock.surfaces.retain(|(on, _)| on != output);
+            lock.surfaces.retain(|entry| entry.output != *output);
         }
+        self.maybe_lift_veil();
     }
 
     /// Handles input while the session is locked, or while a prompt asks
@@ -536,12 +760,23 @@ impl Compositor {
 
     /// Tells each lock surface how large its output is, which is the size
     /// it has to be.
-    pub(crate) fn configure_lock_surfaces(&self) {
-        for (output, surface) in self.lock_surfaces() {
-            let size = self.area_of(output).size;
-            let size = (size.w.unsigned_abs(), size.h.unsigned_abs());
-            surface.with_pending_state(|state| state.size = Some(size.into()));
-            surface.send_configure();
+    pub(crate) fn configure_lock_surfaces(&mut self) {
+        let sizes: Vec<(u32, u32)> = self
+            .lock
+            .iter()
+            .flat_map(|lock| &lock.surfaces)
+            .map(|entry| {
+                let size = self.area_of(&entry.output).size;
+                (size.w.unsigned_abs(), size.h.unsigned_abs())
+            })
+            .collect();
+        for (entry, size) in self
+            .lock
+            .iter_mut()
+            .flat_map(|lock| &mut lock.surfaces)
+            .zip(sizes)
+        {
+            entry.configure(size, false);
         }
     }
 
@@ -562,8 +797,8 @@ impl Compositor {
         let Some(lock) = self.lock.as_mut() else {
             return;
         };
-        if let Some(confirmation) = lock.unconfirmed.take() {
-            confirmation.lock();
+        if std::mem::take(&mut lock.unconfirmed) {
+            lock.by.iter().for_each(ExtSessionLockV1::locked);
         }
         // Covered, likewise, once a frame of black has been shown.
         if let Veil::Covered { slept, .. } = lock.veil {
@@ -714,24 +949,20 @@ impl Compositor {
         self.presence.woken &= self.presence.screens != Screens::On;
         self.act_on_absence(now);
     }
-}
-
-impl SessionLockHandler for Compositor {
-    fn lock_state(&mut self) -> &mut SessionLockManagerState {
-        &mut self.lock_manager
-    }
-
-    fn lock(&mut self, confirmation: SessionLocker) {
+    /// Handles a client's request to lock the session.
+    fn lock_requested(&mut self, lock: ExtSessionLockV1) {
         // Locking is for the program that was started to: any other could
         // lock the user out, or show what only looks like a lock.
-        let client = confirmation.ext_session_lock().client();
+        let client = lock.client();
         if !Self::roles(client.as_ref()).has(Roles::LOCK) {
             self.refuse(client.as_ref(), Asked::Lock);
+            lock.finished();
             return;
         }
-        let held = |lock: &Lock| lock.by.as_ref().is_some_and(Resource::is_alive);
+        let held = |held: &Lock| held.by.as_ref().is_some_and(Resource::is_alive);
         if self.lock.as_ref().is_some_and(held) {
-            // Somebody holds the lock. Dropping the request refuses it.
+            // Somebody holds the lock.
+            lock.finished();
             return;
         }
         // Nothing half done survives into, or out of, a locked session,
@@ -749,9 +980,9 @@ impl SessionLockHandler for Compositor {
         // draws is covered as what the one before drew was.
         let veil = self.lock.as_ref().map_or(Veil::Off, |lock| lock.veil);
         self.lock = Some(Lock {
-            by: Some(confirmation.ext_session_lock().clone()),
+            by: Some(lock),
             surfaces: Vec::new(),
-            unconfirmed: Some(confirmation),
+            unconfirmed: true,
             veil,
         });
         // The keyboard and pointer leave whatever had them at once, not
@@ -778,6 +1009,7 @@ impl SessionLockHandler for Compositor {
         }
     }
 
+    /// Unlocks the session and restores pointer focus to the desktop.
     fn unlock(&mut self) {
         // Unlocked as the machine goes to sleep, after `omorfos-session`
         // has let the sleep go, it could sleep before anything locked it
@@ -807,17 +1039,144 @@ impl SessionLockHandler for Compositor {
         self.input(Input::Motion { x: at.x, y: at.y }, 0);
     }
 
-    fn new_surface(&mut self, surface: LockSurface, output: WlOutput) {
-        // Only the locker's own surface is ever shown. A client whose
-        // request to lock was refused still has an object to ask with, and
-        // must not get to put its surface over the real one, or to show one
-        // when the session is not locked at all.
-        let client = surface.wl_surface().client();
-        let lock = self.lock.as_mut();
-        let held = lock.filter(|lock| lock.by.as_ref().is_some_and(|by| by.client() == client));
-        if let Some((lock, output)) = held.zip(Output::from_resource(&output)) {
-            lock.surfaces.push((output, surface));
-            self.configure_lock_surfaces();
+    /// Creates a lock surface for `lock` on `output`, validating the
+    /// protocol preconditions and sending its initial configure.
+    fn get_lock_surface(
+        &mut self,
+        lock: &ExtSessionLockV1,
+        id: New<ExtSessionLockSurfaceV1>,
+        surface: &WlSurface,
+        output: &WlOutput,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let had_role = compositor::get_role(surface).is_some();
+        if compositor::give_role(surface, LOCK_SURFACE_ROLE).is_err() || had_role {
+            lock.post_error(
+                ext_session_lock_v1::Error::Role,
+                "surface already has a role",
+            );
+            return;
+        }
+        if has_buffer(surface) {
+            lock.post_error(
+                ext_session_lock_v1::Error::AlreadyConstructed,
+                "surface already has a buffer attached",
+            );
+            return;
+        }
+        let standing = Output::from_resource(output)
+            .and_then(|output| self.head(&output).map(|head| (output, head.area().size)));
+        let Some((held, (output, size))) = self
+            .lock
+            .as_mut()
+            .filter(|held| held.by.as_ref() == Some(lock))
+            .zip(standing)
+        else {
+            // Only the active locker's surface on a standing output is ever
+            // shown; refused locks and non-standing outputs keep an inert object.
+            init.init(id, ());
+            return;
+        };
+        if held.surfaces.iter().any(|entry| entry.output == output) {
+            lock.post_error(
+                ext_session_lock_v1::Error::DuplicateOutput,
+                "output already has a lock surface",
+            );
+            return;
+        }
+        let protocol = init.init(id, ());
+        let size = (size.w.unsigned_abs(), size.h.unsigned_abs());
+        compositor::add_pre_commit_hook::<Self, _>(surface, |compositor, _dh, surface| {
+            compositor.validate_lock_commit(surface);
+        });
+        compositor::add_destruction_hook::<Self, _>(surface, |compositor, surface| {
+            compositor.lock_surface_destroyed(surface);
+        });
+        let mut entry = GuardSurface {
+            output,
+            surface: surface.clone(),
+            protocol,
+            pending: Vec::new(),
+            unsent: None,
+            acked: None,
+            woken: Woken::Answered,
+            valid: false,
+        };
+        // Its first configure is, once the machine has woken and before what
+        // is covered is shown again, the one it answers.
+        if matches!(held.veil, Veil::Lifting { .. }) {
+            entry.wake(size);
+        } else {
+            entry.configure(size, true);
+        }
+        held.surfaces.push(entry);
+    }
+
+    /// Validates a pending commit on a lock surface per `ext-session-lock-v1`
+    /// and marks whether it was valid.
+    fn validate_lock_commit(&mut self, surface: &WlSurface) {
+        let Some(entry) = self
+            .lock
+            .iter_mut()
+            .flat_map(|lock| &mut lock.surfaces)
+            .find(|entry| entry.surface == *surface)
+        else {
+            return;
+        };
+        let Some((_, expected)) = entry.acked else {
+            entry.protocol.post_error(
+                ext_session_lock_surface_v1::Error::CommitBeforeFirstAck,
+                "committed before the first ack_configure",
+            );
+            return;
+        };
+        let current =
+            with_renderer_surface_state(surface, |state| state.buffer().cloned()).flatten();
+        let check = with_states(surface, |states| {
+            let mut guard = states.cached_state.get::<SurfaceAttributes>();
+            let attrs = guard.pending();
+            let mut viewport = states.cached_state.get::<ViewportCachedState>();
+            let viewport = viewport.pending();
+            match (attrs.buffer.as_ref(), current.as_deref()) {
+                (Some(BufferAssignment::Removed), _) | (None, None) => Err((
+                    ext_session_lock_surface_v1::Error::NullBuffer,
+                    "lock surface has no buffer attached",
+                )),
+                // The buffer it had, kept, is an answer as much as a new
+                // one, as long as it is still the size acknowledged.
+                (Some(BufferAssignment::NewBuffer(buffer)), _) | (None, Some(buffer)) => {
+                    if committed_size(viewport, attrs, buffer) == Some(expected) {
+                        Ok(())
+                    } else {
+                        Err((
+                            ext_session_lock_surface_v1::Error::DimensionsMismatch,
+                            "lock surface dimensions do not match acked configure",
+                        ))
+                    }
+                }
+            }
+        });
+        match check {
+            Ok(()) => entry.valid = true,
+            Err((error, message)) => entry.protocol.post_error(error, message),
+        }
+    }
+
+    /// Handles `ext_session_lock_surface_v1::ack_configure`.
+    fn ack_lock_configure(&mut self, protocol: &ExtSessionLockSurfaceV1, serial: Serial) {
+        let Some(entry) = self
+            .lock
+            .iter_mut()
+            .flat_map(|lock| &mut lock.surfaces)
+            .find(|entry| entry.protocol == *protocol)
+        else {
+            return;
+        };
+        if !entry.ack(serial) {
+            protocol.post_error(
+                ext_session_lock_surface_v1::Error::InvalidSerial,
+                "wrong configure serial",
+            );
         }
     }
 }
@@ -971,51 +1330,126 @@ impl IdleInhibitHandler for Compositor {
     }
 }
 
-// What follows is what `delegate_session_lock!` would say, but for the
-// lock itself, which is answered here first.
-delegate_global_dispatch!(Compositor: [ExtSessionLockManagerV1: SessionLockManagerGlobalData] => SessionLockManagerState);
-delegate_dispatch!(Compositor: [ExtSessionLockManagerV1: ()] => SessionLockManagerState);
-delegate_dispatch!(Compositor: [ExtSessionLockSurfaceV1: ExtLockSurfaceUserData] => SessionLockManagerState);
-
-impl Dispatch<ExtSessionLockV1, SessionLockState> for Compositor {
-    /// Unlocking is for the lock that holds the session, and nobody else's.
-    /// A program whose lock was refused, as every program's is but the
-    /// locker's, still has the object, and Smithay, though it says the
-    /// unlock is not allowed, unlocks all the same: such an unlock is
-    /// refused here, as the protocol has it, and never reaches it. So is
-    /// the holder's own before it has been told the session is locked,
-    /// which the protocol does not allow either.
-    fn request(
-        state: &mut Self,
-        client: &Client,
-        lock: &ExtSessionLockV1,
-        request: ext_session_lock_v1::Request,
-        data: &SessionLockState,
-        display: &DisplayHandle,
+impl GlobalDispatch<ExtSessionLockManagerV1, ()> for Compositor {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ExtSessionLockManagerV1>,
+        (): &(),
         init: &mut DataInit<'_, Self>,
     ) {
-        let held = state
+        init.init(resource, ());
+    }
+
+    fn can_view(client: Client, (): &()) -> bool {
+        Self::outside(&client)
+    }
+}
+
+impl Dispatch<ExtSessionLockManagerV1, ()> for Compositor {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        _: &ExtSessionLockManagerV1,
+        request: ext_session_lock_manager_v1::Request,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let ext_session_lock_manager_v1::Request::Lock { id } = request {
+            let lock = init.init(id, ());
+            state.lock_requested(lock);
+        }
+    }
+}
+
+impl Dispatch<ExtSessionLockV1, ()> for Compositor {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        lock: &ExtSessionLockV1,
+        request: ext_session_lock_v1::Request,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let confirmed_holder = state
             .lock
             .as_ref()
-            .filter(|held| held.unconfirmed.is_none());
-        let held = held.and_then(|held| held.by.as_ref());
-        if matches!(request, ext_session_lock_v1::Request::UnlockAndDestroy) && held != Some(lock) {
-            lock.post_error(
-                ext_session_lock_v1::Error::InvalidUnlock,
-                "this lock does not hold the session, or has not been told it is locked",
-            );
-            return;
+            .is_some_and(|held| !held.unconfirmed && held.by.as_ref() == Some(lock));
+        match request {
+            ext_session_lock_v1::Request::GetLockSurface {
+                id,
+                surface,
+                output,
+            } => state.get_lock_surface(lock, id, &surface, &output, init),
+            ext_session_lock_v1::Request::UnlockAndDestroy => {
+                if confirmed_holder {
+                    state.unlock();
+                } else {
+                    lock.post_error(
+                        ext_session_lock_v1::Error::InvalidUnlock,
+                        "this lock does not hold the session, or has not been told it is locked",
+                    );
+                }
+            }
+            ext_session_lock_v1::Request::Destroy | _ => {
+                if confirmed_holder {
+                    lock.post_error(
+                        ext_session_lock_v1::Error::InvalidDestroy,
+                        "cannot destroy session lock while holding the lock",
+                    );
+                }
+            }
         }
-        <SessionLockManagerState as Dispatch<ExtSessionLockV1, SessionLockState, Self>>::request(
-            state, client, lock, request, data, display, init,
-        );
+    }
+}
+
+impl Dispatch<ExtSessionLockSurfaceV1, ()> for Compositor {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        protocol: &ExtSessionLockSurfaceV1,
+        request: ext_session_lock_surface_v1::Request,
+        (): &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        if let ext_session_lock_surface_v1::Request::AckConfigure { serial } = request {
+            state.ack_lock_configure(protocol, Serial::from(serial));
+        }
+    }
+
+    fn destroyed(state: &mut Self, _: ClientId, protocol: &ExtSessionLockSurfaceV1, (): &()) {
+        state
+            .lock
+            .iter_mut()
+            .for_each(|lock| lock.surfaces.retain(|entry| entry.protocol != *protocol));
+        state.maybe_lift_veil();
     }
 }
 delegate_idle_inhibit!(Compositor);
 
 #[cfg(test)]
 mod tests {
-    use super::unwrap_ms;
+    use super::*;
+    use smithay::reexports::wayland_server::{Display, backend::ObjectId};
+
+    #[test]
+    fn a_matching_viewport_cannot_supply_dimensions_for_an_unreadable_buffer() {
+        let display = Display::<()>::new().unwrap();
+        let buffer = WlBuffer::from_id(&display.handle(), ObjectId::null()).unwrap();
+        let viewport = ViewportCachedState {
+            src: None,
+            dst: Some((800, 600).into()),
+        };
+
+        assert_eq!(
+            committed_size(&viewport, &SurfaceAttributes::default(), &buffer),
+            None
+        );
+    }
 
     #[test]
     fn u32_stamps_are_rebuilt_as_u64_across_wrap_around_and_long_uptime() {

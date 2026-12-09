@@ -151,3 +151,32 @@ program that can reach the compositor's socket can, by saying the
 machine is about to sleep when it is not, have each unlock lead to the
 locker again until it is said to have woken; it could lock the session
 as easily.
+
+## Addendum, 9 December 2026: shown again only once the locker has answered (#353)
+
+Lifting the cover on the first commit handled after waking was not
+enough: a commit written to the Wayland socket just before the machine
+went to sleep, with the time then or a password shown, could be read and
+handled only after waking, and lift the cover onto a frame from before
+the sleep.
+
+So on waking, when `omorfos-session` says so or on the first commit once
+the clock that counts sleep has moved by a second, the compositor sends
+each lock surface a configure, with a serial of its own though the size
+has not changed, and shows each again only once the locker has
+acknowledged that configure and then committed that lock surface. A
+commit handled before the acknowledgement, an acknowledgement alone, a
+commit of a surface under the lock surface, and an acknowledgement from
+before a second sleep do not lift it. The commit may keep the buffer the
+lock surface had: what is asked is that the locker has heard of the
+wake and answered it, not that it drew anew, and `omorfos-lock` draws
+anew on every configure once locked, whatever its size.
+
+A locker that acknowledges nothing is sent 64 configures at most. None
+sent is forgotten, as the protocol lets a locker acknowledge any of them;
+what is asked for beyond is sent, as last asked, once it acknowledges
+one, and a wake meanwhile keeps its lock surface covered until that
+configure has been sent and answered.
+
+A locker that takes the lock after the machine has woken, while what
+the one before drew is still covered, answers its first configure.

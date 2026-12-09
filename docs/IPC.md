@@ -94,9 +94,11 @@ The text is at most 4096 bytes; more is refused.
 woken (`false`), as `omorfos-session` hears it from logind. About to
 sleep with the session locked, the compositor covers what the locker
 shows with black, and says `veiled` in the state once that is on every
-screen; it shows the locker again at the first thing it draws after the
-machine woke, so that a clock it showed as the machine went to sleep is never
-what the screen shows on waking
+screen. Woken, it sends each of the locker's surfaces a configure, and
+shows each again once the locker has acknowledged that configure and
+committed the surface after it, so that what is shown on waking is
+what the locker drew, or kept, knowing the machine had woken, and not a
+frame it sent before the sleep and that was handled only after
 ([ADR 127](adr/0127-the-locker-covered-as-the-machine-sleeps.md)).
 Unlocked, nothing is covered. From `true` until `false`, an unlock by
 the locker leaves the session locked, and the locker named in the

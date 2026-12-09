@@ -76,8 +76,9 @@ pub enum Request {
     /// session locked, the compositor covers what the locker shows with
     /// black, so that what it showed is not what the screen shows on
     /// waking, and says so in [`State::veiled`] once that is on every
-    /// screen. It shows the locker again at the first thing the locker
-    /// draws after the machine woke (ADR 127). From `true` until `false`,
+    /// screen. Woken, it sends each lock surface a configure, and shows
+    /// each again once the locker has acknowledged that configure and
+    /// committed the lock surface after it (ADR 127). From `true` until `false`,
     /// an unlock by the locker leaves the session locked, and the locker
     /// named in the configuration is started again to unlock it; with none
     /// named, it unlocks.

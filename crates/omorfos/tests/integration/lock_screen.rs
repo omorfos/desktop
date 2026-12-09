@@ -2380,3 +2380,68 @@ fn a_password_helper_that_fails_without_asking_waits_a_second_and_does_not_shake
         "unlocked after the one-second wait"
     );
 }
+
+#[test]
+fn omorfos_lock_acknowledges_the_post_wake_configure_and_lifts_the_veil() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    // No way to unlock, and the clock held still: nothing of its own, no
+    // cursor and no minute, has it draw again but the configure.
+    let mut lock = joined(&mut session, there.path(), &[])
+        .reading_the_time_by(|| ("09:00".to_owned(), Duration::from_secs(60)));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    assert!(
+        drawn(&mut session) > 500,
+        "lock screen visible before sleep"
+    );
+
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    assert_eq!(
+        session.ask(
+            &mut peer,
+            &omorfos_ipc::Request::Sleeping { sleeping: true },
+        ),
+        omorfos_ipc::Reply::Done,
+    );
+    let veiled = session.draw();
+    assert!(session.compositor().is_veiled());
+    assert_eq!(veiled.at(10, 10), 0xff00_0000, "veiled black before sleep");
+    session.send_frames(Duration::from_millis(16));
+
+    // Wake with the same screen size and unchanged wall clock: the compositor
+    // sends a fresh post-wake configure, `omorfos-lock` acknowledges it and
+    // redraws despite the unchanged size, and the veil lifts (#353).
+    assert_eq!(
+        session.ask(
+            &mut peer,
+            &omorfos_ipc::Request::Sleeping { sleeping: false },
+        ),
+        omorfos_ipc::Reply::Done,
+    );
+    assert!(
+        session.compositor().is_veiled(),
+        "still veiled until omorfos-lock acknowledges and redraws"
+    );
+    assert_eq!(session.draw().at(10, 10), 0xff00_0000);
+    let mut uncovered = false;
+    let now = Instant::now();
+    for _ in 0..5000 * crate::common::time_scale() {
+        lock.turn(now).unwrap();
+        session.step();
+        if !session.compositor().is_veiled() {
+            let picture = session.draw();
+            if picture.at(10, 10) == BACKGROUND && drawn(&mut session) > 500 {
+                uncovered = true;
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(
+        uncovered,
+        "veil lifted after omorfos-lock acknowledged the post-wake configure"
+    );
+}

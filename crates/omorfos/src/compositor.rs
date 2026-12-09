@@ -97,7 +97,6 @@ use smithay::wayland::selection::SelectionTarget;
 use smithay::wayland::selection::data_device::{DataDeviceState, set_data_device_selection};
 use smithay::wayland::selection::ext_data_control::DataControlState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
-use smithay::wayland::session_lock::SessionLockManagerState;
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer, WlrLayerShellState};
 use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
 use smithay::wayland::shell::xdg::{
@@ -468,7 +467,6 @@ pub struct Compositor {
     pub(crate) switch: Switch,
     /// The lock on the session, while it is locked.
     pub(crate) lock: Option<Lock>,
-    pub(crate) lock_manager: SessionLockManagerState,
     /// Tells those who asked when the user has been away for a while.
     pub(crate) idle: IdleNotifierState<Self>,
     /// How many notifications of idleness each program has asked for
@@ -567,7 +565,7 @@ impl Compositor {
 
         // Version 6 lets a surface be told the scale to draw at.
         let surfaces = CompositorState::new_v6::<Self>(&display);
-        let lock_manager = SessionLockManagerState::new::<Self, _>(&display, Self::outside);
+        Self::register_session_lock(&display);
         let idle = IdleNotifierState::new(&display, event_loop.clone());
         let xdg_shell = XdgShellState::new::<Self>(&display);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&display);
@@ -662,7 +660,6 @@ impl Compositor {
                     terminal_wanted: None,
                     hover: Hover::default(),
                     lock: None,
-                    lock_manager,
                     idle,
                     idle_asked: HashMap::new(),
                     inhibitors: Vec::new(),
@@ -4439,7 +4436,7 @@ impl Compositor {
         let unspecified = Kind::Unspecified;
         let mut elements: Vec<Element<R>> = Vec::new();
         self.pointer_elements(renderer, view, &mut elements);
-        let surface = self.lock_surface_on(output).filter(|_| !self.is_veiled());
+        let surface = self.shown_lock_surface_on(output);
         let shown = surface.into_iter().flat_map(|surface| {
             surfaces::tree(
                 renderer,

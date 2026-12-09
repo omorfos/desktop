@@ -142,15 +142,12 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   compositor or because another holds the session, can unlock the
   session with the object it was left. The fix is to `return` after the
   error, and to say to `unlock` which lock it is.
-- **Meanwhile:** `crates/omorfos/src/lock.rs` answers for the lock
-  itself, refuses with `invalid_unlock` an unlock from any lock but the
-  one holding the session, and from that one until it has been told
-  `locked`, and hands every other request to Smithay.
+- **Meanwhile:** omorfos serves `ext-session-lock-v1` itself, in
+  `crates/omorfos/src/lock.rs`, refusing with `invalid_unlock` an unlock
+  from any lock but the one holding the session, and from that one until
+  it has been told `locked`.
 - **Check:** `grep -n -A8 'Request::UnlockAndDestroy' "$S"/src/wayland/session_lock/lock.rs`
-  shows whether it still unlocks after the error. To be sure, put
-  `delegate_session_lock!` back in place of the compositor's own
-  `Dispatch` for the lock, and run
-  `cargo test -p omorfos --test integration lock::an_ordinary_program_whose_lock_was_refused_cannot_unlock_the_session`.
+  shows whether it still unlocks after the error.
 
 ### Every screen a lock surface is asked on is kept until an unlock
 
@@ -162,13 +159,24 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   kept after the program and the binding have gone; and the list is
   searched in full at each request. It should be kept for each lock, and
   emptied as the lock goes.
-- **Meanwhile:** nothing; it costs the compositor memory, a few dozen
-  bytes for each request, until the session is next unlocked by its
-  locker, which is the one unlock that reaches Smithay (above). The
-  entries are each program's own objects, so one program's cannot keep
-  another's surface from being given.
+- **Meanwhile:** omorfos serves `ext-session-lock-v1` itself in
+  `crates/omorfos/src/lock.rs`, tracking live surfaces per active lock
+  and discarding them on unlock or takeover.
 - **Check:** `grep -n 'locked_outputs' "$S"/src/wayland/session_lock/*.rs`
   shows where it is added to and emptied.
+
+### A lock surface cannot be sent a fresh configure at the same size
+
+- **Wrong:** `LockSurface::send_configure` (`src/wayland/session_lock/surface.rs`)
+  drops the configure whenever `last_state == &server_pending`, and
+  neither `LockSurfaceAttributes` nor an unconditional configure method
+  is exposed. A compositor cannot send a fresh configure serial on wake
+  to fence pre-sleep commits (#353).
+- **Meanwhile:** omorfos serves `ext-session-lock-v1` itself in
+  `crates/omorfos/src/lock.rs`, sending a fresh configure serial on wake
+  even when the output size has not changed.
+- **Check:** `grep -n -A12 'fn get_pending_state\|fn send_configure' "$S"/src/wayland/session_lock/surface.rs`
+  shows whether an unconditional configure method exists.
 
 ### A window icon whose buffer is destroyed ends its program
 

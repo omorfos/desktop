@@ -1098,6 +1098,9 @@ pub(crate) struct ClientState {
     gpu_buffers: Option<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1>,
     shapes: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
     lockers: Option<ext_session_lock_manager_v1::ExtSessionLockManagerV1>,
+    /// When `Some`, `ext_session_lock_surface_v1.configure` serials are pushed
+    /// here instead of being acknowledged automatically.
+    pub(crate) unacked_lock_serials: Option<Vec<u32>>,
     text_inputs: Option<text_input_manager::ZwpTextInputManagerV3>,
     input_methods: Option<input_method_manager::ZwpInputMethodManagerV2>,
     virtual_keyboards: Option<virtual_keyboard_manager::ZwpVirtualKeyboardManagerV1>,
@@ -1698,10 +1701,38 @@ impl Client {
         lock: &ext_session_lock_v1::ExtSessionLockV1,
         output: usize,
     ) -> wl_surface::WlSurface {
+        self.lock_surface_pair(lock, output).0
+    }
+
+    /// Like `lock_surface_on`, also returning the `ExtSessionLockSurfaceV1`
+    /// role object for protocol-level tests.
+    pub(crate) fn lock_surface_pair(
+        &self,
+        lock: &ext_session_lock_v1::ExtSessionLockV1,
+        output: usize,
+    ) -> (
+        wl_surface::WlSurface,
+        ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
+    ) {
         let surface = self.surface();
+        let role = self.lock_surface_from(lock, &surface, output);
+        (surface, role)
+    }
+
+    /// Asks for `surface` to become a lock surface on `output`.
+    pub(crate) fn lock_surface_from(
+        &self,
+        lock: &ext_session_lock_v1::ExtSessionLockV1,
+        surface: &wl_surface::WlSurface,
+        output: usize,
+    ) -> ext_session_lock_surface_v1::ExtSessionLockSurfaceV1 {
         let output = &self.state.screens[output];
-        lock.get_lock_surface(&surface, output, &self.handle(), ());
-        surface
+        lock.get_lock_surface(surface, output, &self.handle(), ())
+    }
+
+    /// Destroys the bound `ext_session_lock_manager_v1` global.
+    pub(crate) fn let_go_of_session_lock_manager(&self) {
+        self.state.lockers.as_ref().unwrap().destroy();
     }
 
     /// Asks to be told when the user has been away for `milliseconds`.
@@ -1791,6 +1822,23 @@ impl Client {
         let viewport = viewporter.get_viewport(surface, &self.handle(), ());
         viewport.set_destination(size.0, size.1);
         self.fill(surface, pixels, color);
+    }
+
+    /// Fills `surface` with a buffer of `pixels`, cropped to `size` via
+    /// `wp_viewport.set_source` without setting `destination`, returning the
+    /// viewport so the caller can destroy it before creating another.
+    pub(crate) fn fill_cropped(
+        &self,
+        surface: &wl_surface::WlSurface,
+        pixels: (i32, i32),
+        size: (i32, i32),
+        color: u32,
+    ) -> wp_viewport::WpViewport {
+        let viewporter = self.state.viewporter.as_ref().unwrap();
+        let viewport = viewporter.get_viewport(surface, &self.handle(), ());
+        viewport.set_source(0.0, 0.0, f64::from(size.0), f64::from(size.1));
+        self.fill(surface, pixels, color);
+        viewport
     }
 
     /// Gives a surface content of one colour (`0xAARRGGBB`) by way of a
@@ -3546,7 +3594,11 @@ impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ()> for Clie
             height,
         } = event
         {
-            surface.ack_configure(serial);
+            if let Some(serials) = &mut state.unacked_lock_serials {
+                serials.push(serial);
+            } else {
+                surface.ack_configure(serial);
+            }
             state.events.push(Event::LockSize(width, height));
         }
     }
