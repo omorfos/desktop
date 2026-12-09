@@ -561,7 +561,9 @@ theme.css menu > item > kbd item:active
 theme.css menu > item > kbd item:checked
 theme.css menu > item > kbd item:focus
 theme.css menu > item > kbd item:hover
+theme.css menu > scrollbar
 theme.css menu > separator
+theme.css menu > shade
 theme.css notice
 theme.css notice :state(closing)
 theme.css notice > heading

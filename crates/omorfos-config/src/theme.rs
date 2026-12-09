@@ -2566,6 +2566,8 @@ mod tests {
             | Part::ButtonMaximize
             | Part::ButtonMinimize
             | Part::MenuSeparator
+            | Part::MenuShade
+            | Part::MenuScrollbar
             | Part::Capture
             | Part::CaptureBorder
             | Part::Popover

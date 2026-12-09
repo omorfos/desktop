@@ -506,6 +506,112 @@ fn the_arrows_go_through_the_rows_and_enter_chooses_one() {
     assert_eq!(session.draw().at(510, 218), BACKGROUND, "the menu is gone");
 }
 
+/// Twenty entries, more than a screen 480 tall has room for: the last
+/// goes to the second workspace, the others to the third.
+fn long_menu() -> Session {
+    let rows =
+        (1..20).map(|row| format!("  - {{ label: Row {row}, action: {{ workspace: 3 }} }}\n"));
+    let menu = format!(
+        "items:\n{}  - {{ label: Last, action: {{ workspace: 2 }} }}\n",
+        rows.collect::<String>()
+    );
+    Session::with_config(&[("menu.yaml", &menu), ("keys.yaml", KEYS)])
+}
+
+#[test]
+fn a_menu_taller_than_its_screen_scrolls_to_the_row_the_keyboard_is_on() {
+    let mut session = long_menu();
+    open_menu(&mut session);
+    let foot = HEIGHT - 12;
+    assert_eq!(
+        session.draw().at(510, foot),
+        PANEL,
+        "nothing is highlighted"
+    );
+    // Up goes to the last row, which is brought onto the screen at its foot.
+    press(&mut session, &[key::UP]);
+    assert_eq!(session.draw().at(510, foot), KEYED, "the last row");
+    press(&mut session, &[key::RETURN]);
+    assert_eq!(session.compositor().desktop().active_workspace(), 1);
+}
+
+#[test]
+fn a_menu_that_scrolls_shades_the_edge_past_which_there_is_more_and_has_a_bar_that_says_where() {
+    let mut session = long_menu();
+    open_menu(&mut session);
+    // The panel, 240 wide from 300, as tall as the screen; its bar at its
+    // right, inside its border.
+    let (bar, middle) = (535, 420);
+    let picture = session.draw();
+    // At its top, nothing above: no shade there; the bar at its top.
+    assert_eq!(picture.at(middle, 3), PANEL, "no shade at the top");
+    assert_ne!(picture.at(bar, 60), PANEL, "the bar at the top");
+    assert_eq!(picture.at(bar, 440), PANEL, "and not at the foot");
+    // Scrolled to its last row, the shade at its top and the bar at its
+    // foot.
+    press(&mut session, &[key::UP]);
+    let picture = session.draw();
+    assert_ne!(picture.at(middle, 3), PANEL, "a shade at the top");
+    assert_eq!(picture.at(bar, 60), PANEL, "no bar at the top");
+    assert_ne!(picture.at(bar, 440), PANEL, "the bar at the foot");
+}
+
+#[test]
+fn a_row_pressed_and_scrolled_from_under_the_pointer_is_pressed_no_longer() {
+    let mut session = long_menu();
+    open_menu(&mut session);
+    let foot = HEIGHT - 12;
+    move_to(&mut session, 510, foot);
+    session.compositor_mut().input(
+        Input::Button {
+            button: LEFT,
+            pressed: true,
+        },
+        0,
+    );
+    session.step();
+    let pressed = session.draw().at(510, foot);
+    assert_ne!(pressed, RAISED, "pressed, it looks so");
+    // Two rows on, the row pressed is two rows up, and looks as any row.
+    session.compositor_mut().input(
+        Input::Scroll {
+            horizontal: 0.0,
+            vertical: 64.0,
+        },
+        0,
+    );
+    session.step();
+    let picture = session.draw();
+    assert_eq!(picture.at(510, foot - 64), PANEL, "pressed no longer");
+    assert_eq!(picture.at(510, foot), RAISED, "the row under the pointer");
+}
+
+#[test]
+fn the_wheel_scrolls_a_menu_taller_than_its_screen_and_a_click_chooses_what_it_brought() {
+    let mut session = long_menu();
+    open_menu(&mut session);
+    let foot = HEIGHT - 12;
+    move_to(&mut session, 510, foot);
+    // The wheel, as far as it goes and in small turns as a touchpad's.
+    for _ in 0..400 {
+        session.compositor_mut().input(
+            Input::Scroll {
+                horizontal: 0.0,
+                vertical: 0.5,
+            },
+            0,
+        );
+    }
+    session.step();
+    assert_eq!(
+        session.draw().at(510, foot),
+        RAISED,
+        "the last row, under the pointer"
+    );
+    click(&mut session, LEFT);
+    assert_eq!(session.compositor().desktop().active_workspace(), 1);
+}
+
 #[test]
 fn right_goes_into_a_submenu_and_left_comes_back_out() {
     let mut session = session();

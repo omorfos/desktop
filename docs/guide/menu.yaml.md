@@ -72,3 +72,10 @@ opens: Up and Down go through the rows and round, Right or Enter goes into
 a submenu, Left comes back out of one, and Enter chooses an entry. While a
 menu is open these keys are the menu's and no window sees them; with a
 modifier held they are a binding's as ever.
+
+A menu taller than its screen, as a long one on a laptop at a scale of 2,
+is as tall as the screen and scrolls: the wheel over it scrolls it, and
+the keys scroll it to the row they go to. A shade at its top or its foot
+says there are more rows past that edge, and a thin bar at its right
+where in them you are; `menu > shade` and `menu > scrollbar` in
+`theme.css` are how they look.

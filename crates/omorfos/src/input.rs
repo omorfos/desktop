@@ -541,6 +541,9 @@ impl Compositor {
             {
                 self.scroll_welcome(vertical);
             }
+            // An open menu taller than its screen is scrolled by the wheel
+            // over it.
+            Placed::Scroll { vertical, .. } if self.on_menu() => self.scroll_menu(vertical),
             Placed::Scroll { vertical, .. } if self.cards.about.asked.is_some() => {
                 let _ = self
                     .cards
@@ -1966,6 +1969,37 @@ impl Compositor {
             )
         });
         DomainSize::new(small.width.max(least.width), small.height.max(least.height))
+    }
+
+    /// Whether the pointer is on a panel of the open menu.
+    fn on_menu(&self) -> bool {
+        let at = self.pointer_position();
+        self.menu.as_ref().is_some_and(|menu| {
+            let mut panels = menu.panels().iter();
+            panels.any(|panel| menu.panel_rect(panel).contains(at))
+        })
+    }
+
+    /// Scrolls the panel of the open menu under the pointer `by` units of
+    /// layout down, or up if less than nothing, keeping what is less than
+    /// a unit for the next turn of the wheel.
+    fn scroll_menu(&mut self, by: f64) {
+        let at = self.pointer_position();
+        let wheel = self.menu_wheel + by;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a turn of the wheel, far inside the range of an i32"
+        )]
+        let whole = wheel.trunc() as i32;
+        self.menu_wheel = wheel - f64::from(whole);
+        // Open, as the pointer is on it. A row pressed and scrolled from
+        // under the pointer is no longer the one pressed, as if the pointer
+        // had left it.
+        let on = self.menu.as_mut().and_then(|menu| {
+            menu.scroll(at, whole);
+            menu.entry_at(at)
+        });
+        self.menu_pressing.moved(on);
     }
 
     /// The pointer position as the desktop model sees it.

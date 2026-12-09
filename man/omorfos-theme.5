@@ -44,6 +44,10 @@ Each element, at its place in the tree, and the states it can be in, each writte
 .PP
 \fBmenu > item > kbd\fR: \fBitem:hover\fR, \fBitem:focus\fR, \fBitem:checked\fR, \fBitem:active\fR
 .PP
+\fBmenu > shade\fR
+.PP
+\fBmenu > scrollbar\fR
+.PP
 \fBnotice\fR: \fB:state(closing)\fR
 .PP
 \fBnotice > heading\fR
@@ -493,6 +497,18 @@ menu > item:hover { background: var(\-\-surface\-raised); }
  * (ADR 113). */
 menu > item:active { background: var(\-\-accent\-tint); }
 menu > separator { color: var(\-\-border); }
+/* A panel taller than its screen scrolls: the shade at an edge past which
+ * there are more rows, as a card's list has, and the thin bar at its right
+ * that says where in it one is (ADR 123's addendum of 9 December 2026). */
+menu > shade {
+  height: 16px;
+  color: var(\-\-shade);
+}
+menu > scrollbar {
+  min\-width: 4px;
+  background: var(\-\-scrollbar);
+  border\-radius: 2px;
+}
 /* What stands before a row's label, in the accent while what the row
  * turns on and off is on. */
 menu > item > icon {

@@ -462,3 +462,43 @@ dropped:
   click outside it or the last Escape: its surfaces all go at once, and
   the compositor fades them together. Folding them first would hold up
   what the launcher was closed to open.
+
+## Addendum, 9 December 2026: a menu taller than its screen scrolls
+
+What was asked, by the review of accessibility of 26 November 2026,
+finding 10 (#380): "a menu taller than its screen scrolls, with a sign
+that there is more". At a scale of 2 on a screen of 1366 by 768, 683 by
+384 units, the root menu needs 436: its last rows were below the screen,
+though the arrows still went to them.
+
+What others do: GTK, Qt and macOS each make a menu taller than the screen
+as tall as the screen; macOS and GTK put an arrow at the edge past which
+there is more, which scrolls while the pointer is on it, and the wheel
+scrolls it too. What is agreed across them is that the menu is no taller
+than the screen, that the wheel scrolls it, and that the keyboard brings
+the row it goes to onto it.
+
+Decided:
+
+- **A panel of a menu is no taller than the area it is opened in**, its
+  rows scrolling in it where they are taller; a submenu too.
+- **The keys bring the row they go to onto it**, by as little as they
+  must, round from the last row to the first as from the first to the
+  last; **the wheel over a panel scrolls it**, a touchpad's small turns
+  kept until they come to a unit, and the row under the pointer is then
+  the one scrolled to it. A part of a row scrolled under the panel's
+  padding is not pressed there.
+- **Scrolling a panel closes the submenus opened from it**, which stood
+  beside a row that has moved; the row under the pointer opens its own
+  again, beside where it is now.
+- **It looks as a card's list does**: a shade at an edge past which there
+  are more rows, as far as it is scrolled from each, and a thin bar at its
+  right that says where in them one is, each a part of the theme of its
+  own, `menu > shade` and `menu > scrollbar`. The bar is there whenever
+  the panel scrolls, where a card's comes only while the pointer is over
+  its list: a menu is open only while it is being used.
+- **No arrows at its edges that scroll while pointed at**: the wheel and
+  the keyboard reach every row, and an arrow taking a row's room would
+  be a second sign of what the shade says.
+
+Left for later: the bar is not dragged or pressed, as a card's is.

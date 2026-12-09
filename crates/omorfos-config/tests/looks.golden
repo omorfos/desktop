@@ -13,6 +13,8 @@ Dark-Cyan MenuItem 32ab144448bb8ca0 55a8207bebc95825
 Dark-Cyan MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Cyan MenuSign 68d2fb50a0bee160 d89137bb4f397f45
 Dark-Cyan MenuKeys 75cb334360f7db60 c99824d47ad4f565
+Dark-Cyan MenuShade 051174e5c7f8fe60 a188c5b359a08525
+Dark-Cyan MenuScrollbar 2890f515d71da060 c8a304596331af25
 Dark-Cyan Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Cyan NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Cyan Capture 1d9331b5a1973c60 e28507969dd77425
@@ -113,6 +115,8 @@ Dark-Blue MenuItem 965b6e04143e1e60 55a8207bebc95825
 Dark-Blue MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Blue MenuSign 68d2fb50a0bee160 31dd53757f42cee5
 Dark-Blue MenuKeys 75cb334360f7db60 c99824d47ad4f565
+Dark-Blue MenuShade 051174e5c7f8fe60 a188c5b359a08525
+Dark-Blue MenuScrollbar 2890f515d71da060 c8a304596331af25
 Dark-Blue Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Blue NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Blue Capture 1d9331b5a1973c60 e28507969dd77425
@@ -213,6 +217,8 @@ Dark-Teal MenuItem ac7ccc1086a8e020 55a8207bebc95825
 Dark-Teal MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Teal MenuSign 68d2fb50a0bee160 73802534dced69a5
 Dark-Teal MenuKeys 75cb334360f7db60 c99824d47ad4f565
+Dark-Teal MenuShade 051174e5c7f8fe60 a188c5b359a08525
+Dark-Teal MenuScrollbar 2890f515d71da060 c8a304596331af25
 Dark-Teal Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Teal NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Teal Capture 1d9331b5a1973c60 e28507969dd77425
@@ -313,6 +319,8 @@ Dark-Purple MenuItem 7fa4adb8a3171920 55a8207bebc95825
 Dark-Purple MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Purple MenuSign 68d2fb50a0bee160 85a049b8aca48ee5
 Dark-Purple MenuKeys 75cb334360f7db60 c99824d47ad4f565
+Dark-Purple MenuShade 051174e5c7f8fe60 a188c5b359a08525
+Dark-Purple MenuScrollbar 2890f515d71da060 c8a304596331af25
 Dark-Purple Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Purple NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Purple Capture 1d9331b5a1973c60 e28507969dd77425
@@ -413,6 +421,8 @@ Dark-Pink MenuItem c05a2656906e29a0 55a8207bebc95825
 Dark-Pink MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Pink MenuSign 68d2fb50a0bee160 55888d097bfa6ea5
 Dark-Pink MenuKeys 75cb334360f7db60 c99824d47ad4f565
+Dark-Pink MenuShade 051174e5c7f8fe60 a188c5b359a08525
+Dark-Pink MenuScrollbar 2890f515d71da060 c8a304596331af25
 Dark-Pink Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Pink NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Pink Capture 1d9331b5a1973c60 e28507969dd77425
@@ -513,6 +523,8 @@ Dark-Orange MenuItem 30f3b449d2aee6e0 55a8207bebc95825
 Dark-Orange MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Orange MenuSign 68d2fb50a0bee160 282aec18b8740b45
 Dark-Orange MenuKeys 75cb334360f7db60 c99824d47ad4f565
+Dark-Orange MenuShade 051174e5c7f8fe60 a188c5b359a08525
+Dark-Orange MenuScrollbar 2890f515d71da060 c8a304596331af25
 Dark-Orange Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Orange NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Orange Capture 1d9331b5a1973c60 e28507969dd77425
@@ -613,6 +625,8 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem e88d333e5d
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign 68d2fb50a0bee160 f21bb2608ecad3c5
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 75cb334360f7db60 befd69d6605aea25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuShade 051174e5c7f8fe60 a188c5b359a08525
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuScrollbar 2890f515d71da060 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notice 10284f8edb84768c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NoticeHeading 75cb334360f7db60 e28507969dd77425
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Capture 1d9331b5a1973c60 e28507969dd77425
@@ -713,6 +727,8 @@ Light-Cyan MenuItem 59fcc18e357dd8e0 21d158820750e9a5
 Light-Cyan MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
 Light-Cyan MenuSign 68d2fb50a0bee160 a4d45e0a4b827a25
 Light-Cyan MenuKeys 75cb334360f7db60 98adca10c8a6efe5
+Light-Cyan MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
+Light-Cyan MenuScrollbar 07f8be163f03b660 2f799004883c9f25
 Light-Cyan Notice fed150014602e60c 76c433dba613c325
 Light-Cyan NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Cyan Capture e7d09e2f758b7660 ee716341c817df25
@@ -813,6 +829,8 @@ Light-Blue MenuItem c40c041101d9fce0 21d158820750e9a5
 Light-Blue MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
 Light-Blue MenuSign 68d2fb50a0bee160 e7617deabfbb5d45
 Light-Blue MenuKeys 75cb334360f7db60 98adca10c8a6efe5
+Light-Blue MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
+Light-Blue MenuScrollbar 07f8be163f03b660 2f799004883c9f25
 Light-Blue Notice fed150014602e60c 76c433dba613c325
 Light-Blue NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Blue Capture e7d09e2f758b7660 ee716341c817df25
@@ -913,6 +931,8 @@ Light-Teal MenuItem e911cf3de4054d60 21d158820750e9a5
 Light-Teal MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
 Light-Teal MenuSign 68d2fb50a0bee160 bc8a0afedc351ee5
 Light-Teal MenuKeys 75cb334360f7db60 98adca10c8a6efe5
+Light-Teal MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
+Light-Teal MenuScrollbar 07f8be163f03b660 2f799004883c9f25
 Light-Teal Notice fed150014602e60c 76c433dba613c325
 Light-Teal NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Teal Capture e7d09e2f758b7660 ee716341c817df25
@@ -1013,6 +1033,8 @@ Light-Purple MenuItem 1464495facef2960 21d158820750e9a5
 Light-Purple MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
 Light-Purple MenuSign 68d2fb50a0bee160 743b30e4e7d4b325
 Light-Purple MenuKeys 75cb334360f7db60 98adca10c8a6efe5
+Light-Purple MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
+Light-Purple MenuScrollbar 07f8be163f03b660 2f799004883c9f25
 Light-Purple Notice fed150014602e60c 76c433dba613c325
 Light-Purple NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Purple Capture e7d09e2f758b7660 ee716341c817df25
@@ -1113,6 +1135,8 @@ Light-Pink MenuItem e60c7c85c1a43b60 21d158820750e9a5
 Light-Pink MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
 Light-Pink MenuSign 68d2fb50a0bee160 0a458225005969a5
 Light-Pink MenuKeys 75cb334360f7db60 98adca10c8a6efe5
+Light-Pink MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
+Light-Pink MenuScrollbar 07f8be163f03b660 2f799004883c9f25
 Light-Pink Notice fed150014602e60c 76c433dba613c325
 Light-Pink NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Pink Capture e7d09e2f758b7660 ee716341c817df25
@@ -1213,6 +1237,8 @@ Light-Orange MenuItem 256f53a521f67160 21d158820750e9a5
 Light-Orange MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
 Light-Orange MenuSign 68d2fb50a0bee160 607dcb8f5f6bc4e5
 Light-Orange MenuKeys 75cb334360f7db60 98adca10c8a6efe5
+Light-Orange MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
+Light-Orange MenuScrollbar 07f8be163f03b660 2f799004883c9f25
 Light-Orange Notice fed150014602e60c 76c433dba613c325
 Light-Orange NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Orange Capture e7d09e2f758b7660 ee716341c817df25
@@ -1313,6 +1339,8 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem c41948f57
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign 68d2fb50a0bee160 684ff3dbd14a5b65
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 75cb334360f7db60 98adca10c8a6efe5
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuScrollbar 07f8be163f03b660 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Notice fed150014602e60c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) NoticeHeading 75cb334360f7db60 ee716341c817df25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Capture e7d09e2f758b7660 ee716341c817df25

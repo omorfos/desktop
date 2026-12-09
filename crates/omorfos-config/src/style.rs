@@ -71,6 +71,17 @@ pub enum Part {
     /// its row, and [`State::Active`] while what its row turns on and off
     /// is on.
     MenuKeys,
+    /// The shade at an edge of a panel of the menu taller than its screen,
+    /// past which there are more rows, which grows with how far it is
+    /// scrolled (ADR 123's addendum of 9 December 2026): its colour, and
+    /// its `height`, how deep it is and how far the panel is scrolled
+    /// before it is whole.
+    MenuShade,
+    /// The thin bar that says where in a panel of the menu taller than its
+    /// screen one is, at its right while it scrolls (ADR 123's addendum of
+    /// 9 December 2026): its ground and corners, and its `min-width`, how
+    /// wide it is.
+    MenuScrollbar,
     /// The notice that says something is wrong.
     Notice,
     /// The first line of the notice.
@@ -378,7 +389,7 @@ pub enum Part {
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 100] = [
+    pub const ALL: [Self; 102] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -394,6 +405,8 @@ impl Part {
         Self::MenuSeparator,
         Self::MenuSign,
         Self::MenuKeys,
+        Self::MenuShade,
+        Self::MenuScrollbar,
         Self::Notice,
         Self::NoticeHeading,
         Self::Capture,
@@ -502,6 +515,8 @@ impl Part {
             Self::MenuSeparator => "menu-separator",
             Self::MenuSign => "menu-sign",
             Self::MenuKeys => "menu-keys",
+            Self::MenuShade => "menu-shade",
+            Self::MenuScrollbar => "menu-scrollbar",
             Self::Notice => "notice",
             Self::NoticeHeading => "notice-heading",
             Self::Capture => "capture",
@@ -635,7 +650,9 @@ impl Part {
             Self::ButtonClose | Self::ButtonMaximize | Self::ButtonMinimize => {
                 Some(Self::WindowControls)
             }
-            Self::MenuItem | Self::MenuSeparator => Some(Self::Menu),
+            Self::MenuItem | Self::MenuSeparator | Self::MenuShade | Self::MenuScrollbar => {
+                Some(Self::Menu)
+            }
             Self::MenuSign | Self::MenuKeys => Some(Self::MenuItem),
             Self::NoticeHeading => Some(Self::Notice),
             Self::Workspace | Self::Task | Self::Clock => Some(Self::Panel),
@@ -918,6 +935,8 @@ impl Part {
             Self::Menu => &const { [MENU] },
             Self::MenuItem => &const { [MENU, ITEM] },
             Self::MenuSeparator => &const { [MENU, node("separator")] },
+            Self::MenuShade => &const { [MENU, node("shade")] },
+            Self::MenuScrollbar => &const { [MENU, node("scrollbar")] },
             Self::MenuSign => &const { [MENU, ITEM, node("icon")] },
             Self::MenuKeys => &const { [MENU, ITEM, node("kbd")] },
             Self::Notice => &const { [node("notice")] },
@@ -1191,6 +1210,8 @@ impl Part {
             | Self::LauncherInput
             | Self::LauncherSelection
             | Self::MenuSeparator
+            | Self::MenuShade
+            | Self::MenuScrollbar
             | Self::NoticeHeading
             | Self::Capture
             | Self::CaptureBorder
@@ -1879,7 +1900,7 @@ mod tests {
     }
 
     /// What each part was called before ADR 110, in the order of the parts.
-    const FORMER: [&str; 100] = [
+    const FORMER: [&str; 102] = [
         "desktop",
         "window",
         "tile-line",
@@ -1895,6 +1916,8 @@ mod tests {
         "menu-separator",
         "menu-sign",
         "menu-keys",
+        "menu-shade",
+        "menu-scrollbar",
         "notice",
         "notice-heading",
         "capture",
@@ -2012,7 +2035,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 100] = [
+    const PATHS: [(Part, &str); 102] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -2037,6 +2060,8 @@ mod tests {
         (Part::MenuSeparator, "menu > separator"),
         (Part::MenuSign, "menu > item > icon"),
         (Part::MenuKeys, "menu > item > kbd"),
+        (Part::MenuShade, "menu > shade"),
+        (Part::MenuScrollbar, "menu > scrollbar"),
         (Part::Notice, "notice"),
         (Part::NoticeHeading, "notice > heading"),
         (Part::Capture, "capture"),

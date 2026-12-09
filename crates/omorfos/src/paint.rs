@@ -10,7 +10,7 @@
 use omorfos_config::{Color, Edges, Font, Line, Part, State, States, Style, Theme};
 use omorfos_core::{Button, Decoration, Item, Keycap, Mark, Menu, Panel, Side, SwitcherLayout};
 use omorfos_i18n::{Value, Words};
-use omorfos_ui::{Area, Image, inset};
+use omorfos_ui::{Area, Image, inset, scrolling};
 pub(crate) use omorfos_ui::{Canvas, Motion, Text};
 
 use crate::Scale;
@@ -317,10 +317,91 @@ pub(crate) fn menu_panel<A: Clone>(
         .into_iter()
         .fold(widths.top, u32::max);
     let within = (inside, style.radius.saturating_sub(thickest));
+    let room = (edge, inner);
+    // A panel taller than its screen has the rows in its window, inside its
+    // padding, drawn apart, as far down them as it is scrolled, and shown
+    // there: those wholly out of it are not drawn at all, however many.
+    if let Some((scrolled, list, window)) = menu.scrolled(panel) {
+        let mut rows = Canvas::scaled(width, window, scale);
+        let above = style.inset().top.cast_signed();
+        let down = bounds.origin.y + above;
+        // The rounded corners as the rows' canvas has them, from its top.
+        let ((x, y, across, high), radius) = within;
+        let rows_within = ((x, y - above, across, high), radius);
+        let target = (&mut rows, down, rows_within, room);
+        menu_rows((text, icons), theme, (menu, panel, looks), target, scale);
+        canvas.draw_over_at(&rows, above, 1.0);
+        let place = (above, widths.right, within);
+        menu_scrolled(&mut canvas, theme, (scrolled, list, window), place, scale);
+    } else {
+        let target = (&mut canvas, bounds.origin.y, within, room);
+        menu_rows((text, icons), theme, (menu, panel, looks), target, scale);
+    }
+    canvas
+}
 
+/// How far in from the border at the right of a panel of the menu that
+/// scrolls the bar that says where in it one is stands: clear of the
+/// border, over the end of its rows, which are padded at their right.
+const MENU_SCROLLBAR_IN: u32 = 2;
+
+/// Draws over a panel of the menu that scrolls, `scrolled` units down rows
+/// `list` tall shown through a window `window` tall from `above` units down
+/// it, the shade at each edge of its window past which there are more
+/// rows, as far as it is scrolled from each, and the bar that says where
+/// in its rows one is, `right` units in from its right, inside its border
+/// and kept to its rounded corners `within` (ADR 123's addendum of 9
+/// December 2026).
+fn menu_scrolled(
+    canvas: &mut Canvas,
+    theme: &Theme,
+    (scrolled, list, window): (u32, u32, u32),
+    (above, right, within): (i32, u32, (Area, u32)),
+    scale: Scale,
+) {
+    let width = canvas.units().0;
+    let shade = theme.style(Part::MenuShade, States::NONE);
+    let depth = shade.height.min(window);
+    let (top, foot) = scrolling::shade(width, depth, shade.color, scale);
+    let hidden = f64::from(list.saturating_sub(window));
+    let far = f64::from(scrolled);
+    let (from_top, from_foot) = scrolling::shade_share(far, hidden, f64::from(depth));
+    canvas.draw_over_at(&top, above, from_top);
+    let foot_top = above.saturating_add_unsigned(window - depth);
+    canvas.draw_over_at(&foot, foot_top, from_foot);
+    // There is a bar, as the rows are taller than their window.
+    let bar = theme.style(Part::MenuScrollbar, States::NONE);
+    let (down, tall) = scrolling::scrollbar(far, list, window).unwrap_or((0, window));
+    let across = bar.min_width;
+    let left = width.saturating_sub(right + MENU_SCROLLBAR_IN + across);
+    let place = (
+        left.cast_signed(),
+        above.saturating_add_unsigned(down),
+        across,
+        tall,
+    );
+    canvas.draw_box_within(place, &bar, within);
+}
+
+/// Paints the rows of a panel of an open menu on `canvas`, whose top is
+/// `down` units down the screen, inside the room `(edge, inner)` across it
+/// and kept to the rounded corners `within`; each row as `looks` has it.
+fn menu_rows<A: Clone>(
+    (text, icons): (&mut Text, &mut WindowIcons),
+    theme: &Theme,
+    (menu, panel, looks): (&Menu<A>, &Panel<A>, &[Style]),
+    (canvas, down, within, (edge, inner)): (&mut Canvas, i32, (Area, u32), (i32, u32)),
+    scale: Scale,
+) {
+    let (_, tall) = canvas.units();
     let rows = panel.items().iter().zip(menu.rows(panel)).zip(looks);
     for (index, ((item, row), style)) in rows.enumerate() {
-        let top = row.origin.y - bounds.origin.y;
+        let top = row.origin.y - down;
+        // Only what is on the canvas: a menu scrolled may have many more.
+        let bottom = top.saturating_add_unsigned(row.size.height);
+        if bottom <= 0 || top >= tall.cast_signed() {
+            continue;
+        }
         let area = (edge, top, inner, row.size.height);
         let (label, mark) = match item {
             Item::Separator => {
@@ -376,7 +457,7 @@ pub(crate) fn menu_panel<A: Clone>(
         let keys_wide = keys_width(text, keys, keys_font);
         let apart = if keys_wide > 0 { KEYS_APART } else { 0 };
         text.draw(
-            &mut canvas,
+            canvas,
             label,
             (left, top, room.saturating_sub(keys_wide + apart), tall),
             style.color,
@@ -384,14 +465,13 @@ pub(crate) fn menu_panel<A: Clone>(
         );
         let at = left.saturating_add_unsigned(room.saturating_sub(keys_wide));
         let looks = (written.color, keys_font, scale);
-        draw_keys(&mut canvas, (text, icons), keys, (at, top, tall), looks);
+        draw_keys(canvas, (text, icons), keys, (at, top, tall), looks);
         if arrow > 0 {
             let left = left.saturating_add_unsigned(room);
             let area = (left, top, ARROW, tall);
-            text.draw(&mut canvas, "\u{203a}", area, style.color, font);
+            text.draw(canvas, "\u{203a}", area, style.color, font);
         }
     }
-    canvas
 }
 
 /// How wide `keys` are drawn at the end of a row of a menu, in `font`,
@@ -1383,6 +1463,107 @@ mod tests {
             on.iter().all(|pixel| pixel >> 16 & 0xff < 100),
             "on: {on:x?}"
         );
+    }
+
+    #[test]
+    fn a_menu_of_more_rows_than_a_canvas_holds_shows_those_in_its_window() {
+        use omorfos_core::MenuMetrics;
+
+        // Five thousand rows of 32 at a scale of 2 are 320,000 pixels
+        // tall, more than a canvas of a menu's width holds (ADR 91): only
+        // those in its window are drawn, which it does hold.
+        let theme = Theme::default();
+        let colors = palette(&theme);
+        let items = (0..5000).map(|row| Item::Entry {
+            label: format!("Row {row}"),
+            action: (),
+            mark: Mark::Blank,
+            keys: Vec::new(),
+        });
+        let metrics = MenuMetrics {
+            width: 240,
+            row: 32,
+            separator: 9,
+            above: 4,
+            below: 4,
+            overlap: 0,
+        };
+        let area = Rect::new(Point::new(0, 0), Size::new(1000, 800));
+        let mut menu = Menu::open(items.collect(), Point::new(0, 0), area, metrics);
+        assert!(menu.scroll(Point::new(10, 400), 80_000));
+        let looks = menu_looks(&theme, &mut Motion::new(), &menu, None);
+        let tools = (&mut Text::new(), &mut WindowIcons::default());
+        let panel = &menu.panels()[0];
+        let scale = Scale::new(2.0);
+        let canvas = super::menu_panel(tools, &theme, &menu, panel, &looks[0], scale);
+        // Clear of the shades at the window's edges, 16 deep, and of the
+        // row under the pointer, raised, about 800 pixels down: the labels
+        // of the rows about it.
+        let rows = (60..700).chain(900..1500);
+        let clear = rows.flat_map(|y| (20..200).map(move |x| (x, y)));
+        let background = argb(colors.surface);
+        let labels = clear.filter(|&(x, y)| canvas.at(x, y) != background);
+        assert!(labels.count() > 400, "labels");
+    }
+
+    #[test]
+    fn the_bar_of_a_menu_that_scrolls_keeps_to_its_rounded_corners() {
+        use omorfos_core::MenuMetrics;
+
+        let theme = Theme::default();
+        let items = (0..40).map(|row| Item::Entry {
+            label: format!("Row {row}"),
+            action: (),
+            mark: Mark::Blank,
+            keys: Vec::new(),
+        });
+        let metrics = MenuMetrics {
+            width: 240,
+            row: 32,
+            separator: 9,
+            above: 1,
+            below: 1,
+            overlap: 0,
+        };
+        let area = Rect::new(Point::new(0, 0), Size::new(1000, 400));
+        let menu = Menu::open(items.collect(), Point::new(0, 0), area, metrics);
+        let canvas = menu_panel(&mut Text::new(), &theme, &menu);
+        // Its bar at the top, at its right; its top corners alike, the
+        // right as the left with no bar there.
+        for (x, y) in [(236, 1), (237, 2), (238, 3)] {
+            assert_eq!(canvas.at(x, y), canvas.at(239 - x, y), "at ({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn the_bar_of_a_menu_scrolled_to_its_end_reaches_the_foot_of_its_window() {
+        use omorfos_core::MenuMetrics;
+
+        // Padded 40 above and below its rows, inside its border of 1.
+        let theme = Theme::parse("menu { padding: 40px 0; }").unwrap();
+        let items = (0..40).map(|row| Item::Entry {
+            label: format!("Row {row}"),
+            action: (),
+            mark: Mark::Blank,
+            keys: Vec::new(),
+        });
+        let metrics = MenuMetrics {
+            width: 240,
+            row: 32,
+            separator: 9,
+            above: 41,
+            below: 41,
+            overlap: 0,
+        };
+        let area = Rect::new(Point::new(0, 0), Size::new(1000, 400));
+        let mut menu = Menu::open(items.collect(), Point::new(0, 0), area, metrics);
+        assert!(menu.scroll(Point::new(10, 200), 10_000));
+        let canvas = menu_panel(&mut Text::new(), &theme, &menu);
+        // The window ends 41 above the panel's foot, at 359; the bar, from
+        // 233 to 237, runs to it, where the other side has nothing.
+        for y in [350, 355, 358] {
+            assert_ne!(canvas.at(235, y), canvas.at(4, y), "the bar at {y}");
+        }
     }
 
     #[test]

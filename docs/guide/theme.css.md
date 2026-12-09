@@ -292,6 +292,18 @@ menu > item:hover { background: var(--surface-raised); }
  * (ADR 113). */
 menu > item:active { background: var(--accent-tint); }
 menu > separator { color: var(--border); }
+/* A panel taller than its screen scrolls: the shade at an edge past which
+ * there are more rows, as a card's list has, and the thin bar at its right
+ * that says where in it one is (ADR 123's addendum of 9 December 2026). */
+menu > shade {
+  height: 16px;
+  color: var(--shade);
+}
+menu > scrollbar {
+  min-width: 4px;
+  background: var(--scrollbar);
+  border-radius: 2px;
+}
 /* What stands before a row's label, in the accent while what the row
  * turns on and off is on. */
 menu > item > icon {
@@ -1156,6 +1168,8 @@ before what is in them.
 | `menu` | `:state(closing)` |
 | `menu > item` | `:hover`, `:focus`, `:active` |
 | `menu > separator` | — |
+| `menu > shade` | — |
+| `menu > scrollbar` | — |
 | `menu > item > icon` | `item:hover`, `item:focus`, `item:checked`, `item:active` |
 | `menu > item > kbd` | `item:hover`, `item:focus`, `item:checked`, `item:active` |
 | `notice` | `:state(closing)` |

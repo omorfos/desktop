@@ -403,6 +403,29 @@ impl Canvas {
     /// in over what is under it.
     pub fn draw_over(&mut self, other: &Self, opacity: f32) {
         let share = u32::from(self::opacity(255, f64::from(opacity)));
+        for y in 0..self.height.min(other.height) {
+            self.blend_row(y, other, y, share);
+        }
+    }
+
+    /// Draws `other` with its top `top` units down this canvas, as far as
+    /// both go, `opacity` as opaque as it is, from 0, not at all, to 1,
+    /// wholly: a list's rows shown in the window of the box they are in, or
+    /// a shade over the edge of a list.
+    pub fn draw_over_at(&mut self, other: &Self, top: i32, opacity: f32) {
+        let share = u32::from(self::opacity(255, f64::from(opacity)));
+        // No further than `other`'s units from `top` reach here, which at a
+        // scale of a fraction may be a pixel short of its own height.
+        let (start, length) = span(self.scale, top, other.units.1);
+        for y in visible(start, length.min(other.height), self.height) {
+            let from = y.abs_diff(start);
+            self.blend_row(y.unsigned_abs(), other, from, share);
+        }
+    }
+
+    /// Draws row `from` of `other` over row `y` of this canvas, as far as
+    /// both go, `share` of 255 as opaque as it is.
+    fn blend_row(&mut self, y: u32, other: &Self, from: u32, share: u32) {
         let columns = u64::from(self.width.min(other.width)) * 4;
         // The first `columns` bytes of row `y` of `canvas`.
         let span = |canvas: &Self, y: u32| {
@@ -410,19 +433,17 @@ impl Canvas {
             let start = usize::try_from(start).unwrap_or(usize::MAX);
             start..start.saturating_add(usize::try_from(columns).unwrap_or(0))
         };
-        for y in 0..self.height.min(other.height) {
-            let source = other.pixels.get(span(other, y)).unwrap_or_default();
-            let row = span(self, y);
-            let under = self.pixels.get_mut(row);
-            let under = under.unwrap_or_default().as_chunks_mut::<4>().0;
-            for (under, source) in under.iter_mut().zip(source.as_chunks::<4>().0) {
-                // Premultiplied, as the canvas is: the source made fainter,
-                // and what is under it showing as much as it lets through.
-                let through = 255 - u32::from(source[3]) * share / 255;
-                for (channel, source) in under.iter_mut().zip(source) {
-                    let mixed = u32::from(*source) * share + u32::from(*channel) * through;
-                    *channel = u8::try_from((mixed + 127) / 255).unwrap_or(u8::MAX);
-                }
+        let source = other.pixels.get(span(other, from)).unwrap_or_default();
+        let row = span(self, y);
+        let under = self.pixels.get_mut(row);
+        let under = under.unwrap_or_default().as_chunks_mut::<4>().0;
+        for (under, source) in under.iter_mut().zip(source.as_chunks::<4>().0) {
+            // Premultiplied, as the canvas is: the source made fainter,
+            // and what is under it showing as much as it lets through.
+            let through = 255 - u32::from(source[3]) * share / 255;
+            for (channel, source) in under.iter_mut().zip(source) {
+                let mixed = u32::from(*source) * share + u32::from(*channel) * through;
+                *channel = u8::try_from((mixed + 127) / 255).unwrap_or(u8::MAX);
             }
         }
     }
@@ -2879,5 +2900,29 @@ mod tests {
         let mut small = Canvas::new(1, 1);
         small.draw_over(&under, 1.0);
         assert_eq!(small.at(0, 0), under.at(0, 0));
+    }
+
+    #[test]
+    fn a_canvas_is_drawn_over_another_from_a_place_down_it_as_opaque_as_asked() {
+        let mut over = Canvas::new(1, 2);
+        over.fill((0, 0, 1, 2), RED);
+        let mut under = Canvas::new(1, 5);
+        under.draw_over_at(&over, 2, 1.0);
+        let column: Vec<u32> = (0..5).map(|y| under.at(0, y)).collect();
+        assert_eq!(column, [0, 0, argb(RED), argb(RED), 0]);
+        // Half as opaque, and running off the foot.
+        let mut under = Canvas::new(1, 3);
+        under.draw_over_at(&over, 2, 0.5);
+        assert_eq!(under.at(0, 2) >> 24, 0x80);
+        assert_eq!(under.at(0, 1), 0);
+        // At a scale of 1.5, 477 units are 716 pixels, but 477 units from
+        // one unit down are 715 (from 2 to 717): no further than that.
+        let scale = Scale::new(1.5);
+        let mut over = Canvas::scaled(1, 477, scale);
+        over.fill((0, 0, 1, 477), RED);
+        let mut under = Canvas::scaled(1, 479, scale);
+        under.draw_over_at(&over, 1, 1.0);
+        assert_eq!(under.at(0, 716), argb(RED), "the last row of the band");
+        assert_eq!(under.at(0, 717), 0, "and not past it");
     }
 }

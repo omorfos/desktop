@@ -88,6 +88,9 @@ pub struct MenuMetrics {
 pub struct Panel<A> {
     origin: Point,
     items: Vec<Item<A>>,
+    /// How far its rows are scrolled up, where they are more than its
+    /// window shows: as far as it is from the top of all of them.
+    scrolled: u32,
     highlighted: Option<usize>,
     /// Whether the keyboard put the highlighted row there, not the
     /// pointer.
@@ -183,16 +186,56 @@ impl<A: Clone> Menu<A> {
         &self.panels
     }
 
-    /// The rectangle a panel occupies.
+    /// The rectangle a panel occupies: as tall as its rows and its padding,
+    /// or as the area it is opened in where they are taller, its rows then
+    /// scrolling.
     #[must_use]
     pub fn panel_rect(&self, panel: &Panel<A>) -> Rect {
         Rect::new(panel.origin, self.panel_size(&panel.items))
     }
 
-    /// The rectangle of each of a panel's rows, top to bottom.
+    /// How far a panel's rows are scrolled, how tall they all are, and how
+    /// tall the window they are shown through is, inside its padding,
+    /// where they are taller than it; none where all of them are shown.
+    #[must_use]
+    pub fn scrolled(&self, panel: &Panel<A>) -> Option<(u32, u32, u32)> {
+        let (list, window) = self.list_and_window(&panel.items);
+        (list > window).then_some((panel.scrolled, list, window))
+    }
+
+    /// Scrolls the panel under `point` `by` units down, or up if less than
+    /// nothing, no further than the ends of its rows, and closes the
+    /// panels opened from it, which were beside a row that has moved; the
+    /// row under the pointer is then the one scrolled to it. Says whether
+    /// anything was scrolled.
+    pub fn scroll(&mut self, point: Point, by: i32) -> bool {
+        let Some(index) = self
+            .panels
+            .iter()
+            .rposition(|panel| self.panel_rect(panel).contains(point))
+        else {
+            return false;
+        };
+        let (list, window) = self.list_and_window(&self.panels[index].items);
+        let had = self.panels[index].scrolled;
+        let to = had
+            .saturating_add_signed(by)
+            .min(list.saturating_sub(window));
+        if to == had {
+            return false;
+        }
+        self.panels[index].scrolled = to;
+        // The pointer is on this panel: those opened from it close.
+        self.hover(point);
+        true
+    }
+
+    /// The rectangle of each of a panel's rows, top to bottom, where they
+    /// are on the screen as it is scrolled: some, then, outside its window.
     #[must_use]
     pub fn rows(&self, panel: &Panel<A>) -> Vec<Rect> {
-        let mut top = panel.origin.offset(0, self.metrics.above.cast_signed());
+        let down = self.metrics.above.cast_signed() - panel.scrolled.cast_signed();
+        let mut top = panel.origin.offset(0, down);
         panel
             .items
             .iter()
@@ -263,6 +306,7 @@ impl<A: Clone> Menu<A> {
                         }
                     })
                     .find(|row| !matches!(panel.items[*row], Item::Separator));
+                self.reveal();
             }
             MenuKey::Left => {
                 if last > 0 {
@@ -336,10 +380,15 @@ impl<A: Clone> Menu<A> {
             .iter()
             .rposition(|panel| self.panel_rect(panel).contains(point))?;
         let panel = &self.panels[index];
+        let shown = self.panel_rect(panel);
+        let top = i64::from(shown.origin.y) + i64::from(self.metrics.above);
+        let foot = shown.bottom() - i64::from(self.metrics.below);
+        // A row's part under the padding, scrolled there, is not on show.
+        let within = (top..foot).contains(&i64::from(point.y));
         let row = self
             .rows(panel)
             .iter()
-            .position(|row| row.contains(point))
+            .position(|row| within && row.contains(point))
             .filter(|row| !matches!(panel.items[*row], Item::Separator));
         Some((index, row))
     }
@@ -357,6 +406,7 @@ impl<A: Clone> Menu<A> {
         self.panels.push(Panel {
             origin,
             items,
+            scrolled: 0,
             highlighted: None,
             keyed: false,
         });
@@ -364,11 +414,41 @@ impl<A: Clone> Menu<A> {
 
     fn panel_size(&self, items: &[Item<A>]) -> Size {
         let rows: u32 = items.iter().map(|item| self.row_height(item)).sum();
-        Size::new(
-            self.metrics.width,
-            rows.saturating_add(self.metrics.above)
-                .saturating_add(self.metrics.below),
-        )
+        let tall = rows
+            .saturating_add(self.metrics.above)
+            .saturating_add(self.metrics.below);
+        Size::new(self.metrics.width, tall.min(self.area.size.height))
+    }
+
+    /// How tall `items` are, and the window they are shown through: the
+    /// panel inside its padding.
+    fn list_and_window(&self, items: &[Item<A>]) -> (u32, u32) {
+        let list = items.iter().map(|item| self.row_height(item)).sum();
+        let padding = self.metrics.above.saturating_add(self.metrics.below);
+        let window = self.panel_size(items).height.saturating_sub(padding);
+        (list, window)
+    }
+
+    /// Scrolls the outermost panel no further than it must for its
+    /// highlighted row to be whole in its window.
+    fn reveal(&mut self) {
+        let last = self.panels.len().saturating_sub(1);
+        let panel = &self.panels[last];
+        let Some(row) = panel.highlighted else {
+            return;
+        };
+        let (_, window) = self.list_and_window(&panel.items);
+        let top: u32 = panel.items[..row]
+            .iter()
+            .map(|item| self.row_height(item))
+            .sum();
+        let foot = top.saturating_add(self.row_height(&panel.items[row]));
+        let scrolled = panel.scrolled;
+        self.panels[last].scrolled = if top < scrolled {
+            top
+        } else {
+            scrolled.max(foot.saturating_sub(window))
+        };
     }
 
     fn row_height(&self, item: &Item<A>) -> u32 {
@@ -800,6 +880,119 @@ mod tests {
             assert_eq!(keys(&mut menu, &all), MenuOutcome::Nothing);
             assert_eq!(highlights(&menu), [None]);
         }
+    }
+
+    /// An area 384 tall, as 768 pixels at a scale of 2, and a menu of 20
+    /// entries, 408 tall with its padding: taller than it.
+    const SHORT: Rect = Rect::new(Point::new(0, 0), Size::new(683, 384));
+
+    fn long() -> Vec<Item<&'static str>> {
+        let labels = (0..20).map(|n| Box::leak(format!("Row {n}").into_boxed_str()));
+        labels.map(|label| entry(label)).collect()
+    }
+
+    /// Whether row `row` of panel `panel` is whole within the panel's
+    /// window: inside its padding, above and below.
+    fn whole(menu: &Menu<&'static str>, panel: usize, row: usize) -> bool {
+        let shown = menu.panel_rect(&menu.panels()[panel]);
+        let place = menu.rows(&menu.panels()[panel])[row];
+        let top = i64::from(shown.origin.y) + i64::from(METRICS.above);
+        let foot = shown.bottom() - i64::from(METRICS.below);
+        i64::from(place.origin.y) >= top && place.bottom() <= foot
+    }
+
+    #[test]
+    fn a_menu_taller_than_its_area_is_as_tall_as_it_and_scrolls_to_the_row_the_keyboard_is_on() {
+        let mut menu = Menu::open(long(), Point::new(0, 0), SHORT, METRICS);
+        assert_eq!(menu.panel_rect(&menu.panels()[0]), rect(0, 0, 200, 384));
+        assert!(whole(&menu, 0, 0));
+        assert!(!whole(&menu, 0, 19), "all of it is on the screen at first");
+        // Up from nothing goes to the last row, which is scrolled to.
+        let _ = menu.key(MenuKey::Up);
+        assert_eq!(highlights(&menu), [Some(19)]);
+        assert!(whole(&menu, 0, 19));
+        assert!(!whole(&menu, 0, 0));
+        // And round from it to the first, which is scrolled back to.
+        let _ = menu.key(MenuKey::Down);
+        assert_eq!(highlights(&menu), [Some(0)]);
+        assert!(whole(&menu, 0, 0));
+        // Every row is reached, each whole as it is.
+        for row in 1..20 {
+            let _ = menu.key(MenuKey::Down);
+            assert!(whole(&menu, 0, row), "row {row}");
+        }
+    }
+
+    #[test]
+    fn a_menu_that_fits_its_area_is_not_scrolled() {
+        let mut menu = open_at(100, 100);
+        let before = menu.rows(&menu.panels()[0]);
+        assert!(!menu.scroll(Point::new(110, 110), 50));
+        assert_eq!(menu.rows(&menu.panels()[0]), before);
+        assert_eq!(menu.scrolled(&menu.panels()[0]), None);
+    }
+
+    #[test]
+    fn the_wheel_scrolls_the_panel_under_it_no_further_than_its_ends() {
+        let mut menu = Menu::open(long(), Point::new(0, 0), SHORT, METRICS);
+        let at = Point::new(10, 200);
+        assert!(menu.scroll(at, 10));
+        assert_eq!(menu.scrolled(&menu.panels()[0]), Some((10, 400, 376)));
+        assert_eq!(menu.rows(&menu.panels()[0])[0].origin.y, 4 - 10);
+        // No further than its end: 400 rows in a window of 376.
+        assert!(menu.scroll(at, 1000));
+        assert_eq!(menu.scrolled(&menu.panels()[0]), Some((24, 400, 376)));
+        assert!(whole(&menu, 0, 19));
+        assert!(!menu.scroll(at, 1), "nothing further to go");
+        // Nor back past its top.
+        assert!(menu.scroll(at, -1000));
+        assert_eq!(menu.scrolled(&menu.panels()[0]), Some((0, 400, 376)));
+        // Off the menu, the wheel scrolls nothing.
+        assert!(!menu.scroll(Point::new(600, 200), 10));
+    }
+
+    #[test]
+    fn the_row_under_the_pointer_is_the_one_scrolled_to_it() {
+        let mut menu = Menu::open(long(), Point::new(0, 0), SHORT, METRICS);
+        let at = Point::new(10, 4 + 5);
+        menu.hover(at);
+        assert_eq!(highlights(&menu), [Some(0)]);
+        assert!(menu.scroll(at, 20));
+        assert_eq!(highlights(&menu), [Some(1)]);
+        assert_eq!(menu.press(at), MenuOutcome::Activate("Row 1"));
+    }
+
+    #[test]
+    fn a_row_scrolled_under_the_padding_takes_no_press() {
+        let mut menu = Menu::open(long(), Point::new(0, 0), SHORT, METRICS);
+        assert!(menu.scroll(Point::new(10, 200), 10));
+        // Row 0 is from -6 to 14: its part above the padding's foot, at
+        // 4, is under the padding, and is the menu's but no row's.
+        assert_eq!(menu.press(Point::new(10, 2)), MenuOutcome::Nothing);
+        assert_eq!(menu.entry_at(Point::new(10, 2)), None);
+        // At the foot likewise: the padding from 380, under row 19's
+        // place had it been whole.
+        assert_eq!(menu.press(Point::new(10, 382)), MenuOutcome::Nothing);
+    }
+
+    #[test]
+    fn scrolling_a_panel_closes_the_submenu_opened_from_it() {
+        let mut items = long();
+        items[2] = Item::Submenu {
+            label: "More".to_owned(),
+            items: long(),
+            mark: Mark::Blank,
+        };
+        let mut menu = Menu::open(items, Point::new(0, 0), SHORT, METRICS);
+        menu.hover(Point::new(10, 4 + 40 + 5));
+        assert_eq!(menu.panels().len(), 2);
+        // The submenu is as tall as the area too.
+        assert_eq!(menu.panel_rect(&menu.panels()[1]).size.height, 384);
+        // Scrolling the submenu keeps it open; the root, closes it.
+        assert!(menu.scroll(Point::new(210, 200), 10));
+        assert_eq!(menu.panels().len(), 2);
+        assert!(menu.scroll(Point::new(10, 300), 10));
+        assert_eq!(menu.panels().len(), 1);
     }
 
     #[test]

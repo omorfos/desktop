@@ -25,6 +25,15 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **The root menu on a short screen (#380).** Set `output.scale: 2` on
+  a screen of 1366 by 768, and right-click the desktop: the menu is as
+  tall as the screen and no taller, with a thin bar at its right and a
+  shade at its foot. Press Up: the last row, Shut down…, is brought onto
+  the screen at its foot, the shade now at the top. Turn the wheel, and
+  two fingers on a touchpad, over it: it scrolls, no further than its
+  ends, and a click chooses the row under the pointer. Open a submenu and
+  scroll the menu under it: the submenu closes. At a scale of 1 the menu
+  is as it was, with neither shade nor bar.
 - **The lock screen on a short screen (#379).** Set
   `output.scale: 2` on a screen of 1366 by 768 (or 1920 by 1080 at 2.8),
   and lock with the power buttons offered. Type a wrong password with
@@ -4854,12 +4863,28 @@ to be put right before a release of any kind, and the first release
       a Page key or a narrower configure is read against a place the
       screen does not show yet; to change, count each picture put and
       take a press only for the one the compositor has.
+      Done, the root menu (#380, ADR 123's addendum of 9 December
+      2026): a panel no taller than its screen, its rows scrolling in it,
+      by the wheel over it and to the row the keys go to, with a shade at
+      an edge past which there are more and a thin bar at its right, the
+      theme's `menu > shade` and `menu > scrollbar`; a submenu alike, and
+      closed as the panel it was opened from scrolls. Left of the menu:
+      its bar is not dragged or pressed, as a card's is; its contrast,
+      3 to 1 against the menu, is not held by the theme's tests, as a
+      card's is not either; a menu opened where no screen is has no
+      height and is dismissed by any press, where it had its full size;
+      and a turn of the wheel that is not a number, which no device
+      sends, would stop the wheel scrolling it until it is opened again;
+      and only the rows in its window are drawn, but the place and the
+      look of every row are still worked out each time it is drawn again,
+      which a menu of thousands of rows makes slow.
+      The welcome card's part was done by finding 9 of the review of the
+      three cards, held by its test on a screen 400 tall at 22pt.
       Left of finding 10, outside the box: the rows of fixed height of a
       question's lines (`omorfos_ui::question`, the portal's and the one
       before leaving), "About", a tooltip, the notice, an arrangement's
       caption and the picker's help, and the lock screen's sizes; and, at
-      a large scale, the root menu, the welcome card, the grid of every
-      program and the lock screen running off the screen.
+      a large scale, the grid of every program running off the screen.
 - [ ] What the [review of the box that asks for a password](reviews/2026-12-02-the-box-that-asks-for-a-password.md)
       found, beyond findings 8, 9 and 10 above, each decided by
       [ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md):

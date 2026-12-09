@@ -376,6 +376,9 @@ pub struct Compositor {
     pub(crate) drag: Option<Drag>,
     /// The root menu, while it is open.
     pub(crate) menu: Option<Menu<Action>>,
+    /// What the wheel has turned the open menu by that is less than a unit
+    /// of layout, and so not yet scrolled: a touchpad's turns are small.
+    pub(crate) menu_wheel: f64,
     /// The entry of the open menu the pointer's button went down on, by
     /// its panel and row: chosen as the button is let go on it (ADR 113).
     pub(crate) menu_pressing: Pressing<(usize, usize)>,
@@ -622,6 +625,7 @@ impl Compositor {
                     sync_room: SyncRoom::default(),
                     drag: None,
                     menu: None,
+                    menu_wheel: 0.0,
                     menu_pressing: Pressing::new(),
                     menu_dragged: None,
                     keyed: None,
@@ -2059,6 +2063,7 @@ impl Compositor {
         };
         let at = at.unwrap_or_else(|| self.pointer_position());
         self.menu = Some(Menu::open(items, at, area, metrics));
+        self.menu_wheel = 0.0;
         // Nothing of it is pressed yet; a press that opened it says so
         // itself.
         self.menu_pressing.forget();
