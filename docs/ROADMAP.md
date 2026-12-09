@@ -4229,6 +4229,23 @@ to be put right before a release of any kind, and the first release
       try that failed, and the helper was started again a second later,
       for as long as the session was locked. Now a way ended stays ended,
       and nothing its helper says after counts as a try or unlocks.
+- [x] **Reliability: a helper of the lock screen read by no thread, and
+      what it said after it ended**
+      ([#364](https://github.com/omorfos/desktop/issues/364)). Found by
+      the reliability review of #351. A helper whose reading thread could
+      not be started was left running, unread and never asked again; and
+      what a helper said after how it ended was still passed on, with a
+      `Wrong` of its own at the end. Now the thread is started first, and a
+      helper is started only once it is there, so one that cannot be is
+      asked again a second later; and the first line that ends the
+      conversation is the last heard.
+- [ ] Low, reliability (seen by the reviews of #364, and there before
+      it): what the lock screen reads of a helper has no bound on the
+      length of a line, so one long message from a PAM module is held
+      whole; and a helper that cannot be started, as one not installed,
+      is tried again each second without a word in the log. To change:
+      read no more than a line may be, and say once why a helper could
+      not be started.
 - [ ] Low, experience (seen by the reliability review of #363, and there
       before it): a key whose PAM asks for its PIN is left out without a
       word. The line `types` in `lock.ftl` is set as it goes, but the lock

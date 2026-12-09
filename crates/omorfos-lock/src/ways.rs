@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
@@ -80,43 +80,60 @@ struct Helper {
 
 impl Helper {
     /// Starts `program` to ask `way` about `user`, and sends each thing it
-    /// says to `heard`, and [`Said::Wrong`] once it has stopped without
-    /// saying how it ended.
+    /// says to `heard`, up to how it ended, and [`Said::Wrong`] once it has
+    /// stopped without saying how it ended.
+    ///
+    /// The thread that reads it is started first, so that none is left
+    /// asking unread if no thread can be, and is handed what it says once
+    /// it has started (#364).
     fn start(
         program: &Path,
         (way, user): (Way, &str),
         heard_by: (Sender<(Way, Said)>, impl Fn() + Send + 'static),
     ) -> std::io::Result<Self> {
+        let (sender, wake) = heard_by;
+        let (hand, handed) = std::sync::mpsc::channel::<ChildStdout>();
+        let reading = omorfos_ipc::threads::start("omorfos-lock: helper", move || {
+            // One that could not be started hands nothing over, and is
+            // asked again by whoever started it: nothing is said for it.
+            let Ok(said) = handed.recv() else {
+                return;
+            };
+            let lines = BufReader::new(said).lines().map_while(Result::ok);
+            let mut said = lines.filter_map(|line| heard(&line));
+            // The first that ends the conversation is how it ended, and
+            // nothing said after it is heard.
+            let ended = said.any(|said| {
+                let ends = matches!(said, Said::Right | Said::Wrong | Said::Unavailable);
+                let _ = sender.send((way, said));
+                wake();
+                ends
+            });
+            if !ended {
+                let _ = sender.send((way, Said::Wrong));
+                wake();
+            }
+        });
         // Named as its service, which is what PAM's modules say they are in
         // the journal; started as `/proc/self/exe`, it would be `exe`.
-        let started = Command::new(program)
-            .arg0(way.service())
-            .arg("check")
-            .arg(way.service())
-            .arg(user)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn();
+        let started = reading.and_then(|_| {
+            Command::new(program)
+                .arg0(way.service())
+                .arg("check")
+                .arg(way.service())
+                .arg(user)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+        });
         started.and_then(|mut child| {
             // Asked for when it was started, so both are there.
             let pipes = child.stdin.take().zip(child.stdout.take());
             let pipes = pipes.ok_or(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
             pipes.map(|(told, said)| {
-                let (sender, wake) = heard_by;
-                let _ = omorfos_ipc::threads::start("omorfos-lock: helper", move || {
-                    let lines = BufReader::new(said).lines().map_while(Result::ok);
-                    let mut ended = false;
-                    for said in lines.filter_map(|line| heard(&line)) {
-                        ended = matches!(said, Said::Right | Said::Wrong | Said::Unavailable);
-                        let _ = sender.send((way, said));
-                        wake();
-                    }
-                    if !ended {
-                        let _ = sender.send((way, Said::Wrong));
-                        wake();
-                    }
-                });
+                // The thread waits for it, and so is there to take it.
+                let _ = hand.send(said);
                 Self { child, told }
             })
         })
@@ -403,5 +420,69 @@ mod tests {
         // The password is asked as ever.
         assert_eq!(ways.heard((Way::Password, Said::Wrong), now), Came::Going);
         assert_eq!(ways.asking[0].again, Some(now + AGAIN));
+    }
+
+    #[test]
+    fn what_a_helper_says_after_how_it_ended_is_not_heard() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let program = fixtures.join("says-after-ending");
+        let (sender, heard) = std::sync::mpsc::channel();
+        let helper = Helper::start(&program, (Way::Key, "someone"), (sender, || ())).unwrap();
+        // All it is heard to say, once its reader has ended (#364).
+        let said: Vec<_> = heard.iter().collect();
+        assert_eq!(said, [(Way::Key, Said::Wrong)]);
+        helper.stop();
+    }
+
+    #[test]
+    fn a_helper_that_cannot_be_started_says_nothing_and_is_asked_again_later() {
+        let words = Words::in_languages(&LOCK, &[]);
+        let program = PathBuf::from("/nowhere/omorfos-lock");
+        let mut ways = Ways::new(&[Way::Key], program, "someone".to_owned(), words);
+        let (sender, heard) = std::sync::mpsc::channel();
+        let now = Instant::now();
+        assert_eq!(ways.start(now, &(sender, || ())), Some(now + AGAIN));
+        assert!(ways.asking[0].helper.is_none());
+        // Its reader, started first, ends with nothing to read, and says
+        // nothing that would stop the helper started after it (#364).
+        assert_eq!(heard.iter().count(), 0);
+    }
+
+    #[test]
+    fn a_helpers_reader_is_started_before_it_and_one_that_cannot_be_is_asked_again_later() {
+        // Set in the test run by itself as a process of its own, whose
+        // limit on processes is its own to lower.
+        const STARVED: &str = "OMORFOS_TEST_NO_THREADS";
+        let name = "ways::tests::\
+            a_helpers_reader_is_started_before_it_and_one_that_cannot_be_is_asked_again_later";
+        if std::env::var_os(STARVED).is_none() {
+            let ran = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name, "--nocapture"])
+                .env(STARVED, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout);
+            let err = String::from_utf8_lossy(&ran.stderr);
+            assert!(ran.status.success(), "{said}{err}");
+            assert!(said.contains("1 passed"), "{said}");
+            // Its reader is started first, and is what could not be (#364).
+            // That no helper is started after it rests on the error being
+            // acted on, which this cannot tell apart: under the limit, the
+            // helper could not be started either.
+            let starved = "omorfos-lock: helper: no thread could be started";
+            assert!(err.contains(starved), "{err}");
+            return;
+        }
+        let words = Words::in_languages(&LOCK, &[]);
+        let program = PathBuf::from("/bin/true");
+        let mut ways = Ways::new(&[Way::Key], program, "someone".to_owned(), words);
+        // No more processes than there are already, of this user's.
+        let mut limit = rustix::process::getrlimit(rustix::process::Resource::Nproc);
+        limit.current = Some(0);
+        rustix::process::setrlimit(rustix::process::Resource::Nproc, limit).unwrap();
+        let (sender, _heard) = std::sync::mpsc::channel();
+        let now = Instant::now();
+        assert_eq!(ways.start(now, &(sender, || ())), Some(now + AGAIN));
+        assert!(ways.asking[0].helper.is_none());
     }
 }

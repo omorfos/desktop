@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for the lock screen's helper (#364): it says how the conversation
+# ended, and then goes on saying something, as nothing it says after may be heard.
+printf 'FAILURE\nPAM_TEXT_INFO said after\n'
