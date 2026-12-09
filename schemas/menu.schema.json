@@ -393,7 +393,7 @@
         },
         {
           "const": "next_layout",
-          "description": "Type with the next of the keyboard's layouts, and after the last\nwith the first again.",
+          "description": "Type with the next of the keyboard's layouts, and after the last\nwith the first again. Bound to one key or chord, not a chain, it is\nacted on while the screen is locked as well, the one action that is.",
           "type": "string"
         },
         {

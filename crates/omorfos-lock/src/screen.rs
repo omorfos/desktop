@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use omorfos_config::{
-    Alarm, Color, Fit, Part, SleepWatch, State, States, Store, Style, Theme, Transition,
+    Alarm, Color, Fit, Font, Part, SleepWatch, State, States, Store, Style, Theme, Transition,
 };
 use omorfos_i18n::{LOCK, Words};
 use omorfos_shell::pasting::{Forms, Pasting};
@@ -24,7 +24,7 @@ use omorfos_shell::said::Said;
 use omorfos_shell::shake::{FRAME, SHAKING, shaken};
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::typing::{Key, Repeat, Typing};
-use omorfos_ui::{Blink, Canvas, Image, Pressing, Scale, Text};
+use omorfos_ui::{Blink, Canvas, Image, Pressing, Scale, Text, sign};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::pipe::{PipeFlags, pipe_with};
 use wayland_client::backend::ReadEventsGuard;
@@ -85,6 +85,13 @@ const RISE: f32 = 16.0;
 /// How long the lock screen waits for a key before it shows only the time
 /// again, emptying the field.
 const REST: Duration = Duration::from_secs(30);
+
+/// The pointer's first button, the left of a mouse for the right hand:
+/// the only one that presses anything.
+const FIRST_BUTTON: u32 = 0x110;
+
+/// How tall what the eye says it does is drawn, in units of layout.
+const TIP: u32 = 24;
 
 /// The lock screen: a connection to the compositor as a Wayland client,
 /// and the helpers asking PAM.
@@ -268,9 +275,16 @@ impl Lock {
             self.shell.stale = true;
         }
         if let Some(power) = self.shell.power.as_mut() {
+            let mut failed = false;
             for told in self.told.try_iter() {
+                failed |= matches!(told, Told::Done(_, Err(_)));
                 power.told(told);
                 self.shell.stale = true;
+            }
+            // Why something could not be done is shown, if only the time
+            // was: as it is since Sleep was pressed.
+            if failed {
+                self.shell.wake();
             }
         }
         let refused = (self.shell.held == Held::Refused).then_some(());
@@ -384,6 +398,14 @@ struct Shell {
     /// What says Caps Lock is on, in the user's language.
     caps: String,
     typed: String,
+    /// The screen on which what is typed is shown as it is, the eye at
+    /// the end of its field open, and not as a dot for each character:
+    /// the one screen the eye was pressed on, as another may be a
+    /// projector's, only while the user has it so, and never past a try,
+    /// Escape, being left alone or the machine sleeping.
+    open: Option<u32>,
+    /// What the eye says it does: show what is typed, and hide it.
+    eye: (String, String),
     /// Whether all that is typed is chosen, as Ctrl and A choose it, to be
     /// typed over or taken out at once.
     marked: bool,
@@ -398,14 +420,14 @@ struct Shell {
     /// Where the pointer is: on which screen, and where on it, in units of
     /// layout; the button it is over; and one pressed, to be done.
     pointer: Option<(u32, (f64, f64))>,
-    hovered: Option<Button>,
+    hovered: Option<Control>,
     /// The button the pointer's button went down on, pressed as it is let
     /// go there (ADR 113).
-    pressing: Pressing<Button>,
+    pressing: Pressing<Control>,
     chosen: Option<Button>,
     /// The button the keyboard is on, reached with Tab; on none, it is on
     /// the field.
-    focused: Option<Button>,
+    focused: Option<Control>,
     /// What the user is called, and their face, cut to a circle.
     called: String,
     face: Option<Image>,
@@ -482,12 +504,27 @@ struct Screen {
 /// A lock surface.
 struct Face {
     sheet: Sheet,
+    /// The role of its surface, and what tells its scale: destroyed with
+    /// it, as the screen goes.
+    role: ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
+    scaling: wp_fractional_scale_v1::WpFractionalScaleV1,
     /// How large the compositor made it, in units of layout, once it has
     /// said; and how many pixels the screen has to a unit.
     size: (u32, u32),
     scale: Scale,
-    /// The buttons drawn on it, and where.
-    buttons: Vec<(Button, Area)>,
+    /// The buttons drawn on it, the eye among them, and where.
+    buttons: Vec<(Control, Area)>,
+}
+
+/// What on the lock screen is pressed, by the pointer or, reached with
+/// Tab, by Enter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Control {
+    /// The eye at the end of the field, which shows what is typed or hides
+    /// it again.
+    Eye,
+    /// A power button.
+    Power(Button),
 }
 
 /// An area in units of layout: from the left, from the top, across and
@@ -501,6 +538,7 @@ impl Shell {
         let config = store.current();
         let moves = config.theme.style(Part::LockDialog, States::NONE);
         let still = moves.transition.duration == 0 || config.general.appearance.reduce_motion;
+        let words = Words::of(&LOCK);
         Self {
             compositor: None,
             shm: None,
@@ -518,8 +556,13 @@ impl Shell {
             store,
             text: Text::new(),
             typing: Typing::default(),
-            caps: Words::of(&LOCK).say("caps-lock", &[]),
+            caps: words.say("caps-lock", &[]),
             typed: String::new(),
+            open: None,
+            eye: (
+                words.say("show-password", &[]),
+                words.say("hide-password", &[]),
+            ),
             marked: false,
             repeat: Repeat::default(),
             now: Instant::now(),
@@ -601,6 +644,7 @@ impl Shell {
             View::Awake { until: Some(until) } if until <= now => self.rest(false),
             View::Awake { .. } | View::Resting => {}
         }
+        let mut sleeps = false;
         if self.held == Held::Locked {
             let wake = senders.waker.clone();
             let heard_by = (senders.heard.clone(), move || wake.wake());
@@ -611,18 +655,20 @@ impl Shell {
             if let Some(power) = self.power.as_mut() {
                 if let Some(button) = chosen {
                     let asked = power.confirming;
-                    power.pressed(button, &told_by);
+                    // Put to sleep from here, the machine is woken to
+                    // only the time as well, though it may not have slept
+                    // by the next turn, or at all.
+                    sleeps = power.pressed(button, &told_by) == Some(Act::Sleep);
                     self.focused = match (asked, power.confirming) {
                         // Asked about, the keyboard is on Cancel, so that
                         // Enter pressed again loses nothing.
-                        (_, Some(_)) => Some(Button::No),
+                        (_, Some(_)) => Some(Control::Power(Button::No)),
                         // Said no to from the keyboard, it is back on what
                         // was asked about.
                         (Some(act), None) if button == Button::No && self.focused.is_some() => {
-                            Some(Button::Act(act))
+                            Some(Control::Power(Button::Act(act)))
                         }
-                        // Said yes to, it is back on the field; done at
-                        // once, it stays.
+                        // Said yes to, it is back on the field.
                         _ => self.focused.filter(|_| asked.is_none()),
                     };
                 }
@@ -631,6 +677,9 @@ impl Shell {
                     power.ask(&told_by);
                 }
             }
+        }
+        if sleeps {
+            self.rest(true);
         }
         let rang = self.alarm.as_ref().is_some_and(Alarm::rang);
         if rang
@@ -663,11 +712,13 @@ impl Shell {
                 let surface = compositor.create_surface(handle, ());
                 // What the compositor configures and tells the scale of: the
                 // surface's role and its scale, which nothing else is asked.
-                lock.get_lock_surface(&surface, &screen.output, handle, screen.global);
-                scales.get_fractional_scale(&surface, handle, screen.global);
+                let role = lock.get_lock_surface(&surface, &screen.output, handle, screen.global);
+                let scaling = scales.get_fractional_scale(&surface, handle, screen.global);
                 let viewport = viewporter.get_viewport(&surface, handle, ());
                 let face = Face {
                     sheet: Sheet::new(surface, viewport),
+                    role,
+                    scaling,
                     size: (0, 0),
                     scale: Scale::ONE,
                     buttons: Vec::new(),
@@ -707,22 +758,37 @@ impl Shell {
             self.focus(),
         );
         let cursor = self.blink.draw(self.now);
-        let faces = self
-            .screens
-            .iter_mut()
-            .filter_map(|screen| screen.face.as_mut());
-        let mut sized = faces.filter(|face| face.size.0 > 0 && face.size.1 > 0);
-        sized.try_for_each(|face| {
+        // What the field shows: a dot for each character, but on the
+        // screen the eye is open on. What the eye does is said while the
+        // pointer or the keyboard is on it.
+        let dots = "\u{2022}".repeat(self.typed.chars().count());
+        let plain = self.typed.as_str();
+        let on_eye = self.hovered == Some(Control::Eye) || self.focus() == Some(Control::Eye);
+        let layout = self.typing.layout();
+        let faces = self.screens.iter_mut().filter_map(|screen| {
+            let face = screen.face.as_mut();
+            face.map(|face| (screen.global, face))
+        });
+        let mut sized = faces.filter(|(_, face)| face.size.0 > 0 && face.size.1 > 0);
+        sized.try_for_each(|(global, face)| {
+            let open = self.open == Some(global);
+            // Shown as it is, what is typed is handed to what draws text,
+            // which keeps what it shaped and frees its copies unwiped:
+            // an eye opened leaves the password in this program's memory
+            // until it ends, as the unlock ends it (ADR 52).
+            let showing = if open { plain } else { dots.as_str() };
             let shown = Shown {
                 time,
                 who,
-                typed: (self.typed.chars().count(), self.marked),
+                typed: (showing, self.marked),
+                eye: (open, on_eye.then(|| eye_does(&self.eye, open))),
                 cursor,
                 ways,
                 shift,
                 share,
                 placed,
                 caps: self.typing.caps_lock().then_some(self.caps.as_str()),
+                layout: layout.as_deref(),
                 power,
             };
             let (canvas, buttons) = paint(&theme, &mut self.text, &shown, face.size, face.scale);
@@ -777,9 +843,12 @@ impl Shell {
         if resting {
             self.move_from_here();
         }
-        // What may be done may have changed while only the time showed.
+        // What may be done may have changed while only the time showed;
+        // and whoever comes finds what they type hidden, whatever was
+        // done while it showed.
         if resting {
             self.power.iter_mut().for_each(Power::refresh);
+            self.open = None;
         }
         self.view = View::Awake { until: None };
         self.stale = true;
@@ -820,7 +889,8 @@ impl Shell {
     /// sleep), or moving out of view as the theme has things move — and
     /// forgets what was typed, what was being asked about, the button the
     /// keyboard was on and one the pointer's button is held on, which let
-    /// go then presses nothing.
+    /// go then presses nothing; and whoever comes next finds what they
+    /// type hidden.
     fn rest(&mut self, instant: bool) {
         if instant {
             self.moving = None;
@@ -833,6 +903,7 @@ impl Shell {
         self.view = View::Resting;
         self.repeat.stop();
         self.empty();
+        self.open = None;
         self.pressing.forget();
         self.chosen = None;
         self.power.iter_mut().for_each(Power::forget);
@@ -867,7 +938,7 @@ impl Shell {
     }
 
     /// The button the pointer is over, if any.
-    fn over(&self) -> Option<Button> {
+    fn over(&self) -> Option<Control> {
         self.pointer.and_then(|(on, (x, y))| {
             let screens = self.screens.iter().filter(|screen| screen.global == on);
             let mut buttons = screens
@@ -886,16 +957,87 @@ impl Shell {
 
     /// The button the keyboard is on, if it is one of those shown; else it
     /// is on the field.
-    fn focus(&self) -> Option<Button> {
-        let buttons = self.power.as_ref().map(Power::buttons);
-        let shown = |button: &Button| buttons.as_ref().is_some_and(|all| all.contains(button));
-        self.focused.filter(shown)
+    fn focus(&self) -> Option<Control> {
+        let shown = self.controls();
+        self.focused.filter(|control| shown.contains(control))
+    }
+
+    /// What the keyboard may be on besides the field, in the order Tab
+    /// reaches them: the eye at the end of the field, and the power
+    /// buttons shown. With more screens than one the eye is not among
+    /// them, and is opened only by a press on the screen it is on: the
+    /// keyboard is on the screen the pointer was left on, which may be a
+    /// projector's, and nothing shows which that is (ADR 52).
+    fn controls(&self) -> Vec<Control> {
+        let power = self.power.as_ref().map_or_default(Power::buttons);
+        let power = power.into_iter().map(Control::Power);
+        let eye = self.only_screen().map(|_| Control::Eye);
+        eye.into_iter().chain(power).collect()
+    }
+
+    /// The screen the lock screen is shown on, if it is shown on one
+    /// alone.
+    fn only_screen(&self) -> Option<u32> {
+        let shown = self.screens.iter().filter(|screen| screen.face.is_some());
+        let mut shown = shown.map(|screen| screen.global);
+        let first = shown.next();
+        first.filter(|_| shown.next().is_none())
+    }
+
+    /// Forgets the screen numbered `global`, which was unplugged, and
+    /// what was on it: its lock surface shows nowhere, and the compositor
+    /// keeps the session locked on the rest. The eye is closed, wherever
+    /// it was open: on that screen, as the next plugged in may be given
+    /// its number; and on another, as who sees which screen has changed.
+    /// Where the pointer is the compositor tells, as it moves it off a
+    /// screen that goes.
+    ///
+    /// What was made for it is destroyed, and the screen let go of: the
+    /// compositor keeps a surface, and its last picture, until it is.
+    fn unplugged(&mut self, global: u32) {
+        let (gone, kept) = mem::take(&mut self.screens)
+            .into_iter()
+            .partition(|screen| screen.global == global);
+        self.screens = kept;
+        for screen in gone {
+            if let Some(face) = screen.face {
+                face.role.destroy();
+                face.scaling.destroy();
+                face.sheet.destroy();
+            }
+            // Bound at version 3 or later, as the compositor offers it.
+            screen.output.release();
+        }
+        self.open = None;
+        self.stale = true;
+    }
+
+    /// Does what `control` does, pressed on the screen `here`: the eye
+    /// shows what is typed on that screen alone, or hides it again if it
+    /// was shown there, at once; a power button is done as the turn goes
+    /// on.
+    fn press(&mut self, control: Control, here: Option<u32>) {
+        match control {
+            Control::Eye => self.open = here.filter(|here| self.open != Some(*here)),
+            Control::Power(button) => self.chosen = Some(button),
+        }
+        self.stale = true;
+    }
+
+    /// The screen `surface` is the lock surface of, if it is one's.
+    fn screen_of(&self, surface: &wl_surface::WlSurface) -> Option<u32> {
+        let mut screens = self.screens.iter();
+        let on = screens.find(|screen| {
+            let face = screen.face.as_ref();
+            face.is_some_and(|face| face.sheet.surface() == surface)
+        });
+        on.map(|screen| screen.global)
     }
 
     /// Moves the keyboard on from the field to each button in turn, and
     /// round to the field again; or `back`.
     fn tab(&mut self, back: bool) {
-        let buttons = self.power.as_ref().map_or_default(Power::buttons);
+        let buttons = self.controls();
         let places = buttons.len() + 1;
         let focus = self.focus();
         let on = buttons.iter().position(|button| Some(*button) == focus);
@@ -960,16 +1102,21 @@ impl Shell {
         }
         match key {
             Key::Enter => match self.focus() {
-                Some(button) => self.chosen = Some(button),
+                Some(control) => self.press(control, self.only_screen()),
                 None => {
+                    // Handed over, it is no longer here to be shown; and
+                    // the next try is hidden until it is asked to be seen.
                     if self.ways.answer(&self.typed) {
                         self.empty();
+                        self.open = None;
                     }
                 }
             },
             // Escape says no to what is being asked about, if anything is,
             // and else shows only the time, as being left alone does.
             Key::Escape => {
+                // Whichever, what is typed is hidden.
+                self.open = None;
                 let power = self.power.as_ref();
                 if power.is_some_and(|power| power.confirming.is_some()) {
                     self.chosen = Some(Button::No);
@@ -1034,9 +1181,12 @@ struct Shown<'a> {
     time: &'a str,
     /// What the user is called, and their face.
     who: (&'a str, Option<&'a Image>),
-    /// How many characters are typed in the field, and whether all of them
-    /// are chosen.
-    typed: (usize, bool),
+    /// What the field shows of what is typed, a dot for each character
+    /// unless the eye is open, and whether all of it is chosen.
+    typed: (&'a str, bool),
+    /// Whether the eye is open; and what it does, said while the pointer
+    /// or the keyboard is on it.
+    eye: (bool, Option<&'a str>),
     /// Whether the cursor is in the half of its blink it is shown in.
     cursor: bool,
     ways: &'a Ways,
@@ -1051,14 +1201,25 @@ struct Shown<'a> {
     placed: f32,
     /// What says Caps Lock is on, while it is.
     caps: Option<&'a str>,
+    /// The name of the layout typed with, where there is more than one.
+    layout: Option<&'a str>,
     /// The power buttons, if offered, the one the pointer is over and the
     /// one its button is held on, and the one the keyboard is on.
-    power: (Option<&'a Power>, Pointed, Option<Button>),
+    power: (Option<&'a Power>, Pointed, Option<Control>),
 }
 
-/// The power button the pointer is over, and the one its button is held
-/// on, if any.
-type Pointed = (Option<Button>, Option<Button>);
+/// The button the pointer is over, and the one its button is held on, if
+/// any.
+type Pointed = (Option<Control>, Option<Control>);
+
+/// How large the eye is at the end of the field, in units of layout, and
+/// how far it is in from the field's end.
+const EYE: u32 = 24;
+const EYE_IN: u32 = 6;
+
+/// The room between the end of the field and the name of the layout
+/// typed with, in units of layout.
+const BESIDE: u32 = 12;
 
 /// Paints a screen `size` units large at `scale`: the time, in the middle
 /// while it is all there is; and as the rest comes into view, rising into
@@ -1072,7 +1233,7 @@ fn paint(
     shown: &Shown,
     size: (u32, u32),
     scale: Scale,
-) -> (Canvas, Vec<(Button, Area)>) {
+) -> (Canvas, Vec<(Control, Area)>) {
     let (width, height) = size;
     let share = shown.share;
     let mut canvas = Canvas::scaled(width, height, scale);
@@ -1141,51 +1302,179 @@ fn paint(
         .find(|asking| asking.way == Way::Password);
     // The field looks focused while the keyboard is on it and it asks.
     let asks = password.is_some_and(|password| password.asks) && shown.power.2.is_none();
-    let area = (middle(FIELD.0) + shown.shift, top, FIELD.0, FIELD.1);
+    let field = (middle(FIELD.0) + shown.shift, top, FIELD.0, FIELD.1);
+    let on_eye = shown.power.2 == Some(Control::Eye);
     paint_field(
         theme,
         (&mut canvas, text),
-        (area, share),
+        (field, share, scale),
         (shown.typed, (asks, shown.cursor)),
+        (shown.eye.0, on_eye),
     );
-    top += FIELD.1.cast_signed() + 8;
-    // What each way says: the password's first, under the field. Another
-    // is shown only once it has said something, as a key does once it is
-    // plugged in, so that the screen does not tell anyone what else would
-    // unlock it.
+    // Which layout is typed with, beside the field, in the room left
+    // after it: a password typed with another is not the password (#180,
+    // finding 9). It keeps its place while the field shakes. On a screen
+    // too narrow to have it whole beside the field, it is on a line of its
+    // own under it, before all else that is said there.
+    let after = middle(FIELD.0) + (FIELD.0 + BESIDE).cast_signed();
+    let room = width
+        .saturating_sub(MARGIN)
+        .saturating_sub(after.unsigned_abs());
     let font = theme.font(Part::LockDialog, States::NONE);
-    let lines = ways
-        .asking
-        .iter()
-        .filter(|asking| !asking.gone && (asking.way == Way::Password || !asking.said.is_empty()));
-    for asking in lines {
-        let area = (left, top, across, LINE);
-        text.draw_centered(&mut canvas, &asking.said, area, said, font);
+    let layout = shown
+        .layout
+        .map(|layout| (layout, text.measure(layout, font) <= room));
+    if let Some((layout, true)) = layout {
+        text.draw(&mut canvas, layout, (after, top, room, FIELD.1), said, font);
+    }
+    top += FIELD.1.cast_signed() + 8;
+    if let Some((layout, false)) = layout {
+        text.draw_centered(&mut canvas, layout, (left, top, across, LINE), said, font);
         top += LINE.cast_signed();
     }
-    // And that Caps Lock is on, while it is: what is typed with it is not
-    // the password (#180, finding 9).
-    if let Some(caps) = shown.caps {
-        text.draw_centered(&mut canvas, caps, (left, top, across, LINE), said, font);
-    }
-    let buttons = shown.power.0.map_or_else(Vec::new, |power| {
-        let painting = (&mut canvas, text);
+    let under = (left, top, across, LINE);
+    let below = paint_said(theme, (&mut canvas, text), shown, (under, scale));
+    let mut buttons = vec![(Control::Eye, eye_in(field))];
+    let power = shown.power.0.map_or_else(Vec::new, |power| {
+        let painting = (&mut canvas, &mut *text);
         let (_, pointed, focused) = shown.power;
         paint_power(theme, painting, (power, pointed, focused), (size, share))
     });
+    buttons.extend(power);
+    // What the eye does, under the end of the field and under all that
+    // is said there, which is not to be covered just as someone looks at
+    // what they typed; or, with no room left for it under that above the
+    // buttons or the screen's end, above the end of the field.
+    if let Some(does) = shown.eye.1 {
+        let room = (below, above.cast_signed());
+        paint_tip(theme, (&mut canvas, text), does, (field, room, share));
+    }
     (canvas, buttons)
 }
 
+/// What pressing the eye does, in the words `eye` has for it: shows what
+/// is typed, or, `open`, hides it.
+fn eye_does((shows, hides): &(String, String), open: bool) -> &str {
+    if open { hides } else { shows }
+}
+
+/// Where the eye is in `field`: at its end, in the middle of its height.
+const fn eye_in((left, top, across, down): Area) -> Area {
+    let along = across.saturating_sub(EYE + EYE_IN).cast_signed();
+    let lower = (down.saturating_sub(EYE) / 2).cast_signed();
+    (left + along, top + lower, EYE, EYE)
+}
+
+/// Paints what the eye `does`, in words, as a tooltip is drawn, `share`
+/// of it in view: ending where the `field` the eye is in does, from
+/// `below` down if it then ends by `floor`, and else above the field.
+fn paint_tip(
+    theme: &Theme,
+    (canvas, text): (&mut Canvas, &mut Text),
+    does: &str,
+    (field, (below, floor), share): (Area, (i32, i32), f32),
+) {
+    let style = theme
+        .style(Part::Tooltip, States::NONE)
+        .blended(&Style::NONE, share);
+    let font = theme.font(Part::Tooltip, States::NONE);
+    let across = text.measure(does, font) + 16;
+    let (left, field_top, wide, _) = field;
+    let right = left + wide.cast_signed();
+    let top = if below.saturating_add_unsigned(TIP) <= floor {
+        below
+    } else {
+        field_top - (TIP + 4).cast_signed()
+    };
+    let area = (right - across.cast_signed(), top, across, TIP);
+    canvas.draw_box(area, &style);
+    let (left, top, across, down) = area;
+    let words = (left + 8, top + 4, across - 16, down - 8);
+    text.draw(canvas, does, words, style.color, font);
+}
+
+/// Paints what each way says, a line each from `first` down, and under
+/// them that Caps Lock is on, while it is: what went wrong in the theme's
+/// colour of danger after its sign, and Caps Lock in its colour of what to
+/// be wary of after its own, each on a line of its own so that both are
+/// said at once (#180, finding 9). Returns where the last line with
+/// anything said on it ends, from the top: where `first` begins, if none
+/// has.
+fn paint_said(
+    theme: &Theme,
+    (canvas, text): (&mut Canvas, &mut Text),
+    shown: &Shown,
+    (first, scale): (Area, Scale),
+) -> i32 {
+    let (left, mut top, across, down) = first;
+    let mut below = top;
+    let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, shown.share);
+    let said = faint(theme.style(Part::LockDialog, States::NONE).color);
+    let font = theme.font(Part::LockDialog, States::NONE);
+    // The password's first, under the field. Another is shown only once
+    // it has said something, as a key does once it is plugged in, so that
+    // the screen does not tell anyone what else would unlock it.
+    let lines =
+        shown.ways.asking.iter().filter(|asking| {
+            !asking.gone && (asking.way == Way::Password || !asking.said.is_empty())
+        });
+    for asking in lines {
+        let area = (left, top, across, down);
+        if asking.error {
+            let wrong = (faint(theme.danger()), sign::error as Sign);
+            paint_signed((canvas, text), (&asking.said, font), (area, scale), wrong);
+        } else {
+            text.draw_centered(canvas, &asking.said, area, said, font);
+        }
+        top += down.cast_signed();
+        if !asking.said.is_empty() {
+            below = top;
+        }
+    }
+    // What is typed with Caps Lock on is not the password.
+    if let Some(caps) = shown.caps {
+        let wary = (faint(theme.warning()), sign::caps as Sign);
+        let area = (left, top, across, down);
+        paint_signed((canvas, text), (caps, font), (area, scale), wary);
+        below = top + down.cast_signed();
+    }
+    below
+}
+
+/// What paints a sign in an area, at a scale, in a colour.
+type Sign = fn(&mut Canvas, (Area, Scale), Color);
+
+/// Paints `words` after their `sign`, both in `ink` and together in the
+/// middle of `area`: the sign in the middle of the line, clear of the
+/// words, which are cut short only where the two are wider than the area.
+fn paint_signed(
+    (canvas, text): (&mut Canvas, &mut Text),
+    (words, font): (&str, &Font),
+    (area, scale): (Area, Scale),
+    (ink, sign): (Color, Sign),
+) {
+    let (left, top, across, down) = area;
+    let before = sign::SIZE + sign::GAP;
+    let wide = text.measure(words, font).min(across.saturating_sub(before));
+    let left = left + (across.saturating_sub(before + wide) / 2).cast_signed();
+    let middle = top + (down.saturating_sub(sign::SIZE) / 2).cast_signed();
+    sign(canvas, ((left, middle, sign::SIZE, sign::SIZE), scale), ink);
+    let after = (left + before.cast_signed(), top, wide, down);
+    text.draw(canvas, words, after, ink, font);
+}
+
 /// Paints the field for the password in `area`, `share` of it in view:
-/// focused if it `asks`, with a dot for each of the characters typed, on
-/// what the theme marks them with if all are chosen, and a line where the
-/// next goes while it is typed into and the `cursor` is in the half of its
-/// blink it is shown in.
+/// focused if it `asks`, with what it shows of what is `typed`, on what
+/// the theme marks it with if all is chosen, and a line where the next
+/// character goes while it is typed into and the `cursor` is in the half
+/// of its blink it is shown in; and at its end the eye, `open` or struck
+/// through, ringed while the keyboard is `on_eye`.
 fn paint_field(
     theme: &Theme,
     (canvas, text): (&mut Canvas, &mut Text),
-    (area, share): (Area, f32),
-    ((typed, marked), (asks, cursor)): ((usize, bool), (bool, bool)),
+    (area, share, scale): (Area, f32, Scale),
+    ((typed, marked), (asks, cursor)): ((&str, bool), (bool, bool)),
+    (open, on_eye): (bool, bool),
 ) {
     let states = if asks {
         States::NONE.with(State::Focused)
@@ -1196,13 +1485,14 @@ fn paint_field(
         .style(Part::LockInput, states)
         .blended(&Style::NONE, share);
     canvas.draw_box(area, &field);
-    let dots = "\u{2022}".repeat(typed);
     let font = theme.font(Part::LockInput, states);
-    let inside = omorfos_ui::inset(area, field.inset());
-    let (left_in, top_in, room, tall) = inside;
-    let wide = text.measure(&dots, font).min(room.saturating_sub(1));
+    // What is typed stops short of the eye.
+    let (left_in, top_in, room, tall) = omorfos_ui::inset(area, field.inset());
+    let room = room.saturating_sub(EYE + EYE_IN);
+    let inside = (left_in, top_in, room, tall);
+    let wide = text.measure(typed, font).min(room.saturating_sub(1));
     let ink = if marked {
-        // All of it chosen: the dots on what the theme marks it with.
+        // All of it chosen: on what the theme marks it with.
         let chosen = theme
             .style(Part::LockSelection, states)
             .blended(&Style::NONE, share);
@@ -1211,7 +1501,20 @@ fn paint_field(
     } else {
         field.color
     };
-    text.draw(canvas, &dots, inside, ink, font);
+    text.draw(canvas, typed, inside, ink, font);
+    // The eye, in the field's ink. The keyboard on it rings it as it
+    // would a button, of which it has only the ring: it is in the field.
+    let eye = eye_in(area);
+    sign::eye(canvas, (eye, scale), field.color, open);
+    let ringed = States::NONE.when(State::Focused, on_eye);
+    let ringed = theme.style(Part::LockButton, ringed);
+    let ring = Style {
+        border: ringed.border,
+        outline: ringed.outline,
+        radius: ringed.radius,
+        ..Style::NONE
+    };
+    canvas.draw_box(eye, &ring.blended(&Style::NONE, share));
     // A line where the next character will go, while the field is typed
     // into and the cursor is in the half of its blink it is shown in,
     // which stays in the field however much has been typed.
@@ -1236,9 +1539,9 @@ fn paint_field(
 fn paint_power(
     theme: &Theme,
     (canvas, text): (&mut Canvas, &mut Text),
-    (power, (hovered, pressed), focused): (&Power, Pointed, Option<Button>),
+    (power, (hovered, pressed), focused): (&Power, Pointed, Option<Control>),
     ((width, height), share): ((u32, u32), f32),
-) -> Vec<(Button, Area)> {
+) -> Vec<(Control, Area)> {
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, share);
     let said = faint(theme.style(Part::LockDialog, States::NONE).color);
     let font = theme.font(Part::LockDialog, States::NONE);
@@ -1277,13 +1580,14 @@ fn paint_power(
         if matches!(button, Button::Yes(_)) {
             states = states.with(State::Active);
         }
-        if hovered == Some(button) {
+        let this = Some(Control::Power(button));
+        if hovered == this {
             states = states.with(State::Hovered);
         }
-        if pressed == Some(button) {
+        if pressed == this {
             states = states.with(State::Pressed);
         }
-        if focused == Some(button) {
+        if focused == this {
             states = states.with(State::Focused);
         }
         // Faded in as the rest of the screen is.
@@ -1291,7 +1595,7 @@ fn paint_power(
         let style = style.blended(&Style::NONE, share);
         let area = (along, row, wide, tall);
         omorfos_ui::button(canvas, text, (&style, font), (label, area));
-        placed.push((button, area));
+        placed.push((Control::Power(button), area));
         along += (wide + GAP).cast_signed();
     }
     placed
@@ -1321,15 +1625,16 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Shell {
         _: &Connection,
         handle: &QueueHandle<Self>,
     ) {
+        // Only screens are taken away.
+        if let wl_registry::Event::GlobalRemove { name } = event {
+            shell.unplugged(name);
+        }
         let wl_registry::Event::Global {
             name,
             interface,
             version,
         } = event
         else {
-            // Only screens are taken away. The lock surface on one that has
-            // gone shows nowhere, and the compositor keeps the session
-            // locked on the rest.
             return;
         };
         shell.stale = true;
@@ -1400,10 +1705,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
                 group,
                 ..
             } => {
+                // What is said of the keyboard may no longer hold: whether
+                // Caps Lock is on, and which layout is typed with, which
+                // may change with no key pressed here.
                 let held = (mods_depressed, mods_latched, mods_locked, group);
-                let caps = shell.typing.caps_lock();
                 shell.typing.modifiers(held);
-                shell.stale |= shell.typing.caps_lock() != caps;
+                shell.stale = true;
             }
             wl_keyboard::Event::Key {
                 key,
@@ -1416,6 +1723,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
                 ..
             } => shell.repeat.released(key),
             wl_keyboard::Event::RepeatInfo { rate, delay } => shell.repeat.learn((rate, delay)),
+            // The keyboard left: its key held is let go where this is not
+            // told of it, and is not done again.
             wl_keyboard::Event::Leave { .. } => shell.repeat.stop(),
             _ => {}
         }
@@ -1438,12 +1747,8 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
                 surface_y,
                 ..
             } => {
-                let mut screens = shell.screens.iter();
-                let on = screens.find(|screen| {
-                    let face = screen.face.as_ref();
-                    face.is_some_and(|face| *face.sheet.surface() == surface)
-                });
-                shell.pointer = on.map(|screen| (screen.global, (surface_x, surface_y)));
+                let on = shell.screen_of(&surface);
+                shell.pointer = on.map(|global| (global, (surface_x, surface_y)));
                 shell.hover();
                 shell.stirred();
             }
@@ -1465,22 +1770,31 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
             // once they are shown, presses the button it is over.
             // A press that wakes it presses nothing; once awake, a button
             // is pressed as the pointer's is let go on the one it went down
-            // on (ADR 113). One read with a sleep does neither.
+            // on (ADR 113). One read with a sleep does neither. Any button
+            // of the pointer's wakes it, and only its first presses
+            // anything: the eye is not opened by a press that asks for
+            // something else, as in the boxes that ask (ADR 119).
             wl_pointer::Event::Button {
+                button,
                 state: WEnum::Value(wl_pointer::ButtonState::Pressed),
                 ..
             } => {
                 let woke = shell.roused();
-                let over = shell.over().filter(|_| !woke);
-                shell.pressing.press(over);
+                if button == FIRST_BUTTON {
+                    let over = shell.over().filter(|_| !woke);
+                    shell.pressing.press(over);
+                }
                 shell.stale = true;
             }
             wl_pointer::Event::Button {
+                button: FIRST_BUTTON,
                 state: WEnum::Value(wl_pointer::ButtonState::Released),
                 ..
             } => {
                 let over = shell.over();
-                shell.chosen = shell.pressing.release(over).or(shell.chosen);
+                if let Some(control) = shell.pressing.release(over) {
+                    shell.press(control, shell.pointer.map(|(on, _)| on));
+                }
                 shell.stale = true;
             }
             _ => {}
@@ -1656,6 +1970,17 @@ fn the_time() -> (String, Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_eye_says_it_shows_what_is_typed_while_hidden_and_hides_it_while_shown() {
+        let words = Words::in_languages(&LOCK, &[]);
+        let eye = (
+            words.say("show-password", &[]),
+            words.say("hide-password", &[]),
+        );
+        assert_eq!(eye_does(&eye, false), "Show the password");
+        assert_eq!(eye_does(&eye, true), "Hide the password");
+    }
 
     #[test]
     fn the_initials_are_of_the_first_and_last_names_or_of_the_one() {

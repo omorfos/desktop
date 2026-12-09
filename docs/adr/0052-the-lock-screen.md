@@ -358,3 +358,97 @@ turn as the lock screen finds the sleep (for instance without an alarm),
 or be what wakes the compositor (or arrive in the millisecond it wakes);
 it then does nothing and has to be pressed again. A finger or security
 key touched as the lid shuts has to be touched again after opening it.
+
+## Addendum, 5 December 2026: why a password failed
+
+A wrong password said only "That was not right", in the colour of all
+else, whatever the reason ([finding 9](../reviews/2026-11-26-accessibility-design-wcag.md#9-the-lock-screen-does-not-say-why-a-password-failed)
+of the review for accessibility, #180). The lock screen now says what
+the boxes that ask say ([ADR 119](0119-what-the-box-that-asks-for-a-secret-says.md)),
+in the way they say it, the signs drawn by the one code:
+
+- **What went wrong** under the field in the theme's `--danger`, after a
+  ringed exclamation mark. What PAM said went wrong with the password
+  typed is kept until the next try: what it only tells after, in the
+  same conversation, does not write over it, nor does "That was not
+  right", which is said where PAM gave no reason, nor an error with no
+  words to it. What PAM tells as the next conversation begins, before
+  it asks, is shown over it: that is how `pam_faillock` tells of an
+  account locked, as information and not as an error, in two lines,
+  which are shown as one, once both are told: when it asks, or ends;
+  whether lines are held back is decided by the first of them, so an
+  error told first is kept with what follows it. What a module tells
+  is kept to 1 KiB, however many lines it tells, as no more fits on the
+  one line it is said on.
+  What is said does not change line by line, nor lose its colour, each
+  time it is told again. Where it is `requisite` and fails without
+  asking, what it told is why, and is said as what went wrong; it is no
+  wrong try, as no password was handed over (#351), so the field does
+  not shake, and the password is asked again a second later, not at
+  once, so that a locked account does not keep the lock screen
+  starting helpers. What
+  PAM says is cleaned of Unicode's control and format characters, as
+  the boxes that ask clean it, by the same code. Caps Lock is said on a
+  line of its own in `--warning`, after its sign, so that both are said
+  at once.
+- **An eye at the end of the field** shows what is typed and hides it
+  again, pressed as a button is (ADR 113), by the pointer's first
+  button alone, saying which it would do while the pointer or the
+  keyboard is on it: under the end of the field, below all that is said
+  there, or above the field where there is no room below. It opens on
+  one screen, the one it was pressed on, and the others keep their
+  dots: another screen may be a projector's, or turned to someone else.
+  With one screen it is reached with Tab as well and pressed with
+  Enter. **With more than one, Tab does not reach it**, and it is opened
+  only by a press of the pointer on the screen it is on: the keyboard
+  is on the screen the pointer was left on, which may be the
+  projector's, and nothing shows which that is. This is decided for
+  now, pending the maintainer's word: someone
+  with several screens who uses only the keyboard cannot open the eye;
+  the other way is to show which screen has the keyboard, and open it
+  there. It closes by itself after every try handed to PAM, at Escape,
+  whatever Escape says no to, when the screen is left alone and shows
+  only the time, when Sleep is pressed on the lock screen, when the
+  machine has slept (by the clock that counts sleep against the one
+  that does not, as the compositor knows it, since the half minute the
+  screen is left alone for is not counted asleep), when a screen is
+  unplugged, and when the screen is woken from showing only the time;
+  a press held on it as the screen goes to rest presses nothing. Every
+  lock screen starts with it closed: a screen left locked is never found
+  showing a password. Open, what is typed is in the lock screen's own
+  picture and nowhere else on screen: nothing that takes pictures of
+  the screen is given anything while the session is locked (ADR 37),
+  and the lock screen tells no assistive technology anything yet; when
+  it does, the field carries no value, the eye open or not (ADR 119).
+  **In memory it is not only in the field:** what is typed is wiped from
+  the field as it goes, but shown as it is, it is handed to what draws
+  text (cosmic-text), which keeps what it shaped in buffers of its own
+  and frees them without wiping them. An eye opened leaves copies of
+  the password in the lock screen's memory, which go when it ends, as
+  it does at the unlock. Each picture of it the lock screen draws also
+  passes through the compositor, to be shown, which does not end at the
+  unlock: what the compositor kept of it, freed and not wiped, may be in
+  its memory after. Dots leave none: they are all that is drawn.
+- **The layout typed with** is named beside the field where the
+  keyboard has more than one, as the keymap names it; on a screen too
+  narrow to have it whole there, on a line of its own under the field.
+  It tells whoever is at the screen which layouts the user has, which is
+  little, and nothing where there is one.
+- **The key bound to `next_layout` is acted on behind the lock**, by the
+  compositor, for whatever `locker` names: the one binding that is. A
+  password in another layout than the one typed with cannot be typed
+  without it. It is read as a binding is, one key or chord and not a
+  chain, which would have to swallow keys that may be the password's;
+  the key reaches neither the lock screen nor the session, and the
+  action changes nothing but which layout is typed with. Under a box
+  that asks for a secret it is not acted on: that Super does nothing
+  there is how the box is told from a fake (ADR 119), and the usual
+  key for it is a chord with Super.
+
+Not changed: **the key that wakes the screen still types nothing**, as
+decided above. The finding asks for it to be typed as well as waking,
+or for the field to be said to be asleep; that is the maintainer's to
+decide against the stray key this ADR weighed, and is left on the
+roadmap. Nor is the layout's name pressed to change it: the lock screen
+has no way to ask the compositor for an action, and is given none for
+this.

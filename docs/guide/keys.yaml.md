@@ -195,7 +195,7 @@ it takes and what it does.
 | `show_capturing` | A menu, at the pointer, of the programs taking pictures of the screen, each with a row that stops it; nothing while none is. The red mark opens it too, and the root menu has it while one is (ADR 114). |
 | `stop_capturing: N` | Stop every picture the program of process N is taking of a screen or a window; it is told so, and may ask again. `omorfosctl state` says each program's process under `capturing`. |
 | `night_light` | Make the screens warm now if they are not, as warm as `night_light.temperature` says, or as they are if they are, until night light next turns them by the time of day: switched off one evening, it is on again the next. |
-| `next_layout` | Type with the next of the layouts `keyboard.layout` lists, and after the last with the first. |
+| `next_layout` | Type with the next of the layouts `keyboard.layout` lists, and after the last with the first. Bound to one key or chord, not a chain, it is acted on while the screen is locked as well, the one action that is. |
 | `next_screens` | Have the screens stand the next way: as the configuration says, all showing what the first shows, and each alone; each kept only if Enter is pressed within 15 seconds. |
 | `guess_scales` | Guess anew the scale for every screen plugged in, as this version of omorfos would, and keep that in place of the one guessed when each was first seen. |
 | `guess_scale: office` | The same for one screen, by its socket's name or one from `screens`. |

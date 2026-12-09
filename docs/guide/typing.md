@@ -17,6 +17,11 @@ bindings:
 Key bindings go by the first layout that writes in Latin letters, so
 `Super+t` is the same key whichever layout is being typed with.
 
+The key bound to `next_layout` works while the screen is locked too, the
+one binding that does, and the lock screen names the layout typed with
+beside its field: a password typed with another layout is not the
+password (see [locking](locking.md)).
+
 **An input method**, for languages with more characters than a keyboard
 has keys, such as Chinese, Japanese or Korean: a program such as
 `fcitx5` turns what is typed into the characters meant, and shows those

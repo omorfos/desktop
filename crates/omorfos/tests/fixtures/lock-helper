@@ -8,8 +8,18 @@
 # once there is a file `touched`, and else is not there; there is no
 # reader for a finger if there is a file `no-reader`. With a file
 # `locked`, a wrong password is told about, as pam_faillock does. With a
-# file `locked-out`, the password helper logs a line to `starts`, says the
-# account is locked and fails without asking. With a file `hold`, the
+# file `faillock`, the account is locked as pam_faillock has it: it tells
+# so, in two lines that are no error, as each conversation begins, before
+# it asks, and the right password is not taken; and with a file
+# `requisite` as well it then fails without asking, as it does where it is
+# `requisite` and not `required`, a moment passing between the two lines,
+# as it may between a module's messages. With a file `expired`, a wrong
+# password is said to be an error of PAM's own, as a module may; with a
+# file `told`, something that is no error is said after it as well; and
+# with a file `blank`, an error with no words. The password's helper
+# touches `prompted` once it has asked. With a file `locked-out`, the
+# password helper logs a line to `starts`, says the account is locked and
+# fails without asking. With a file `hold`, the
 # password helper touches `checking` and waits until `hold` is removed
 # before answering, and touches `answered` after writing `SUCCESS`. With
 # a file `no-reader-once`, the finger's helper takes it away and says there
@@ -24,13 +34,25 @@ case "$service" in
             printf 'FAILURE\n'
             exit
         fi
+        if [ -e "$there/faillock" ]; then
+            printf 'PAM_TEXT_INFO The account is locked due to 3 failed logins.\n'
+            if [ -e "$there/requisite" ]; then
+                sleep 0.2
+            fi
+            printf 'PAM_TEXT_INFO (10 minutes left to unlock)\n'
+            if [ -e "$there/requisite" ]; then
+                printf 'FAILURE\n'
+                exit
+            fi
+        fi
         printf 'PAM_PROMPT_ECHO_OFF Password: \n'
+        touch "$there/prompted"
         read -r typed
         if [ -e "$there/hold" ]; then
             touch "$there/checking"
             while [ -e "$there/hold" ]; do sleep 0.01; done
         fi
-        if [ "$typed" = atx ]; then
+        if [ "$typed" = atx ] && [ ! -e "$there/faillock" ]; then
             printf 'SUCCESS\n'
             touch "$there/answered"
         else
@@ -38,6 +60,15 @@ case "$service" in
             touch "$there/wrong"
             if [ -e "$there/locked" ]; then
                 printf 'PAM_ERROR_MSG The account is locked\n'
+            fi
+            if [ -e "$there/expired" ]; then
+                printf 'PAM_ERROR_MSG Your password has expired\n'
+            fi
+            if [ -e "$there/told" ]; then
+                printf 'PAM_TEXT_INFO One more try is left\n'
+            fi
+            if [ -e "$there/blank" ]; then
+                printf 'PAM_ERROR_MSG  \n'
             fi
             printf 'FAILURE\n'
         fi

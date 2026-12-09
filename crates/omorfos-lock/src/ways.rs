@@ -10,6 +10,7 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use omorfos_i18n::Words;
+use omorfos_shell::clean::clean;
 use omorfos_shell::said::{Said, heard};
 
 /// How long a way waits to be asked again after it failed without a try
@@ -57,11 +58,21 @@ pub(crate) struct Asking {
     pub(crate) way: Way,
     /// What it last said, to be shown.
     pub(crate) said: String,
+    /// Whether that is of something gone wrong, shown as such: in the
+    /// colour of danger, after its sign (#180, finding 9).
+    pub(crate) error: bool,
     /// Whether it is asking for the secret, which may be typed now.
     pub(crate) asks: bool,
     /// What is known of the current conversation, which counts for how
     /// it ends.
     pub(crate) begun: Begun,
+    /// How far its conversation with PAM has come, which what PAM says
+    /// is read by.
+    stage: Stage,
+    /// What the password's conversation has told before it asks, while
+    /// what went wrong is shown, and whether that is of an error: shown
+    /// once it asks or ends, and not line by line over what is said.
+    told: Option<(String, bool)>,
     /// Whether it has been found not to be set up here, and is not shown.
     pub(crate) gone: bool,
     helper: Option<Helper>,
@@ -83,6 +94,39 @@ pub(crate) enum Begun {
     /// yet be back: its saying it is not there is then a failure, asked
     /// again after a second, and does not leave it off (#350).
     Woke,
+}
+
+impl Asking {
+    /// Shows what was told before it asked and held back, if anything was.
+    fn show_told(&mut self) {
+        if let Some((told, error)) = self.told.take() {
+            self.said = told;
+            self.error = error;
+        }
+    }
+}
+
+/// How far a conversation with PAM has come. What PAM says before it asks
+/// is of what came before, as `pam_faillock` tells of an account locked as
+/// the next conversation begins; what it says after is of the try typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// Begun, with nothing said yet.
+    Begun,
+    /// Something told, and nothing asked yet.
+    Told,
+    /// The secret asked for.
+    Asked,
+}
+
+impl Stage {
+    /// As it is once something has been told: no further than asked.
+    const fn told(self) -> Self {
+        match self {
+            Self::Begun | Self::Told => Self::Told,
+            Self::Asked => Self::Asked,
+        }
+    }
 }
 
 /// A helper asking PAM, and where what is typed goes.
@@ -176,8 +220,11 @@ impl Ways {
         let asking = ways.iter().map(|way| Asking {
             way: *way,
             said: String::new(),
+            error: false,
             asks: false,
             begun: Begun::Plainly,
+            stage: Stage::Begun,
+            told: None,
             gone: false,
             helper: None,
             again: Some(Instant::now()),
@@ -224,18 +271,64 @@ impl Ways {
                 Said::Right => return Came::Right,
                 // What PAM asks is said in the field; what it said before
                 // stays under it until something is typed.
-                Said::Secret(_) | Said::Open(_) if password => asking.asks = true,
+                Said::Secret(_) | Said::Open(_) if password => {
+                    asking.asks = true;
+                    asking.stage = Stage::Asked;
+                    asking.show_told();
+                }
                 // Only the password is typed into; a way that asks for more,
                 // as a key may for its PIN, is not asked here.
                 Said::Secret(_) | Said::Open(_) => {
                     asking.said = self.words.say("types", &[]);
+                    asking.error = false;
                     asking.gone = true;
                     asking.again = None;
                     asking.helper.take().into_iter().for_each(Helper::stop);
                 }
-                Said::Info(what) => asking.said = shown(&self.words, asking.way, false, what),
-                Said::Error(what) => asking.said = shown(&self.words, asking.way, true, what),
+                // What PAM said went wrong with the password typed is kept
+                // until the next try, not written over by what it tells
+                // after, in the same conversation (#180, finding 9). What
+                // it tells as the next begins is shown over it: that is
+                // how `pam_faillock` tells of an account locked.
+                Said::Info(_) if password && asking.error && asking.stage == Stage::Asked => {}
+                Said::Info(what) | Said::Error(what) => {
+                    let error = matches!(said, Said::Error(_));
+                    let words = shown(&self.words, asking.way, error, what);
+                    // What has no words to it is nothing to show, and
+                    // leaves what is said.
+                    if !words.trim().is_empty() {
+                        // What the password's modules tell in more lines
+                        // than one before they ask is one account, as
+                        // that an account is locked and for how long:
+                        // neither line takes the other's place. Over what
+                        // went wrong, it is shown only once it is whole,
+                        // so that what is said does not change line by
+                        // line each time it is told again.
+                        // Whether it is held back is the conversation's,
+                        // decided by its first line: an error it tells
+                        // first is not then held back as one gone before.
+                        let more = password && asking.stage == Stage::Told;
+                        let begins = asking.stage == Stage::Begun && asking.error;
+                        let held = password
+                            && asking.stage != Stage::Asked
+                            && (asking.told.is_some() || begins);
+                        if held {
+                            asking.told = Some(match asking.told.take() {
+                                Some((told, was)) => (joined(&told, &words), was || error),
+                                None => (kept(words), error),
+                            });
+                        } else if more {
+                            asking.error = asking.error || error;
+                            asking.said = joined(&asking.said, &words);
+                        } else {
+                            asking.error = error;
+                            asking.said = kept(words);
+                        }
+                        asking.stage = asking.stage.told();
+                    }
+                }
                 Said::Wrong | Said::Unavailable => {
+                    asking.show_told();
                     asking.asks = false;
                     asking.helper.take().into_iter().for_each(Helper::stop);
                     // What another way said is of the try that ended, and
@@ -243,6 +336,7 @@ impl Ways {
                     // taken out says nothing, and is not to be shown.
                     if !password {
                         asking.said.clear();
+                        asking.error = false;
                     }
                     let unavailable = said == Said::Unavailable;
                     let begun = std::mem::replace(&mut asking.begun, Begun::Plainly);
@@ -251,14 +345,27 @@ impl Ways {
                     // says, and is asked again at once after a wrong try;
                     // a conversation that ended without an answer, or
                     // another way, waits a second so a fast failure does
-                    // not spin (#351).
+                    // not spin (#351), as the password does where it failed
+                    // without asking, as for an account locked.
                     asking.gone = unavailable && !password && begun != Begun::Woke;
+                    let stage = std::mem::replace(&mut asking.stage, Stage::Begun);
                     let wait = if wrong_try { Duration::ZERO } else { AGAIN };
+                    // What the password's modules told before it failed
+                    // without asking is why, as `pam_faillock` set to
+                    // `requisite` tells of an account locked: said as what
+                    // went wrong, though no try was (#180, finding 9).
+                    if password && !unavailable && stage == Stage::Told {
+                        asking.error = true;
+                    }
                     asking.again = (!asking.gone).then_some(now + wait);
                     if wrong_try {
-                        if asking.said.is_empty() {
+                        // What PAM said went wrong says why, and is kept;
+                        // anything else gives way to that it was not
+                        // right, as in the boxes that ask.
+                        if !asking.error {
                             asking.said = self.words.say("wrong", &[]);
                         }
+                        asking.error = true;
                         return Came::Wrong;
                     }
                 }
@@ -278,6 +385,7 @@ impl Ways {
         password.asks = false;
         password.begun = Begun::Answered;
         password.said.clear();
+        password.error = false;
         let told = password.helper.as_mut().map(|helper| &mut helper.told);
         // One that has gone says so, and is asked again.
         let _ = told.map(|told| writeln!(told, "{typed}").and_then(|()| told.flush()));
@@ -302,10 +410,34 @@ impl Ways {
         for asking in &mut self.asking {
             asking.asks = false;
             asking.begun = Begun::Woke;
+            asking.stage = Stage::Begun;
+            asking.told = None;
             asking.said.clear();
+            asking.error = false;
             asking.again = (!asking.gone).then_some(now);
         }
     }
+}
+
+/// How much of what PAM tells in many lines is kept, in bytes: more than
+/// the widest screen shows on the one line it is said on, and little to
+/// draw, however much a module tells (#378).
+const TOLD: usize = 1024;
+
+/// `told` and then `more`, as one, as [`kept`] keeps it.
+fn joined(told: &str, more: &str) -> String {
+    kept(format!("{told} {more}"))
+}
+
+/// What is told, no longer than [`TOLD`]: cut short at a character, as
+/// what is past it is past the edge of the screen.
+fn kept(mut told: String) -> String {
+    let mut end = TOLD.min(told.len());
+    while !told.is_char_boundary(end) {
+        end -= 1;
+    }
+    told.truncate(end);
+    told
 }
 
 /// What is shown of what `way` said, `what`, an error or not: a key's and a
@@ -321,7 +453,9 @@ fn shown(words: &Words, way: Way, error: bool, what: &str) -> String {
         (Way::Fingerprint, true) => Some("finger-wrong"),
         _ => None,
     };
-    ours.map_or_else(|| what.to_owned(), |name| words.say(name, &[]))
+    // PAM's own words are a module's, or whatever it was told: nothing in
+    // them is let hide or reorder what is shown (ADR 119).
+    ours.map_or_else(|| clean(what), |name| words.say(name, &[]))
 }
 
 #[cfg(test)]
@@ -339,6 +473,252 @@ mod tests {
         ways.heard((way, said), Instant::now());
         let asking = ways.asking.iter().find(|asking| asking.way == way);
         asking.map_or_default(|asking| asking.said.clone())
+    }
+
+    #[test]
+    fn what_went_wrong_is_marked_so_unless_it_has_no_words_and_until_the_next_try() {
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let password = |ways: &Ways| (ways.asking[0].said.clone(), ways.asking[0].error);
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+        let asked = |ways: &mut Ways| {
+            heard(ways, Said::Secret("Password: ".to_owned()));
+            assert!(ways.answer("typed"));
+        };
+        asked(&mut ways);
+        heard(&mut ways, Said::Info("One more try is left".to_owned()));
+        assert_eq!(password(&ways), ("One more try is left".to_owned(), false));
+        // An error with nothing to it is not one to show a sign for: not
+        // one of spaces, nor one of what is not shown at all.
+        heard(&mut ways, Said::Error("  ".to_owned()));
+        heard(&mut ways, Said::Error("\u{200B}\u{202E}\x1b".to_owned()));
+        assert_eq!(password(&ways), ("One more try is left".to_owned(), false));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        assert_eq!(password(&ways), ("That was not right".to_owned(), true));
+        // PAM's own account of it is kept, by what it tells after, by an
+        // error with nothing to it and by the try ending.
+        asked(&mut ways);
+        heard(&mut ways, Said::Error("The account is locked".to_owned()));
+        heard(&mut ways, Said::Info("One more try is left".to_owned()));
+        heard(&mut ways, Said::Error(" \u{200B}".to_owned()));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        assert_eq!(password(&ways), ("The account is locked".to_owned(), true));
+        // It goes with the next try, which it is not of.
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert!(password(&ways).1, "still said while it is typed");
+        assert!(ways.answer("typed"));
+        assert_eq!(password(&ways), (String::new(), false));
+    }
+
+    #[test]
+    fn what_pam_tells_as_it_is_asked_again_after_a_wrong_try_is_said() {
+        // As pam_faillock tells of an account locked: not as an error, and
+        // as the next conversation begins (#180, finding 9).
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+        // Told before it asks, with nothing gone wrong before, it is
+        // shown as it is told.
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        let locked = "The account is locked due to 3 failed logins.";
+        heard(&mut ways, Said::Info(locked.to_owned()));
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert_eq!(ways.asking[0].said, locked);
+        // And after a try that was asked for and typed.
+        assert!(ways.answer("x"));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        assert_eq!(ways.asking[0].said, "That was not right");
+        heard(&mut ways, Said::Info(locked.to_owned()));
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert_eq!(ways.asking[0].said, locked);
+        assert!(!ways.asking[0].error, "told, as PAM tells it");
+    }
+
+    #[test]
+    fn what_went_wrong_is_not_shown_by_halves_while_pam_tells_it_again() {
+        // Told again in lines as each conversation begins, as an account
+        // locked is, what is said does not change at each line, nor lose
+        // the colour of danger, but only once the whole is told.
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+        let password = |ways: &Ways| (ways.asking[0].said.clone(), ways.asking[0].error);
+        let locked = "The account is locked. (10 minutes left)".to_owned();
+        for _ in 0..2 {
+            heard(&mut ways, Said::Info("The account is locked.".to_owned()));
+            heard(&mut ways, Said::Info("(10 minutes left)".to_owned()));
+            // No try, as nothing was asked (#351), but why there is none.
+            assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+            assert_eq!(password(&ways), (locked.clone(), true));
+        }
+        heard(&mut ways, Said::Info("The account is".to_owned()));
+        assert_eq!(password(&ways), (locked.clone(), true), "not by halves");
+        heard(&mut ways, Said::Info("unlocked.".to_owned()));
+        assert_eq!(password(&ways), (locked, true), "nor whole before it ends");
+        // Asked, it is told whole, as PAM told it.
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert_eq!(
+            password(&ways),
+            ("The account is unlocked.".to_owned(), false)
+        );
+        // And where it ended without asking, as what went wrong.
+        assert!(ways.answer("x"));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        heard(&mut ways, Said::Error("No such".to_owned()));
+        heard(&mut ways, Said::Info("account".to_owned()));
+        assert_eq!(password(&ways), ("That was not right".to_owned(), true));
+        heard(&mut ways, Said::Unavailable);
+        assert_eq!(password(&ways), ("No such account".to_owned(), true));
+        // What goes wrong once it has asked is said as it is said, the
+        // last in place of the one before.
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert!(ways.answer("x"));
+        heard(&mut ways, Said::Error("Expired".to_owned()));
+        heard(&mut ways, Said::Error("Not changed".to_owned()));
+        heard(
+            &mut ways,
+            Said::Error("Ask whoever looks after it".to_owned()),
+        );
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        assert_eq!(
+            password(&ways),
+            ("Ask whoever looks after it".to_owned(), true)
+        );
+    }
+
+    #[test]
+    fn an_error_told_first_before_asking_is_kept_with_what_is_told_after_it() {
+        // With nothing gone wrong before: what is held back is decided by
+        // the conversation, not line by line (#378).
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+        heard(&mut ways, Said::Error("No such account".to_owned()));
+        heard(
+            &mut ways,
+            Said::Info("Ask whoever looks after it".to_owned()),
+        );
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(
+            (ways.asking[0].said.as_str(), ways.asking[0].error),
+            ("No such account Ask whoever looks after it", true)
+        );
+    }
+
+    #[test]
+    fn what_pam_tells_in_many_lines_before_it_asks_is_kept_short() {
+        // A module that tells and tells, and never asks, or asks only after
+        // a great many lines, does not have the lock screen draw them all.
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let line = "\u{e9}".repeat(100);
+        for _ in 0..10_000 {
+            ways.heard((Way::Password, Said::Info(line.clone())), now);
+        }
+        assert!(ways.asking[0].said.len() <= TOLD, "said grows");
+        assert!(ways.asking[0].said.starts_with(&line));
+        // Held back over what went wrong, the same.
+        ways.heard((Way::Password, Said::Secret("Password: ".to_owned())), now);
+        assert!(ways.answer("x"));
+        ways.heard((Way::Password, Said::Wrong), now);
+        for _ in 0..10_000 {
+            ways.heard((Way::Password, Said::Info(line.clone())), now);
+        }
+        ways.heard((Way::Password, Said::Secret("Password: ".to_owned())), now);
+        assert!(ways.asking[0].said.len() <= TOLD, "held grows");
+        assert!(ways.asking[0].said.starts_with(&line));
+        // And one line, however long, as a module may tell.
+        ways.heard((Way::Password, Said::Info(line.repeat(100))), now);
+        assert!(ways.asking[0].said.len() <= TOLD, "one line");
+        assert!(ways.asking[0].said.starts_with(&line));
+    }
+
+    #[test]
+    fn a_wake_forgets_what_went_wrong_before_the_sleep_and_what_was_held() {
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert!(ways.answer("x"));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        // Told something as the next begins, held back over what went wrong.
+        heard(&mut ways, Said::Info("The account is locked.".to_owned()));
+        ways.restart(now);
+        // Nothing of it is said, nor marked as gone wrong, after waking.
+        assert_eq!(
+            (ways.asking[0].said.as_str(), ways.asking[0].error),
+            ("", false)
+        );
+        // And what is told as the first conversation after it begins is
+        // shown at once, not held back over what went before the sleep.
+        heard(&mut ways, Said::Info("Place a finger".to_owned()));
+        assert_eq!(ways.asking[0].said, "Place a finger");
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert_eq!(ways.asking[0].said, "Place a finger");
+    }
+
+    #[test]
+    fn what_pam_told_before_it_failed_without_asking_is_why_and_is_kept() {
+        // As pam_faillock does where it is `requisite`: it tells of the
+        // account locked and fails, asking nothing.
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+        // In two lines, which are one account: neither takes the other's
+        // place.
+        heard(&mut ways, Said::Info("The account is locked.".to_owned()));
+        heard(&mut ways, Said::Info("(10 minutes left)".to_owned()));
+        let locked = "The account is locked. (10 minutes left)";
+        assert_eq!(ways.asking[0].said, locked);
+        assert!(!ways.asking[0].error, "told so far");
+        // No wrong try, as no password was handed over (#351) ...
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(ways.asking[0].said, locked);
+        // ... but what went wrong, all the same.
+        assert!(ways.asking[0].error, "and is what went wrong");
+        // It is not asked again at once, over and over, but a moment later.
+        assert_eq!(ways.asking[0].again, Some(now + AGAIN));
+        // One that failed without a word leaves it said.
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(ways.asking[0].said, locked);
+        // One that asked and was answered wrongly is asked again at once.
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        assert!(ways.answer("x"));
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Wrong);
+        assert_eq!(ways.asking[0].again, Some(now));
+        // An error told before asking is why, as what is only told is.
+        // What it tells after an error there is still of what went wrong.
+        heard(&mut ways, Said::Error("No such account".to_owned()));
+        heard(
+            &mut ways,
+            Said::Info("Ask whoever looks after it".to_owned()),
+        );
+        let none = "No such account Ask whoever looks after it";
+        assert_eq!(heard(&mut ways, Said::Wrong), Came::Going);
+        assert_eq!(
+            (ways.asking[0].said.as_str(), ways.asking[0].error),
+            (none, true)
+        );
+    }
+
+    #[test]
+    fn what_pam_says_is_shown_without_what_would_hide_or_reorder_it() {
+        let words = Words::in_languages(&LOCK, &[]);
+        let mut ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let now = Instant::now();
+        let heard = |ways: &mut Ways, said: Said| ways.heard((Way::Password, said), now);
+        heard(&mut ways, Said::Secret("Password: ".to_owned()));
+        heard(&mut ways, Said::Info("One \u{202E}more\x1b try".to_owned()));
+        assert_eq!(ways.asking[0].said, "One more try");
+        heard(&mut ways, Said::Error("Locked\u{200B}\n out".to_owned()));
+        assert_eq!(ways.asking[0].said, "Locked out");
     }
 
     #[test]

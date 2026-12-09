@@ -152,25 +152,26 @@ impl Power {
 
     /// Takes in a button pressed: the act itself, which is asked about first
     /// if it loses anything; or, being asked about, yes or no to it.
+    /// Returns what it then began to do, if anything.
     pub(crate) fn pressed(
         &mut self,
         button: Button,
         told_by: &(Sender<Told>, impl Fn() + Clone + Send + 'static),
-    ) {
+    ) -> Option<Act> {
         if self.doing.is_some() {
-            return;
+            return None;
         }
         self.failed.clear();
         let act = match button {
             Button::Act(act) if act.question().is_some() => {
                 self.confirming = Some(act);
                 self.due = true;
-                return;
+                return None;
             }
             Button::Act(act) | Button::Yes(act) => act,
             Button::No => {
                 self.confirming = None;
-                return;
+                return None;
             }
         };
         self.confirming = None;
@@ -190,6 +191,7 @@ impl Power {
             let _ = sender.send(Told::Done(act, done));
             wake();
         });
+        Some(act)
     }
 
     /// Takes in what was heard back.

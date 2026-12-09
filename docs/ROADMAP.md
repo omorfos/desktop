@@ -78,6 +78,53 @@ a known gap.
   asks for the password again, which then unlocks as ever. A finger
   laid on the reader after the lid is open unlocks at once.
 
+- **The lock screen says why a password failed (#180, finding 9; ADR 52,
+  addendum of 5 December 2026).** With `locker` left as it is, lock
+  (`Super+l`) and press a key.
+  - *What went wrong.* Type a wrong password and Enter: under the field,
+    a ringed exclamation mark and "That was not right" in red
+    (`--danger`), the field shaking. It stays while the next is typed and
+    goes at Enter. Turn Caps Lock on: "Caps Lock is on" in yellow
+    (`--warning`) after an arrow over a bar, on the line under it, both
+    at once. With `pam_faillock` set up (`deny=3`), three wrong tries:
+    "The account is locked due to 3 failed logins. (10 minutes left to
+    unlock)" or as your version words it, not "That was not right", and
+    the right password then fails with it still said. Where `pam_faillock
+    preauth` is `requisite`, the line is said in red, with no shake, as
+    no password was handed over (#351), and no password is asked; `top`
+    shows the helper started again about once a second, not over and
+    over.
+  - *The eye.* Type a few letters: dots. Click the eye at the end of the
+    field: the letters, and the eye no longer struck through; again:
+    dots. A right or middle click on it does nothing. Rest the pointer
+    on it: "Show the password" under the end of the field, below
+    anything said there, and "Hide the password" while it is open; with
+    an error and Caps Lock both said, above the field instead. Tab from
+    the field: the eye is ringed and says the same; Enter opens it; Tab
+    again goes on to Sleep. With it open: a wrong password and Enter,
+    then type: dots. Open it, press Escape, press a key, type: dots. Open
+    it, press Log Out and at the question Escape: dots. Open it and leave
+    the screen 30 seconds, press a key, type: dots. Hold the button down
+    on it, press Escape, let go, press a key and type: dots. Open it and
+    press Sleep; wake the machine: only the time, and typing shows dots.
+    Open it and shut the lid; open it: only the time. With two screens,
+    open it on one: the other keeps its dots; open it on the other: the
+    first has its dots again; Tab goes from the field straight to Sleep,
+    not to the eye. Unplug the screen it is open on: dots on the one
+    left. Share the screen in a call before locking, and open the eye:
+    whoever watches is shown nothing of the lock screen.
+  - *The layout.* With `keyboard: { layout: 'us,pl' }` and the built-in
+    `XF86Keyboard`, or `Super+space` bound to `next_layout`: "English
+    (US)" is beside the field, to its right; the key changes it to
+    "Polish" and back, typing nothing in the field, and what is typed
+    after is typed with the one named. With one layout nothing is
+    beside the field. On a narrow or scaled screen (about 560 units wide
+    or less, as a laptop's at 2x, a phone or a screen at 4x), the name is
+    on a line of its own under the field instead.
+    Under a `pkexec` box the same key does nothing, as Super does
+    nothing there.
+  - *Not changed:* the key that wakes the screen still types nothing.
+
 - **Secret prompts: cleaned polkit command, real-or-fake note, focus ring,
   Esc hint, multi-admin switcher, Caps Lock + error, and GnuPG mismatch
   retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`: the
@@ -396,7 +443,8 @@ a known gap.
 
 - **Caps Lock on the lock screen (#180, finding 9).** Lock the screen,
   press a key, then Caps Lock: "Caps Lock is on" is under the field, and
-  goes when it is pressed again. In Polish, "Caps Lock jest włączony".
+  goes when it is pressed again. In Polish, "Caps Lock jest włączony",
+  and the eye says "Pokaż hasło" and "Ukryj hasło".
 
 - **Setting a value without the file (#180, finding 12).** In a
   terminal, `omorfosctl config set appearance.reduce_motion true`: the
@@ -4628,10 +4676,89 @@ to be put right before a release of any kind, and the first release
       same." without cancelling GnuPG
       ([review of the box that asks](reviews/2026-12-02-the-box-that-asks-for-a-password.md#6-an-error-and-caps-lock-cannot-both-be-said-and-the-mock-invents-a-lockout),
       finding 6).
-      Left: the layout's name beside the lock screen's field and its key
-      while locked; the first key typed as well as waking, ADR 52's
-      decision; the eye on the lock screen; and what went wrong on the
-      lock screen in `--danger` after a sign.
+      On the lock screen since, as [ADR 52](adr/0052-the-lock-screen.md)'s
+      addendum of 5 December 2026 has it: what went wrong in `--danger`
+      after its sign, what PAM said kept, what `pam_faillock` tells of an
+      account locked as the next conversation begins shown, PAM's words
+      cleaned as the boxes that ask clean them, and Caps Lock in
+      `--warning` after its own on a line under it; the eye, opened by
+      the pointer's first button alone, which shows what is typed on the
+      one screen it was pressed on and closes again after every try, at
+      every Escape, when the screen is left alone, at Sleep, when the
+      machine has slept, when a screen is unplugged and at a press held
+      on it across a rest; the layout typed with named beside the field
+      where there is more than one, or under it on a narrow screen; and
+      the key bound to `next_layout` acted on behind the lock, the one
+      binding that is, and not under a box that asks.
+      Left, each a decision for the maintainer first: the first key
+      typed as well as waking, which ADR 52 decided against ("the key
+      that wakes the screen types nothing") and nothing since has
+      decided otherwise; the layout changed by a press on its name, for
+      which the lock screen would need a way to ask the compositor for
+      an action; and, decided for now and open: with more than one
+      screen the eye is not reached with Tab, so someone with several
+      screens who uses only the keyboard cannot open it, as the keyboard
+      is on whichever screen the pointer was left on, which may be a
+      projector's. The other way is to show which screen has the
+      keyboard (a ring, or the field's focus drawn on that screen alone)
+      and open the eye there. Seen in passing: the key for the next
+      layout does nothing under a box that asks either, by ADR 119, so a
+      password for polkit in another layout has no key there.
+- [ ] Low: what the reviews of the lock screen's half of finding 9
+      (verify, review-reliability and review-security, 5 December 2026)
+      found that is left:
+      - [ ] The input method's virtual keyboard reaches the lock surface
+            (Smithay's `virtual_keyboard_handle.rs`), and can press Tab
+            and Enter there.
+      - [ ] The compositor checks the `next_layout` binding before the
+            switch of virtual terminal while locked, where `key()` checks
+            them the other way round; and the key on a lock screen
+            showing only the time changes the layout unseen.
+      - [ ] Every `Modifiers` event draws every screen again, and
+            `Typing::layout()` allocates a name at each drawing: compare
+            what is said of the keyboard before marking it stale.
+      - [ ] `Drop` for `Lock` does not wipe what is typed.
+      What `pam_faillock preauth` set to `requisite` said shown by halves
+      and uncoloured each second as it was told again, and an error with
+      no words wiping one kept, were put right in the same change; its
+      helper started again at once, over and over, was put right by
+      #351. Put right in the port (#378), from its reviews: what PAM
+      tells in many lines kept to 1 KiB; an error told first before
+      asking kept with what follows; a screen unplugged while locked let
+      go of, its surface and last picture with it, which the compositor
+      had kept until the unlock.
+      - [ ] Security, low (#378): a program given the `input` role can
+            send a keymap through the virtual keyboard whose layouts
+            are named in words of its own, which the lock screen shows
+            as the layout's name on every screen until a real key is
+            pressed: beside the field, or, too long for that, on a line
+            of its own under it, where PAM's words go and in their ink,
+            so that it can pass for them; uncleaned, so with marks that
+            reorder text, and of any length. Keeping virtual keyboards
+            from the lock surface, already above, closes it; until then
+            the name could be cleaned (`omorfos_shell::clean`) and cut
+            to a few dozen characters in `Typing::layout()`.
+      - [ ] Tests, low (#378, found by the reliability and verify
+            reviews): `a_screen_unplugged_while_locked_takes_its_lock_surface_with_it`
+            asserts only that the screen's `wl_output` is let go of; with
+            the lock surface's role, scale and surface left undestroyed
+            in `Shell::unplugged` every test still passes (shown). No
+            test can see a client's surfaces: the compositor forgets its
+            entry as the output goes, and its `DisplayHandle`, which
+            would let a test look the surface up, is not public. To
+            decide: an accessor for tests, or a count of a client's live
+            surfaces.
+      - [ ] Reliability, low (#378), for the maintainer to decide: once
+            a lock-out set to `requisite` has run out, its last line
+            ("... 1 minutes left to unlock") stays in red under a field
+            that asks again, until something is typed; it could go as
+            the next conversation asks without telling anything.
+      - [ ] Reliability, low (#378), older than it: where the thread
+            that does a power button cannot be started, the press is
+            taken as under way and never ends (`power.rs`, `let _ =` on
+            `threads::start`), every power button stays dead for the
+            rest of the lock, and Sleep now shows only the time while
+            the machine does not sleep; nothing says why.
 - [ ] Medium: larger text cut, and a larger scale running off the screen
       ([finding 10](reviews/2026-11-26-accessibility-design-wcag.md#10-larger-text-is-cut-and-a-larger-scale-runs-off-the-screen)).
       In the box that asks, with finding 5 of its

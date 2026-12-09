@@ -127,6 +127,23 @@ impl Typing {
         })
     }
 
+    /// The name of the layout typed with, as the keyboard has it, where it
+    /// has more than one: a secret typed with another than the one meant
+    /// is not the one meant, and nothing else shows which it is (#180,
+    /// finding 9). With one layout there is nothing to tell apart, and
+    /// before the layout is known nothing to say.
+    #[must_use]
+    pub fn layout(&self) -> Option<String> {
+        self.state.as_ref().and_then(|state| {
+            let keymap = state.get_keymap();
+            let layouts = keymap.num_layouts();
+            let typed_with = xkb::STATE_LAYOUT_EFFECTIVE;
+            let mut each = (0..layouts).filter(|_| layouts > 1);
+            let active = each.find(|layout| state.layout_index_is_active(*layout, typed_with));
+            active.map(|layout| keymap.layout_get_name(layout).to_owned())
+        })
+    }
+
     /// Whether the key the compositor numbers `code` repeats while it is
     /// held down, as the layout says: a letter does, Shift does not.
     #[must_use]
@@ -343,6 +360,21 @@ mod tests {
         assert!(typing.caps_lock());
         typing.modifiers((1 << caps, 0, 0, 0));
         assert!(!typing.caps_lock(), "held, as it is pressed, is not on");
+    }
+
+    #[test]
+    fn the_layout_typed_with_is_named_where_there_is_more_than_one() {
+        let mut typing = Typing::default();
+        assert_eq!(typing.layout(), None, "with no layout known, none");
+        typing.state = Some(keyboard("us", 0, false));
+        assert_eq!(typing.layout(), None, "the only one is not news");
+        typing.state = Some(keyboard("us,de", 0, false));
+        assert_eq!(typing.layout().as_deref(), Some("English (US)"));
+        // As the compositor says which is typed with.
+        typing.modifiers((0, 0, 0, 1));
+        assert_eq!(typing.layout().as_deref(), Some("German"));
+        typing.modifiers((0, 0, 0, 0));
+        assert_eq!(typing.layout().as_deref(), Some("English (US)"));
     }
 
     #[test]

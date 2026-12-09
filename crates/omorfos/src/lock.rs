@@ -12,7 +12,9 @@
 //!   returns before it looks at anything else;
 //! - input: [`Compositor::input`] hands every event to
 //!   [`Compositor::guarded_input`] and returns, so key bindings, the menu,
-//!   drags and every window are never consulted;
+//!   drags and every window are never consulted; but for the one key bound
+//!   to typing with the next layout, which changes how the password is
+//!   typed and reaches nothing of the session (ADR 52);
 //! - the keyboard: it is given to the lock surface, or to nothing; and
 //!   as the lock goes, by a finger or by the password, it is held back
 //!   as after a prompt that asks for a secret (ADR 48 and 52).
@@ -29,14 +31,14 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use omorfos_config::{Forgotten, SLEPT, SleepWatch, monotonic_ms};
+use omorfos_config::{Action, Forgotten, SLEPT, SleepWatch, monotonic_ms};
 
 use smithay::backend::input::{Axis, ButtonState, KeyState};
 use smithay::backend::renderer::buffer_dimensions;
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::under_from_surface_tree;
-use smithay::input::keyboard::{FilterResult, Keycode, Keysym};
+use smithay::input::keyboard::{FilterResult, Keycode, Keysym, KeysymHandle, ModifiersState};
 use smithay::input::pointer::{AxisFrame, ButtonEvent};
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_manager_v1::{
@@ -74,6 +76,7 @@ use smithay::wayland::viewporter::ViewportCachedState;
 use smithay::delegate_idle_inhibit;
 
 use crate::Input;
+use crate::bridge::{self, Chord};
 use crate::compositor::Compositor;
 use crate::input::{Placed, virtual_terminal};
 use crate::roles::{Asked, Roles};
@@ -729,13 +732,22 @@ impl Compositor {
             KeyState::Released
         };
         let serial = SERIAL_COUNTER.next_serial();
-        keyboard.input(self, code, state, serial, time, |compositor, _, key| {
+        let taken = keyboard.input(self, code, state, serial, time, |compositor, held, key| {
             // A key whose press was taken before the guard went up, such as
             // an arrow handed on as Home or End, is let go of the same way,
             // or its stand-in stays held in the keyboard after the unlock
             // (#332).
             if !pressed && compositor.forget_taken(code) {
-                return FilterResult::Intercept(());
+                return FilterResult::Intercept(false);
+            }
+            // The key for the next layout is acted on behind the lock, the
+            // one binding that is: a password in another layout than the
+            // one typed with cannot be typed without it, and it reaches
+            // nothing of the session (#180, finding 9). The lock screen
+            // does not see the key, nor its going up.
+            if pressed && compositor.is_locked() && compositor.next_layout_key(held, &key) {
+                compositor.taken.suppressed.push(code);
+                return FilterResult::Intercept(true);
             }
             // Enter and Escape answer a prompt; any other key is more of
             // what is being typed into it. Behind a lock they are the lock
@@ -755,7 +767,7 @@ impl Compositor {
                     if pressed {
                         compositor.terminal_wanted = Some(terminal);
                     }
-                    FilterResult::Intercept(())
+                    FilterResult::Intercept(false)
                 }
                 None => FilterResult::Forward,
             }
@@ -763,6 +775,26 @@ impl Compositor {
         if let Some((handed, pressed)) = self.taken.handing.take() {
             self.hand_on(handed, pressed, serial, time);
         }
+        // Once the keyboard has done with the key, as a binding is acted
+        // on.
+        if taken == Some(true) {
+            self.next_layout();
+        }
+    }
+
+    /// Whether `key`, going down with `held`, is the one bound, alone, to
+    /// typing with the next layout: read as a binding is, by the first
+    /// layout that writes in Latin letters, and never a modifier, which no
+    /// binding is acted on by.
+    fn next_layout_key(&self, held: &ModifiersState, key: &KeysymHandle<'_>) -> bool {
+        let keysym = key
+            .raw_latin_sym_or_raw_current_sym()
+            .unwrap_or(key.modified_sym());
+        let chord = Chord {
+            modifiers: bridge::modifiers(held),
+            keysym: keysym.raw(),
+        };
+        !keysym.is_modifier_key() && self.bindings.bound(&chord) == Some(&Action::NextLayout)
     }
 
     /// Points the pointer at the lock surface on the output it is on, if it

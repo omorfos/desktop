@@ -274,7 +274,8 @@ pub enum Action {
     /// by the time of day.
     NightLight,
     /// Type with the next of the keyboard's layouts, and after the last
-    /// with the first again.
+    /// with the first again. Bound to one key or chord, not a chain, it is
+    /// acted on while the screen is locked as well, the one action that is.
     NextLayout,
     /// Have the screens stand the next way: as the configuration says, all
     /// showing what the first shows, and each alone. Each is kept only if

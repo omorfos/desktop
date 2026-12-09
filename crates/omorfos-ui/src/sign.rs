@@ -1,7 +1,8 @@
-//! The small signs drawn beside a field for a secret, shared so that the
-//! same signs can be drawn wherever one is asked for: the eye that shows
-//! or hides what is typed, the sign before what went wrong, and the sign
-//! before "Caps Lock is on" (#180, finding 9).
+//! The small signs drawn beside a field for a secret, the same wherever
+//! one is asked for: the eye that shows or hides what is typed, the sign
+//! before what went wrong, and the sign before "Caps Lock is on". The box
+//! that asks for a password and the lock screen both draw them, so that
+//! what a sign means is learnt once (#180, finding 9).
 
 use omorfos_config::Color;
 

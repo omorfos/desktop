@@ -181,6 +181,36 @@ fn the_keyboard_is_the_prompts_alone_and_no_binding_is_acted_on() {
 }
 
 #[test]
+fn the_key_for_the_next_layout_does_nothing_under_a_prompt_as_nothing_with_super_does() {
+    // Behind the lock it changes the layout (#180, finding 9). Under a
+    // prompt it does not: that Super does nothing there is how the box is
+    // told from a fake (ADR 119).
+    let layouts = ("config.yaml", "keyboard: { layout: 'us,de' }\n");
+    let bound = "bindings:\n  - { keys: Super+space, action: next_layout }\n";
+    let mut session = Session::with_config(&[layouts, ("keys.yaml", bound)]);
+    let (mut asker, _surface, _role) = ask(&mut session, Roles::ASK);
+    session.roundtrip(&mut asker);
+    asker.take_events();
+    for (code, pressed) in [
+        (key::SUPER, true),
+        (key::SPACE, true),
+        (key::SPACE, false),
+        (key::SUPER, false),
+    ] {
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, 0);
+    }
+    session.roundtrip(&mut asker);
+    assert_eq!(asker.state.layout, 0, "the layout is as it was");
+    let typed = asker.take_events();
+    let keys = typed
+        .iter()
+        .filter(|event| matches!(event, Event::Key { .. }));
+    assert_eq!(keys.count(), 4, "and the keys were the prompt's");
+}
+
+#[test]
 fn the_pointer_reaches_the_prompt_and_nothing_else() {
     let (mut session, mut app) = busy();
     let (mut asker, _surface, _role) = ask(&mut session, Roles::ASK);

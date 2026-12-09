@@ -1,5 +1,5 @@
 //! Cleaning untrusted text from polkit, PAM and GnuPG before it is shown,
-//! shared for the programs that ask for a secret.
+//! by the boxes that ask for a secret and by the lock screen.
 //!
 //! Anything of Unicode's general categories `Cc` (control) and `Cf`
 //! (format, such as right-to-left overrides like U+202E) is stripped so

@@ -20,6 +20,9 @@ kept-from = { $who } nie pozwala { $from ->
 wrong = Nieprawidłowe hasło
 caps-lock = Caps Lock jest włączony
 
+show-password = Pokaż hasło
+hide-password = Ukryj hasło
+
 types = prosi o wpisanie czegoś, a wpisać można tylko hasło
 
 touch-key = Dotknij klucza bezpieczeństwa

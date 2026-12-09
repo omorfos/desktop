@@ -46,7 +46,10 @@ you have been away, and asks omorfos to lock with `omorfosctl action
 lock`. It does not start the locker itself: a locker it started would be
 an ordinary program, and refused.
 While the screen is locked nothing else is shown and no key binding
-works, except Ctrl+Alt+F1 to F12. If the locker ends with the screen still
+works, except Ctrl+Alt+F1 to F12 and the key you bound to `next_layout`
+(`XF86Keyboard` as built in), which changes the layout the password is
+typed with and reaches nothing else; a chain of keys bound to it does
+not. If the locker ends with the screen still
 locked, as one that crashed does, omorfos starts it again, up to three
 times in a minute; after that the screen stays black and locked, and
 `omorfosctl action lock` from another virtual terminal starts it again.
@@ -70,7 +73,26 @@ down goes on taking out, at the pace of `keyboard.repeat_rate` and
 which `lock > dialog > input::selection` marks, for Backspace to take it out at once
 or what you type next to take its place. Ctrl+V pastes the first line on
 the clipboard into the field, and nothing can be copied or cut out of it
-(ADR 119). Escape or being left alone for 30 seconds empties the field
+(ADR 119). What you type is shown as a dot for each character. The eye
+at the end of the field shows it as it is, and hides it again: press it
+with the pointer's left button, or, with one screen, go to it with Tab
+and press Enter; while the pointer or the keyboard is on it, it says
+which it would do. With more than one screen, Tab does not reach it,
+and only a press of the pointer opens it: what is typed is shown on the
+screen it was pressed on and stays dots on the others, as another may
+be a projector's, and the keyboard is on whichever screen the pointer
+was left on, which nothing shows. It hides what is typed again by
+itself after every try, at Escape, when the screen is left alone, when
+you press Sleep, when the machine has slept and when a screen is
+unplugged, so that whoever comes next never finds it open, and nothing
+that takes a picture of the screen is given the lock screen at all.
+While it is open, the password is kept in the lock screen's memory by
+what draws it, until you unlock. Where the keyboard has more than one
+layout (`keyboard.layout: 'us,de'`), the one typed with is named beside
+the field, or under it on a screen too narrow for that, and the key
+bound to `next_layout` goes to the next, as it does
+when the screen is not locked (see [typing](typing.md)). Escape or
+being left alone for 30 seconds empties the field
 and shows only the time again, the rest going the way it came. A sleep
 of the machine of a second or more does the same at once, without
 fading: what was typed is not tried after it, keys and clicks waiting
@@ -97,8 +119,13 @@ It asks PAM, so whatever your system's login accepts unlocks it. A wrong
 password shakes the field, as the administrator's prompt does, unless the
 theme has nothing move (`lock > dialog { transition: none; }`), and then
 nothing comes into view or goes gradually either, nor does the field's
-cursor blink. While Caps Lock is on, the lock screen says so under the
-field. A finger on
+cursor blink. What went wrong is said under the field, in the theme's
+`--danger` after a sign, an exclamation mark in a ring: what your
+system's login said of it where it said anything, as that the account
+is locked, and else that the password was not right; it stays until the
+next try. While Caps Lock is on, the lock screen says so on a line of
+its own under that, in `--warning` after an arrow over a bar, so that
+both are said at once. A finger on
 the reader and a security key, such as a YubiKey, are asked for at the
 same time, each through a PAM service of its own, and whichever you use
 first unlocks: you never wait for a finger to time out before typing.
@@ -129,8 +156,10 @@ password, as it does for whoever is at the machine when nobody else is
 logged in; a password could not be asked for over the lock screen.
 Restart, Shut Down and Log Out ask first, since the programs that are open
 close and what is not saved in them is lost; Cancel or Escape says no.
-Sleep is done at once, and you come back to the lock screen. Tab moves
-from the field to each button in turn, and Shift+Tab back; Enter presses
+Sleep is done at once, and you come back to the lock screen showing only
+the time, with nothing typed. Tab moves from the field to the eye, where
+there is one screen, and then to each button in turn, and Shift+Tab
+back; Enter presses
 the one you are on, which looks `lock > dialog > button:focus`. Asked whether to
 go ahead, you are on Cancel, so that pressing Enter twice loses nothing;
 typing goes back to the field. When a

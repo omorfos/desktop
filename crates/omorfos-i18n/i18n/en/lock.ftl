@@ -30,6 +30,11 @@ wrong = That was not right
 # the password.
 caps-lock = Caps Lock is on
 
+# What the eye at the end of the field does when pressed, said while the
+# pointer or the keyboard is on it: it shows what is typed, or hides it.
+show-password = Show the password
+hide-password = Hide the password
+
 # A way of unlocking, as a key, asked for something to be typed, which
 # only the password is.
 types = asks for something to be typed, which only the password is

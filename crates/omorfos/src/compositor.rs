@@ -1736,6 +1736,13 @@ impl Compositor {
         self.cards.about.root = Some(root);
     }
 
+    /// Types with the next of the keyboard's layouts, and after the last
+    /// with the first; whatever has the keyboard is told.
+    pub(crate) fn next_layout(&mut self) {
+        let keyboard = self.keyboard.clone();
+        keyboard.with_xkb_state(self, |mut xkb| xkb.cycle_next_layout());
+    }
+
     /// Carries out an action from a key binding or menu entry.
     pub fn perform(&mut self, action: &Action) {
         // A menu that is open was opened on what was there then: a
@@ -1835,10 +1842,7 @@ impl Compositor {
             Action::StayAwake => self.stay_awake(None),
             Action::StayAwakeFor(seconds) => self.stay_awake(Some(seconds.get())),
             Action::NightLight => self.switch_night_light(),
-            Action::NextLayout => {
-                let keyboard = self.keyboard.clone();
-                keyboard.with_xkb_state(self, |mut xkb| xkb.cycle_next_layout());
-            }
+            Action::NextLayout => self.next_layout(),
             Action::NextScreens => self.next_screens(),
             Action::GuessScales => self.guess_scales(None),
             Action::GuessScale(screen) => self.guess_scales(Some(screen)),

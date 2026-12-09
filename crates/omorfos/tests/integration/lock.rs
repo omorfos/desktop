@@ -326,6 +326,58 @@ fn the_keyboard_reaches_only_the_locker() {
 }
 
 #[test]
+fn the_key_for_the_next_layout_changes_it_behind_the_lock_and_is_not_typed() {
+    // A password in another layout than the one typed with cannot be
+    // typed without it (#180, finding 9). Caps Lock is bound to it too,
+    // a modifier, which no binding is acted on by, locked or not.
+    let layouts = ("config.yaml", "keyboard: { layout: 'us,de' }\n");
+    let bound = "bindings:\n  \
+                 - { keys: Super+space, action: next_layout }\n  \
+                 - { keys: Caps_Lock, action: next_layout }\n  \
+                 - { keys: Super+t, action: show_desktop }\n";
+    let mut session = Session::with_config(&[layouts, ("keys.yaml", bound)]);
+    assert_eq!(session.compositor().problems(), [] as [&str; 0]);
+    let mut app = session.connect();
+    session.open(&mut app, "app", (200, 100), RED);
+    let (mut locker, _lock, _surface) = lock(&mut session);
+    session.roundtrip(&mut locker);
+    locker.take_events();
+    assert_eq!(locker.state.layout, 0);
+    let chord = |session: &mut Session, code| {
+        press(session, key::SUPER, true);
+        tap(session, code);
+        press(session, key::SUPER, false);
+    };
+    chord(&mut session, key::SPACE);
+    session.roundtrip(&mut locker);
+    assert_eq!(locker.state.layout, 1, "the next is typed with");
+    assert_eq!(
+        keys(&locker.take_events()),
+        2,
+        "Super went down and up at the locker, and the key did neither"
+    );
+    chord(&mut session, key::SPACE);
+    session.roundtrip(&mut locker);
+    assert_eq!(locker.state.layout, 0, "and after the last, the first");
+    locker.take_events();
+    // The same key alone is the locker's, as a space in a password is;
+    // and so is a modifier, whatever is bound to it.
+    for code in [key::SPACE, key::CAPS_LOCK] {
+        tap(&mut session, code);
+        session.roundtrip(&mut locker);
+        assert_eq!(keys(&locker.take_events()), 2, "{code:?} is typed");
+        assert_eq!(locker.state.layout, 0, "{code:?} changes nothing");
+    }
+    // No other binding is acted on, and none reaches the session.
+    chord(&mut session, key::T);
+    session.roundtrip(&mut locker);
+    session.roundtrip(&mut app);
+    assert!(!session.compositor().desktop().showing_desktop());
+    assert_eq!(keys(&locker.take_events()), 4, "typed at the locker");
+    assert_eq!(keys(&app.take_events()), 0, "the session hears nothing");
+}
+
+#[test]
 fn the_pointer_reaches_only_the_locker() {
     let (mut session, mut app) = busy();
     session.open(&mut app, "behind", (200, 100), BLUE);

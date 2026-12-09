@@ -70,7 +70,15 @@ is, what is not there yet, and how to tell us what stands in your way.
 - The lock screen and the administrator's prompt are used with Tab,
   Shift and Tab, Enter and Escape. On the lock screen, a question that
   would end the session is answered no by Enter unless you move to yes.
-  Under its field, a line says so while Caps Lock is on.
+  Under its field, what went wrong is said in words after a sign, and a
+  line of its own says so while Caps Lock is on. An eye at the end of
+  the field shows what is typed and hides it again; with one screen it
+  is reached with Tab, but with more than one only the pointer opens
+  it, so that it is not opened on a screen the keyboard user cannot see
+  (ADR 52; open for the maintainer).
+  Where the keyboard has more than one layout, the one typed with is
+  named beside the field, and the key bound to `next_layout` changes it
+  while the screen is locked.
 - "About", the card of the keys and the welcome card are used with Tab
   and Shift and Tab, which walk the button that closes each first, then
   Copy on "About", the list where it scrolls and a row cut short, or the

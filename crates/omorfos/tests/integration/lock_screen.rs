@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use omorfos::Input;
 use omorfos_lock::{Lock, User, Way};
 use smithay::input::keyboard::Keycode;
-use smithay::reexports::wayland_server::ListeningSocket;
+use smithay::reexports::wayland_server::{Client, ListeningSocket};
 
 use crate::common::{HEIGHT, Session, WIDTH, key};
 use crate::windows::{BACKGROUND, GREEN, RED};
@@ -47,15 +47,22 @@ fn someone(there: &Path) -> User {
 /// helpers are steered by what is put in `there`, and what the session kept
 /// of its configuration is in `last-good` there.
 fn joined(session: &mut Session, there: &Path, ways: &[Way]) -> Lock {
+    joined_as(session, there, ways).0
+}
+
+/// A lock screen joined as [`joined`] has it, and the client it is to the
+/// compositor.
+fn joined_as(session: &mut Session, there: &Path, ways: &[Way]) -> (Lock, Client) {
     let (ours, theirs) = UnixStream::pair().unwrap();
-    session
+    let client = session
         .compositor_mut()
         .insert_client(ours, omorfos::Roles::LOCK)
         .unwrap();
     let config = session.config.path().to_owned();
     let kept = there.join("last-good");
     let config = (config.as_path(), Some(kept.as_path()));
-    Lock::new(theirs, config, (helper(), someone(there)), ways, None).unwrap()
+    let lock = Lock::new(theirs, config, (helper(), someone(there)), ways, None).unwrap();
+    (lock, client)
 }
 
 /// A row of the first screen.
@@ -182,7 +189,7 @@ fn the_password_typed_on_the_lock_screen_unlocks_the_session() {
     // The screen changes scale meanwhile, and is drawn again for it. What
     // PAM says of the wrong try is said instead of the lock screen's own.
     session.suggest_scale(omorfos::Scale::new(2.0));
-    std::fs::write(there.path().join("locked"), "").unwrap();
+    std::fs::write(there.path().join("expired"), "").unwrap();
     let wrong = there.path().join("wrong");
     for _ in 0..500 {
         typed(&mut session, &EMPTIED);
@@ -362,19 +369,54 @@ fn a_session_another_locker_holds_is_not_locked_again() {
 }
 
 #[test]
+fn a_screen_plugged_in_and_out_before_the_lock_screen_looks_is_let_go_of() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let (mut lock, client) = joined_as(&mut session, there.path(), &[Way::Password]);
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    // Come and gone before the lock screen hears of either: it has made
+    // nothing for it yet, and has only the screen itself to let go of.
+    let brief = session.add_output((800, 600));
+    session.step();
+    session.compositor_mut().remove_output(&brief);
+    session.step();
+    settle(&mut session, &mut lock);
+    assert!(session.compositor().is_locked());
+    assert_eq!(
+        brief.client_outputs(&client).count(),
+        0,
+        "the screen come and gone is still held"
+    );
+    unlock(&mut session, &mut lock);
+}
+
+#[test]
 fn a_screen_unplugged_while_locked_takes_its_lock_surface_with_it() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();
     let second = session.add_output((800, 600));
     session.suggest_scale(omorfos::Scale::new(2.0));
-    let mut lock = joined(&mut session, there.path(), &[Way::Password]);
+    let (mut lock, client) = joined_as(&mut session, there.path(), &[Way::Password]);
     until(&mut session, &mut lock, |session| {
         session.compositor().is_locked()
     });
     settle(&mut session, &mut lock);
+    assert_eq!(second.client_outputs(&client).count(), 1);
     session.compositor_mut().remove_output(&second);
     settle(&mut session, &mut lock);
     assert!(session.compositor().is_locked());
+    // What the lock screen had of the screen it lets go of, down to the
+    // screen itself, and not only what it draws on it: the compositor
+    // would otherwise keep its surface and its last picture until the
+    // unlock.
+    assert_eq!(
+        second.client_outputs(&client).count(),
+        0,
+        "the screen unplugged is still held"
+    );
     unlock(&mut session, &mut lock);
 }
 
@@ -566,6 +608,8 @@ fn wrong(
         }
     }
     assert!(wrong.exists(), "a wrong try was heard");
+    // A helper slow to say it heard leaves what was typed meanwhile.
+    typed(&mut session, &EMPTIED);
     (session, lock, there, rest)
 }
 
@@ -859,6 +903,251 @@ fn caps_lock_on_is_said_under_the_field_until_it_is_off() {
     );
 }
 
+/// Lets the lock screen and the compositor talk until `seen` holds of the
+/// session, which it may draw to see.
+#[track_caller]
+fn eventually(session: &mut Session, lock: &mut Lock, mut seen: impl FnMut(&mut Session) -> bool) {
+    for _ in 0..5000 {
+        lock.turn(Instant::now()).unwrap();
+        session.step();
+        if seen(session) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    unreachable!("the lock screen never showed it");
+}
+
+/// A theme in which what went wrong and what to be wary of are in colours
+/// nothing else on the lock screen is in.
+const SIGNS: &str = ":root { --danger: #ff0000; --warning: #00ff00; }\n";
+
+/// Where on the first screen the line under the field begins, which the
+/// password's helper is said on, and the line under that: rows, from the
+/// top; and how many rows each takes.
+const FIRST_LINE: i32 = 410;
+const SECOND_LINE: i32 = 438;
+const LINE: i32 = 28;
+
+/// The line of the first screen that begins at the row `top`, row by row.
+fn line(session: &mut Session, top: i32) -> Vec<Vec<u32>> {
+    let picture = session.draw();
+    let rows = top..top + LINE;
+    rows.map(|y| (0..WIDTH).map(|x| picture.at(x, y)).collect())
+        .collect()
+}
+
+/// Whether anything of `line` is exactly `colour`.
+fn coloured(line: &[Vec<u32>], colour: u32) -> bool {
+    line.iter().flatten().any(|pixel| *pixel == colour)
+}
+
+/// What `line` begins with, from the left: how many columns and rows the
+/// first thing drawn on it takes, how many columns are left clear after
+/// it before the next, and how many columns have something drawn in them
+/// from there on: its words, of which there are none if that is none.
+fn begins(line: &[Vec<u32>]) -> (usize, usize, usize, usize) {
+    let inked = |column: usize| line.iter().any(|row| row[column] != BACKGROUND);
+    let columns = line[0].len();
+    let first = (0..columns).find(|column| inked(*column)).unwrap();
+    let across = (first..columns).take_while(|column| inked(*column)).count();
+    let after = first + across;
+    let clear = (after..columns)
+        .take_while(|column| !inked(*column))
+        .count();
+    let rows = line
+        .iter()
+        .filter(|row| row[first..after].iter().any(|pixel| *pixel != BACKGROUND));
+    let words = (after + clear..columns).filter(|column| inked(*column));
+    (across, rows.count(), clear, words.count())
+}
+
+/// What is drawn on `line` after the first thing on it, its sign, from
+/// where that ends: its words, wherever on the line the two are.
+fn words_of(line: &[Vec<u32>]) -> Vec<Vec<u32>> {
+    let inked = |column: usize| line.iter().any(|row| row[column] != BACKGROUND);
+    let columns = line[0].len();
+    let first = (0..columns).find(|column| inked(*column)).unwrap();
+    let after = (first..columns).find(|column| !inked(*column)).unwrap();
+    let last = (after..columns).rfind(|column| inked(*column));
+    // With no words after the sign, there is nothing to tell apart.
+    let last = last.unwrap();
+    line.iter().map(|row| row[after..=last].to_vec()).collect()
+}
+
+/// Whether the field shows a line where the next character goes, at its
+/// start, as it does while the password's helper asks and it is empty.
+fn caret(session: &mut Session) -> bool {
+    let row = field(session);
+    row[169] != row[200]
+}
+
+/// Types a wrong password until it has been heard, and waits until the
+/// helper asks again: by then all it said of the try has been taken in.
+#[track_caller]
+fn tried_wrong(session: &mut Session, lock: &mut Lock, there: &Path) {
+    let wrong = there.join("wrong");
+    std::fs::remove_file(&wrong).unwrap();
+    for _ in 0..500 {
+        typed(session, &EMPTIED);
+        typed(session, &[key::A, key::RETURN]);
+        settle(session, lock);
+        if wrong.exists() {
+            break;
+        }
+    }
+    assert!(wrong.exists(), "a wrong try was heard");
+    // A helper slow to say it heard leaves what was typed meanwhile.
+    typed(session, &EMPTIED);
+    eventually(session, lock, caret);
+}
+
+#[test]
+fn what_went_wrong_is_said_in_the_colour_of_danger_after_its_sign_and_caps_lock_with_it() {
+    let (mut session, mut lock, _there, _) = wrong(&[("theme.css", SIGNS)], &[]);
+    eventually(&mut session, &mut lock, |session| {
+        coloured(&line(session, FIRST_LINE), RED)
+    });
+    // The sign first: a ring twelve units across, and clear of its words.
+    let said = line(&mut session, FIRST_LINE);
+    let (across, down, clear, words) = begins(&said);
+    assert!((11..=12).contains(&across), "a sign, {across} across");
+    assert!((11..=12).contains(&down), "as tall, {down}");
+    assert!((5..=12).contains(&clear), "clear of its words, {clear} on");
+    assert!(words >= 40, "which are drawn after it, {words} across");
+    assert!(!coloured(&said, GREEN));
+    assert!(!inked(&mut session, SECOND_LINE + LINE / 2), "nothing more");
+    // Caps Lock is said as well, not in its place: in the colour of what
+    // to be wary of, after a sign of its own (#180, finding 9).
+    tap(&mut session, key::CAPS_LOCK);
+    eventually(&mut session, &mut lock, |session| {
+        coloured(&line(session, SECOND_LINE), GREEN)
+    });
+    let caps = line(&mut session, SECOND_LINE);
+    let (across, down, clear, words) = begins(&caps);
+    // An arrow over a bar: not as wide as it is tall.
+    assert!((8..=9).contains(&across), "a sign, {across} across");
+    assert!((10..=12).contains(&down), "{down} tall");
+    assert!((5..=12).contains(&clear), "clear of its words, {clear} on");
+    assert!(words >= 40, "which are drawn after it, {words} across");
+    assert_ne!(words_of(&caps), words_of(&said), "its own words");
+    assert!(!coloured(&caps, RED));
+    assert_eq!(
+        line(&mut session, FIRST_LINE),
+        said,
+        "what went wrong stays"
+    );
+    tap(&mut session, key::CAPS_LOCK);
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, SECOND_LINE + LINE / 2)
+    });
+    assert_eq!(line(&mut session, FIRST_LINE), said);
+    // The next try takes it away: it was of the last.
+    typed(&mut session, &[key::A, key::T, key::X]);
+    settle(&mut session, &mut lock);
+    assert_eq!(line(&mut session, FIRST_LINE), said, "until it is tried");
+    entered(&mut session, &mut lock);
+}
+
+#[test]
+fn what_pam_said_went_wrong_is_kept_and_what_it_only_told_gives_way_to_what_went_wrong() {
+    let (mut session, mut lock, there, _) = wrong(&[("theme.css", SIGNS)], &[]);
+    let there = there.path();
+    tried_wrong(&mut session, &mut lock, there);
+    let plain = line(&mut session, FIRST_LINE);
+    assert!(coloured(&plain, RED), "that it was not right");
+    // Something PAM told that is no error is not what went wrong.
+    std::fs::write(there.join("told"), "").unwrap();
+    tried_wrong(&mut session, &mut lock, there);
+    assert_eq!(line(&mut session, FIRST_LINE), plain, "told, not wrong");
+    // What PAM said went wrong is, and is not written over: not by what
+    // the lock screen says of any wrong try, nor by what PAM tells after.
+    std::fs::write(there.join("expired"), "").unwrap();
+    tried_wrong(&mut session, &mut lock, there);
+    let expired = line(&mut session, FIRST_LINE);
+    assert!(coloured(&expired, RED), "what PAM said went wrong");
+    // In PAM's words, which are not the lock screen's, wherever the sign
+    // before them is.
+    assert_ne!(words_of(&expired), words_of(&plain), "in PAM's words");
+    std::fs::remove_file(there.join("told")).unwrap();
+    tried_wrong(&mut session, &mut lock, there);
+    assert_eq!(line(&mut session, FIRST_LINE), expired, "the same alone");
+    // Nor by an error with no words to it.
+    std::fs::write(there.join("blank"), "").unwrap();
+    tried_wrong(&mut session, &mut lock, there);
+    assert_eq!(line(&mut session, FIRST_LINE), expired, "nor by nothing");
+}
+
+#[test]
+fn what_pam_tells_in_lines_as_the_first_conversation_begins_is_said_as_one() {
+    // Nothing gone wrong yet, an account locked from the start is told
+    // in its two lines as one, as it is after a wrong try.
+    let there = tempfile::TempDir::new().unwrap();
+    let there = there.path();
+    std::fs::write(there.join("faillock"), "").unwrap();
+    let mut session = Session::with_config(&[("theme.css", SIGNS)]);
+    let mut lock = awake(&mut session, there, &[Way::Password]);
+    for shown in 1..30 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        settle(&mut session, &mut lock);
+    }
+    eventually(&mut session, &mut lock, caret);
+    settle(&mut session, &mut lock);
+    let first = line(&mut session, FIRST_LINE);
+    assert!(!coloured(&first, RED), "told, as PAM tells it");
+    std::fs::write(there.join("wrong"), "").unwrap();
+    tried_wrong(&mut session, &mut lock, there);
+    eventually(&mut session, &mut lock, |session| {
+        line(session, FIRST_LINE) == first
+    });
+}
+
+#[test]
+fn an_account_locked_is_said_as_pam_tells_it_before_it_asks_again_or_fails_without_asking() {
+    // As pam_faillock tells it: in lines that are no error, as the next
+    // conversation begins (#180, finding 9).
+    let (mut session, mut lock, there, _) = wrong(&[("theme.css", SIGNS)], &[]);
+    let there = there.path();
+    tried_wrong(&mut session, &mut lock, there);
+    let plain = line(&mut session, FIRST_LINE);
+    assert!(coloured(&plain, RED), "that it was not right");
+    // Where it is `required`, it tells and asks all the same: what it
+    // tells is said, over that the last try was not right.
+    std::fs::write(there.join("faillock"), "").unwrap();
+    tried_wrong(&mut session, &mut lock, there);
+    let told = line(&mut session, FIRST_LINE);
+    assert!(!coloured(&told, RED), "told, as PAM tells it");
+    assert!(inked(&mut session, FIRST_LINE + LINE / 2), "in its words");
+    let across = |line: &[Vec<u32>]| {
+        let inked = |column: &usize| line.iter().any(|row| row[*column] != BACKGROUND);
+        (0..line[0].len()).filter(inked).count()
+    };
+    // More than the lock screen's few words; that its two lines are said
+    // as one is tested with the ways themselves.
+    assert!(across(&told) > across(&plain), "PAM's account of it");
+    // Where it is `requisite`, it tells and fails, asking nothing: what
+    // it told is why, and is said as what went wrong.
+    std::fs::write(there.join("requisite"), "").unwrap();
+    typed(&mut session, &[key::A, key::RETURN]);
+    eventually(&mut session, &mut lock, |session| {
+        let line = line(session, FIRST_LINE);
+        coloured(&line, RED) && words_of(&line) != words_of(&plain)
+    });
+    settle(&mut session, &mut lock);
+    let why = line(&mut session, FIRST_LINE);
+    assert_ne!(words_of(&why), words_of(&plain), "PAM's words, not ours");
+    assert!(across(&why) > across(&plain), "its account of it");
+    // And stays said while it is asked again, a moment later each time.
+    let start = Instant::now();
+    eventually(&mut session, &mut lock, |session| {
+        assert_eq!(line(session, FIRST_LINE), why, "still said");
+        start.elapsed() > Duration::from_millis(1500)
+    });
+    // No longer locked, the password unlocks.
+    std::fs::remove_file(there.join("faillock")).unwrap();
+    unlock(&mut session, &mut lock);
+}
+
 #[test]
 fn a_security_key_is_shown_only_once_one_is_plugged_in() {
     let there = tempfile::TempDir::new().unwrap();
@@ -935,6 +1224,20 @@ fn powered_with(
     until(session, &mut lock, |session| {
         session.compositor().is_locked()
     });
+    // Once its helper asks, and it has heard so: what the field shows is
+    // then what it shows as it is typed into, its cursor and all. Every
+    // screen is drawn meanwhile, as the lock screen waits for each.
+    let prompted = there.join("prompted");
+    for _ in 0..5000 {
+        lock.turn(Instant::now()).unwrap();
+        session.step();
+        session.draw_all();
+        if prompted.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(prompted.exists(), "the password's helper never asked");
     settle(session, &mut lock);
     lock
 }
@@ -1030,6 +1333,14 @@ fn the_power_buttons_offered_are_shown_once_awake_and_sleep_is_done_at_once() {
     let middles = shown(&mut session, &mut lock, 4);
     assert!(!there.path().join("asked").exists());
     point(&mut session, middles[0]);
+    // Nor does a press of another button than the pointer's first.
+    for pressed in [true, false] {
+        let button = 0x111;
+        let input = Input::Button { button, pressed };
+        session.compositor_mut().input(input, 0);
+    }
+    settle(&mut session, &mut lock);
+    assert!(!there.path().join("asked").exists(), "the right button");
     click(&mut session);
     assert_eq!(
         asked(&mut session, &mut lock, there.path(), 1),
@@ -1100,9 +1411,21 @@ fn what_could_not_be_done_says_why_and_a_press_meanwhile_does_nothing() {
     point(&mut session, middles[0]);
     click(&mut session);
     assert_eq!(asked(&mut session, &mut lock, there.path(), 1).len(), 1);
-    // Still being done: pressed again, it is not asked again.
+    // Only the time is shown since, as the machine is to be woken to.
+    // Still being done: woken and pressed again, it is not asked again.
+    eventually(&mut session, &mut lock, |session| {
+        buttons(session).is_empty()
+    });
+    click(&mut session);
+    shown(&mut session, &mut lock, 1);
     click(&mut session);
     settle(&mut session, &mut lock);
+    assert_eq!(buttons(&mut session).len(), 1, "nor does it hide again");
+    // Why it did not happen is shown though only the time was by then.
+    tap(&mut session, key::ESCAPE);
+    eventually(&mut session, &mut lock, |session| {
+        buttons(session).is_empty()
+    });
     std::fs::remove_file(there.path().join("hold")).unwrap();
     let said = (0..5000).any(|_| {
         lock.turn(Instant::now()).unwrap();
@@ -1193,13 +1516,21 @@ fn the_buttons_are_reached_with_tab_and_pressed_with_enter() {
         settle(session, lock);
         row(session, BUTTONS_ROW)
     };
-    let on_sleep = tabbed(&mut session, &mut lock, false);
-    assert_ne!(on_sleep, nowhere, "on Sleep");
+    // The eye at the end of the field comes first, as it is drawn.
+    let on_eye = tabbed(&mut session, &mut lock, false);
+    assert_eq!(on_eye, nowhere, "on the eye, not on a button yet");
     assert_ne!(
         row(&mut session, FIELD_ABOVE_BUTTONS_ROW),
         field,
         "and off the field"
     );
+    // It is ringed while the keyboard is on it, and no longer once it has
+    // gone on: the field looks the same both times, not typed into.
+    let end_of_field = |session: &mut Session| part(session, (444, 338), (480, 374));
+    let ringed = end_of_field(&mut session);
+    let on_sleep = tabbed(&mut session, &mut lock, false);
+    assert_ne!(on_sleep, nowhere, "on Sleep");
+    assert!(end_of_field(&mut session) != ringed, "the eye was ringed");
     let on_restart = tabbed(&mut session, &mut lock, false);
     assert_ne!(on_restart, on_sleep, "on Restart");
     assert_eq!(tabbed(&mut session, &mut lock, false), nowhere, "round");
@@ -1210,17 +1541,6 @@ fn the_buttons_are_reached_with_tab_and_pressed_with_enter() {
     );
     assert_eq!(tabbed(&mut session, &mut lock, true), on_restart, "back");
     assert_eq!(tabbed(&mut session, &mut lock, true), on_sleep);
-    tap(&mut session, key::RETURN);
-    assert_eq!(
-        asked(&mut session, &mut lock, there.path(), 1),
-        ["sleep --locked"]
-    );
-    settle(&mut session, &mut lock);
-    assert_eq!(
-        row(&mut session, BUTTONS_ROW),
-        on_sleep,
-        "done at once, it stays on it"
-    );
     tap(&mut session, key::A);
     settle(&mut session, &mut lock);
     assert_eq!(
@@ -1228,6 +1548,23 @@ fn the_buttons_are_reached_with_tab_and_pressed_with_enter() {
         nowhere,
         "typing goes back to the field"
     );
+    tabbed(&mut session, &mut lock, false);
+    assert_eq!(tabbed(&mut session, &mut lock, false), on_sleep);
+    tap(&mut session, key::RETURN);
+    assert_eq!(
+        asked(&mut session, &mut lock, there.path(), 1),
+        ["sleep --locked"]
+    );
+    // Done at once; and only the time is shown, for whoever wakes the
+    // machine, who finds the keyboard in an empty field.
+    eventually(&mut session, &mut lock, |session| {
+        buttons(session).is_empty()
+    });
+    tap(&mut session, key::SHIFT);
+    shown(&mut session, &mut lock, 2);
+    settle(&mut session, &mut lock);
+    assert_eq!(row(&mut session, BUTTONS_ROW), nowhere, "in the field");
+    assert_eq!(row(&mut session, FIELD_ABOVE_BUTTONS_ROW), field, "empty");
 }
 
 #[test]
@@ -1237,7 +1574,8 @@ fn asked_from_the_keyboard_whether_to_go_ahead_enter_says_no_until_moved_to_yes(
     let mut lock = powered(&mut session, there.path(), "can sleep\ncan log-out\n");
     tap(&mut session, key::SHIFT);
     shown(&mut session, &mut lock, 2);
-    for _ in 0..2 {
+    // Past the eye and Sleep.
+    for _ in 0..3 {
         tap(&mut session, key::TAB);
     }
     settle(&mut session, &mut lock);
@@ -1318,6 +1656,40 @@ fn backspace_held_takes_out_one_character_after_another_as_keys_repeat() {
     settle_at(&mut session, &mut lock, at(1000));
     entered(&mut session, &mut lock);
     assert!(!session.compositor().is_locked(), "with what was left: atx");
+}
+
+#[test]
+fn a_key_held_stops_repeating_as_the_keyboard_goes_to_another_screen() {
+    // Its letting go is told to nobody then, and it would repeat for ever.
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    session.add_output((WIDTH, HEIGHT));
+    point_at(&mut session, (20.0, 20.0));
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    typed(&mut session, &[key::A, key::T, key::X, key::X]);
+    settle(&mut session, &mut lock);
+    let start = Instant::now();
+    let at = |millis| start + Duration::from_millis(millis);
+    key_down(&mut session, key::BACKSPACE, true);
+    settle_at(&mut session, &mut lock, start);
+    // The pointer goes to the second screen, and the keyboard with it.
+    point_at(&mut session, (f64::from(WIDTH) + 20.0, 20.0));
+    settle_at(&mut session, &mut lock, start);
+    settle_at(&mut session, &mut lock, at(400));
+    settle_at(&mut session, &mut lock, at(434));
+    key_down(&mut session, key::BACKSPACE, false);
+    settle_at(&mut session, &mut lock, at(1000));
+    // Enter, now and then until the helper asks, with both screens drawn:
+    // what was left is the password, atx.
+    let mut turns = 0;
+    eventually(&mut session, &mut lock, |session| {
+        session.draw_all();
+        turns += 1;
+        if turns % 50 == 0 {
+            tap(session, key::RETURN);
+        }
+        !session.compositor().is_locked()
+    });
 }
 
 #[test]
@@ -2475,5 +2847,738 @@ fn omorfos_lock_acknowledges_the_post_wake_configure_and_lifts_the_veil() {
     assert!(
         uncovered,
         "veil lifted after omorfos-lock acknowledged the post-wake configure"
+    );
+}
+
+/// The middle of the eye at the end of the field, on the first screen.
+const EYE: (f64, f64) = (462.0, 384.0);
+
+/// Moves the pointer to `at` on the first screen.
+fn point_at(session: &mut Session, (x, y): (f64, f64)) {
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+}
+
+/// Presses the pointer's left button, or lets it go.
+fn button(session: &mut Session, pressed: bool) {
+    let input = Input::Button {
+        button: 0x110,
+        pressed,
+    };
+    session.compositor_mut().input(input, 0);
+}
+
+/// A part of the first screen, row by row.
+fn part(session: &mut Session, (left, top): (i32, i32), (right, bottom): (i32, i32)) -> Vec<u32> {
+    let picture = session.draw();
+    let places = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)));
+    places.map(|(x, y)| picture.at(x, y)).collect()
+}
+
+/// The field as far as what is typed in it goes, short of the eye.
+fn written(session: &mut Session) -> Vec<u32> {
+    part(session, (160, 366), (446, 402))
+}
+
+/// The eye, and the ring round it while the keyboard is on it.
+fn eye(session: &mut Session) -> Vec<u32> {
+    part(session, (448, 368), (478, 400))
+}
+
+/// Whether what the eye does is said, under the end of the field.
+fn eye_said(session: &mut Session) -> Vec<u32> {
+    part(session, (330, 408), (482, 432))
+}
+
+/// Takes out the two characters in the field and types `keys` in their
+/// place, and returns the field as it then is.
+fn retyped(session: &mut Session, lock: &mut Lock, keys: [Keycode; 2]) -> Vec<u32> {
+    typed(session, &[key::BACKSPACE, key::BACKSPACE]);
+    typed(session, &keys);
+    settle(session, lock);
+    written(session)
+}
+
+#[test]
+fn the_eye_shows_what_is_typed_and_hides_it_again_at_a_press_let_go_on_it() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    eventually(&mut session, &mut lock, caret);
+    let hidden = retyped(&mut session, &mut lock, [key::A, key::T]);
+    let other = retyped(&mut session, &mut lock, [key::X, key::Q]);
+    assert!(other == hidden, "a dot for each, whatever is typed");
+    let closed = eye(&mut session);
+    assert!(
+        closed.iter().any(|pixel| *pixel != closed[0]),
+        "an eye at the end of the field"
+    );
+    // Pressed, it shows what is typed, itself.
+    point_at(&mut session, EYE);
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written(session) != hidden
+    });
+    let shown_other = written(&mut session);
+    assert!(eye(&mut session) != closed, "open, not struck through");
+    let shown = retyped(&mut session, &mut lock, [key::A, key::T]);
+    assert!(shown != shown_other, "what is typed, not that it is");
+    assert!(shown != hidden, "and not its dots");
+    // Down on it and let go off it, or down off it and let go on it, it
+    // is not pressed (ADR 113).
+    for (down, up) in [(EYE, (20.0, 20.0)), ((20.0, 20.0), EYE)] {
+        point_at(&mut session, down);
+        button(&mut session, true);
+        point_at(&mut session, up);
+        button(&mut session, false);
+        settle(&mut session, &mut lock);
+        assert!(written(&mut session) == shown, "{down:?} to {up:?}");
+    }
+    // Pressed again, it hides it.
+    point_at(&mut session, EYE);
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written(session) == hidden
+    });
+    assert!(eye(&mut session) == closed, "struck through again");
+    // A press that wakes the screen presses nothing, where the eye will
+    // be either.
+    tap(&mut session, key::ESCAPE);
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, FIELD_ROW)
+    });
+    click(&mut session);
+    eventually(&mut session, &mut lock, caret);
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == hidden, "woken, not opened");
+    // What is shown is what unlocks.
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| written(session) == shown);
+    tap(&mut session, key::X);
+    entered(&mut session, &mut lock);
+    assert!(!session.compositor().is_locked());
+}
+
+#[test]
+fn what_is_typed_stops_short_of_the_eye_however_much_it_is() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    eventually(&mut session, &mut lock, caret);
+    let closed = eye(&mut session);
+    point_at(&mut session, EYE);
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| eye(session) != closed);
+    let open = eye(&mut session);
+    // More than the field is wide, shown and as dots.
+    typed(&mut session, &[key::X; 80]);
+    settle(&mut session, &mut lock);
+    assert!(eye(&mut session) == open, "shown, it is not under the eye");
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| eye(session) != open);
+    assert!(eye(&mut session) == closed, "nor are its dots");
+}
+
+#[test]
+fn the_eye_is_reached_with_tab_says_what_it_does_and_is_pressed_with_enter() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    eventually(&mut session, &mut lock, caret);
+    let hidden = retyped(&mut session, &mut lock, [key::A, key::T]);
+    let closed = eye(&mut session);
+    let unsaid = eye_said(&mut session);
+    assert!(unsaid.iter().all(|pixel| *pixel == BACKGROUND));
+    // The pointer on it says what a press does; off it, no more.
+    point_at(&mut session, EYE);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) != unsaid
+    });
+    let shows = eye_said(&mut session);
+    assert!(eye(&mut session) == closed, "and does nothing by itself");
+    point_at(&mut session, (20.0, 20.0));
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) == unsaid
+    });
+    // The keyboard on it, by Tab, rings it, and says the same.
+    tap(&mut session, key::TAB);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) == shows
+    });
+    let ringed = eye(&mut session);
+    assert!(ringed != closed, "ringed");
+    assert!(!caret(&mut session), "and the field is not typed into");
+    // The field looks as one not typed into does, its dots as they were.
+    let left = written(&mut session);
+    // Enter presses it: what is typed is shown, and it says it would hide.
+    tap(&mut session, key::RETURN);
+    eventually(&mut session, &mut lock, |session| written(session) != left);
+    assert!(session.compositor().is_locked(), "Enter was the eye's");
+    let hides = eye_said(&mut session);
+    assert!(hides != shows && hides != unsaid, "what it does now");
+    assert!(eye(&mut session) != ringed, "open");
+    // Tab again is back in the field, shown still; and back again by
+    // Shift and Tab, where Enter hides it.
+    tap(&mut session, key::TAB);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) == unsaid
+    });
+    assert!(written(&mut session) != hidden, "shown still");
+    back_tab(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) == hides
+    });
+    tap(&mut session, key::RETURN);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) == shows
+    });
+    assert!(eye(&mut session) == ringed, "struck through again");
+    assert!(written(&mut session) == left, "dots again");
+    // What is typed goes to the field, and the keyboard with it.
+    tap(&mut session, key::BACKSPACE);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) == unsaid
+    });
+    assert!(eye(&mut session) == closed, "no longer ringed");
+    tap(&mut session, key::T);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == hidden, "typed into the field");
+}
+
+#[test]
+fn what_is_typed_is_hidden_again_after_a_try_escape_or_being_left_alone() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    eventually(&mut session, &mut lock, caret);
+    let hidden = retyped(&mut session, &mut lock, [key::A, key::T]);
+    point_at(&mut session, EYE);
+    // Opens the eye, which shows what is typed.
+    let open = |session: &mut Session, lock: &mut Lock| {
+        click(session);
+        eventually(session, lock, |session| written(session) != hidden);
+    };
+    // Types the same again, once the helper asks, and returns the field.
+    let again = |session: &mut Session, lock: &mut Lock| {
+        eventually(session, lock, caret);
+        typed(session, &[key::A, key::T]);
+        settle(session, lock);
+        written(session)
+    };
+    // A try that was not right: whoever comes next does not find it open.
+    open(&mut session, &mut lock);
+    std::fs::write(there.path().join("wrong"), "").unwrap();
+    tried_wrong(&mut session, &mut lock, there.path());
+    assert!(again(&mut session, &mut lock) == hidden, "after a try");
+    // Escape.
+    open(&mut session, &mut lock);
+    tap(&mut session, key::ESCAPE);
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, FIELD_ROW)
+    });
+    tap(&mut session, key::SHIFT);
+    assert!(again(&mut session, &mut lock) == hidden, "after Escape");
+    // Left alone for a while.
+    open(&mut session, &mut lock);
+    lock.turn(Instant::now() + Duration::from_secs(31)).unwrap();
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, FIELD_ROW)
+    });
+    tap(&mut session, key::SHIFT);
+    assert!(again(&mut session, &mut lock) == hidden, "after a while");
+}
+
+/// The field on each of two screens alike, the first and the one to its
+/// right, as far as what is typed in it goes.
+fn written_on_both(session: &mut Session) -> [Vec<u32>; 2] {
+    let second = session.draw_on(1);
+    let places = (366..402).flat_map(|y| (160..446).map(move |x| (x, y)));
+    let second = places.map(|(x, y)| second.at(x, y)).collect();
+    [written(session), second]
+}
+
+#[test]
+fn the_eye_shows_what_is_typed_only_on_the_screen_it_was_opened_on() {
+    // Another screen may be a projector's, or turned to someone else.
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    session.add_output((WIDTH, HEIGHT));
+    let mut lock = joined(&mut session, there.path(), &[Way::Password]);
+    let on_first = EYE;
+    let on_second = (EYE.0 + f64::from(WIDTH), EYE.1);
+    point_at(&mut session, (20.0, 20.0));
+    eventually(&mut session, &mut lock, |session| {
+        session.draw_all();
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    eventually(&mut session, &mut lock, caret);
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    let dots = written_on_both(&mut session);
+    // Pressed on the second, it is shown there and not on the first.
+    point_at(&mut session, on_second);
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written_on_both(session)[1] != dots[1]
+    });
+    let [first, shown_on_second] = written_on_both(&mut session);
+    assert!(first == dots[0], "the first has its dots still");
+    // Pressed on the first, it is shown there instead, not as well.
+    point_at(&mut session, on_first);
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written_on_both(session)[0] != dots[0]
+    });
+    let [shown_on_first, second] = written_on_both(&mut session);
+    assert!(second == dots[1], "the second has its dots again");
+    // Pressed there again, it is hidden on both.
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written_on_both(session) == dots
+    });
+    assert!(shown_on_first != dots[0], "which were not its dots");
+    assert!(shown_on_second != dots[1], "nor the second's");
+    // With more screens than one, the keyboard does not reach the eye:
+    // the screen that has the keyboard is the one the pointer was left
+    // on, which may be the projector's, and nothing says which it is.
+    // Tab stays in the field, and Enter is the field's.
+    point_at(&mut session, on_second);
+    tap(&mut session, key::TAB);
+    settle(&mut session, &mut lock);
+    assert!(
+        written_on_both(&mut session) == dots,
+        "the keyboard is in the field still"
+    );
+    let wrong = there.path().join("wrong");
+    tap(&mut session, key::RETURN);
+    eventually(&mut session, &mut lock, |_| wrong.exists());
+    settle(&mut session, &mut lock);
+    let [first, second] = written_on_both(&mut session);
+    assert!(first != shown_on_first, "handed over, not shown");
+    assert!(second != shown_on_second, "on neither");
+}
+
+#[test]
+fn a_press_held_on_the_eye_as_the_screen_goes_to_rest_leaves_it_closed_for_whoever_comes_next() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    eventually(&mut session, &mut lock, caret);
+    let hidden = retyped(&mut session, &mut lock, [key::A, key::T]);
+    point_at(&mut session, EYE);
+    button(&mut session, true);
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::ESCAPE);
+    button(&mut session, false);
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, FIELD_ROW)
+    });
+    tap(&mut session, key::SHIFT);
+    eventually(&mut session, &mut lock, caret);
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    assert!(
+        written(&mut session) == hidden,
+        "dots, for whoever comes next"
+    );
+}
+
+#[test]
+fn only_the_pointers_first_button_presses_the_eye() {
+    // As in the boxes that ask: a press of another is no wish to see it.
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    eventually(&mut session, &mut lock, caret);
+    let hidden = retyped(&mut session, &mut lock, [key::A, key::T]);
+    point_at(&mut session, EYE);
+    let press = |session: &mut Session, button: u32, pressed: bool| {
+        let input = Input::Button { button, pressed };
+        session.compositor_mut().input(input, 0);
+    };
+    // The right button, the middle one; and the first held while another
+    // is let go, which is not the first let go.
+    for other in [0x111, 0x112] {
+        press(&mut session, other, true);
+        press(&mut session, other, false);
+        settle(&mut session, &mut lock);
+        assert!(written(&mut session) == hidden, "button {other:#x}");
+    }
+    // Nor does another going down on it make of the first, down off it
+    // and let go on it, a press of it.
+    point_at(&mut session, (20.0, 20.0));
+    press(&mut session, 0x110, true);
+    point_at(&mut session, EYE);
+    press(&mut session, 0x111, true);
+    press(&mut session, 0x110, false);
+    press(&mut session, 0x111, false);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == hidden, "down off it");
+    press(&mut session, 0x110, true);
+    press(&mut session, 0x111, true);
+    press(&mut session, 0x111, false);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == hidden, "the first not let go yet");
+    press(&mut session, 0x110, false);
+    eventually(&mut session, &mut lock, |session| {
+        written(session) != hidden
+    });
+}
+
+#[test]
+fn escape_that_says_no_to_what_is_asked_about_hides_what_is_typed_as_any_escape_does() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = powered(&mut session, there.path(), "can shut-down\ncan log-out\n");
+    tap(&mut session, key::SHIFT);
+    let middles = shown(&mut session, &mut lock, 2);
+    // The field is higher with the buttons below it.
+    let up = f64::from(FIELD_ROW - FIELD_ABOVE_BUTTONS_ROW);
+    let rise = FIELD_ROW - FIELD_ABOVE_BUTTONS_ROW;
+    let written = |session: &mut Session| part(session, (160, 366 - rise), (446, 402 - rise));
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    let hidden = written(&mut session);
+    point_at(&mut session, (EYE.0, EYE.1 - up));
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written(session) != hidden
+    });
+    // Asked whether to shut down, and Escape: no, and the eye closed.
+    point(&mut session, middles[1]);
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        inked(session, ABOVE_BUTTONS_ROW)
+    });
+    assert!(written(&mut session) != hidden, "shown while it is asked");
+    tap(&mut session, key::ESCAPE);
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, ABOVE_BUTTONS_ROW)
+    });
+    // The keyboard was on Cancel, and is back in the field at a key: a
+    // third character typed, and taken out again.
+    typed(&mut session, &[key::X, key::BACKSPACE]);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == hidden, "its dots, still typed");
+}
+
+#[test]
+fn what_the_eye_does_is_said_clear_of_what_went_wrong_and_of_caps_lock() {
+    let (mut session, mut lock, _there, _) = wrong(&[("theme.css", SIGNS)], &[]);
+    eventually(&mut session, &mut lock, |session| {
+        coloured(&line(session, FIRST_LINE), RED)
+    });
+    let said = line(&mut session, FIRST_LINE);
+    let under = |session: &mut Session| part(session, (330, SECOND_LINE), (482, 466));
+    let nothing = under(&mut session);
+    // Under what went wrong, not over it.
+    point_at(&mut session, EYE);
+    eventually(&mut session, &mut lock, |session| under(session) != nothing);
+    assert_eq!(line(&mut session, FIRST_LINE), said, "still to be read");
+    // With Caps Lock said as well there is no room under on a screen this
+    // low, and it is said above the end of the field.
+    let above = |session: &mut Session| part(session, (330, 334), (482, 364));
+    let name = above(&mut session);
+    tap(&mut session, key::CAPS_LOCK);
+    eventually(&mut session, &mut lock, |session| above(session) != name);
+    let caps = line(&mut session, SECOND_LINE);
+    assert!(coloured(&caps, GREEN), "Caps Lock is on");
+    assert_eq!(line(&mut session, FIRST_LINE), said, "and what went wrong");
+    // Off the eye, both are as they were with it on.
+    point_at(&mut session, (20.0, 20.0));
+    eventually(&mut session, &mut lock, |session| above(session) == name);
+    assert_eq!(line(&mut session, SECOND_LINE), caps);
+    assert_eq!(line(&mut session, FIRST_LINE), said);
+}
+
+#[test]
+fn the_eye_open_on_a_screen_unplugged_is_closed_on_one_plugged_in_after() {
+    // What the compositor numbers the new screen by may be the number of
+    // the one that went.
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let second = session.add_output((WIDTH, HEIGHT));
+    let mut lock = joined(&mut session, there.path(), &[Way::Password]);
+    point_at(&mut session, (20.0, 20.0));
+    eventually(&mut session, &mut lock, |session| {
+        session.draw_all();
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    eventually(&mut session, &mut lock, caret);
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    let dots = written_on_both(&mut session);
+    point_at(&mut session, (EYE.0 + f64::from(WIDTH), EYE.1));
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written_on_both(session)[1] != dots[1]
+    });
+    // Unplugged, and gone for good a while later; then one plugged in.
+    session.compositor_mut().remove_output(&second);
+    settle(&mut session, &mut lock);
+    // With one screen left, the keyboard reaches the eye again. The
+    // pointer, moved onto the screen left, is taken off the eye first.
+    point_at(&mut session, (20.0, 20.0));
+    settle(&mut session, &mut lock);
+    let unsaid = eye_said(&mut session);
+    tap(&mut session, key::TAB);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) != unsaid
+    });
+    tap(&mut session, key::TAB);
+    eventually(&mut session, &mut lock, |session| {
+        eye_said(session) == unsaid
+    });
+    session.advance(Duration::from_secs(6));
+    settle(&mut session, &mut lock);
+    session.advance(Duration::from_secs(6));
+    settle(&mut session, &mut lock);
+    session.add_output((WIDTH, HEIGHT));
+    eventually(&mut session, &mut lock, |session| {
+        let third = session.draw_on(2);
+        session.draw();
+        third.at(300, FACE_ROW) != BACKGROUND
+    });
+    settle(&mut session, &mut lock);
+    let third = session.draw_on(2);
+    let places = (366..402).flat_map(|y| (160..446).map(move |x| (x, y)));
+    let third: Vec<u32> = places.map(|(x, y)| third.at(x, y)).collect();
+    assert!(third == dots[1], "dots on the screen plugged in");
+    assert!(written(&mut session) == dots[0], "and on the first");
+}
+
+#[test]
+fn a_machine_that_slept_wakes_to_only_the_time_with_nothing_typed_and_the_eye_closed() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let slept = Arc::new(AtomicU64::new(7000));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    eventually(&mut session, &mut lock, caret);
+    let hidden = retyped(&mut session, &mut lock, [key::A, key::T]);
+    point_at(&mut session, EYE);
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written(session) != hidden
+    });
+    let shown = written(&mut session);
+    // The two clocks read a moment apart is no sleep.
+    slept.store(7900, Ordering::Relaxed);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == shown, "not for less than a second");
+    // The lid shut, and opened: by whom is not known.
+    slept.store(9000, Ordering::Relaxed);
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, FIELD_ROW)
+    });
+    tap(&mut session, key::SHIFT);
+    eventually(&mut session, &mut lock, caret);
+    assert!(written(&mut session) != hidden, "nothing typed is left");
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == hidden, "and what is typed is dots");
+}
+
+#[test]
+fn sleep_pressed_on_the_lock_screen_leaves_only_the_time_and_the_eye_closed() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = powered(&mut session, there.path(), "can sleep\n");
+    tap(&mut session, key::SHIFT);
+    let middles = shown(&mut session, &mut lock, 1);
+    let up = f64::from(FIELD_ROW - FIELD_ABOVE_BUTTONS_ROW);
+    let rise = FIELD_ROW - FIELD_ABOVE_BUTTONS_ROW;
+    let written = |session: &mut Session| part(session, (160, 366 - rise), (446, 402 - rise));
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    let hidden = written(&mut session);
+    point_at(&mut session, (EYE.0, EYE.1 - up));
+    click(&mut session);
+    eventually(&mut session, &mut lock, |session| {
+        written(session) != hidden
+    });
+    point(&mut session, middles[0]);
+    click(&mut session);
+    assert_eq!(
+        asked(&mut session, &mut lock, there.path(), 1),
+        ["sleep --locked"]
+    );
+    eventually(&mut session, &mut lock, |session| {
+        !inked(session, FIELD_ABOVE_BUTTONS_ROW)
+    });
+    // Whoever wakes it finds an empty field, and dots for what they type.
+    tap(&mut session, key::SHIFT);
+    shown(&mut session, &mut lock, 1);
+    let empty = written(&mut session);
+    typed(&mut session, &[key::A, key::T]);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == hidden, "dots");
+    assert!(empty != hidden, "typed afresh");
+}
+
+/// What is beside the field, after its end, on the first screen.
+fn beside(session: &mut Session) -> Vec<u32> {
+    part(session, (484, 366), (WIDTH, 402))
+}
+
+/// The key that types with the next layout, as the tests bind it.
+const NEXT_LAYOUT: &str = "bindings:\n  - { keys: Super+space, action: next_layout }\n";
+
+#[test]
+fn the_layout_typed_with_is_named_beside_the_field_and_changed_by_its_key() {
+    let layouts = ("config.yaml", "keyboard: { layout: 'us,de' }\n");
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[layouts, ("keys.yaml", NEXT_LAYOUT)]);
+    let mut lock = joined(&mut session, there.path(), &[Way::Password]);
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    assert_eq!(bands(&mut session).len(), 1, "asleep, only the time");
+    tap(&mut session, key::SHIFT);
+    eventually(&mut session, &mut lock, caret);
+    let first = beside(&mut session);
+    assert!(
+        first.iter().any(|pixel| *pixel != BACKGROUND),
+        "the layout is named"
+    );
+    let empty = written(&mut session);
+    let next = |session: &mut Session| {
+        key_down(session, key::SUPER, true);
+        tap(session, key::SPACE);
+        key_down(session, key::SUPER, false);
+    };
+    // Its key names the next, and types nothing; again, the first.
+    next(&mut session);
+    eventually(&mut session, &mut lock, |session| beside(session) != first);
+    let second = beside(&mut session);
+    assert!(
+        second.iter().any(|pixel| *pixel != BACKGROUND),
+        "the next is named"
+    );
+    assert!(written(&mut session) == empty, "and nothing was typed");
+    next(&mut session);
+    eventually(&mut session, &mut lock, |session| beside(session) == first);
+    // Changed with no key pressed here, as by XKB's own options or from
+    // another terminal, it is named all the same.
+    for named in [&second, &first] {
+        session
+            .compositor_mut()
+            .perform(&omorfos_config::Action::NextLayout);
+        eventually(&mut session, &mut lock, |session| beside(session) == *named);
+    }
+    // What is typed is typed with the one named: with the eye open, the
+    // key that is Y in English shows in German what the key that is Z
+    // does in English.
+    let (z, y) = (Keycode::new(52), Keycode::new(29));
+    point_at(&mut session, EYE);
+    click(&mut session);
+    tap(&mut session, z);
+    eventually(&mut session, &mut lock, |session| written(session) != empty);
+    let english_z = written(&mut session);
+    tap(&mut session, key::BACKSPACE);
+    tap(&mut session, y);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) != english_z, "Y, in English");
+    tap(&mut session, key::BACKSPACE);
+    next(&mut session);
+    eventually(&mut session, &mut lock, |session| beside(session) == second);
+    tap(&mut session, y);
+    settle(&mut session, &mut lock);
+    assert!(written(&mut session) == english_z, "Z, in German");
+    tap(&mut session, key::BACKSPACE);
+    typed(&mut session, &[key::A, key::T, key::X]);
+    entered(&mut session, &mut lock);
+    assert!(!session.compositor().is_locked());
+}
+
+#[test]
+fn a_keyboard_with_one_layout_has_nothing_named_beside_the_field() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("keys.yaml", NEXT_LAYOUT)]);
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    eventually(&mut session, &mut lock, caret);
+    let none = beside(&mut session);
+    assert!(
+        none.iter().all(|pixel| *pixel == BACKGROUND),
+        "nothing to tell apart"
+    );
+    // Its key changes nothing, and is not typed either.
+    let empty = written(&mut session);
+    key_down(&mut session, key::SUPER, true);
+    tap(&mut session, key::SPACE);
+    key_down(&mut session, key::SUPER, false);
+    settle(&mut session, &mut lock);
+    assert!(beside(&mut session) == none, "still nothing");
+    assert!(written(&mut session) == empty, "and nothing typed");
+}
+
+#[test]
+fn on_a_screen_with_no_room_beside_the_field_the_layout_is_named_under_it() {
+    // The field is 320 units wide, and a screen of 352 leaves none beside
+    // it within its margins.
+    let narrow = 352;
+    let layouts = ("config.yaml", "keyboard: { layout: 'us,de' }\n");
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[layouts, ("keys.yaml", NEXT_LAYOUT)]);
+    session.add_output((narrow, HEIGHT));
+    let mut lock = joined(&mut session, there.path(), &[Way::Password]);
+    point_at(&mut session, (20.0, 20.0));
+    eventually(&mut session, &mut lock, |session| {
+        session.draw_all();
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    eventually(&mut session, &mut lock, |session| {
+        session.draw_all();
+        caret(session)
+    });
+    // The line under the field of the narrow screen, and what is right
+    // of its field.
+    let on_narrow = |session: &mut Session, rows: std::ops::Range<i32>, from: i32| {
+        let picture = session.draw_on(1);
+        session.draw();
+        let places = rows.flat_map(|y| (from..narrow).map(move |x| (x, y)));
+        places.map(|(x, y)| picture.at(x, y)).collect::<Vec<u32>>()
+    };
+    let under = |session: &mut Session| on_narrow(session, FIRST_LINE..FIRST_LINE + LINE, 0);
+    let first = under(&mut session);
+    assert!(
+        first.iter().any(|pixel| *pixel != BACKGROUND),
+        "named under the field"
+    );
+    // Clear of the ring round the field, which ends at 336.
+    let right = on_narrow(&mut session, 366..402, 342);
+    assert!(
+        right.iter().all(|pixel| *pixel == BACKGROUND),
+        "and not cut off beside it"
+    );
+    // On the wide one it is beside the field, and not under it as well.
+    assert!(
+        beside(&mut session)
+            .iter()
+            .any(|pixel| *pixel != BACKGROUND),
+        "beside, where there is room"
+    );
+    assert!(!inked(&mut session, FIRST_LINE + LINE / 2), "only there");
+    // Its key names the next, there too.
+    key_down(&mut session, key::SUPER, true);
+    tap(&mut session, key::SPACE);
+    key_down(&mut session, key::SUPER, false);
+    eventually(&mut session, &mut lock, |session| under(session) != first);
+    let second = under(&mut session);
+    assert!(
+        second.iter().any(|pixel| *pixel != BACKGROUND),
+        "the next is named"
     );
 }
