@@ -59,16 +59,30 @@ pub(crate) struct Asking {
     pub(crate) said: String,
     /// Whether it is asking for the secret, which may be typed now.
     pub(crate) asks: bool,
-    /// Whether the user has submitted an answer in the current conversation,
-    /// so a failure before an answer (such as `pam_faillock` set to
-    /// `requisite` or a helper that dies at once) waits before restarting
-    /// and is not counted as a wrong try (#351).
-    pub(crate) answered: bool,
+    /// What is known of the current conversation, which counts for how
+    /// it ends.
+    pub(crate) begun: Begun,
     /// Whether it has been found not to be set up here, and is not shown.
     pub(crate) gone: bool,
     helper: Option<Helper>,
     /// When to ask it again, after it failed.
     again: Option<Instant>,
+}
+
+/// What is known of a way's current conversation, which counts for how
+/// it ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Begun {
+    /// Nothing more than that it was begun.
+    Plainly,
+    /// The user has submitted an answer in it, so that a failure before
+    /// one (such as `pam_faillock` set to `requisite`, or a helper that
+    /// dies at once) waits before asking again and is no wrong try (#351).
+    Answered,
+    /// It was begun as the machine woke, when a reader or a key may not
+    /// yet be back: its saying it is not there is then a failure, asked
+    /// again after a second, and does not leave it off (#350).
+    Woke,
 }
 
 /// A helper asking PAM, and where what is typed goes.
@@ -163,7 +177,7 @@ impl Ways {
             way: *way,
             said: String::new(),
             asks: false,
-            answered: false,
+            begun: Begun::Plainly,
             gone: false,
             helper: None,
             again: Some(Instant::now()),
@@ -231,14 +245,14 @@ impl Ways {
                         asking.said.clear();
                     }
                     let unavailable = said == Said::Unavailable;
-                    let answered = std::mem::replace(&mut asking.answered, false);
-                    let wrong_try = password && !unavailable && answered;
+                    let begun = std::mem::replace(&mut asking.begun, Begun::Plainly);
+                    let wrong_try = password && !unavailable && begun == Begun::Answered;
                     // The password is never left off, whatever its helper
                     // says, and is asked again at once after a wrong try;
                     // a conversation that ended without an answer, or
                     // another way, waits a second so a fast failure does
                     // not spin (#351).
-                    asking.gone = unavailable && !password;
+                    asking.gone = unavailable && !password && begun != Begun::Woke;
                     let wait = if wrong_try { Duration::ZERO } else { AGAIN };
                     asking.again = (!asking.gone).then_some(now + wait);
                     if wrong_try {
@@ -262,7 +276,7 @@ impl Ways {
             return false;
         };
         password.asks = false;
-        password.answered = true;
+        password.begun = Begun::Answered;
         password.said.clear();
         let told = password.helper.as_mut().map(|helper| &mut helper.told);
         // One that has gone says so, and is asked again.
@@ -277,6 +291,20 @@ impl Ways {
             .iter_mut()
             .filter_map(|asking| asking.helper.take());
         helpers.for_each(Helper::stop);
+    }
+
+    /// Stops every helper and asks every available way again at `now`,
+    /// forgetting any question or message from before a sleep, and any
+    /// password handed over then, whose answer is not to be heard: a
+    /// helper after it that ends without asking is no wrong try (#350).
+    pub(crate) fn restart(&mut self, now: Instant) {
+        self.stop();
+        for asking in &mut self.asking {
+            asking.asks = false;
+            asking.begun = Begun::Woke;
+            asking.said.clear();
+            asking.again = (!asking.gone).then_some(now);
+        }
     }
 }
 

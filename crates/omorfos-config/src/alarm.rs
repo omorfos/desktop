@@ -6,9 +6,161 @@ use std::time::{Duration, SystemTime};
 
 use rustix::io::Errno;
 use rustix::time::{
-    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
-    timerfd_settime,
+    ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, clock_gettime,
+    timerfd_create, timerfd_settime,
 };
+
+/// The least sleep [`SleepWatch`] finds for certain: far longer than the
+/// tight clock bracket it reads within, and far shorter than a real
+/// suspend. A growth of this less the bracket's 5 ms is taken for one, as
+/// a reading may fall short of the truth by that much.
+pub const SLEPT: Duration = Duration::from_secs(1);
+
+/// Maximum gap between the two `CLOCK_MONOTONIC` reads in a three-read
+/// bracket for a sample to be accepted without retrying.
+const BRACKET: Duration = Duration::from_millis(5);
+
+/// How many times a three-read bracket is tried before giving up, so a
+/// starved thread never spins forever.
+const TRIES: usize = 8;
+
+/// Reads `clock` as a duration since its epoch.
+fn read_clock(clock: ClockId) -> Duration {
+    // Neither monotonic nor boottime is ever before the machine started.
+    let time = clock_gettime(clock);
+    let seconds = Duration::from_secs(time.tv_sec.unsigned_abs());
+    seconds.saturating_add(Duration::from_nanos(time.tv_nsec.unsigned_abs()))
+}
+
+/// Current `CLOCK_MONOTONIC` time in whole milliseconds.
+#[must_use]
+pub fn monotonic_ms() -> u64 {
+    let time = clock_gettime(ClockId::Monotonic);
+    let seconds = time.tv_sec.unsigned_abs().saturating_mul(1000);
+    seconds.saturating_add(time.tv_nsec.unsigned_abs() / 1_000_000)
+}
+
+/// Samples `BOOTTIME - MONOTONIC` using a three-read bracket
+/// (`MONOTONIC`, `BOOTTIME`, `MONOTONIC`), retrying up to [`TRIES`] times
+/// when the two monotonic reads are further apart than [`BRACKET`].
+///
+/// Returns `None` if every try was wider than [`BRACKET`]. Uses
+/// `boot.saturating_sub(after)` (the bracket's lower bound) so a pause
+/// between reads can never inflate the reading into a false sleep.
+fn sample_asleep_from(read: &mut dyn FnMut(ClockId) -> Duration) -> Option<Duration> {
+    for _ in 0..TRIES {
+        let before = read(ClockId::Monotonic);
+        let boot = read(ClockId::Boottime);
+        let after = read(ClockId::Monotonic);
+        if after.saturating_sub(before) <= BRACKET {
+            return Some(boot.saturating_sub(after));
+        }
+    }
+    None
+}
+
+/// Reads `BOOTTIME - MONOTONIC` using a three-read bracket, returning the
+/// tightest sample seen within [`TRIES`] tries.
+fn asleep_from(read: &mut dyn FnMut(ClockId) -> Duration) -> Duration {
+    let mut best = (Duration::MAX, Duration::ZERO);
+    for _ in 0..TRIES {
+        let before = read(ClockId::Monotonic);
+        let boot = read(ClockId::Boottime);
+        let after = read(ClockId::Monotonic);
+        let gap = after.saturating_sub(before);
+        let asleep = boot.saturating_sub(after);
+        if gap < best.0 {
+            best = (gap, asleep);
+        }
+        if gap <= BRACKET {
+            break;
+        }
+    }
+    best.1
+}
+
+/// How long the machine has slept since it started: how far the clock
+/// that counts sleep is ahead of the one that does not. One that has grown
+/// by [`SLEPT`] is how a program that is told of no sleep knows the
+/// machine slept.
+#[must_use]
+fn time_asleep() -> Duration {
+    asleep_from(&mut read_clock)
+}
+
+/// Tracks whether the machine has slept since the last check, without
+/// letting a scheduler pause fake a sleep or upward skew hide a real one.
+#[derive(Debug, Default)]
+pub struct SleepWatch {
+    /// The baseline sleep time recorded at the first tight sample or after
+    /// the last detected sleep. Never advanced upward on sub-[`SLEPT`]
+    /// readings, so small skew cannot mask a real sleep.
+    baseline: Option<Duration>,
+    /// Optional test clock giving total time asleep in milliseconds.
+    asleep: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
+}
+
+impl SleepWatch {
+    /// A watch with no baseline yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            baseline: None,
+            asleep: None,
+        }
+    }
+
+    /// Replaces the real clocks with `asleep` (milliseconds asleep) for
+    /// tests, resetting any baseline recorded from the real clocks.
+    pub fn set_clock(&mut self, asleep: std::sync::Arc<std::sync::atomic::AtomicU64>) {
+        self.baseline = None;
+        self.asleep = Some(asleep);
+    }
+
+    /// Total time the machine has slept since boot, from the test clock if
+    /// set or the real clocks otherwise.
+    #[must_use]
+    pub fn elapsed(&self) -> Duration {
+        self.asleep.as_ref().map_or_else(time_asleep, |told| {
+            Duration::from_millis(told.load(std::sync::atomic::Ordering::Relaxed))
+        })
+    }
+
+    /// Checks whether the machine has slept by at least [`SLEPT`] since
+    /// the baseline.
+    pub fn slept(&mut self) -> bool {
+        let sample = self.asleep.as_ref().map_or_else(
+            || sample_asleep_from(&mut read_clock),
+            |told| {
+                Some(Duration::from_millis(
+                    told.load(std::sync::atomic::Ordering::Relaxed),
+                ))
+            },
+        );
+        self.update(sample)
+    }
+
+    /// Applies one bracketed sample to the baseline, returning whether a
+    /// sleep of at least [`SLEPT`] occurred. Each sample may fall short of
+    /// the truth by as much as [`BRACKET`], so a growth of [`SLEPT`] less
+    /// [`BRACKET`] is taken for one: a sleep of [`SLEPT`] read at its worst
+    /// grows by that much, and awake nothing grows by more than [`BRACKET`].
+    fn update(&mut self, sample: Option<Duration>) -> bool {
+        let Some(asleep) = sample else {
+            return false;
+        };
+        let Some(before) = self.baseline else {
+            self.baseline = Some(asleep);
+            return false;
+        };
+        if asleep.saturating_sub(before) >= SLEPT.saturating_sub(BRACKET) {
+            self.baseline = Some(asleep);
+            true
+        } else {
+            false
+        }
+    }
+}
 
 /// A file descriptor that becomes readable at a time on the clock on the
 /// wall, and as soon as that clock is set, as it is after the machine
@@ -92,6 +244,135 @@ mod tests {
             tv_nsec: (millis % 1000) * 1_000_000,
         };
         poll(&mut fds, Some(&timeout)).unwrap() > 0
+    }
+
+    #[test]
+    fn the_time_asleep_does_not_grow_awake_and_monotonic_ms_advances() {
+        let before_ms = monotonic_ms();
+        let before = time_asleep();
+        let direct = read_clock(ClockId::Boottime).saturating_sub(read_clock(ClockId::Monotonic));
+        assert!(
+            before.abs_diff(direct) < Duration::from_millis(100),
+            "{before:?} vs direct {direct:?}"
+        );
+        // Awake for longer than a sleep is taken to be, it grows by no
+        // more than clock jitter, never by SLEPT.
+        std::thread::sleep(SLEPT + Duration::from_millis(100));
+        let grown = time_asleep().saturating_sub(before);
+        assert!(grown < SLEPT, "grew by {grown:?}");
+        assert!(
+            monotonic_ms().saturating_sub(before_ms) >= 1000,
+            "monotonic_ms did not advance"
+        );
+    }
+
+    #[test]
+    fn a_three_read_bracket_retries_past_a_stall_and_never_fakes_or_hides_a_sleep() {
+        let ms = Duration::from_millis;
+        // Try 1 stalls 1.5 s between MONOTONIC and BOOTTIME; try 2 is tight.
+        let seq = [
+            ms(10_000),
+            ms(16_500),
+            ms(11_500), // gap 1.5 s -> retry
+            ms(11_501),
+            ms(16_501),
+            ms(11_502), // gap 1 ms -> boot - after = 4999 ms
+        ];
+        let mut i = 0;
+        let sample = sample_asleep_from(&mut |_| {
+            let v = seq[i];
+            i += 1;
+            v
+        });
+        assert_eq!(sample, Some(ms(4999)));
+        assert_eq!(i, 6);
+
+        // Same sequence through asleep_from picks the tightest bracket.
+        let mut j = 0;
+        let best = asleep_from(&mut |_| {
+            let v = seq[j];
+            j += 1;
+            v
+        });
+        assert_eq!(best, ms(4999));
+
+        // Every try stalled: sample_asleep_from returns None, asleep_from
+        // picks the smallest bracket and never inflates into a false sleep.
+        let mut k = 0;
+        let none = sample_asleep_from(&mut |clock| {
+            k += 1;
+            match clock {
+                ClockId::Monotonic if k % 3 == 1 => ms(10_000),
+                ClockId::Boottime => ms(15_000),
+                _ => ms(12_000),
+            }
+        });
+        assert_eq!(none, None);
+        assert_eq!(k, TRIES * 3);
+
+        let mut m = 0;
+        let tightest = asleep_from(&mut |clock| {
+            m += 1;
+            let try_no = (m - 1) / 3;
+            let gap = if try_no == 3 { 20 } else { 2000 };
+            // Each try reads a sleep of its own, so the one taken shows.
+            let own = 10 * u64::try_from(try_no).unwrap();
+            match clock {
+                ClockId::Monotonic if m % 3 == 1 => ms(10_000),
+                ClockId::Boottime => ms(15_000 + gap + own),
+                _ => ms(10_000 + gap),
+            }
+        });
+        assert_eq!(tightest, ms(5030), "the tightest bracket, the fourth");
+
+        // SleepWatch: None preserves baseline; sub-SLEPT drift does not
+        // advance baseline so a subsequent 1.2 s sleep is not masked.
+        let mut watch = SleepWatch::default();
+        assert!(!watch.update(None));
+        assert!(!watch.update(Some(ms(5000))));
+        assert!(!watch.update(None));
+        assert!(!watch.update(Some(ms(5400))));
+        assert!(!watch.update(Some(ms(5994))));
+        assert!(watch.update(Some(ms(6200))));
+        assert!(!watch.update(Some(ms(7194))));
+        assert!(watch.update(Some(ms(7200))));
+
+        // On the real clocks, awake: what is read is what the clocks say,
+        // and a second reading is no sleep after a first.
+        let mut live = SleepWatch::new();
+        let direct = read_clock(ClockId::Boottime).saturating_sub(read_clock(ClockId::Monotonic));
+        assert!(live.elapsed().abs_diff(direct) < Duration::from_millis(100));
+        assert!(!live.slept(), "a first reading sets where it counts from");
+        assert!(!live.slept(), "awake");
+        // A test's clock in place of them counts from itself, whatever the
+        // real clocks had read.
+        let fake = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(3000));
+        live.set_clock(std::sync::Arc::clone(&fake));
+        assert_eq!(live.elapsed(), ms(3000));
+        assert!(!live.slept(), "counts afresh from the test's clock");
+        fake.store(4000, std::sync::atomic::Ordering::Relaxed);
+        assert!(live.slept());
+    }
+
+    #[test]
+    fn a_sleep_of_a_second_is_found_however_far_each_bracket_erred() {
+        let ms = Duration::from_millis;
+        // Each sample is as much as BRACKET short of the truth. A sleep of
+        // 1,001 ms after a sample 1 ms short, read 4 ms short: 998 ms.
+        let mut watch = SleepWatch::new();
+        assert!(!watch.update(Some(ms(4999))));
+        assert!(watch.update(Some(ms(5997))), "a sleep of 1,001 ms");
+        // A sleep of exactly SLEPT after a true sample, read BRACKET short.
+        let mut watch = SleepWatch::new();
+        assert!(!watch.update(Some(ms(5000))));
+        assert!(
+            watch.update(Some((ms(5000) + SLEPT).saturating_sub(BRACKET))),
+            "a sleep of SLEPT"
+        );
+        // Awake, a sample grows by no more than BRACKET: never a sleep.
+        let mut watch = SleepWatch::new();
+        assert!(!watch.update(Some(ms(5000))));
+        assert!(!watch.update(Some(ms(5000) + BRACKET)));
     }
 
     #[test]

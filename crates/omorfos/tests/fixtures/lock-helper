@@ -9,7 +9,11 @@
 # reader for a finger if there is a file `no-reader`. With a file
 # `locked`, a wrong password is told about, as pam_faillock does. With a
 # file `locked-out`, the password helper logs a line to `starts`, says the
-# account is locked and fails without asking.
+# account is locked and fails without asking. With a file `hold`, the
+# password helper touches `checking` and waits until `hold` is removed
+# before answering, and touches `answered` after writing `SUCCESS`. With
+# a file `no-reader-once`, the finger's helper takes it away and says there
+# is no reader, as one asked as the machine wakes may.
 service=$2
 there=$3
 case "$service" in
@@ -22,8 +26,13 @@ case "$service" in
         fi
         printf 'PAM_PROMPT_ECHO_OFF Password: \n'
         read -r typed
+        if [ -e "$there/hold" ]; then
+            touch "$there/checking"
+            while [ -e "$there/hold" ]; do sleep 0.01; done
+        fi
         if [ "$typed" = atx ]; then
             printf 'SUCCESS\n'
+            touch "$there/answered"
         else
             # The test waits for this to know a wrong try was heard.
             touch "$there/wrong"
@@ -34,6 +43,11 @@ case "$service" in
         fi
         ;;
     omorfos-lock-fingerprint)
+        if [ -e "$there/no-reader-once" ]; then
+            rm "$there/no-reader-once"
+            printf 'UNAVAILABLE\n'
+            exit
+        fi
         if [ -e "$there/no-reader" ]; then
             # As pam_fprintd says with no reader to read a finger on.
             printf 'UNAVAILABLE\n'

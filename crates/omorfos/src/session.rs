@@ -298,6 +298,7 @@ impl Session {
         let swept = self.let_go_of_cut();
         either_failed(dispatched, swept)
             .and_then(|()| {
+                self.compositor.check_sleep();
                 let read = self.display.dispatch_clients(&mut self.compositor);
                 read.map_err(Box::from)
             })

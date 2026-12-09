@@ -8,6 +8,8 @@
 
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use omorfos::Input;
@@ -232,6 +234,41 @@ fn a_finger_unlocks_without_a_word_typed() {
     });
     std::fs::write(there.path().join("finger"), "").unwrap();
     assert!(until(&mut session, &mut lock, |_| false));
+}
+
+#[test]
+fn a_reader_not_yet_there_as_the_machine_wakes_is_asked_again_and_a_finger_then_unlocks() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let slept = Arc::new(AtomicU64::new(7000));
+    let lock = joined(
+        &mut session,
+        there.path(),
+        &[Way::Password, Way::Fingerprint],
+    );
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    // Woken, the finger's helper is asked again before its reader is back.
+    std::fs::write(there.path().join("no-reader-once"), "").unwrap();
+    slept.store(8000, Ordering::Relaxed);
+    for _ in 0..5000 {
+        settle(&mut session, &mut lock);
+        if !there.path().join("no-reader-once").exists() {
+            break;
+        }
+    }
+    assert!(
+        !there.path().join("no-reader-once").exists(),
+        "asked as it woke"
+    );
+    std::fs::write(there.path().join("finger"), "").unwrap();
+    assert!(
+        until(&mut session, &mut lock, |_| false),
+        "a reader found missing as the machine woke was not asked again"
+    );
 }
 
 #[test]
@@ -841,6 +878,15 @@ fn power_helper() -> PathBuf {
 /// A locked session whose lock screen offers what `offered` says, as
 /// `omorfos-session offered` would, steered by what is put in `there`.
 fn powered(session: &mut Session, there: &Path, offered: &str) -> Lock {
+    powered_with(session, there, offered, None)
+}
+
+fn powered_with(
+    session: &mut Session,
+    there: &Path,
+    offered: &str,
+    asleep: Option<Arc<AtomicU64>>,
+) -> Lock {
     std::fs::write(there.join("offered"), offered).unwrap();
     let (ours, theirs) = UnixStream::pair().unwrap();
     session
@@ -851,6 +897,9 @@ fn powered(session: &mut Session, there: &Path, offered: &str) -> Lock {
     let power = Some((power_helper(), vec![there.as_os_str().to_owned()]));
     let user = (helper(), someone(there));
     let mut lock = Lock::new(theirs, (&config, None), user, &[Way::Password], power).unwrap();
+    if let Some(asleep) = asleep {
+        lock = lock.time_asleep_by(asleep);
+    }
     until(session, &mut lock, |session| {
         session.compositor().is_locked()
     });
@@ -1379,7 +1428,7 @@ static MINUTE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0)
 /// A clock held at nine and the minute in [`MINUTE`], which says it reads
 /// differently soon, by the clock on the wall.
 fn held_clock() -> (String, Duration) {
-    let minute = MINUTE.load(std::sync::atomic::Ordering::Relaxed);
+    let minute = MINUTE.load(Ordering::Relaxed);
     (format!("09:{minute:02}"), Duration::from_millis(40))
 }
 
@@ -1403,10 +1452,690 @@ fn the_time_is_read_again_by_the_clock_on_the_wall_though_no_time_passed_for_the
     settle_at(&mut session, &mut lock, held);
     let nine = picture(&mut session);
 
-    MINUTE.store(1, std::sync::atomic::Ordering::Relaxed);
+    MINUTE.store(1, Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(100));
     settle_at(&mut session, &mut lock, held);
     assert_ne!(picture(&mut session), nine, "09:01 is drawn");
+}
+
+/// The rows the time takes while it is all there is: in the middle of the
+/// first screen, twice as tall as it is drawn.
+const TIME_ROWS: std::ops::Range<i32> = 176..304;
+
+#[test]
+fn a_machine_that_slept_wakes_to_only_the_time_and_takes_nothing_waiting_behind_the_sleep() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let slept = Arc::new(AtomicU64::new(7000));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    // Once the helper asks, the field has a line where the next character
+    // goes, at its start: Enter now would hand it what is typed.
+    let (start, plain) = (169, 200);
+    let caret = |session: &mut Session| {
+        let row = field(session);
+        row[start] != row[plain]
+    };
+    for _ in 0..500 {
+        settle(&mut session, &mut lock);
+        if caret(&mut session) {
+            break;
+        }
+    }
+    assert!(caret(&mut session), "the helper asks");
+    assert!(inked(&mut session, FIELD_ROW), "the field, empty");
+    let empty = field(&mut session);
+    typed(&mut session, &[key::A]);
+    settle(&mut session, &mut lock);
+    let half = field(&mut session);
+    assert!(inked(&mut session, FIELD_ROW), "the field");
+    assert_ne!(half, empty, "what is typed");
+    // The two clocks read a moment apart differ by a few milliseconds at
+    // most, awake: no sleep.
+    slept.store(7005, Ordering::Relaxed);
+    settle(&mut session, &mut lock);
+    assert!(inked(&mut session, FIELD_ROW), "the field, still");
+    assert_eq!(field(&mut session), half, "what is typed, still");
+    // The lid shut on what was typed, Enter with it, and opened by whoever
+    // it was; a click waits behind the sleep as well. All are there to be
+    // read at the lock screen's first turn after.
+    slept.store(8999, Ordering::Relaxed);
+    tap(&mut session, key::RETURN);
+    let input = |session: &mut Session, input| session.compositor_mut().input(input, 0);
+    input(&mut session, Input::Motion { x: 20.0, y: 20.0 });
+    for pressed in [true, false] {
+        let button = 0x110;
+        input(&mut session, Input::Button { button, pressed });
+    }
+    session.step();
+    lock.turn(Instant::now()).unwrap();
+    session.step();
+    let bands = bands(&mut session);
+    assert_eq!(bands.len(), 1, "only the time: {bands:?}");
+    assert!(
+        TIME_ROWS.contains(&bands[0].0) && TIME_ROWS.contains(&(bands[0].1 - 1)),
+        "where the time is: {bands:?}"
+    );
+    assert!(!inked(&mut session, NAME_ROW), "nobody to unlock");
+    assert!(!inked(&mut session, FIELD_ROW), "no field");
+    // Woken, the field is empty, and the password unlocks at its first
+    // try: the helper was handed nothing, so no wrong try was heard.
+    tap(&mut session, key::SHIFT);
+    for _ in 0..500 {
+        settle(&mut session, &mut lock);
+        if caret(&mut session) {
+            break;
+        }
+    }
+    assert!(caret(&mut session), "the restarted helper asks");
+    assert!(inked(&mut session, FIELD_ROW), "the field again");
+    assert_eq!(field(&mut session), empty, "nothing typed is left");
+    typed(&mut session, &[key::A, key::T, key::X, key::RETURN]);
+    until(&mut session, &mut lock, |session| {
+        !session.compositor().is_locked()
+    });
+    assert!(!session.compositor().is_locked(), "unlocked at first try");
+    assert!(
+        !there.path().join("wrong").exists(),
+        "the helper was handed what was typed before the sleep"
+    );
+}
+
+#[test]
+fn a_password_handed_to_pam_before_a_sleep_does_not_unlock_after_it() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let slept = Arc::new(AtomicU64::new(7000));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    let (start, plain) = (169, 200);
+    let caret = |session: &mut Session| {
+        let row = field(session);
+        row[start] != row[plain]
+    };
+    for _ in 0..500 {
+        settle(&mut session, &mut lock);
+        if caret(&mut session) {
+            break;
+        }
+    }
+    assert!(caret(&mut session), "the helper asks");
+    // Hold the helper while PAM checks so SUCCESS cannot arrive in the
+    // same turn as Enter; once it is checking, release it so SUCCESS
+    // queues in the channel, then the machine sleeps before the next turn.
+    std::fs::write(there.path().join("hold"), "").unwrap();
+    typed(&mut session, &[key::A, key::T, key::X, key::RETURN]);
+    session.step();
+    assert!(
+        !lock.turn(Instant::now()).unwrap(),
+        "helper is still checking"
+    );
+    for _ in 0..5000 {
+        if there.path().join("checking").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(
+        there.path().join("checking").exists(),
+        "helper received password"
+    );
+    std::fs::remove_file(there.path().join("hold")).unwrap();
+    for _ in 0..5000 {
+        if there.path().join("answered").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(
+        there.path().join("answered").exists(),
+        "helper wrote SUCCESS before sleep"
+    );
+    // A moment for the reader to take SUCCESS in, as it usually has by
+    // then; where it has not, the answer goes to the channel the sleep
+    // throws away, and the test shows less, never wrongly.
+    std::thread::sleep(Duration::from_millis(10));
+    slept.store(8000, Ordering::Relaxed);
+    for _ in 0..20 {
+        assert!(
+            !settle(&mut session, &mut lock),
+            "pre-sleep answer unlocked"
+        );
+    }
+    assert!(session.compositor().is_locked(), "still locked after sleep");
+    assert!(!inked(&mut session, FIELD_ROW), "back to only the time");
+    // Waking and entering the password into the fresh helper unlocks.
+    tap(&mut session, key::SHIFT);
+    for _ in 0..500 {
+        settle(&mut session, &mut lock);
+        if caret(&mut session) {
+            break;
+        }
+    }
+    assert!(caret(&mut session), "fresh helper asks");
+    typed(&mut session, &[key::A, key::T, key::X, key::RETURN]);
+    until(&mut session, &mut lock, |session| {
+        !session.compositor().is_locked()
+    });
+    assert!(!session.compositor().is_locked(), "unlocked after wake");
+}
+
+#[test]
+fn a_password_checked_as_the_machine_slept_is_no_wrong_try_for_a_helper_that_fails_after() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let slept = Arc::new(AtomicU64::new(7000));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    // The clock's text held, so that the next thing the lock screen waits
+    // for is asking the helper again.
+    let lock = lock.reading_the_time_by(|| ("09:00".to_owned(), Duration::from_secs(60)));
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    wait_caret(&mut session, &mut lock);
+    // Handed to PAM, which is still checking as the machine sleeps.
+    std::fs::write(there.path().join("hold"), "").unwrap();
+    typed(&mut session, &[key::A, key::T, key::X, key::RETURN]);
+    for _ in 0..500 {
+        settle(&mut session, &mut lock);
+        if there.path().join("checking").exists() {
+            break;
+        }
+    }
+    assert!(there.path().join("checking").exists(), "PAM checks");
+    // Woken, the helper asked again fails before it asks, as one for an
+    // account locked out does.
+    std::fs::write(there.path().join("locked-out"), "").unwrap();
+    slept.store(8000, Ordering::Relaxed);
+    // The lock screen's clock held still, so that the second it waits
+    // before asking a helper that failed again cannot pass under load.
+    let now = Instant::now();
+    let step_at = |session: &mut Session, lock: &mut Lock| {
+        lock.turn(now).unwrap();
+        session.step();
+        session.draw();
+    };
+    let mut failed = false;
+    for _ in 0..5000 {
+        step_at(&mut session, &mut lock);
+        // Heard to have failed: asked again a second after, not at once.
+        if lock.deadline() == Some(now + Duration::from_secs(1)) {
+            failed = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(failed, "asked again, and failed before asking");
+    for shown in 1..20 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        step_at(&mut session, &mut lock);
+    }
+    assert!(
+        !inked(&mut session, FIELD_ROW),
+        "a try nobody made after the sleep brought the field back"
+    );
+    let starts = std::fs::read_to_string(there.path().join("starts")).unwrap();
+    assert_eq!(
+        starts.lines().count(),
+        1,
+        "asked again at once, as after a wrong try"
+    );
+}
+
+/// Low 32 bits of a monotonic millisecond timestamp, matching Wayland's
+/// `u32` input event stamps.
+fn low32(ms: u64) -> u32 {
+    let [a, b, c, d, ..] = ms.to_le_bytes();
+    u32::from_le_bytes([a, b, c, d])
+}
+
+/// Waits until the password helper is asking (the caret shows in the field).
+#[track_caller]
+fn wait_caret(session: &mut Session, lock: &mut Lock) {
+    let (start, plain) = (169, 200);
+    let caret = |session: &mut Session| {
+        let row = field(session);
+        row[start] != row[plain]
+    };
+    for _ in 0..500 {
+        settle(session, lock);
+        if caret(session) {
+            return;
+        }
+    }
+    unreachable!("the helper never asked");
+}
+
+#[test]
+fn keys_and_buttons_stamped_before_a_sleep_are_dropped_by_the_compositor() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let slept = Arc::new(AtomicU64::new(7000));
+    session.compositor_mut().time_asleep_by(Arc::clone(&slept));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    wait_caret(&mut session, &mut lock);
+
+    let send_key = |session: &mut Session, code: Keycode, time: u32| {
+        for pressed in [true, false] {
+            session
+                .compositor_mut()
+                .input(Input::Key { code, pressed }, time);
+        }
+    };
+    let send_button = |session: &mut Session, time: u32| {
+        session
+            .compositor_mut()
+            .input(Input::Motion { x: 20.0, y: 20.0 }, time);
+        for pressed in [true, false] {
+            session.compositor_mut().input(
+                Input::Button {
+                    button: 0x110,
+                    pressed,
+                },
+                time,
+            );
+        }
+    };
+
+    // Case 1: sleep noticed on a turn, then pre-sleep keys and a pre-sleep
+    // pointer click arrive in a later turn (after the lock screen's own
+    // detection turn has already ended).
+    let before = low32(omorfos_config::monotonic_ms().saturating_sub(50));
+    slept.store(8000, Ordering::Relaxed);
+    session.step();
+    lock.turn(Instant::now()).unwrap();
+    session.step();
+    for code in [key::SHIFT, key::A, key::T, key::X, key::RETURN] {
+        send_key(&mut session, code, before);
+    }
+    send_button(&mut session, before);
+    settle(&mut session, &mut lock);
+    assert!(session.compositor().is_locked(), "pre-sleep keys dropped");
+    assert!(!there.path().join("wrong").exists(), "nothing tried");
+    assert!(!inked(&mut session, FIELD_ROW), "still resting");
+
+    // Case 2: a second sleep whose pre-sleep key arrives inside guarded_key
+    // before any separate session.step() runs check_sleep(), and a third
+    // sleep whose pre-sleep button arrives first inside Placed::Button.
+    let before2 = low32(omorfos_config::monotonic_ms().saturating_sub(50));
+    slept.store(9000, Ordering::Relaxed);
+    send_key(&mut session, key::SHIFT, before2);
+    settle(&mut session, &mut lock);
+    assert!(
+        !inked(&mut session, FIELD_ROW),
+        "key dropped inside input path"
+    );
+    let before3 = low32(omorfos_config::monotonic_ms().saturating_sub(50));
+    slept.store(10_000, Ordering::Relaxed);
+    send_button(&mut session, before3);
+    settle(&mut session, &mut lock);
+    assert!(
+        !inked(&mut session, FIELD_ROW),
+        "button dropped inside input path"
+    );
+
+    // Case 3: a pre-sleep press with no matching release (e.g. USB reset or
+    // second device) does not swallow a subsequent post-sleep press+release
+    // of the same key or button (a swallowed Shift release would leave Shift
+    // stuck and turn "atx" into "ATX").
+    session.compositor_mut().input(
+        Input::Key {
+            code: key::SHIFT,
+            pressed: true,
+        },
+        before3,
+    );
+    session.compositor_mut().input(
+        Input::Button {
+            button: 0x110,
+            pressed: true,
+        },
+        before3,
+    );
+    settle(&mut session, &mut lock);
+    assert!(
+        !inked(&mut session, FIELD_ROW),
+        "stale pre-sleep presses dropped"
+    );
+    let after = low32(omorfos_config::monotonic_ms().saturating_add(50));
+    send_button(&mut session, after);
+    send_key(&mut session, key::SHIFT, after);
+    wait_caret(&mut session, &mut lock);
+    let after_keys = low32(omorfos_config::monotonic_ms().saturating_add(100));
+    for code in [key::A, key::T, key::X, key::RETURN] {
+        send_key(&mut session, code, after_keys);
+    }
+    until(&mut session, &mut lock, |session| {
+        !session.compositor().is_locked()
+    });
+    assert!(
+        !session.compositor().is_locked(),
+        "unlocked by post-sleep keys"
+    );
+}
+
+#[test]
+fn a_pre_sleep_dropped_input_does_not_leak_or_corrupt_state_after_unlock() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut app = session.connect();
+    session.open(&mut app, "app", (WIDTH, HEIGHT), RED);
+    let slept = Arc::new(AtomicU64::new(7000));
+    session.compositor_mut().time_asleep_by(Arc::clone(&slept));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+
+    let before = low32(omorfos_config::monotonic_ms().saturating_sub(50));
+    slept.store(8000, Ordering::Relaxed);
+    session.step();
+    lock.turn(Instant::now()).unwrap();
+    session.step();
+    // Pre-sleep presses dropped while locked: unmatched Shift, Q, and button
+    // (no release yet), plus paired CapsLock (must not toggle XKB LED/lock).
+    let press_key = |session: &mut Session, code: Keycode, pressed: bool, time: u32| {
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, time);
+    };
+    press_key(&mut session, key::SHIFT, true, before);
+    press_key(&mut session, key::Q, true, before);
+    press_key(&mut session, key::CAPS_LOCK, true, before);
+    press_key(&mut session, key::CAPS_LOCK, false, before);
+    session.compositor_mut().input(
+        Input::Button {
+            button: 0x110,
+            pressed: true,
+        },
+        before,
+    );
+    // Unlock with post-sleep keys (none of SHIFT, Q, or 0x110): if pre-sleep
+    // SHIFT or CAPS_LOCK mutated XKB, "atx" would arrive uppercase and fail.
+    let after = low32(omorfos_config::monotonic_ms().saturating_add(50));
+    press_key(&mut session, key::SPACE, true, after);
+    press_key(&mut session, key::SPACE, false, after);
+    wait_caret(&mut session, &mut lock);
+    let after_keys = low32(omorfos_config::monotonic_ms().saturating_add(100));
+    for code in [key::A, key::T, key::X, key::RETURN] {
+        press_key(&mut session, code, true, after_keys);
+        press_key(&mut session, code, false, after_keys);
+    }
+    until(&mut session, &mut lock, |session| {
+        !session.compositor().is_locked()
+    });
+    session.step();
+    session.roundtrip(&mut app);
+    app.take_events();
+    // Releasing the pre-sleep button after unlock must not leak to the app.
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 100.0, y: 100.0 }, after_keys);
+    session.compositor_mut().input(
+        Input::Button {
+            button: 0x110,
+            pressed: false,
+        },
+        after_keys,
+    );
+    session.step();
+    session.roundtrip(&mut app);
+    let leaked = app
+        .take_events()
+        .into_iter()
+        .any(|event| matches!(event, crate::common::Event::PointerButton { .. }));
+    assert!(!leaked, "unmatched pre-sleep button release reached client");
+    // Advancing only 600 ms (past the 500 ms hold, far below the 5 s stuck-key
+    // bound) must restore the keyboard immediately with no stuck modifiers,
+    // and fresh Q, SHIFT+Q, and A must reach the app with clean releases.
+    session.advance(Duration::from_millis(600));
+    session.step();
+    session.roundtrip(&mut app);
+    app.state.chords.clear();
+    press_key(&mut session, key::Q, true, after_keys);
+    press_key(&mut session, key::Q, false, after_keys);
+    press_key(&mut session, key::SHIFT, true, after_keys);
+    press_key(&mut session, key::Q, true, after_keys);
+    press_key(&mut session, key::Q, false, after_keys);
+    press_key(&mut session, key::SHIFT, false, after_keys);
+    press_key(&mut session, key::A, true, after_keys);
+    press_key(&mut session, key::A, false, after_keys);
+    session.step();
+    session.roundtrip(&mut app);
+    let q_evdev = key::Q.raw() - 8;
+    let a_evdev = key::A.raw() - 8;
+    let chords = &app.state.chords;
+    assert!(
+        chords.contains(&(q_evdev, true, 0)) && chords.contains(&(q_evdev, false, 0)),
+        "unshifted Q press and release reached app with no stuck shift: {chords:?}"
+    );
+    assert!(
+        chords
+            .iter()
+            .any(|&(code, pressed, mods)| code == q_evdev && pressed && mods != 0),
+        "post-unlock Shift modifier sent with Q: {chords:?}"
+    );
+    assert!(
+        chords.contains(&(a_evdev, true, 0)),
+        "post-unlock Shift release cleared modifier before A: {chords:?}"
+    );
+}
+
+#[test]
+fn a_key_and_a_button_pressed_on_two_devices_before_a_sleep_have_both_their_releases_held_back() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut app = session.connect();
+    session.open(&mut app, "app", (WIDTH, HEIGHT), RED);
+    let slept = Arc::new(AtomicU64::new(7000));
+    session.compositor_mut().time_asleep_by(Arc::clone(&slept));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+
+    let before = low32(omorfos_config::monotonic_ms().saturating_sub(50));
+    slept.store(8000, Ordering::Relaxed);
+    session.step();
+    lock.turn(Instant::now()).unwrap();
+    session.step();
+    let key = |session: &mut Session, code: Keycode, pressed: bool, time: u32| {
+        session
+            .compositor_mut()
+            .input(Input::Key { code, pressed }, time);
+    };
+    let button = |session: &mut Session, pressed: bool, time: u32| {
+        let button = Input::Button {
+            button: 0x110,
+            pressed,
+        };
+        session.compositor_mut().input(button, time);
+    };
+    // Two keyboards with Q held, and two mice with the left button held,
+    // as the machine went to sleep: the compositor does not tell devices
+    // apart, so it sees each pressed twice.
+    for _ in 0..2 {
+        key(&mut session, key::Q, true, before);
+        button(&mut session, true, before);
+    }
+    let after = low32(omorfos_config::monotonic_ms().saturating_add(50));
+    key(&mut session, key::SPACE, true, after);
+    key(&mut session, key::SPACE, false, after);
+    wait_caret(&mut session, &mut lock);
+    for code in [key::A, key::T, key::X, key::RETURN] {
+        key(&mut session, code, true, after);
+        key(&mut session, code, false, after);
+    }
+    until(&mut session, &mut lock, |session| {
+        !session.compositor().is_locked()
+    });
+    session.step();
+    session.roundtrip(&mut app);
+    // Past the half second an unlock holds the keyboard back for, so that
+    // a release let through would reach the window.
+    session.advance(Duration::from_millis(600));
+    session.step();
+    session.roundtrip(&mut app);
+    app.take_events();
+    app.state.chords.clear();
+
+    // Each device lets go, one after the other.
+    session
+        .compositor_mut()
+        .input(Input::Motion { x: 100.0, y: 100.0 }, after);
+    for _ in 0..2 {
+        key(&mut session, key::Q, false, after);
+        button(&mut session, false, after);
+    }
+    session.step();
+    session.roundtrip(&mut app);
+    let clicked = app
+        .take_events()
+        .into_iter()
+        .any(|event| matches!(event, crate::common::Event::PointerButton { .. }));
+    assert!(
+        !clicked,
+        "a release of a button pressed before the sleep reached the window"
+    );
+    let q = key::Q.raw() - 8;
+    let chords = &app.state.chords;
+    assert!(
+        !chords.iter().any(|&(code, ..)| code == q),
+        "a release of a key pressed before the sleep reached the window: {chords:?}"
+    );
+}
+
+#[test]
+fn resting_clears_a_power_button_chosen_in_the_same_batch() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let mut lock = powered(&mut session, there.path(), "can sleep\ncan log-out\n");
+    tap(&mut session, key::SHIFT);
+    let middles = shown(&mut session, &mut lock, 2);
+    point(&mut session, middles[0]);
+    session.compositor_mut().input(
+        Input::Button {
+            button: 0x110,
+            pressed: true,
+        },
+        0,
+    );
+    settle(&mut session, &mut lock);
+    // Releasing the button queues `chosen = Some(Sleep)`, and Escape in the
+    // same batch calls `rest(false)`: the rest must clear `chosen` so
+    // `omorfos-session` is never invoked.
+    session.compositor_mut().input(
+        Input::Button {
+            button: 0x110,
+            pressed: false,
+        },
+        0,
+    );
+    tap(&mut session, key::ESCAPE);
+    session.step();
+    settle(&mut session, &mut lock);
+    assert!(!inked(&mut session, BUTTONS_ROW), "resting");
+    assert!(
+        !there.path().join("asked").exists(),
+        "rest did not clear chosen power action"
+    );
+}
+
+#[test]
+fn waking_from_sleep_with_transitions_shows_only_the_time_on_the_first_frame() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session =
+        Session::with_config(&[("theme.css", "lock > dialog { transition: 120ms; }\n")]);
+    let slept = Arc::new(AtomicU64::new(7000));
+    let lock = joined(&mut session, there.path(), &[Way::Password]);
+    let mut lock = lock.time_asleep_by(Arc::clone(&slept));
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    tap(&mut session, key::SHIFT);
+    for shown in 1..30 {
+        session.send_frames(Duration::from_millis(shown * 16));
+        settle(&mut session, &mut lock);
+    }
+    assert!(inked(&mut session, FIELD_ROW), "field fully in view");
+    typed(&mut session, &[key::A]);
+    settle(&mut session, &mut lock);
+
+    // After a sleep, the very first frame shows only the time, with no
+    // fade-out of the name or field.
+    slept.store(8000, Ordering::Relaxed);
+    lock.turn(Instant::now()).unwrap();
+    session.step();
+    let bands = bands(&mut session);
+    assert_eq!(bands.len(), 1, "only the time on first frame: {bands:?}");
+    assert!(!inked(&mut session, NAME_ROW), "no fading name");
+    assert!(!inked(&mut session, FIELD_ROW), "no fading field");
+}
+
+#[test]
+fn a_power_button_held_as_the_machine_slept_and_let_go_behind_the_sleep_presses_nothing() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let slept = Arc::new(AtomicU64::new(7000));
+    let mut lock = powered_with(
+        &mut session,
+        there.path(),
+        "can sleep\ncan log-out\n",
+        Some(Arc::clone(&slept)),
+    );
+    tap(&mut session, key::SHIFT);
+    let middles = shown(&mut session, &mut lock, 2);
+    // The pointer's button down on Sleep, which is pressed as it is let go
+    // there; let go only behind the sleep.
+    point(&mut session, middles[0]);
+    let button = |session: &mut Session, pressed| {
+        let button = 0x110;
+        let pressed = Input::Button { button, pressed };
+        session.compositor_mut().input(pressed, 0);
+    };
+    button(&mut session, true);
+    settle(&mut session, &mut lock);
+    slept.store(8000, Ordering::Relaxed);
+    button(&mut session, false);
+    session.step();
+    lock.turn(Instant::now()).unwrap();
+    session.step();
+    assert!(!inked(&mut session, BUTTONS_ROW), "only the time");
+    // Woken, Log Out, asked about, and said yes to, is the first thing
+    // `omorfos-session` is asked to do: Sleep never was.
+    tap(&mut session, key::SHIFT);
+    let middles = shown(&mut session, &mut lock, 2);
+    point(&mut session, middles[1]);
+    click(&mut session);
+    settle(&mut session, &mut lock);
+    let asking = shown(&mut session, &mut lock, 2);
+    point(&mut session, asking[0]);
+    click(&mut session);
+    assert_eq!(asked(&mut session, &mut lock, there.path(), 1), ["log-out"]);
 }
 
 #[test]

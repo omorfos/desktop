@@ -25,10 +25,10 @@
 //! See `docs/adr/0014-idle-and-session-lock.md`.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use omorfos_config::Forgotten;
+use omorfos_config::{Forgotten, SLEPT, SleepWatch, monotonic_ms};
 
 use smithay::backend::input::{Axis, ButtonState, KeyState};
 use smithay::desktop::WindowSurfaceType;
@@ -44,7 +44,6 @@ use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_se
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use rustix::time::{ClockId, clock_gettime};
 use smithay::utils::SERIAL_COUNTER;
 use smithay::wayland::compositor::get_parent;
 use smithay::wayland::idle_inhibit::IdleInhibitHandler;
@@ -106,11 +105,6 @@ enum Veil {
     Lifting { shown: bool },
 }
 
-/// The least sleep that is taken for one: far longer than the moment
-/// between reading the two clocks the time slept is told by, and far
-/// shorter than any machine takes to sleep and wake.
-const SLEPT: Duration = Duration::from_secs(1);
-
 impl Veil {
     /// As the machine is about to sleep, having slept for `slept` since it
     /// started, or has woken. Covered and shown so, black is still on
@@ -140,19 +134,14 @@ impl Veil {
     }
 }
 
-/// How long the machine has slept since it started: how far the clock
-/// that counts sleep is ahead of the one that does not.
-fn time_asleep() -> Duration {
-    let nanoseconds = |clock: ClockId| {
-        let time = clock_gettime(clock);
-        i128::from(time.tv_sec) * 1_000_000_000 + i128::from(time.tv_nsec)
-    };
-    // Read in this order, the time between the two counts as asleep, not
-    // the other way round: never enough to be taken for a sleep.
-    let awake = nanoseconds(ClockId::Monotonic);
-    let slept = nanoseconds(ClockId::Boottime) - awake;
-    // Neither clock goes back, nor runs behind the other.
-    Duration::from_nanos(u64::try_from(slept).unwrap_or(0))
+/// Reconstructs the full 64-bit monotonic millisecond timestamp of a
+/// 32-bit input stamp `time` relative to `now`, picking the 32-bit wrap
+/// closest to `now`.
+fn unwrap_ms(time: u32, now: u64) -> u64 {
+    let [a, b, c, d, ..] = now.to_le_bytes();
+    let low = u32::from_le_bytes([a, b, c, d]);
+    let delta = i64::from(time.wrapping_sub(low).cast_signed());
+    now.saturating_add_signed(delta)
 }
 
 /// What is known of whether the user is there.
@@ -178,9 +167,11 @@ pub(crate) struct Presence {
     slept_for: Option<Instant>,
     /// The session kept awake, as the user asked, while it is.
     pub(crate) awake: Option<Awake>,
-    /// How long the machine has slept since it started, in milliseconds,
-    /// as a test says it; the clocks say it otherwise.
-    asleep: Option<Arc<AtomicU64>>,
+    /// Tracks how long the machine has slept since it started, and when a
+    /// sleep was last noticed (monotonic milliseconds), so input stamped
+    /// before a sleep is dropped while locked (#350).
+    sleep: SleepWatch,
+    woke_at: Option<u64>,
     /// Whether the machine is about to sleep, as `omorfos-session` says,
     /// until it says the machine has woken: an unlock meanwhile would have
     /// it sleep and wake unlocked, and leaves the session locked instead.
@@ -251,10 +242,7 @@ enum Screens {
 impl Presence {
     /// How long the machine has slept since it started.
     fn asleep(&self) -> Duration {
-        let told = self.asleep.as_ref();
-        told.map_or_else(time_asleep, |told| {
-            Duration::from_millis(told.load(Ordering::Relaxed))
-        })
+        self.sleep.elapsed()
     }
 }
 
@@ -269,7 +257,8 @@ impl Default for Presence {
             locked_for: None,
             slept_for: None,
             awake: None,
-            asleep: None,
+            sleep: SleepWatch::new(),
+            woke_at: None,
             machine: Machine::Awake,
         }
     }
@@ -370,7 +359,25 @@ impl Compositor {
     /// `asleep`, in milliseconds, in place of the clocks: a test's, as no
     /// test can put the machine to sleep.
     pub fn time_asleep_by(&mut self, asleep: Arc<AtomicU64>) {
-        self.presence.asleep = Some(asleep);
+        self.presence.sleep.set_clock(asleep);
+    }
+
+    /// Checks whether the machine has slept since the last check; if so,
+    /// records the monotonic millisecond timestamp so lock-surface presses
+    /// stamped at or before it are dropped (#350).
+    pub(crate) fn check_sleep(&mut self) {
+        if self.presence.sleep.slept() {
+            self.presence.woke_at = Some(monotonic_ms());
+        }
+    }
+
+    /// Whether a 32-bit monotonic millisecond input stamp `time` is at or
+    /// before the last detected sleep, compared as full 64-bit stamps
+    /// reconstructed relative to now (#350).
+    pub(crate) fn before_wake(&self, time: u32) -> bool {
+        self.presence
+            .woke_at
+            .is_some_and(|woke| unwrap_ms(time, monotonic_ms()) <= woke)
     }
 
     /// The surfaces the locker is showing, and the output each is on.
@@ -1005,3 +1012,31 @@ impl Dispatch<ExtSessionLockV1, SessionLockState> for Compositor {
     }
 }
 delegate_idle_inhibit!(Compositor);
+
+#[cfg(test)]
+mod tests {
+    use super::unwrap_ms;
+
+    #[test]
+    fn u32_stamps_are_rebuilt_as_u64_across_wrap_around_and_long_uptime() {
+        let now = 50_000_000_u64;
+        assert_eq!(unwrap_ms(49_999_500, now), 49_999_500);
+        assert_eq!(unwrap_ms(50_000_000, now), 50_000_000);
+        assert_eq!(unwrap_ms(50_000_500, now), 50_000_500);
+
+        // Just past the 32-bit millisecond wrap (49.7 days).
+        let wrapped = u64::from(u32::MAX) + 5;
+        assert_eq!(unwrap_ms(u32::MAX - 495, wrapped), wrapped - 500);
+        assert_eq!(unwrap_ms(14, wrapped), wrapped + 10);
+
+        // 30 days after a sleep, a current stamp still compares greater
+        // than the wake stamp rather than wrapping behind it.
+        let woke = wrapped;
+        let thirty_days = 30_u64 * 24 * 60 * 60 * 1000;
+        let later = woke + thirty_days;
+        let [a, b, c, d, ..] = later.to_le_bytes();
+        let stamp = u32::from_le_bytes([a, b, c, d]);
+        assert_eq!(unwrap_ms(stamp, later), later);
+        assert!(unwrap_ms(stamp, later) > woke);
+    }
+}

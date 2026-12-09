@@ -52,7 +52,7 @@ mod watcher;
 pub use action::{
     Action, Along, Application, Command, Half, MAX_WORKSPACES, Role, Started, WorkspaceNumber,
 };
-pub use alarm::Alarm;
+pub use alarm::{Alarm, SLEPT, SleepWatch, monotonic_ms};
 pub use bounded::Bounded;
 pub use color::Color;
 pub use config::{Config, FILES, MAX_FILE_SIZE};

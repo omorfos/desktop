@@ -79,6 +79,19 @@ a known gap.
   passphrase (`gpg --passwd`) and enter two differing new passphrases:
   the box shakes, says "The two were not the same." in `--danger`, and
   asks again without cancelling GnuPG.
+- **The lock screen after a sleep (#350, ADR 52).** With `locker:
+  [omorfos-lock]`, lock, press a key, and type part of the password
+  without Enter; shut the lid (or `systemctl suspend`) and open it
+  again: only the time shows at once, without fading. Press Enter (and a
+  second key if the first press fell in the wake turn): nothing is tried
+  (no wrong password is said, and the field does not shake), and the
+  field comes into view empty; the password then unlocks at its first
+  try. Typing and waiting under thirty seconds without a sleep leaves
+  the field as it was. With two keyboards or two mice, hold the same key
+  or button on both as the lid shuts, unlock after opening it, then let
+  go of both: nothing reaches the window under them. With a fingerprint
+  reader, lock, sleep and wake: the finger is asked for again within a
+  second or two, though the reader is slow to come back, and unlocks.
 - **Secret prompts: Super, captures and pasting (ADR 119, #340).**
   In a virtual machine or remote desktop that asks for every key, the
   notice says every key but Super goes to it, Super still opens the
@@ -1136,6 +1149,46 @@ what only games and touchpads need last.
       30 seconds left alone; a way other than the password shown only once
       it speaks, so that a key is shown only while it is plugged in
       (ADR 52).
+- [x] The time alone again at once (with no fade-out), what was typed
+      forgotten, and every helper stopped and the ways asked again once
+      the machine has slept a second or more (`SleepWatch` in
+      `omorfos-config`); the compositor also drops key and button presses
+      stamped at or before the sleep was noticed while locked, and holds
+      back as many of their releases, so Enter, a power button held, or a
+      finger or key touched as the lid shut takes no effect after waking,
+      unless its answer was already being taken in (#350, ADR 52,
+      addendum of 5 December 2026).
+- [ ] Medium, security (left by #350): a password, finger or security
+      key whose right answer the lock screen is taking in, in the turn the
+      machine goes to sleep, unlocks as it wakes, if `omorfos-session` has
+      by then said it woke (#355). To close once the compositor configures
+      lock surfaces itself (#353): send each a configure on waking, and
+      refuse an unlock that comes before the locker has acknowledged one,
+      as #355 refuses one as the machine goes to sleep.
+- [ ] Low, security (found by the security review of #350): when all
+      eight clock brackets in one check are wider than 5 ms, the check
+      says no sleep; if that is so of both the lock screen's checks in its
+      first turn awake, a right answer from before the sleep is taken in.
+      To change: fall back to the tightest bracket, whose lower bound
+      never makes a sleep up, without moving where the watch counts from.
+- [ ] Low, reliability (found by the reviews of #350, older than it):
+      `Helper::stop` waits for the helper it kills on the lock screen's
+      own thread, now on every sleep; one stuck in the kernel on a device
+      coming back after waking would hold the lock screen still.
+- [ ] Low, security (found by the reliability review of #350, to be
+      shown): a password helper stopped on a sleep while PAM checks may
+      end before `pam_faillock` counts the try, so that a password tried
+      and the lid shut within PAM's delay is not counted; each such try
+      costs a sleep of a second or more.
+- [ ] Low, security (found by the security review of #350, to be shown):
+      a keyboard remapper (keyd, kanata) that sends keys held before the
+      sleep again through uinput after waking stamps them after it, and
+      they pass the compositor's drop if they come after it noticed the
+      sleep.
+- [ ] Low, security (left by #350): a key or button the compositor took
+      in before the machine froze, but had not sent, reaches the lock
+      screen after waking, and is taken in if the lock screen has already
+      had a turn awake: a key or two, not a password.
 - [x] Sleep, Restart, Shut Down and Log Out from the lock screen, without
       unlocking (ADR 53): asked of `omorfos-session`, each offered only
       where logind lets it be done without a password; all but sleep

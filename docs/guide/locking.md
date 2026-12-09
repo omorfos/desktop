@@ -70,11 +70,17 @@ down goes on taking out, at the pace of `keyboard.repeat_rate` and
 which `lock > dialog > input::selection` marks, for Backspace to take it out at once
 or what you type next to take its place. Ctrl+V pastes the first line on
 the clipboard into the field, and nothing can be copied or cut out of it
-(ADR 119). Escape, or being
-left alone for 30 seconds, empties the field and shows only the time
-again, the rest going the way it came; a key, a button or the pointer
-moving counts as being there, though moving the pointer over the time
-alone does not show the rest (ADR 112). Your name is
+(ADR 119). Escape or being left alone for 30 seconds empties the field
+and shows only the time again, the rest going the way it came. A sleep
+of the machine of a second or more does the same at once, without
+fading: what was typed is not tried after it, keys and clicks waiting
+behind it do nothing, and a finger or security key has to be touched
+again. What it does not yet stop: a password, finger or security key
+already being checked in the moment the machine went to sleep may still
+unlock as it wakes, and a key or two pressed in that moment may still
+reach the lock screen (ADR 52). A key, a button or the
+pointer moving counts as being there, though moving the pointer over the
+time alone does not show the rest (ADR 112). Your name is
 your full name where your system has one (the first part of the comment
 in `/etc/passwd`, which `chfn` sets), and your face is the picture your
 login screen shows (`/var/lib/AccountsService/icons/` and your name),

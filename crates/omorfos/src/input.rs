@@ -148,6 +148,14 @@ pub enum Gesture {
 pub(crate) struct Taken {
     /// Keys whose press was consumed, so their release is consumed too.
     pub(crate) suppressed: Vec<Keycode>,
+    /// Keys whose press was dropped as stamped before a sleep, before
+    /// `Withholding` or XKB saw it, so their release is held back too —
+    /// across unlock and sealed prompts as well (#350).
+    pub(crate) dropped_keys: Vec<Keycode>,
+    /// Pointer buttons whose press was dropped as stamped before a sleep,
+    /// so their release is held back too — across unlock and sealed prompts
+    /// as well (#350).
+    pub(crate) buttons: Vec<u32>,
     /// Arrows pressed with Super that went to the program as Home or End,
     /// as which, whose release goes the same way (ADR 125).
     pub(crate) arrows: Vec<(Keycode, Handed)>,
@@ -427,8 +435,11 @@ impl Compositor {
     }
 
     /// Handles an input event that happened at `time`, in milliseconds on
-    /// any monotonic clock.
+    /// `CLOCK_MONOTONIC`.
     pub fn input(&mut self, event: Input, time: u32) {
+        if self.drop_pre_sleep(&event, time) {
+            return;
+        }
         // Whatever it is, the user is here.
         let seat = self.seat.clone();
         self.idle.notify_activity(&seat);
@@ -921,6 +932,42 @@ impl Compositor {
             .suppressed
             .retain(|suppressed| *suppressed != code);
         self.taken.suppressed.len() < before
+    }
+
+    /// Drops a key or pointer-button press stamped at or before the last
+    /// detected sleep while the session is locked, and holds back as many
+    /// releases of it as presses were dropped (even after unlock or over a
+    /// sealed prompt): devices are not told apart, so two keyboards each
+    /// holding a key count as two. A fresh post-sleep press clears any
+    /// stale drop so its own release is not swallowed (#350).
+    ///
+    /// Running before `Withholding`, `KeyboardHandle::input`, and idle
+    /// tracking keeps dropped pre-sleep keys from mutating XKB modifier or
+    /// LED state, entering `Withholding::down`, or stirring the session.
+    fn drop_pre_sleep(&mut self, event: &Input, time: u32) -> bool {
+        match *event {
+            Input::Key { code, pressed } => {
+                if self.is_locked() && pressed {
+                    self.check_sleep();
+                    if self.before_wake(time) {
+                        self.taken.dropped_keys.push(code);
+                        return true;
+                    }
+                }
+                held_back(&mut self.taken.dropped_keys, code, pressed)
+            }
+            Input::Button { button, pressed } => {
+                if self.is_locked() && pressed {
+                    self.check_sleep();
+                    if self.before_wake(time) {
+                        self.taken.buttons.push(button);
+                        return true;
+                    }
+                }
+                held_back(&mut self.taken.buttons, button, pressed)
+            }
+            _ => false,
+        }
     }
 
     /// Hands the program with the keyboard an arrow pressed or let go of
@@ -1961,4 +2008,18 @@ fn close_all(layers: Vec<LayerSurface>) {
     for layer in layers {
         layer.layer_surface().send_close();
     }
+}
+
+/// Whether an event of `code`, pressed or let go of, is held back as the
+/// release of a press dropped as from before a sleep: a release takes one
+/// such press away, as each device lets go of its own; a fresh press
+/// forgets them all, as a device lets go before it presses again, and a
+/// release lost meanwhile would else hold back that press's own (#350).
+fn held_back<T: PartialEq + Copy>(dropped: &mut Vec<T>, code: T, pressed: bool) -> bool {
+    if pressed {
+        dropped.retain(|held| *held != code);
+        return false;
+    }
+    let one = dropped.iter().position(|held| *held == code);
+    one.map(|at| dropped.swap_remove(at)).is_some()
 }

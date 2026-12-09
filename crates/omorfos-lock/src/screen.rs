@@ -11,10 +11,13 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
-use omorfos_config::{Alarm, Color, Fit, Part, State, States, Store, Style, Theme, Transition};
+use omorfos_config::{
+    Alarm, Color, Fit, Part, SleepWatch, State, States, Store, Style, Theme, Transition,
+};
 use omorfos_i18n::{LOCK, Words};
 use omorfos_shell::pasting::{Forms, Pasting};
 use omorfos_shell::said::Said;
@@ -40,7 +43,7 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 use crate::User;
 use crate::power::{Act, Button, Power, Told};
-use crate::ways::{Came, Way, Ways};
+use crate::ways::{Begun, Came, Way, Ways};
 
 /// Why the lock screen could not go on.
 pub type Failure = Box<dyn Error + Send + Sync>;
@@ -181,6 +184,26 @@ impl Lock {
         self
     }
 
+    /// Has it take how long the machine has slept since it started from
+    /// `asleep`, in milliseconds, in place of the clocks: a test's, as no
+    /// test can put the machine to sleep.
+    #[must_use]
+    pub fn time_asleep_by(mut self, asleep: Arc<AtomicU64>) -> Self {
+        self.shell.sleep.set_clock(asleep);
+        self
+    }
+
+    /// Stops every helper, replaces the channel they speak on so nothing
+    /// from before a sleep can arrive after it, and schedules every
+    /// available way to be asked again at `now` (#350).
+    fn reset_ways(&mut self, now: Instant) {
+        self.shell.ways.restart(now);
+        let (sender, heard) = mpsc::channel();
+        self.heard = heard;
+        self.senders.heard = sender;
+        self.shell.stale = true;
+    }
+
     /// Does whatever there is to do, without waiting: hears the compositor
     /// and the helpers, locks the session once it can, puts a surface on
     /// every screen, starts the helpers that are due, and draws. Returns
@@ -197,7 +220,18 @@ impl Lock {
         // flush that ends the turn.
         let _ = self.queue.prepare_read().map(ReadEventsGuard::read);
         self.shell.now = now;
+        // Whether the machine slept is known before anything read is taken
+        // in: what was typed before it is forgotten before Enter, waiting
+        // behind it, can hand it to the password's helper.
+        self.shell.dozed = self.shell.slept();
         let dispatched = self.queue.dispatch_pending(&mut self.shell);
+        // Re-check after dispatching: if the machine slept after the check
+        // above or while a helper was already checking, stop every helper
+        // and drop its channel before `after()` can take in a pre-sleep
+        // answer (#350).
+        if self.shell.dozed || self.shell.slept() {
+            self.reset_ways(now);
+        }
         dispatched
             .map_err(Failure::from)
             .and_then(|_| self.after(now))
@@ -216,7 +250,7 @@ impl Lock {
             // timer (#351).
             let tried = || {
                 let mut asking = self.shell.ways.asking.iter();
-                asking.any(|asking| asking.way == Way::Password && asking.answered)
+                asking.any(|asking| asking.way == Way::Password && asking.begun == Begun::Answered)
             };
             let shown = match said {
                 (Way::Password, Said::Error(_)) => tried(),
@@ -395,6 +429,12 @@ struct Shell {
     /// move while the machine sleeps. Without one, the time is read again
     /// only by that.
     alarm: Option<Alarm>,
+    /// Watches for the machine having slept since the last turn.
+    sleep: SleepWatch,
+    /// Whether the machine was found to have slept as this turn began: a
+    /// key or a button read in it, as one pressed before the sleep and not
+    /// yet taken in, is not taken for someone there.
+    dozed: bool,
     /// When a helper is next due to be asked again.
     again: Option<Instant>,
     /// While the field shakes, after a wrong password: when the first frame
@@ -500,6 +540,8 @@ impl Shell {
             // A lock screen that cannot have one locks all the same: the
             // time it shows is then late after a sleep, until a minute.
             alarm: Alarm::new().ok(),
+            sleep: SleepWatch::new(),
+            dozed: false,
             again: None,
             shaking: None,
             blink: Blink::new(Instant::now(), still),
@@ -556,7 +598,7 @@ impl Shell {
                     until: Some(now + REST),
                 }
             }
-            View::Awake { until: Some(until) } if until <= now => self.rest(),
+            View::Awake { until: Some(until) } if until <= now => self.rest(false),
             View::Awake { .. } | View::Resting => {}
         }
         if self.held == Held::Locked {
@@ -744,6 +786,27 @@ impl Shell {
         resting
     }
 
+    /// A key or a button pressed: shows who is to unlock if only the time
+    /// was shown, as [`Shell::wake`] does, unless it was read with a sleep
+    /// (ADR 52). Returns whether the press is spent so, and does nothing
+    /// else.
+    fn roused(&mut self) -> bool {
+        self.dozed || self.wake()
+    }
+
+    /// Whether the machine has slept since the last turn. If it has, only
+    /// the time is shown again at once (with no fade-out) and what was
+    /// typed is forgotten, as after being left alone: whoever opens a
+    /// machine that slept is not known to be who shut it, and the half
+    /// minute it is left alone for does not count while it sleeps.
+    fn slept(&mut self) -> bool {
+        let slept = self.sleep.slept();
+        if slept {
+            self.rest(true);
+        }
+        slept
+    }
+
     /// The pointer moved: someone is there, so showing only the time is
     /// put off as a key puts it off, once more than the time is shown; it
     /// does not show more of itself (ADR 112).
@@ -753,14 +816,25 @@ impl Shell {
         }
     }
 
-    /// Shows only the time again, the rest going out of view as the theme
-    /// has things move, and forgets what was typed, what was being asked
-    /// about and the button the keyboard was on.
-    fn rest(&mut self) {
-        self.move_from_here();
+    /// Shows only the time again — at once when `instant` (as after a
+    /// sleep), or moving out of view as the theme has things move — and
+    /// forgets what was typed, what was being asked about, the button the
+    /// keyboard was on and one the pointer's button is held on, which let
+    /// go then presses nothing.
+    fn rest(&mut self, instant: bool) {
+        if instant {
+            self.moving = None;
+            self.from = 0.0;
+            self.shaking = None;
+            self.clock = None;
+        } else {
+            self.move_from_here();
+        }
         self.view = View::Resting;
         self.repeat.stop();
         self.empty();
+        self.pressing.forget();
+        self.chosen = None;
         self.power.iter_mut().for_each(Power::forget);
         self.focused = None;
         self.stale = true;
@@ -862,9 +936,10 @@ impl Shell {
     /// the keyboard to each button and back to the field, and Enter on a
     /// button presses it. While only the time is shown, a key shows the
     /// rest and does nothing else, so that a key pressed to wake the screen
-    /// is not taken for part of the password.
+    /// is not taken for part of the password; nor does one read with a
+    /// sleep do anything.
     fn pressed(&mut self, code: u32) {
-        if self.wake() {
+        if self.roused() {
             return;
         }
         let key = self.typing.pressed(code);
@@ -899,7 +974,7 @@ impl Shell {
                 if power.is_some_and(|power| power.confirming.is_some()) {
                     self.chosen = Some(Button::No);
                 } else {
-                    self.rest();
+                    self.rest(false);
                 }
             }
             Key::Next => self.tab(false),
@@ -1390,12 +1465,12 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
             // once they are shown, presses the button it is over.
             // A press that wakes it presses nothing; once awake, a button
             // is pressed as the pointer's is let go on the one it went down
-            // on (ADR 113).
+            // on (ADR 113). One read with a sleep does neither.
             wl_pointer::Event::Button {
                 state: WEnum::Value(wl_pointer::ButtonState::Pressed),
                 ..
             } => {
-                let woke = shell.wake();
+                let woke = shell.roused();
                 let over = shell.over().filter(|_| !woke);
                 shell.pressing.press(over);
                 shell.stale = true;

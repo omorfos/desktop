@@ -265,3 +265,96 @@ of the unlock goes nowhere, all of it, until there is a pause of half a
 second or a click, as a security audit measured (ten keys, one every
 fifth of a second from a tenth of a second after, none reached the
 window).
+
+## Addendum, 5 December 2026: a sleep is a rest, found before anything waiting behind it
+
+The half minute the lock screen waits before it shows only the time is
+waited for by a clock that stops while the machine sleeps (#350). A
+machine put to sleep with half a password typed woke to it as it was,
+field and all, for whoever opened it; and a key pressed as it went to
+sleep, Enter among them, was taken in when it woke, so that what was
+typed was handed to PAM then.
+
+**When the machine has slept, the lock screen forgets what was typed,
+stops any unlock already in flight, and shows only the time at once**,
+and it knows so before taking in anything read or any helper answer.
+
+- **Detecting sleep without false rests or skew loss.** `omorfos_config::SleepWatch`
+  measures `CLOCK_BOOTTIME - CLOCK_MONOTONIC` with a three-read bracket
+  (`MONOTONIC`, `BOOTTIME`, `MONOTONIC`), retrying up to 8 times if the
+  two monotonic reads are more than 5 ms apart and taking `boottime - after`
+  (the lower bound). A scheduler pause between reads never inflates into a
+  false sleep, wide brackets are skipped, and the baseline never advances
+  upward on sub-second readings so clock skew cannot hide a real sleep.
+  Each sample may fall short of the truth by up to 5 ms, so a growth of
+  `SLEPT` (a second) less 5 ms is taken for a sleep: every sleep of a
+  second or more is found, and awake nothing grows by more than 5 ms. A
+  sleep shorter than that may not be found. The compositor and the lock
+  screen share this implementation.
+- **Resting at once, and discarding pre-sleep input and answers.** At
+  the start of each turn, after reading the Wayland socket and before
+  `dispatch_pending`, the lock screen checks `SleepWatch`. Finding a
+  sleep, it snaps straight to showing only the time with no fade-out
+  (even on themes with transitions), wipes and empties the field,
+  forgets any held pointer button (so letting go of a power button after
+  waking presses nothing, ADR 113), and drops any key or button press
+  read in that turn. After `dispatch_pending` and before `after()`, if
+  that check or a second check saw a sleep, it stops every unlock helper,
+  replaces the channel they speak on so nothing from before the sleep can
+  arrive afterwards, and starts every available way again. A reader or
+  key that the first helper asked after waking finds missing, as one may
+  be before its device is back, is asked again a second later, and not
+  left off until the next lock as one not set up is. A password,
+  finger or security key submitted or touched as the lid shut, whose
+  answer the lock screen has not yet taken in when the machine sleeps,
+  does not unlock after waking.
+- **Dropping pre-sleep presses in the compositor.** Keys still waiting in
+  evdev across suspend can reach the lock screen in a turn *after* its
+  own alarm woke it. The compositor therefore checks `SleepWatch` on each
+  turn, and again on each key or button press while locked; when a sleep
+  is found it records `CLOCK_MONOTONIC` in milliseconds and drops any key
+  or pointer button press whose timestamp (rebuilt as a full `u64`
+  relative to now from the 32-bit input stamp) is at or before that wake
+  timestamp — before `Withholding`, XKB state, or idle tracking sees it —
+  holding back as many releases of it as presses were dropped, even
+  across unlock or over a sealed prompt. The compositor does not tell
+  devices apart, so two keyboards each holding a key as the machine
+  slept count as two presses, and both releases are held back. A fresh
+  post-sleep press of the same key or button clears any stale drop so
+  its own release is not swallowed. The drop rests on a stamp taken when
+  the key was pressed, as libinput's is; nested in another compositor,
+  a stamp is taken as omorfos handles the event, and the drop does little.
+
+What this does not close yet, each a window as wide as one turn of the
+program that is frozen in it:
+
+- **An answer already being taken in.** If the machine sleeps in the
+  turn in which the lock screen hands a password to PAM, or takes in a
+  helper's answer that it was right (a password's, a finger's or a
+  security key's), after the turn's second check,
+  the unlock it sends then reaches the compositor after waking. Before
+  `omorfos-session` has said the machine woke, it is refused and the
+  locker started again (#355, ADR 127); after, it is let through. The
+  password was right, and was given before the sleep.
+  The compositor can tell such an unlock apart only by a configure sent
+  after waking that the locker has acknowledged before it unlocks. That
+  needs lock surfaces the compositor configures itself, not through
+  Smithay, which sends no configure that changes nothing (#353). It
+  follows that work.
+- **A press handled, not yet sent.** A key or button the compositor took
+  in before the machine froze, but had not yet flushed to the lock
+  screen, reaches it after waking. If the lock screen has already had
+  its first turn awake by then, it is taken in. That is a key or two,
+  not a password.
+
+A sleep is found by the clocks, and not by being told, as logind's
+`PrepareForSleep` would tell: that needs a connection to D-Bus, which
+the lock screen does not otherwise have, and is a signal sent once,
+which a lock screen not yet started never hears; the clocks say it
+however late they are asked.
+
+What it costs: the first key or click after waking may come in the same
+turn as the lock screen finds the sleep (for instance without an alarm),
+or be what wakes the compositor (or arrive in the millisecond it wakes);
+it then does nothing and has to be pressed again. A finger or security
+key touched as the lid shuts has to be touched again after opening it.
