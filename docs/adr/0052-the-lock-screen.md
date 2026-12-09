@@ -452,3 +452,40 @@ decide against the stray key this ADR weighed, and is left on the
 roadmap. Nor is the layout's name pressed to change it: the lock screen
 has no way to ask the compositor for an action, and is given none for
 this.
+
+## Addendum, 9 December 2026: laid out in the height it is given
+
+What was asked, in the words of the accessibility review of 26 November
+2026 (finding 10, #180): "the card and the lock screen laid out in the
+height they are given". At a scale of 2 on a screen of 1366 by 768,
+which is 683 by 384 units, the lock screen needed 324 units above the
+power buttons' 60, and what a way of unlocking says under the field was
+drawn over the buttons; on the 480 units the tests use, two lines did
+it (#379).
+
+What is needed to unlock never gives way: the field, the line under it
+for each way, Caps Lock and the layout's name. Room is kept under the
+field for the password's line and for Caps Lock whether or not either
+is said, so that nothing moves as Caps Lock is pressed. The power
+buttons count with what is said above them, and a line is kept there
+for a button's question or why it failed, whether or not either is
+said, so that the field does not move as one is asked about. That line
+costs room on every screen with the buttons: all above them is 22
+units higher than before, and the face gives way on a screen under
+about 492 units tall, and under about 448 without them. Who keeps the
+machine awake is said there too, a line each, and any program may make
+many of those lines: as many are said as leave room for the field and
+all under it, and no more (the review of this change). Where the field
+centred with what is above it leaves too little room under it, all of
+it moves up. Where that is not enough, what is there to be looked at
+goes, in this order, the first that leaves room being kept: the face;
+then the time drawn at half its size, with less room under it; then the
+time and the name, which fade and shrink away as the rest comes into
+view. Asleep, the time alone is drawn as large as ever, in the middle.
+On a screen too short even for the field and its lines above the power
+buttons, the lines that do not fit above them are not drawn, the last
+first, so that nothing is drawn over anything else; the buttons are
+kept, as a way to turn off a machine whose screen is that small, and on
+one shorter still, where the field is under them, a press there is the
+button's, as what is seen is. This
+is decided for now, pending the maintainer's word.

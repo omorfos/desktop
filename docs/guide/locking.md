@@ -91,7 +91,11 @@ what draws it, until you unlock. Where the keyboard has more than one
 layout (`keyboard.layout: 'us,de'`), the one typed with is named beside
 the field, or under it on a screen too narrow for that, and the key
 bound to `next_layout` goes to the next, as it does
-when the screen is not locked (see [typing](typing.md)). Escape or
+when the screen is not locked (see [typing](typing.md)). On a short
+screen, as a laptop's at a scale of 2, what is said under the field is
+never drawn over the power buttons: the rest moves up, and then your
+face, half the time's size, and the time and your name go, in that
+order, to make room for it. Escape or
 being left alone for 30 seconds empties the field
 and shows only the time again, the rest going the way it came. A sleep
 of the machine of a second or more does the same at once, without

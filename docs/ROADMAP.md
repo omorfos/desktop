@@ -25,6 +25,18 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **The lock screen on a short screen (#379).** Set
+  `output.scale: 2` on a screen of 1366 by 768 (or 1920 by 1080 at 2.8),
+  and lock with the power buttons offered. Type a wrong password with
+  Caps Lock on: "That was not right" and "Caps Lock is on" are both said
+  under the field, above the buttons and clear of them, and your face is
+  not shown; the field does not move as Caps Lock is pressed. Press a
+  power button that asks first: its question is above the buttons and
+  clear of those lines, and the field does not move for it (the lines
+  saying who keeps the machine awake move up one). At a scale of 1 on a
+  screen 768 or more tall the face is shown, and with the power buttons
+  offered all is 22 units higher than it was, for the line kept for a
+  question; without them all is where it was.
 - **Unlocking just as a locked machine goes to sleep (#355).** Lock
   the session, and put the machine to sleep from the lock screen, or by
   closing the lid; as the screen goes black, unlock (with a finger, or
@@ -4785,6 +4797,29 @@ to be put right before a release of any kind, and the first release
       and a password that was not right, show the field with the line
       under it; a place past the window of a scrolled box is on no
       button; and the bar is held to the box's padding.
+      Done, the lock screen (#379, ADR 52's addendum of 9 December
+      2026): laid out in the height it is given, what is said under the
+      field never drawn over the power buttons nor under what they ask:
+      room kept for the password's line and Caps Lock, all of it moved
+      up, then the face, half the time and then the time and the name
+      left out as there is less room, and on a screen too short even for
+      the field's lines, those that do not fit left out, the last first.
+      Left of the lock screen: its rows are 28 units whatever size the
+      theme's font is, and the time and the name are drawn at 64pt and
+      20pt whatever the theme says (the theme's `lock > clock` and the
+      name's size, a change to what the theme promises); a way's line
+      that comes under the field, as a key's once it is plugged in,
+      moves everything above it up at once where room is short, without
+      easing; and on a screen under about 92 units tall the field itself
+      has no floor, and is drawn under the power buttons (a press there
+      being the button's, as it is drawn over the field); and every hold a
+      program sets, which any session program may set thousands of, is
+      worded on every frame though only those that fit are drawn, where
+      it could be capped as it is read (`Offered::read`) at the most a
+      screen can show (security review of #379, low); and on a screen
+      just too short for all the field's lines, the line kept above the
+      buttons for a question leaves out Caps Lock's though no question is
+      asked.
       Left of the box: its buttons' words and the line under its field
       are still cut with an ellipsis where one is wider than the box, a
       long line of PAM's at any size and a button's words at 40pt and

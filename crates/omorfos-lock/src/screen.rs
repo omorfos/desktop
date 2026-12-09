@@ -43,7 +43,7 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 use crate::User;
 use crate::power::{Act, Button, Power, Told};
-use crate::ways::{Begun, Came, Way, Ways};
+use crate::ways::{Asking, Begun, Came, Way, Ways};
 
 /// Why the lock screen could not go on.
 pub type Failure = Box<dyn Error + Send + Sync>;
@@ -1243,57 +1243,66 @@ fn paint(
     // Who is to unlock is under the time, and the field under them: all of
     // it in the middle, and the time alone in the middle before it.
     // With the power buttons, in what is left above them.
-    let all = CLOCK * 2 + 16 + FACE + 8 + LINE + 12 + FIELD.1;
-    let row = if shown.power.0.is_some() {
-        theme.style(Part::LockButton, States::NONE).height + BOTTOM
-    } else {
-        0
-    };
+    // Which layout is typed with, beside the field, in the room left
+    // after it: a password typed with another is not the password (#180,
+    // finding 9). On a screen too narrow to have it whole beside the
+    // field, it is on a line of its own under it, before all else that is
+    // said there.
+    let after = middle(FIELD.0) + (FIELD.0 + BESIDE).cast_signed();
+    let room = width
+        .saturating_sub(MARGIN)
+        .saturating_sub(after.unsigned_abs());
+    let font = theme.font(Part::LockDialog, States::NONE);
+    let layout = shown
+        .layout
+        .map(|layout| (layout, text.measure(layout, font) <= room));
+    let under = under_field(shown.ways, matches!(layout, Some((_, false))));
+    let (power_said, row) = power_row(theme, shown.power.0, height, under);
     let above = height.saturating_sub(row);
+    // What is above the field: as much of it as leaves room for all under
+    // it, and else only the field (ADR 52, addendum of 9 December 2026).
+    let over = ABOVE
+        .iter()
+        .find(|over| over.tall() + under <= above)
+        .unwrap_or(&ABOVE[ABOVE.len() - 1]);
+    let all = over.tall();
     let alone = f32::from(u16::try_from((height / 2).saturating_sub(CLOCK)).unwrap_or(0));
-    let together = f32::from(u16::try_from((above / 2).saturating_sub(all / 2)).unwrap_or(0));
+    let centred = (above / 2).saturating_sub(all / 2);
+    let raised = above.saturating_sub(all + under);
+    let together = f32::from(u16::try_from(centred.min(raised)).unwrap_or(0));
     let mut top = whole((together - alone).mul_add(shown.placed, alone));
     // Text is drawn in the middle of the screen, whole if it fits between
     // its margins, and cut short only if it does not.
     let (left, across) = (MARGIN.cast_signed(), width.saturating_sub(MARGIN * 2));
-    // The time, large.
+    // The time, large while it is all there is, and as large as there is
+    // room for as the rest comes into its place.
+    let points = f32::from(u16::try_from(CLOCK - over.clock).unwrap_or(0));
+    let points = CLOCK - whole(points * shown.placed).unsigned_abs();
     let mut font = theme.font(Part::LockClock, States::NONE).clone();
-    font.size = omorfos_config::Bounded::clamped(CLOCK);
+    font.size = omorfos_config::Bounded::clamped(points);
     let ink = theme.style(Part::LockClock, States::NONE).color;
-    let area = (left, top, across, CLOCK * 2);
+    let area = (left, top, across, points * 2);
     text.draw_centered(&mut canvas, shown.time, area, ink, &font);
     if share <= 0.0 {
         return (canvas, Vec::new());
     }
-    top += (CLOCK * 2 + 16).cast_signed() + whole(RISE * (1.0 - shown.placed));
+    top += (points * 2 + over.after_clock).cast_signed() + whole(RISE * (1.0 - shown.placed));
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, share);
     // Who is to unlock: their face, and what they are called.
     let (called, face) = shown.who;
-    let area = (middle(FACE), top, FACE, FACE);
-    match face {
-        Some(face) if share < 1.0 => canvas.draw_image(area, &face.faded(share)),
-        Some(face) => canvas.draw_image(area, face),
-        // Without a face of their own, a disc as the prompt for a secret
-        // looks, with their initials in it.
-        None => {
-            let look = theme.style(Part::LockDialog, States::NONE);
-            let circle = Style {
-                radius: FACE / 2,
-                ..look
-            };
-            let circle = circle.blended(&Style::NONE, share);
-            canvas.draw_box(area, &circle);
-            let mut font = theme.font(Part::LockDialog, States::NONE).clone();
-            font.size = omorfos_config::Bounded::clamped(INITIALS);
-            text.draw_centered(&mut canvas, &initials(called), area, circle.color, &font);
-        }
+    if over.face {
+        let area = (middle(FACE), top, FACE, FACE);
+        paint_face(theme, (&mut canvas, text), (called, face), (area, share));
+        top += (FACE + 8).cast_signed();
     }
-    top += (FACE + 8).cast_signed();
     let said = faint(theme.style(Part::LockDialog, States::NONE).color);
     let mut font = theme.font(Part::LockDialog, States::NONE).clone();
     font.size = omorfos_config::Bounded::clamped(NAME);
-    text.draw_centered(&mut canvas, called, (left, top, across, LINE), said, &font);
-    top += (LINE + 12).cast_signed();
+    // Left out, with the time, where there is no room for it: drawn in no
+    // room at all.
+    let name = (left, top, across, over.name);
+    text.draw_centered(&mut canvas, called, name, said, &font);
+    top += (over.name + over.after_name).cast_signed();
     // The field, with a dot for each character typed.
     let ways = shown.ways;
     let password = ways
@@ -1311,45 +1320,72 @@ fn paint(
         (shown.typed, (asks, shown.cursor)),
         (shown.eye.0, on_eye),
     );
-    // Which layout is typed with, beside the field, in the room left
-    // after it: a password typed with another is not the password (#180,
-    // finding 9). It keeps its place while the field shakes. On a screen
-    // too narrow to have it whole beside the field, it is on a line of its
-    // own under it, before all else that is said there.
-    let after = middle(FIELD.0) + (FIELD.0 + BESIDE).cast_signed();
-    let room = width
-        .saturating_sub(MARGIN)
-        .saturating_sub(after.unsigned_abs());
+    // The layout's name beside the field, where it fits; it keeps its
+    // place while the field shakes.
     let font = theme.font(Part::LockDialog, States::NONE);
-    let layout = shown
-        .layout
-        .map(|layout| (layout, text.measure(layout, font) <= room));
     if let Some((layout, true)) = layout {
         text.draw(&mut canvas, layout, (after, top, room, FIELD.1), said, font);
     }
     top += FIELD.1.cast_signed() + 8;
-    if let Some((layout, false)) = layout {
+    // Nothing under the field is drawn past the top of the power buttons,
+    // or the screen's end: on a screen too short for all of it, what does
+    // not fit is left out, the last first.
+    let floor = above.cast_signed();
+    let fits = |top: i32| top.saturating_add_unsigned(LINE) <= floor;
+    if let Some((layout, false)) = layout.filter(|_| fits(top)) {
         text.draw_centered(&mut canvas, layout, (left, top, across, LINE), said, font);
         top += LINE.cast_signed();
     }
     let under = (left, top, across, LINE);
-    let below = paint_said(theme, (&mut canvas, text), shown, (under, scale));
-    let mut buttons = vec![(Control::Eye, eye_in(field))];
-    let power = shown.power.0.map_or_else(Vec::new, |power| {
+    let below = paint_said(theme, (&mut canvas, text), shown, (under, floor, scale));
+    // The power buttons first, as they are drawn over the field on a
+    // screen too short for both: what is pressed is what is seen.
+    let (_, pointed, focused) = shown.power;
+    let power = shown.power.0.zip(power_said);
+    let mut buttons = power.map_or_else(Vec::new, |(power, said)| {
         let painting = (&mut canvas, &mut *text);
-        let (_, pointed, focused) = shown.power;
-        paint_power(theme, painting, (power, pointed, focused), (size, share))
+        let asked = (power, said.as_slice(), pointed, focused);
+        paint_power(theme, painting, asked, (size, share))
     });
-    buttons.extend(power);
+    buttons.push((Control::Eye, eye_in(field)));
     // What the eye does, under the end of the field and under all that
     // is said there, which is not to be covered just as someone looks at
     // what they typed; or, with no room left for it under that above the
     // buttons or the screen's end, above the end of the field.
     if let Some(does) = shown.eye.1 {
-        let room = (below, above.cast_signed());
+        let room = (below, floor);
         paint_tip(theme, (&mut canvas, text), does, (field, room, share));
     }
     (canvas, buttons)
+}
+
+/// Paints who is to unlock in `area`, `share` of it in view: their face,
+/// or, without one of their own, a disc as the prompt for a secret looks,
+/// with their initials in it.
+fn paint_face(
+    theme: &Theme,
+    (canvas, text): (&mut Canvas, &mut Text),
+    (called, face): (&str, Option<&Image>),
+    (area, share): (Area, f32),
+) {
+    match face {
+        Some(face) if share < 1.0 => canvas.draw_image(area, &face.faded(share)),
+        Some(face) => canvas.draw_image(area, face),
+        // Without a face of their own, a disc as the prompt for a secret
+        // looks, with their initials in it.
+        None => {
+            let look = theme.style(Part::LockDialog, States::NONE);
+            let circle = Style {
+                radius: FACE / 2,
+                ..look
+            };
+            let circle = circle.blended(&Style::NONE, share);
+            canvas.draw_box(area, &circle);
+            let mut font = theme.font(Part::LockDialog, States::NONE).clone();
+            font.size = omorfos_config::Bounded::clamped(INITIALS);
+            text.draw_centered(canvas, &initials(called), area, circle.color, &font);
+        }
+    }
 }
 
 /// What pressing the eye does, in the words `eye` has for it: shows what
@@ -1404,35 +1440,34 @@ fn paint_said(
     theme: &Theme,
     (canvas, text): (&mut Canvas, &mut Text),
     shown: &Shown,
-    (first, scale): (Area, Scale),
+    (first, floor, scale): (Area, i32, Scale),
 ) -> i32 {
     let (left, mut top, across, down) = first;
+    let fits = |top: &i32| top.saturating_add_unsigned(down) <= floor;
     let mut below = top;
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, shown.share);
     let said = faint(theme.style(Part::LockDialog, States::NONE).color);
     let font = theme.font(Part::LockDialog, States::NONE);
-    // The password's first, under the field. Another is shown only once
-    // it has said something, as a key does once it is plugged in, so that
-    // the screen does not tell anyone what else would unlock it.
-    let lines =
-        shown.ways.asking.iter().filter(|asking| {
-            !asking.gone && (asking.way == Way::Password || !asking.said.is_empty())
-        });
-    for asking in lines {
-        let area = (left, top, across, down);
+    let first_top = top;
+    let tops = (0..).map(move |line: i32| line * down.cast_signed() + first_top);
+    let lines = said_lines(shown.ways)
+        .zip(tops)
+        .take_while(|(_, top)| fits(top));
+    for (asking, line_top) in lines {
+        let area = (left, line_top, across, down);
         if asking.error {
             let wrong = (faint(theme.danger()), sign::error as Sign);
             paint_signed((canvas, text), (&asking.said, font), (area, scale), wrong);
         } else {
             text.draw_centered(canvas, &asking.said, area, said, font);
         }
-        top += down.cast_signed();
+        top = line_top + down.cast_signed();
         if !asking.said.is_empty() {
             below = top;
         }
     }
     // What is typed with Caps Lock on is not the password.
-    if let Some(caps) = shown.caps {
+    if let Some(caps) = shown.caps.filter(|_| fits(&top)) {
         let wary = (faint(theme.warning()), sign::caps as Sign);
         let area = (left, top, across, down);
         paint_signed((canvas, text), (caps, font), (area, scale), wary);
@@ -1440,6 +1475,80 @@ fn paint_said(
     }
     below
 }
+
+/// The ways that have a line under the field: the password's, first,
+/// and another only once it has said something, as a key does once it is
+/// plugged in, so that the screen does not tell anyone what else would
+/// unlock it.
+fn said_lines(ways: &Ways) -> impl Iterator<Item = &Asking> {
+    ways.asking
+        .iter()
+        .filter(|asking| !asking.gone && (asking.way == Way::Password || !asking.said.is_empty()))
+}
+
+/// How tall what is under the field is, in units of layout: the layout's
+/// line, if it is `named` there, a line for each way, and one for Caps
+/// Lock whether or not it is on, so that nothing moves as it is pressed.
+fn under_field(ways: &Ways, named: bool) -> u32 {
+    let lines = u32::from(named) + u32::try_from(said_lines(ways).count()).unwrap_or(u32::MAX) + 1;
+    lines.saturating_mul(LINE).saturating_add(8)
+}
+
+/// What is above the field, as much of it as there is room for.
+struct Above {
+    /// How large the time is drawn as the rest is in view, in points; its
+    /// rows are twice that.
+    clock: u32,
+    /// The room under the time.
+    after_clock: u32,
+    /// Whether the face is drawn, with the room under it.
+    face: bool,
+    /// How tall the name is drawn, and the room under it.
+    name: u32,
+    after_name: u32,
+}
+
+impl Above {
+    /// How tall it is, with the field under it, in units of layout.
+    const fn tall(&self) -> u32 {
+        let face = if self.face { FACE + 8 } else { 0 };
+        self.clock * 2 + self.after_clock + face + self.name + self.after_name + FIELD.1
+    }
+}
+
+/// What is above the field, from all of it to none: the first that leaves
+/// room for all that is said under the field is drawn (ADR 52, addendum
+/// of 9 December 2026).
+const ABOVE: [Above; 4] = [
+    Above {
+        clock: CLOCK,
+        after_clock: 16,
+        face: true,
+        name: LINE,
+        after_name: 12,
+    },
+    Above {
+        clock: CLOCK,
+        after_clock: 16,
+        face: false,
+        name: LINE,
+        after_name: 12,
+    },
+    Above {
+        clock: CLOCK / 2,
+        after_clock: 8,
+        face: false,
+        name: LINE,
+        after_name: 8,
+    },
+    Above {
+        clock: 0,
+        after_clock: 0,
+        face: false,
+        name: 0,
+        after_name: 0,
+    },
+];
 
 /// What paints a sign in an area, at a scale, in a colour.
 type Sign = fn(&mut Canvas, (Area, Scale), Color);
@@ -1530,6 +1639,53 @@ fn paint_field(
     }
 }
 
+/// What is said above the power buttons, if any are offered, and how tall
+/// they are with it, with room between those lines and anything else, on a
+/// screen `height` tall: as many lines as leave room for the field and
+/// what is `under` it, which they never take, however many programs keep
+/// the machine awake.
+fn power_row(
+    theme: &Theme,
+    power: Option<&Power>,
+    height: u32,
+    under: u32,
+) -> (Option<Vec<String>>, u32) {
+    let tall = theme.style(Part::LockButton, States::NONE).height;
+    let left_over = height.saturating_sub(tall + BOTTOM + 8 + 8 + FIELD.1 + under);
+    // With nothing offered and nothing to say, nothing is drawn there,
+    // nor any room kept.
+    let power = power.filter(|power| {
+        let quiet = power.offered.held.is_empty() && power.failed.is_empty();
+        !(power.buttons().is_empty() && quiet)
+    });
+    let said = power.map(|power| power_lines(power, left_over / LINE));
+    let row = said.as_ref().map_or(0, |(said, either)| {
+        let lines = u32::try_from(said.len()).unwrap_or(u32::MAX) + u32::from(!either);
+        tall + BOTTOM + 8 + 8 + lines * LINE
+    });
+    (said.map(|(said, _)| said), row)
+}
+
+/// What is said above the power buttons, a line each, in at most `room`
+/// lines: who keeps the machine from sleeping or turning off, as many as
+/// fit, which any program may make many; and what is being asked about,
+/// and why what was asked last failed, which always are; and whether
+/// either is. A line is kept for them whether or not either is, so that
+/// nothing moves as a button asks.
+fn power_lines(power: &Power, room: u32) -> (Vec<String>, bool) {
+    let asked = power.confirming.and_then(Act::question);
+    let asked = asked.map(|asked| power.say(asked));
+    let failed = Some(power.failed.clone()).filter(|failed| !failed.is_empty());
+    let kept: Vec<String> = asked.into_iter().chain(failed).collect();
+    let room = usize::try_from(room).unwrap_or(usize::MAX);
+    let held = power
+        .held()
+        .into_iter()
+        .take(room.saturating_sub(kept.len().max(1)));
+    let either = !kept.is_empty();
+    (held.chain(kept).collect(), either)
+}
+
 /// Paints the power buttons along the bottom of a screen `size` units
 /// large, `share` of them in view, the one `hovered` and the one `focused`
 /// as such; and above
@@ -1539,7 +1695,7 @@ fn paint_field(
 fn paint_power(
     theme: &Theme,
     (canvas, text): (&mut Canvas, &mut Text),
-    (power, (hovered, pressed), focused): (&Power, Pointed, Option<Control>),
+    (power, lines, (hovered, pressed), focused): (&Power, &[String], Pointed, Option<Control>),
     ((width, height), share): ((u32, u32), f32),
 ) -> Vec<(Control, Area)> {
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, share);
@@ -1547,18 +1703,9 @@ fn paint_power(
     let font = theme.font(Part::LockDialog, States::NONE);
     let tall = theme.style(Part::LockButton, States::NONE).height;
     let row = height.saturating_sub(BOTTOM + tall).cast_signed();
-    let asked = power.confirming.and_then(Act::question);
-    let asked = asked.map(|asked| power.say(asked));
-    let failed = Some(power.failed.clone()).filter(|failed| !failed.is_empty());
-    let lines: Vec<String> = power
-        .held()
-        .into_iter()
-        .chain(asked)
-        .chain(failed)
-        .collect();
     let mut top = row - 8 - (LINE * u32::try_from(lines.len()).unwrap_or(0)).cast_signed();
     let (left, across) = (MARGIN.cast_signed(), width.saturating_sub(MARGIN * 2));
-    for line in &lines {
+    for line in lines {
         text.draw_centered(canvas, line, (left, top, across, LINE), said, font);
         top += LINE.cast_signed();
     }

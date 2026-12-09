@@ -17,7 +17,7 @@ use omorfos_lock::{Lock, User, Way};
 use smithay::input::keyboard::Keycode;
 use smithay::reexports::wayland_server::{Client, ListeningSocket};
 
-use crate::common::{HEIGHT, Session, WIDTH, key};
+use crate::common::{HEIGHT, Picture, Session, WIDTH, key};
 use crate::windows::{BACKGROUND, GREEN, RED};
 
 /// The stand-in for the helpers.
@@ -1153,17 +1153,18 @@ fn a_security_key_is_shown_only_once_one_is_plugged_in() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();
     let mut lock = awake(&mut session, there.path(), &[Way::Password, Way::Key]);
+    let under = under_the_first_line;
     // Tried, and failing, for a while.
     for _ in 0..3 {
         settle(&mut session, &mut lock);
-        assert!(!inked(&mut session, SECOND_LINE_ROW));
+        assert!(!under(&mut session));
     }
     std::fs::write(there.path().join("key"), "").unwrap();
     let shown = (0..5000).any(|_| {
         lock.turn(Instant::now()).unwrap();
         session.step();
         std::thread::sleep(Duration::from_millis(1));
-        inked(&mut session, SECOND_LINE_ROW)
+        under(&mut session)
     });
     assert!(shown, "the key says to touch it");
     std::fs::write(there.path().join("touched"), "").unwrap();
@@ -1178,8 +1179,19 @@ fn a_reader_that_is_not_there_is_not_offered() {
     let ways = [Way::Password, Way::Fingerprint];
     let mut lock = awake(&mut session, there.path(), &ways);
     settle(&mut session, &mut lock);
-    assert!(!inked(&mut session, SECOND_LINE_ROW));
+    assert!(!under_the_first_line(&mut session));
     unlock(&mut session, &mut lock);
+}
+
+/// Whether anything is drawn on the first screen under the password's
+/// line, which moves up a little as another way's comes under it, to
+/// leave room for Caps Lock under that.
+fn under_the_first_line(session: &mut Session) -> bool {
+    let picture = session.draw();
+    rows(&picture, (FIRST_LINE + LINE, HEIGHT - 1))
+        .iter()
+        .flatten()
+        .any(|pixel| *pixel != BACKGROUND)
 }
 
 /// Where on the first screen the power buttons are, just inside their top
@@ -1189,7 +1201,7 @@ const BUTTONS_ROW: i32 = 428;
 const ABOVE_BUTTONS_ROW: i32 = 402;
 
 /// The middle of the field, which is higher with the power buttons below.
-const FIELD_ABOVE_BUTTONS_ROW: i32 = 356;
+const FIELD_ABOVE_BUTTONS_ROW: i32 = 282;
 
 /// The stand-in for `omorfos-session`.
 fn power_helper() -> PathBuf {
@@ -1453,6 +1465,34 @@ fn who_keeps_the_machine_from_turning_off_is_said() {
 }
 
 #[test]
+fn who_keeps_the_machine_awake_is_said_though_no_button_is_offered() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::new();
+    let offered = "held shut-down Firefox: Downloading\n";
+    let mut lock = powered(&mut session, there.path(), offered);
+    tap(&mut session, key::SHIFT);
+    // Said under the field and the room for its lines, apart from it.
+    eventually(&mut session, &mut lock, |session| {
+        let runs = inked_runs(&session.draw());
+        let last = runs.windows(2).last();
+        last.is_some_and(|pair| pair[1].0 - pair[0].1 > 2 * LINE)
+    });
+}
+
+/// The runs of rows on the first screen with anything drawn in them: the
+/// first of each, and the first after it with nothing.
+fn inked_runs(picture: &Picture) -> Vec<(i32, i32)> {
+    let inked = |y: &i32| (0..WIDTH).any(|x| picture.at(x, *y) != BACKGROUND);
+    let mut runs = Vec::new();
+    let mut y = 0;
+    while let Some(start) = (y..HEIGHT).find(inked) {
+        y = (start..HEIGHT).find(|y| !inked(y)).unwrap_or(HEIGHT);
+        runs.push((start, y));
+    }
+    runs
+}
+
+#[test]
 fn a_button_under_the_pointer_looks_so_on_each_screen() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();
@@ -1526,7 +1566,10 @@ fn the_buttons_are_reached_with_tab_and_pressed_with_enter() {
     );
     // It is ringed while the keyboard is on it, and no longer once it has
     // gone on: the field looks the same both times, not typed into.
-    let end_of_field = |session: &mut Session| part(session, (444, 338), (480, 374));
+    let end_of_field = |session: &mut Session| {
+        let (top, bottom) = (FIELD_ABOVE_BUTTONS_ROW - 18, FIELD_ABOVE_BUTTONS_ROW + 18);
+        part(session, (444, top), (480, bottom))
+    };
     let ringed = end_of_field(&mut session);
     let on_sleep = tabbed(&mut session, &mut lock, false);
     assert_ne!(on_sleep, nowhere, "on Sleep");
@@ -3520,6 +3563,221 @@ fn a_keyboard_with_one_layout_has_nothing_named_beside_the_field() {
     settle(&mut session, &mut lock);
     assert!(beside(&mut session) == none, "still nothing");
     assert!(written(&mut session) == empty, "and nothing typed");
+}
+
+/// The rows of the first screen from `top` to `bottom`, both counted.
+fn rows(picture: &Picture, (top, bottom): (i32, i32)) -> Vec<Vec<u32>> {
+    (top..=bottom)
+        .map(|y| (0..WIDTH).map(|x| picture.at(x, y)).collect())
+        .collect()
+}
+
+/// Where the power buttons are on the first screen, from the top: the
+/// lowest rows with anything drawn in them, and their first and last.
+fn power_rows(picture: &Picture) -> (i32, i32) {
+    let inked = |y: &i32| (0..WIDTH).any(|x| picture.at(x, *y) != BACKGROUND);
+    let bottom = (0..HEIGHT).rev().find(inked).unwrap();
+    let top = (0..bottom).rev().find(|y| !inked(y)).unwrap() + 1;
+    (top, bottom)
+}
+
+#[test]
+fn what_is_said_under_the_field_is_clear_of_the_power_buttons() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", SIGNS)]);
+    let mut lock = powered(&mut session, there.path(), "can shut-down\ncan restart\n");
+    tap(&mut session, key::SHIFT);
+    shown(&mut session, &mut lock, 2);
+    let before = session.draw();
+    let power = power_rows(&before);
+    // What went wrong and Caps Lock, each on a line of its own under the
+    // field, on a screen 480 units tall: with the buttons, there is room
+    // for both only if what is above them moves up, or is made smaller.
+    let wrong = there.path().join("wrong");
+    for _ in 0..500 {
+        typed(&mut session, &EMPTIED);
+        typed(&mut session, &[key::A, key::RETURN]);
+        settle(&mut session, &mut lock);
+        if wrong.exists() {
+            break;
+        }
+    }
+    typed(&mut session, &EMPTIED);
+    tap(&mut session, key::CAPS_LOCK);
+    eventually(&mut session, &mut lock, |session| {
+        let said = rows(&session.draw(), (0, HEIGHT - 1));
+        coloured(&said, RED) && coloured(&said, GREEN)
+    });
+    settle(&mut session, &mut lock);
+    assert_eq!(
+        rows(&session.draw(), power),
+        rows(&before, power),
+        "what is said is drawn over the power buttons"
+    );
+}
+
+#[test]
+fn on_a_short_screen_what_is_above_the_field_gives_way_and_nothing_is_drawn_on_the_buttons() {
+    // As narrow as 1366 pixels at a scale of four, so that the layout's
+    // name is on a line of its own under the field; and from 384 units
+    // tall, as 768 pixels at two, to too short for all under the field.
+    let wide = 341;
+    // How tall the first two things from the top are on each.
+    let mut runs = Vec::new();
+    for (tall, said) in [(440, true), (360, true), (240, true), (120, false)] {
+        let there = tempfile::TempDir::new().unwrap();
+        let layouts = ("config.yaml", "keyboard: { layout: 'us,de' }\n");
+        let mut session = Session::with_config(&[("theme.css", SIGNS), layouts]);
+        session.add_output((wide, tall));
+        let mut lock = powered(&mut session, there.path(), "can shut-down\ncan log-out\n");
+        let short = |session: &mut Session| {
+            session.draw();
+            let picture = session.draw_on(1);
+            (0..tall)
+                .map(|y| (0..wide).map(|x| picture.at(x, y)).collect::<Vec<u32>>())
+                .collect::<Vec<_>>()
+        };
+        tap(&mut session, key::SHIFT);
+        shown(&mut session, &mut lock, 2);
+        settle(&mut session, &mut lock);
+        let before = short(&mut session);
+        let inked = |row: &Vec<u32>| row.iter().any(|pixel| *pixel != BACKGROUND);
+        let bottom = (0..before.len())
+            .rev()
+            .find(|y| inked(&before[*y]))
+            .unwrap();
+        let top = (0..bottom).rev().find(|y| !inked(&before[*y])).unwrap() + 1;
+        let wrong = there.path().join("wrong");
+        for _ in 0..500 {
+            typed(&mut session, &EMPTIED);
+            typed(&mut session, &[key::A, key::RETURN]);
+            settle(&mut session, &mut lock);
+            if wrong.exists() {
+                break;
+            }
+        }
+        typed(&mut session, &EMPTIED);
+        tap(&mut session, key::CAPS_LOCK);
+        eventually(&mut session, &mut lock, |session| {
+            let said = rows(&session.draw(), (0, HEIGHT - 1));
+            coloured(&said, RED) && coloured(&said, GREEN)
+        });
+        settle(&mut session, &mut lock);
+        let after = short(&mut session);
+        assert_eq!(
+            after[top..=bottom],
+            before[top..=bottom],
+            "drawn on the power buttons on a screen {tall} tall"
+        );
+        assert_eq!(
+            coloured(&after[..top], RED) && coloured(&after[..top], GREEN),
+            said,
+            "what went wrong and Caps Lock said above them, {tall} tall"
+        );
+        let mut inks = (0..top).map(|y| inked(&after[y]));
+        let mut run = || {
+            let gap = inks.by_ref().take_while(|ink| !ink).count();
+            let ink = inks.by_ref().take_while(|ink| *ink).count();
+            (gap, ink)
+        };
+        runs.push((run().1, run().1));
+    }
+    // First the face goes, the time and the name kept: under the time,
+    // the name, not a face 96 units tall; and then the time is half as
+    // large.
+    let ((time, name), (half, _)) = (runs[0], runs[1]);
+    assert!(name < 48, "a face is drawn on a screen 440 tall: {runs:?}");
+    assert!(
+        half * 3 < time * 2,
+        "the time is as large at 360 as at 440: {runs:?}"
+    );
+    assert!(half > 0, "or gone: {runs:?}");
+}
+
+#[test]
+fn programs_keeping_the_machine_awake_cannot_crowd_out_what_went_wrong_or_caps_lock() {
+    // Any program may keep the machine from sleeping, and each it says is
+    // a line above the buttons: a dozen of them are more than there is
+    // room for over the field and what is said under it.
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", SIGNS)]);
+    let offered = format!("can shut-down\n{}", "held sleep Hog: Holding\n".repeat(12));
+    let mut lock = powered(&mut session, there.path(), &offered);
+    tap(&mut session, key::SHIFT);
+    shown(&mut session, &mut lock, 1);
+    let wrong = there.path().join("wrong");
+    for _ in 0..500 {
+        typed(&mut session, &EMPTIED);
+        typed(&mut session, &[key::A, key::RETURN]);
+        settle(&mut session, &mut lock);
+        if wrong.exists() {
+            break;
+        }
+    }
+    typed(&mut session, &EMPTIED);
+    tap(&mut session, key::CAPS_LOCK);
+    eventually(&mut session, &mut lock, |session| {
+        let said = rows(&session.draw(), (0, HEIGHT - 1));
+        coloured(&said, RED) && coloured(&said, GREEN)
+    });
+    // And as many of them as there is room for are said, between Caps
+    // Lock's line and the buttons.
+    let picture = session.draw();
+    let said = rows(&picture, (0, HEIGHT - 1));
+    let caps = (0..HEIGHT).rev().find(|y| {
+        let y = usize::try_from(*y).unwrap();
+        coloured(&said[y..=y], GREEN)
+    });
+    let (buttons, _) = power_rows(&picture);
+    let runs = inked_runs(&picture);
+    let between = runs
+        .iter()
+        .filter(|(top, bottom)| *top > caps.unwrap() && *bottom < buttons)
+        .count();
+    assert!(between > 0, "no program keeping the machine awake is said");
+}
+
+#[test]
+fn what_a_power_button_asks_is_clear_of_what_is_said_under_the_field() {
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", SIGNS)]);
+    let mut lock = powered(&mut session, there.path(), "can shut-down\ncan log-out\n");
+    tap(&mut session, key::SHIFT);
+    let middles = shown(&mut session, &mut lock, 2);
+    let wrong = there.path().join("wrong");
+    for _ in 0..500 {
+        typed(&mut session, &EMPTIED);
+        typed(&mut session, &[key::A, key::RETURN]);
+        settle(&mut session, &mut lock);
+        if wrong.exists() {
+            break;
+        }
+    }
+    typed(&mut session, &EMPTIED);
+    tap(&mut session, key::CAPS_LOCK);
+    // Asked whether to shut down, above the buttons.
+    point(&mut session, middles[1]);
+    click(&mut session);
+    let signed = |row: &[u32]| row.iter().any(|pixel| *pixel == RED || *pixel == GREEN);
+    let blank = |row: &[u32]| row.iter().all(|pixel| *pixel == BACKGROUND);
+    eventually(&mut session, &mut lock, |session| {
+        let picture = session.draw();
+        let all = rows(&picture, (0, HEIGHT - 1));
+        all.iter().any(|row| signed(row)) && inked(session, ABOVE_BUTTONS_ROW)
+    });
+    settle(&mut session, &mut lock);
+    let picture = session.draw();
+    let (buttons, _) = power_rows(&picture);
+    // Up from the buttons: room, the question, and room again before
+    // anything in the colours of what went wrong and of Caps Lock.
+    let up = rows(&picture, (0, buttons - 1)).into_iter().rev();
+    let up: Vec<Vec<u32>> = up.skip_while(|row| blank(row)).collect();
+    let question = up.iter().take_while(|row| !blank(row)).count();
+    assert!(question > 0, "the question is asked");
+    assert!(
+        !up[..question].iter().any(|row| signed(row)),
+        "what is asked is drawn on what is said under the field"
+    );
 }
 
 #[test]
