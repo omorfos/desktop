@@ -70,7 +70,8 @@ esac
 
 tier=$1
 shift
-if running "$tier" || running handover || running rest || running all || running commits; then
+if running "$tier" || running handover || running rest || running all || running commits ||
+    running stress; then
     echo "gate: a run of the gates is going already; never two at once" >&2
     exit 2
 fi
@@ -125,8 +126,12 @@ printf '%s %s tree=%s head=%s at=%s%s\n' "$tier" "$verdict" "$before" "$head" \
     "$(date -Iseconds)" "$note" >"$state/$tier"
 cat "$state/$tier"
 if [ "$verdict" != PASSED ]; then
-    # What failed, as the tier said it, and what coverage did not reach.
-    grep -E "^FAILED|^PASSED|^failures:|^    [a-z_:]+$|panicked at|Not reached|^crates/.*:[0-9]+:[0-9]+:" "$out" | head -40
+    # What failed, as the tier said it, and what coverage did not reach;
+    # of a stress run, which runs failed and the tests they name, and then,
+    # however many they were, how many passed and the line it ended with.
+    grep -E "^FAILED|^PASSED|^failures:|^    [a-z_:]+$|panicked at|Not reached|^crates/.*:[0-9]+:[0-9]+:|^run [0-9]+ (failed|was not over)|^  (failed: |test .* has been running for over|two runs were not over|no test is named|and it ended with)" "$out" |
+        grep -v "^FAILED: stress of" | head -40
+    grep -E "runs passed$|^FAILED: stress of" "$out"
     [ "$before" = "$after" ] || echo "gate: the tree changed while it ran; run it again"
     exit 1
 fi

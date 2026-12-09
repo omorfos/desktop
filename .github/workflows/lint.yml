@@ -115,6 +115,8 @@ jobs:
       - run: tools/gate.test.sh
       - run: tools/merge-branch.test.sh
       - run: tools/mutate.test.sh
+      # What runs a test binary many times over, for the gates' stress tier.
+      - run: tools/stress.test.sh
       # What a push checks commit by commit: not what main has already.
       - run: tools/unpushed.test.sh
       # What is asked of a commit message beyond what committed checks.

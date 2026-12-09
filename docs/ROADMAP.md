@@ -4246,6 +4246,27 @@ to be put right before a release of any kind, and the first release
       is tried again each second without a word in the log. To change:
       read no more than a line may be, and say once why a helper could
       not be started.
+- [x] **A stress run as a tier of the gates**
+      ([#374](https://github.com/omorfos/desktop/issues/374)). The loop
+      `docs/TESTING.md` gave under "Stress" failed every `x11::` test under
+      WSL, as it gave the X servers no directory of their own, and sent
+      each run's output nowhere. `tools/gates.sh stress` runs the
+      integration binary, or each test binary of a crate, many times over
+      as every tier runs tests, keeps what each failing run said, and
+      names the tests that failed (`tools/stress.sh`, with its tests).
+- [ ] Low, tests (seen by the reviews of #374): the `stress` tier's own
+      part of `tools/gates.sh`, which builds what is named and runs each
+      binary, has no test, as `gates.sh` has none, and was tried by hand;
+      and a filter that matches no test is said to pass every run. To
+      change: a test of the tier with a stand-in cargo, and a run that
+      ran no test said so.
+- [ ] Low, reliability (seen by the reliability review of #374, and there
+      before it in `tested`): a tier stopped from outside, by Ctrl-C or a
+      signal to it, leaves the test binary it was running going, as
+      `timeout` puts it in a group of its own, and the gates' lock is
+      let go meanwhile; a stress run, whose runs are long, makes that
+      likelier. To change: what is stopped stops what it started, its
+      group with it.
 - [ ] Low, experience (seen by the reliability review of #363, and there
       before it): a key whose PAM asks for its PIN is left out without a
       word. The line `types` in `lock.ftl` is set as it goes, but the lock

@@ -12,6 +12,8 @@
 #                                                      or what it reaches alone if it has built nothing new,
 #                                                      then commits for each other commit not yet pushed
 #   tools/gates.sh uncovered         what the last coverage run missed
+#   tools/gates.sh stress <runs> [-p <crate>]... [<filter>]...
+#                                    tests run many times over, kept where they fail
 #
 # What passed is written down by the tree it passed on, in
 # target/gates/passed, and `.githooks/pre-push` refuses to push a commit
@@ -20,7 +22,8 @@
 # Each tier's whole output is kept in target/gates/<tier>.log. `area` takes
 # what to run: a crate, as `-p omorfos-core`, or tests of the
 # integration binary by name, as `tiles::`; it builds what they need and
-# runs only them. Run from the top of the repository.
+# runs only them. `stress` takes how many times, and what to run as `area`
+# does. Run from the top of the repository.
 # Where a commit is built in a worktree, in a subshell that goes into it,
 # what it is built in is set for that subshell alone, as it is meant to be.
 # shellcheck disable=SC2030,SC2031
@@ -357,6 +360,60 @@ area() {
     }
 }
 
+# Runs `runs` times over the test binaries of each crate `-p` names, or
+# the integration binary, with the rest as what to run (#374): each from
+# its crate's directory, as cargo runs it, and through `tested`, which
+# gives one that starts X servers a directory for them where it must. Each
+# run has a time of its own (STRESS_WITHIN, in stress.sh), and a binary two
+# of whose runs were not over in it is run no more, so the tier's is not
+# set: what a long stress run takes is not a run that waits for good. Every binary is run though one before it failed, so that one flake
+# does not hide another. The whole output of each run that fails is kept in
+# target/gates/stress/.
+stress() {
+    local runs=${1:-} crates=() tests=() kept=$top/target/gates/stress built failing=()
+    local directory binary
+    if ! [[ "$runs" =~ ^[1-9][0-9]*$ ]]; then
+        echo "usage: $0 stress <runs> [-p <crate>]... [<filter>]..." >&2
+        exit 2
+    fi
+    shift
+    while [ $# -gt 0 ]; do
+        if [ "$1" = -p ] && [ $# -ge 2 ]; then
+            crates+=(-p "$2")
+            shift 2
+        elif [ "$1" = -p ]; then
+            echo "usage: $0 stress <runs> [-p <crate>]... [<filter>]..." >&2
+            exit 2
+        else
+            tests+=("$1")
+            shift
+        fi
+    done
+    [ ${#crates[@]} -gt 0 ] || crates=(-p omorfos --test integration)
+    # What the integration binary starts, whichever crates are named.
+    pinentry
+    step cargo test --all-features --locked "${crates[@]}" --no-run
+    rm -rf "$kept"
+    built=$(cargo test --all-features --locked "${crates[@]}" --no-run \
+        --message-format=json 2>>"$log" |
+        jq -r 'select(.profile.test == true and .executable != null)
+            | "\(.manifest_path | rtrimstr("/Cargo.toml"))\t\(.executable)"')
+    if [ -z "$built" ]; then
+        echo "FAILED: no test binary was built for ${crates[*]}" | tee -a "$log"
+        exit 1
+    fi
+    # Read from a descriptor of its own, which nothing a run starts reads.
+    while IFS="$(printf '\t')" read -r -u 3 directory binary; do
+        (OMORFOS_TESTS_WITHIN=0 step tested env -C "$directory" "$top/tools/stress.sh" \
+            "$runs" "$kept/${binary##*/}" "$binary" ${tests[@]+"${tests[@]}"} </dev/null 3<&-) ||
+            failing+=("${binary##*/}")
+    done 3<<<"$built"
+    if [ ${#failing[@]} -gt 0 ]; then
+        echo "FAILED: stress of ${failing[*]}; what each said is above, and each run that failed is in $kept" | tee -a "$log"
+        exit 1
+    fi
+}
+
 # The crates a change from `from` to `to`, two trees or commits, can
 # reach, as affected.sh says: names, nothing, or `everything`. It stops the
 # tier if that cannot be said, rather than take it for nothing.
@@ -482,6 +539,7 @@ scripts() {
     [ ! -e tools/gate.test.sh ] || step tools/gate.test.sh
     [ ! -e tools/merge-branch.test.sh ] || step tools/merge-branch.test.sh
     [ ! -e tools/mutate.test.sh ] || step tools/mutate.test.sh
+    [ ! -e tools/stress.test.sh ] || step tools/stress.test.sh
     [ ! -e tools/pre-push.test.sh ] || step tools/pre-push.test.sh
     [ ! -e tools/versions.sh ] || step tools/versions.sh workflows
 }
@@ -547,7 +605,7 @@ mkdir -p target/gates
 # is held by flock, not by a descriptor of this script's, which a program
 # a test starts and leaves behind, as a gpg-agent, would keep held.
 case "$tier" in
-    handover | rest | all | commits | push)
+    handover | rest | all | commits | push | stress)
         if [ -z "${GATES_LOCKED:-}" ]; then
             flock -n target/gates/running.lock true ||
                 echo "Another run of the gates is going; waiting for it to end." >&2
@@ -586,8 +644,12 @@ case "$tier" in
         ;;
     push) push ;;
     uncovered) uncovered | tee -a "$log" ;;
+    stress)
+        shift
+        stress "$@"
+        ;;
     *)
-        echo "usage: $0 area <filter>... | commit | handover | rest | all | commits [base [tip]] | push | uncovered" >&2
+        echo "usage: $0 area <filter>... | commit | handover | rest | all | commits [base [tip]] | push | uncovered | stress <runs> [-p <crate>]... [<filter>]..." >&2
         exit 2
         ;;
 esac

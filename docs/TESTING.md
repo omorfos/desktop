@@ -46,6 +46,7 @@ to another version in that file first, and then in the workflows, where
 | `commits [base [tip]]` | Before merging more than one commit | Each commit after `base` (`main`) alone, up to `tip` (`HEAD`), in a worktree of its own: formatting, clippy, and without the coverage gate the tests of each crate it reaches, as `commit` runs them; one whose tree has passed already, `commit` included, is not checked again, and one that reaches no crate (ADR 94) has its spelling and links checked only | seconds to a minute and a half a commit |
 | `push` | Before every push | `handover` but the build, and `rest`, on the last commit, checked out in a worktree of its own, so the working copy may change while it runs; and `commits` for each other commit not yet pushed, on neither the branch's upstream nor `origin/main` (`tools/unpushed.sh`). Where the last commit has built nothing new since one on which everything passed, only what it reaches is run, without the coverage gate ([ADR 96](adr/0096-the-coverage-gate-is-the-last-commits.md)) | 6 min, or two where nothing is built, and what `commits` takes |
 | `uncovered` | When the coverage gate has failed | Each line of the last run's regions not reached, by file, line and column | seconds |
+| `stress <runs> [-p <crate>]... [<filter>]...` | After a test that starts a process, watches a file or starts an X server is added or changed | The test binaries of each crate named, or the integration binary, each `runs` times over with the filters given, as "Stress" says | what a run takes, times `runs` |
 
 Where a change reaches the scripts, of the gates, the hooks or the
 packaging, they are checked by `shellcheck`, and by `shfmt` against
@@ -537,11 +538,28 @@ After adding a test that starts a process, watches a file or starts an X
 server, run it many times, and the whole binary some dozens:
 
 ```sh
-bin=$(cargo test -p omorfos --all-features --locked --test integration --no-run 2>&1 \
-  | grep -o 'target/debug/deps/integration-[0-9a-f]*')
-for i in $(seq 1 100); do "$bin" x11:: >/dev/null 2>&1 || echo "failed on run $i"; done
-for i in $(seq 1 25); do "$bin" >/dev/null 2>&1 || echo "failed on run $i"; done
+tools/gates.sh stress 100 x11::            # the integration binary's x11:: tests
+tools/gates.sh stress 25                   # the whole integration binary
+tools/gates.sh stress 300 -p omorfos-lock  # each test binary of a crate
 ```
+
+Each binary is run from its crate's directory, as cargo runs it, and as
+every tier runs tests: with a directory of its own for X servers'
+sockets where the machine's cannot be written to, as under WSL, without
+which every `x11::` test fails. Of each run that fails, it names the tests
+that failed, or says how the run ended where it names none, and keeps its
+whole output as `target/gates/stress/<binary>/run-<n>.log`; it says how
+many runs passed, and fails if one did not (#374). A run not over in
+twenty minutes, as in the nightly stress run, or in `STRESS_WITHIN`
+seconds, is stopped and fails alone, naming the tests it was still
+waiting on; the runs after it go on, until a second is not over in time:
+the runs of that binary still to come are then not made, and count as
+failed, as a test that waits for good every time would otherwise hold
+the gates for hours. Every binary after one whose runs failed is still
+run, so that one flake does not hide another. There is no limit on the
+tier as a whole. It waits for a run of the coverage gate, as the two
+at once would share the machine and a test that waits on a clock could
+time out for that alone.
 
 ## Fuzzing
 
