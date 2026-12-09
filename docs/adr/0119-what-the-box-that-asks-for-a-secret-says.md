@@ -119,6 +119,35 @@ fake by what it does, which no program can do.**
   and as ADR 82 says of it, no more than 4096 bytes of it.
 - The box's size, field and buttons stop being fixed and public: the
   compositor's tests size its surface and press in it by the layout.
+  As built: the box has a layout of its own, `omorfos_ask::Layout`, in
+  the order ADR 92's has, rather than `question::lay_out` itself, whose
+  rows are of fixed height and which has no place for the command, the
+  label beside the button that switches, the line under the field or
+  the hint at the foot. The box always asks the compositor for its
+  whole height, its note with it, and what the compositor answers,
+  which is no more than the screen has room for, is what it is laid out
+  against: so it learns of a screen that has grown as well as of one too
+  short. Its width is learnt the same way: where the compositor answers
+  with less than the box and the room it shakes in, the box is as much
+  narrower and what it says is wrapped to that, so that a screen
+  narrower than the box, as 1366 pixels at a scale of four, cuts
+  nothing across. Each part is as large as the largest of the states it
+  is drawn in, as a theme may write a focused field or a dim button
+  larger. Scrolled, it starts at its top, where what is asked is, and
+  goes to the field, and the line under it, at the first key typed and
+  when what was typed was not right; a screen made shorter keeps what
+  the keyboard is on in sight if it was; and a place past either end of
+  its window is on no button. The bar and the shade are drawn as the
+  theme's `dialog.about > list > scrollbar` and `shade` say, there
+  being no parts of the box's own for them, the bar held to the box's
+  padding however wide the theme has it.
+  The note goes for the screen's sake alone: whether it does is decided
+  from the box laid out without the command, so that a command long
+  enough to make the box scroll, which is the caller's to choose, does
+  not take the note with it. This is the first of three answers to a
+  long command, taken for now; the others, open on the roadmap, are to
+  keep what the box says it is and what is asked at the top and scroll
+  the command alone, and to draw a space in the command as a sign.
 - The note is a new line of words in `ask.ftl`, translated as every
   message is (ADR 79).
 - When AccessKit reaches the sealed prompt, a field for a secret is
@@ -132,6 +161,13 @@ fake by what it does, which no program can do.**
   last copied, if they paste by mistake. It goes nowhere but the box.
 - A message of polkit's that is very long makes the box scroll: it is
   root's, from a `.policy` file, and shown whole on purpose.
+- The command is not root's but the caller's: `pkexec` sends the path it
+  was given whole, as long as a path may be, and any program may run
+  `pkexec` on one of its choosing. A long one makes the box scroll, and
+  at the first key typed what the box says it is and what polkit asks
+  leave its window, rows of the caller's path over the field in their
+  place. The note stays in the box then, and the dim and a dead Super
+  are what they were; but what is over the field is the caller's words.
 
 ## How it is shown, once built
 

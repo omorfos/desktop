@@ -14,6 +14,7 @@ pub mod assuan;
 mod clean;
 mod door;
 mod helper;
+mod layout;
 mod people;
 pub mod pinentry;
 mod prompt;
@@ -35,16 +36,14 @@ pub use clean::clean;
 pub use door::NAME as DOOR;
 use door::{Door, Passing};
 pub use helper::Helper;
+pub use layout::{Layout, Lines, WIDTH};
 use omorfos_config::Store;
 use omorfos_ipc::help::About;
 pub use omorfos_shell::said::{Said, heard};
 pub use omorfos_shell::shake::{SHAKE, SHAKING, shaken};
 pub use people::{Identity, Person, chosen, named, ordered, users};
 use pinentry::{Again, Step, Wanted};
-pub use prompt::{
-    Account, Answer, Asking, Button, CANCEL, Desk, EYE, FIELD, GO, Labels, SIZE, SURFACE, SWITCH,
-    button_at, eye_says, label, paint, shown,
-};
+pub use prompt::{Account, Answer, Asking, Button, Desk, Labels, eye_says, label, paint, shown};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::pipe::{PipeFlags, pipe_with};
 use zbus::message::Message;
@@ -418,10 +417,38 @@ fn polkit(asked: Option<&Current>) -> Option<&Request> {
     }
 }
 
+/// What the prompt says when polkit asks for `user`'s password, in words
+/// of ours, as `words` says them, and polkit's: its `message` and the
+/// command it gave, if it gave one. It is being checked, taking nothing
+/// typed (Escape gives up, and Page Up and Page Down scroll), until
+/// polkit's helper asks for the password, in PAM's words.
+#[must_use]
+pub fn of_polkit(
+    words: &Words,
+    (message, command): (String, Option<String>),
+    (user, account): (&str, Account),
+) -> Asking {
+    Asking {
+        heading: words.say("polkit-heading", &[]),
+        go: words.say("polkit-go", &[]),
+        message,
+        command,
+        user: user.to_owned(),
+        account,
+        question: String::new(),
+        open: false,
+        said: String::new(),
+        error: false,
+        checking: true,
+        labels: Box::new(Labels::of(words, user, account.is_other())),
+    }
+}
+
 /// What the prompt says when GnuPG asks for a passphrase, in words of ours
 /// alone (ADR 58), as `words` says them: which passphrase, of which key, as
 /// GnuPG lists it.
-fn of_key(words: &Words, wanted: &Wanted) -> Asking {
+#[must_use]
+pub fn of_key(words: &Words, wanted: &Wanted) -> Asking {
     let (heading, go) = match wanted.step {
         Step::Passphrase => ("passphrase-heading", "passphrase-go"),
         Step::New => ("new-heading", "new-go"),
@@ -535,20 +562,8 @@ fn begun(
     let other = person.uid != places.me;
     let others = people.len() > 1;
     let user = person.name.clone();
-    let asking = Asking {
-        heading: words.say("polkit-heading", &[]),
-        go: words.say("polkit-go", &[]),
-        message,
-        command,
-        user: user.clone(),
-        account: Account::of(other, others),
-        question: String::new(),
-        open: false,
-        said: String::new(),
-        error: false,
-        checking: true,
-        labels: Box::new(Labels::of(words, &user, other)),
-    };
+    let account = Account::of(other, others);
+    let asking = of_polkit(words, (message, command), (&user, account));
     let request = Request {
         call,
         cookie,

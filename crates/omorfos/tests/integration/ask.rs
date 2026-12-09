@@ -16,8 +16,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use omorfos::{Input, Roles};
-use omorfos_ask::{AGENT, CANCEL, EYE, FIELD, GO, PATH, Places, SIZE, SWITCH};
-use omorfos_config::{Part, States, Theme};
+use omorfos_ask::pinentry::{Key, Wanted};
+use omorfos_ask::{AGENT, Account, Asking, Layout, PATH, Places};
+use omorfos_config::{KeyNames, Part, States, Theme};
+use omorfos_i18n::{ASK, Words};
+use omorfos_ui::{Area, Text};
 use smithay::input::keyboard::Keycode;
 use zbus::blocking::connection::Builder;
 use zbus::blocking::{Connection, MessageIterator};
@@ -138,14 +141,77 @@ fn begin(
     cookie: &Path,
     identities: (&[u32], &[u32]),
 ) -> JoinHandle<Result<(), String>> {
-    begin_with(
-        connection,
-        agent,
-        cookie,
-        identities,
-        "Authentication is needed to install software",
-        HashMap::new(),
-    )
+    begin_with(connection, agent, cookie, identities, ASKED, HashMap::new())
+}
+
+/// What polkit says it asks for, where a test does not say otherwise.
+const ASKED: &str = "Authentication is needed to install software";
+
+/// What the box polkit's request is asked in says, as the agent has it
+/// once polkit's helper has asked for the password: polkit's `message` and
+/// the command it gave, for `user`.
+fn polkit_asks(message: &str, command: Option<&str>, user: (&str, Account)) -> Asking {
+    let words = Words::in_locale(&ASK, "en_GB.UTF-8");
+    let said = (message.to_owned(), command.map(str::to_owned));
+    let mut asking = omorfos_ask::of_polkit(&words, said, user);
+    "Password: ".clone_into(&mut asking.question);
+    asking
+}
+
+/// The box that asks what `asking` says, as the agent lays it out under
+/// `theme` on a screen with `room` units of height for it: where
+/// everything of it is (ADR 119).
+fn laid(theme: &Theme, asking: &Asking, room: Option<u32>) -> Layout {
+    Layout::of(&mut Text::new(), (theme, KeyNames::Signs), asking, room)
+}
+
+/// The boxes most tests see, on the tests' screen under the built-in
+/// theme: polkit's, asking the user at the keyboard for what [`begin`]
+/// says; and GnuPG's, for a key of Alice's, whose fingerprint takes a
+/// second line, so that its field is lower.
+fn boxes() -> &'static [Layout; 2] {
+    static BOXES: std::sync::OnceLock<[Layout; 2]> = std::sync::OnceLock::new();
+    BOXES.get_or_init(|| {
+        let theme = Theme::default();
+        let polkit = polkit_asks(ASKED, None, ("me", Account::Own));
+        let key = Key {
+            name: "Alice <alice@example.org>".to_owned(),
+            fingerprint: "0123 4567 89AB CDEF 0123 4567 89AB CDEF 0123 4567".to_owned(),
+        };
+        let wanted = Wanted {
+            key: Some(key),
+            ..Wanted::default()
+        };
+        let gnupg = omorfos_ask::of_key(&Words::in_locale(&ASK, "en_GB.UTF-8"), &wanted);
+        [laid(&theme, &polkit, None), laid(&theme, &gnupg, None)]
+    })
+}
+
+/// polkit's box, as most tests see it.
+fn at() -> &'static Layout {
+    &boxes()[0]
+}
+
+/// Where on a screen `screen` large, in units, `area` of the box `laid`
+/// is, the box scrolled `scrolled` units down: its surface is in the
+/// middle of the screen.
+fn placed(laid: &Layout, (area, scrolled): (Area, u32), screen: (i32, i32)) -> Area {
+    let (wide, tall) = laid.surface();
+    let left = (screen.0 - wide.cast_signed()) / 2;
+    let top = (screen.1 - tall.cast_signed()) / 2;
+    let (x, y, across, down) = laid.on_surface(area, scrolled);
+    (left + x, top + y, across, down)
+}
+
+/// Where on the tests' screen `area` of the box `laid` is.
+fn on_screen(laid: &Layout, area: Area) -> Area {
+    placed(laid, (area, 0), (WIDTH, HEIGHT))
+}
+
+/// The middle of `area`.
+fn middle((x, y, width, height): Area) -> (f64, f64) {
+    let middle = |at: i32, across: u32| f64::from(at + across.cast_signed() / 2);
+    (middle(x, width), middle(y, height))
 }
 
 /// As [`begin`], with polkit's `said` message and `details` map.
@@ -293,21 +359,20 @@ fn question() -> u32 {
     u32::from_be_bytes([colour.alpha, colour.red, colour.green, colour.blue])
 }
 
-/// Where on the screen a place on the prompt is: it is in the middle.
-fn on_prompt((x, y, width, height): (i32, i32, u32, u32)) -> (f64, f64) {
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2;
-    let middle = |at: i32, across: u32| f64::from(at + across.cast_signed() / 2);
-    (middle(left + x, width), middle(top + y, height))
+/// Where on the screen the middle of `area` of polkit's box is: the box
+/// is in the middle.
+fn on_prompt(area: Area) -> (f64, f64) {
+    middle(on_screen(at(), area))
 }
 
-/// Whether the prompt is up, by the colour near its top left corner.
+/// Whether a prompt is up, polkit's or GnuPG's, by the colour near its top
+/// left corner.
 fn up(session: &mut Session) -> bool {
-    let (left, top) = (
-        (WIDTH - SIZE.0.cast_signed()) / 2,
-        (HEIGHT - SIZE.1.cast_signed()) / 2,
-    );
-    session.draw().at(left + 12, top + 12) == question()
+    let picture = session.draw();
+    boxes().iter().any(|laid| {
+        let (left, top, ..) = on_screen(laid, (0, 0, 0, 0));
+        picture.at(left + 12, top + 12) == question()
+    })
 }
 
 /// Waits for the prompt to be up, taking what is typed in its field, and
@@ -402,8 +467,8 @@ fn the_password_typed_in_the_sealed_prompt_is_checked_by_polkits_helper() {
         tap(&mut session, code);
     }
     // Shown and hidden again by the button, which types nothing.
-    click(&mut session, on_prompt(EYE));
-    click(&mut session, on_prompt(EYE));
+    click(&mut session, on_prompt(at().eye));
+    click(&mut session, on_prompt(at().eye));
     // Authenticate answers only once the box has been up a moment (ADR
     // 111), by the asker's clock, which on a busy machine runs on past
     // anything the test could wait: so it is clicked, every so many turns,
@@ -412,7 +477,7 @@ fn the_password_typed_in_the_sealed_prompt_is_checked_by_polkits_helper() {
     let mut turns = 0_u32;
     session.eventually(|session| {
         if turns.is_multiple_of(20) {
-            click(session, on_prompt(GO));
+            click(session, on_prompt(at().go));
         }
         turns += 1;
         answer.is_finished()
@@ -452,7 +517,7 @@ fn giving_up_says_so_to_polkit() {
         (&[], &[27]),
     );
     wait_up(&mut session);
-    click(&mut session, on_prompt(CANCEL));
+    click(&mut session, on_prompt(at().cancel));
     session.eventually(|_| answer.is_finished());
     assert!(answer.join().unwrap().is_err());
     session.eventually(|session| !up(session));
@@ -614,16 +679,20 @@ fn field_border(typing: bool) -> u32 {
     u32::from_be_bytes([colour.alpha, colour.red, colour.green, colour.blue])
 }
 
-/// Whether the field is being typed into, by the colour of its border (at its
-/// baseline row or shifted down when the message, note or label wraps).
-fn typing(session: &mut Session) -> bool {
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + FIELD.0;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1;
+/// The box whose field is being typed into, polkit's or GnuPG's, by the
+/// colour of its field's border where that box has it.
+fn typed_into(session: &mut Session) -> Option<&'static Layout> {
     let border = field_border(true);
     let picture = session.draw();
-    (0..=40)
-        .step_by(10)
-        .any(|dy| picture.at(left + 20, top + dy) == border)
+    boxes().iter().find(|laid| {
+        let (left, top, ..) = on_screen(laid, laid.field);
+        picture.at(left + 20, top) == border
+    })
+}
+
+/// Whether the field is being typed into.
+fn typing(session: &mut Session) -> bool {
+    typed_into(session).is_some()
 }
 
 #[test]
@@ -662,14 +731,14 @@ fn what_is_typed_can_be_taken_back_and_what_types_nothing_is_passed_over() {
         tap(&mut session, code);
     }
     // A click on the field is no button.
-    click(&mut session, on_prompt(FIELD));
+    click(&mut session, on_prompt(at().field));
     // Nor is the pointer anywhere once it has left the box.
     session
         .compositor_mut()
         .input(Input::Motion { x: 2.0, y: 2.0 }, 0);
     // Gone on, a click on Cancel after is too late to count.
     tap(&mut session, key::RETURN);
-    click(&mut session, on_prompt(CANCEL));
+    click(&mut session, on_prompt(at().cancel));
     session.eventually(|_| answer.is_finished());
     assert_eq!(answer.join().unwrap(), Ok(()));
     assert!(
@@ -757,13 +826,13 @@ fn escape_and_cancel_work_while_waiting_for_the_helper_or_checking() {
     // Wait past ADR 111's real-time confirm grace (500 ms) so clicking Go
     // reaches answered() and is refused by the checking state.
     std::thread::sleep(std::time::Duration::from_millis(600));
-    click(&mut session, on_prompt(GO));
+    click(&mut session, on_prompt(at().go));
     for _ in 0..30 {
         session.step();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(!answer.is_finished(), "Go does not answer while checking");
-    click(&mut session, on_prompt(CANCEL));
+    click(&mut session, on_prompt(at().cancel));
     session.eventually(|_| answer.is_finished());
     let refused = answer.join().unwrap().unwrap_err();
     assert!(refused.contains("Cancelled"), "{refused}");
@@ -846,10 +915,7 @@ fn the_prompt_is_drawn_at_the_scale_of_its_screen() {
     // In the middle of a screen 512 by 384 units large, each unit a pixel
     // and a quarter.
     let scaled = |units: i32| units * 5 / 4;
-    let (left, top) = (
-        (512 - SIZE.0.cast_signed()) / 2,
-        (384 - SIZE.1.cast_signed()) / 2,
-    );
+    let (left, top, ..) = placed(at(), ((0, 0, 0, 0), 0), (512, 384));
     let inside = (scaled(left + 12), scaled(top + 12));
     session.eventually(|session| session.draw().at(inside.0, inside.1) == question());
 }
@@ -934,8 +1000,7 @@ fn the_agent_cannot_start_without_its_session_or_polkit() {
 /// Whether the box is where it rests: its left edge where it is in the
 /// middle of the screen.
 fn at_rest(session: &mut Session) -> bool {
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2;
+    let (left, top, ..) = on_screen(at(), (0, 0, 0, 0));
     let picture = session.draw();
     picture.at(left + 3, top + 40) == question() && picture.at(left - 3, top + 40) != question()
 }
@@ -1038,7 +1103,7 @@ fn edge_shadowed(session: &mut Session) -> (i32, bool) {
 fn the_box_casts_its_shadow_where_it_is_as_it_shakes() {
     let theme = "dialog.password { transition: 120ms; box-shadow: 0 0 0 4px #ff0000; }\n";
     let (mut session, _asker, _answer) = wrong(&[("theme.css", theme)]);
-    let rest = (WIDTH - SIZE.0.cast_signed()) / 2;
+    let rest = on_screen(at(), (0, 0, 0, 0)).0;
     // The time each frame is shown at is held still until the box has
     // been drawn as it is then, however long it takes to draw: first a
     // moment into the shake, which it is shown moved at; then after it.
@@ -1068,8 +1133,9 @@ fn the_eye_says_what_it_does_when_the_pointer_rests_on_it() {
     );
     wait_up(&mut session);
     // Under the end of the field, where the tooltip is.
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + FIELD.0 + FIELD.2.cast_signed();
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1 + FIELD.3.cast_signed();
+    let field = on_screen(at(), at().field);
+    let left = field.0 + field.2.cast_signed();
+    let top = field.1 + field.3.cast_signed();
     let under = (left - 30, top + 12);
     // A stretch across it, which its words cross.
     let row = |session: &mut Session| {
@@ -1079,7 +1145,7 @@ fn the_eye_says_what_it_does_when_the_pointer_rests_on_it() {
             .collect::<Vec<_>>()
     };
     let before = row(&mut session);
-    let eye = on_prompt(EYE);
+    let eye = on_prompt(at().eye);
     session
         .compositor_mut()
         .input(Input::Motion { x: eye.0, y: eye.1 }, 0);
@@ -1094,7 +1160,8 @@ fn the_eye_says_what_it_does_when_the_pointer_rests_on_it() {
 /// Whether the keyboard is on the button in `area` of the prompt, by the
 /// colour of the ring round it, just above its top: close round the eye,
 /// which is in the field, and a little way out from the others.
-fn ringed(session: &mut Session, (x, y, across, _): (i32, i32, u32, u32)) -> bool {
+fn ringed(session: &mut Session, area: Area) -> bool {
+    let (x, y, across, _) = on_screen(at(), area);
     let colour = Theme::default()
         .style(
             Part::PasswordButton,
@@ -1103,8 +1170,7 @@ fn ringed(session: &mut Session, (x, y, across, _): (i32, i32, u32, u32)) -> boo
         .outline
         .color;
     let ring = u32::from_be_bytes([colour.alpha, colour.red, colour.green, colour.blue]);
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + x + across.cast_signed() / 2;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + y;
+    let (left, top) = (x + across.cast_signed() / 2, y);
     let picture = session.draw();
     (1..=4).any(|up| picture.at(left, top - up) == ring)
 }
@@ -1127,10 +1193,10 @@ fn back_tab(session: &mut Session) {
 
 /// A row across the field, which shows what is typed.
 fn field_row(session: &mut Session) -> Vec<u32> {
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + FIELD.0;
-    let middle = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1 + FIELD.3.cast_signed() / 2;
+    let (left, top, across, down) = on_screen(at(), at().field);
+    let middle = top + down.cast_signed() / 2;
     let picture = session.draw();
-    (left..left + FIELD.2.cast_signed())
+    (left..left + across.cast_signed())
         .map(|x| picture.at(x, middle))
         .collect()
 }
@@ -1155,19 +1221,19 @@ fn the_buttons_are_reached_with_tab_and_pressed_with_enter() {
     let hidden = field_row(&mut session);
     // The eye first, which Enter has show what is typed.
     tap(&mut session, key::TAB);
-    session.eventually(|session| ringed(session, EYE) && !typing(session));
+    session.eventually(|session| ringed(session, at().eye) && !typing(session));
     tap(&mut session, key::RETURN);
     session.eventually(|session| field_row(session) != hidden);
     // Then Cancel, Authenticate, and round to the field.
     tap(&mut session, key::TAB);
-    session.eventually(|session| ringed(session, CANCEL) && !ringed(session, EYE));
+    session.eventually(|session| ringed(session, at().cancel) && !ringed(session, at().eye));
     tap(&mut session, key::TAB);
-    session.eventually(|session| ringed(session, GO) && !ringed(session, CANCEL));
+    session.eventually(|session| ringed(session, at().go) && !ringed(session, at().cancel));
     tap(&mut session, key::TAB);
-    session.eventually(|session| typing(session) && !ringed(session, GO));
+    session.eventually(|session| typing(session) && !ringed(session, at().go));
     // And back.
     back_tab(&mut session);
-    session.eventually(|session| ringed(session, GO));
+    session.eventually(|session| ringed(session, at().go));
     tap(&mut session, key::RETURN);
     session.eventually(|_| answer.is_finished());
     assert_eq!(answer.join().unwrap(), Ok(()));
@@ -1190,13 +1256,13 @@ fn typing_goes_back_to_the_field_and_enter_on_cancel_gives_up() {
     for _ in 0..2 {
         back_tab(&mut session);
     }
-    session.eventually(|session| ringed(session, CANCEL));
+    session.eventually(|session| ringed(session, at().cancel));
     tap(&mut session, key::A);
-    session.eventually(|session| typing(session) && !ringed(session, CANCEL));
+    session.eventually(|session| typing(session) && !ringed(session, at().cancel));
     for _ in 0..2 {
         back_tab(&mut session);
     }
-    session.eventually(|session| ringed(session, CANCEL));
+    session.eventually(|session| ringed(session, at().cancel));
     tap(&mut session, key::RETURN);
     session.eventually(|_| answer.is_finished());
     let refused = answer.join().unwrap().unwrap_err();
@@ -1707,15 +1773,14 @@ fn finished<T>(session: &mut Session, gnupg: &JoinHandle<T>) {
 
 /// Whether anything has been typed in the field, by the dots it shows.
 fn dotted(session: &mut Session) -> bool {
+    // In the box being typed into, GnuPG's or polkit's; and in none, none.
+    let Some(laid) = typed_into(session) else {
+        return false;
+    };
     let picture = session.draw();
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + FIELD.0 + 8;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1;
-    let border = field_border(true);
-    let dy = (0..=40)
-        .step_by(10)
-        .find(|&dy| picture.at(left + 12, top + dy) == border)
-        .unwrap_or(0);
-    let middle = top + dy + FIELD.3.cast_signed() / 2;
+    let (left, top, _, down) = on_screen(laid, laid.field);
+    let left = left + 8;
+    let middle = top + down.cast_signed() / 2;
     let focused = States::NONE.with(omorfos_config::State::Focused);
     let colour = Theme::default()
         .style(Part::PasswordInput, focused)
@@ -1912,8 +1977,7 @@ fn polkit_waits_its_turn_behind_gnupg() {
 /// of the field's colour across its middle near its start, which is
 /// nothing else's while nothing is typed, the eye being at its end.
 fn cursor(session: &mut Session) -> bool {
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + FIELD.0;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1;
+    let (left, top, _, down) = on_screen(at(), at().field);
     let colour = Theme::default()
         .style(
             Part::PasswordInput,
@@ -1922,7 +1986,7 @@ fn cursor(session: &mut Session) -> bool {
         .color;
     let ink = u32::from_be_bytes([colour.alpha, colour.red, colour.green, colour.blue]);
     let picture = session.draw();
-    let middle = top + FIELD.3.cast_signed() / 2;
+    let middle = top + down.cast_signed() / 2;
     (left..left + 40).any(|x| picture.at(x, middle) == ink)
 }
 
@@ -1981,14 +2045,14 @@ fn a_press_on_authenticate_let_go_off_it_does_nothing() {
     }
     session.eventually(typing);
     // Down on Authenticate, let go on the field: nothing.
-    let (x, y) = on_prompt(GO);
+    let (x, y) = on_prompt(at().go);
     session.compositor_mut().input(Input::Motion { x, y }, 0);
     let button = |pressed| Input::Button {
         button: 0x110,
         pressed,
     };
     session.compositor_mut().input(button(true), 0);
-    let (x, y) = on_prompt(FIELD);
+    let (x, y) = on_prompt(at().field);
     session.compositor_mut().input(Input::Motion { x, y }, 0);
     session.compositor_mut().input(button(false), 0);
     for _ in 0..30 {
@@ -1997,7 +2061,7 @@ fn a_press_on_authenticate_let_go_off_it_does_nothing() {
     }
     assert!(!answer.is_finished(), "let go off it");
     // Pressed and let go on it, it goes on.
-    click(&mut session, on_prompt(GO));
+    click(&mut session, on_prompt(at().go));
     session.eventually(|_| answer.is_finished());
     assert_eq!(answer.join().unwrap(), Ok(()));
     assert!(helped(&cookie).ends_with("typed atx\n"));
@@ -2034,41 +2098,41 @@ fn a_box_that_cannot_be_drawn_ends_the_agent_and_says_why() {
 
 /// The prompt's box as it is drawn.
 fn boxed(session: &mut Session) -> Vec<u32> {
-    box_down_to(session, SIZE.1.cast_signed())
+    box_down_to(session, at().size.1.cast_signed())
 }
 
 /// The box above its field, which says what is asked, and for what:
 /// nothing typed, taken or blinking in the field changes it while one
 /// box is shown.
 fn said_above(session: &mut Session) -> Vec<u32> {
-    box_down_to(session, FIELD.1)
+    let (_, top, ..) = on_screen(at(), (0, 0, 0, 0));
+    let (_, field, ..) = on_screen(at(), at().field);
+    box_down_to(session, field - top)
 }
 
 /// The prompt's box as it is drawn, from its top down to `down` units
 /// below it.
 fn box_down_to(session: &mut Session, down: i32) -> Vec<u32> {
-    let (left, top) = (
-        (WIDTH - SIZE.0.cast_signed()) / 2,
-        (HEIGHT - SIZE.1.cast_signed()) / 2,
-    );
+    let (wide, _) = at().size;
+    let (left, top, ..) = on_screen(at(), (0, 0, 0, 0));
     let picture = session.draw();
     let rows = (top..top + down).step_by(2);
     let places = rows.flat_map(|y| {
-        let across = (left..left + SIZE.0.cast_signed()).step_by(2);
+        let across = (left..left + wide.cast_signed()).step_by(2);
         across.map(move |x| (x, y))
     });
     places.map(|(x, y)| picture.at(x, y)).collect()
 }
 
 /// What a box asks, saying `message`.
-fn asking(message: &str) -> omorfos_ask::Asking {
-    omorfos_ask::Asking {
+fn asking(message: &str) -> Asking {
+    Asking {
         heading: "Authenticate".to_owned(),
         go: "Authenticate".to_owned(),
         message: message.to_owned(),
         command: None,
         user: "alice".to_owned(),
-        account: omorfos_ask::Account::Own,
+        account: Account::Own,
         question: "Password: ".to_owned(),
         open: false,
         said: String::new(),
@@ -2207,7 +2271,7 @@ fn the_next_secret_is_asked_in_a_box_of_its_own() {
 /// What a box driven turn by turn is told to do.
 enum Step {
     /// Ask this, afresh or not.
-    Ask(Box<omorfos_ask::Asking>, bool),
+    Ask(Box<Asking>, bool),
     /// Take the box down.
     Dismiss,
     /// Take one turn, the time being so much after the box was made.
@@ -2297,7 +2361,7 @@ impl Lockstep {
     }
 
     #[track_caller]
-    fn ask(&self, asking: omorfos_ask::Asking, afresh: bool) {
+    fn ask(&self, asking: Asking, afresh: bool) {
         assert_eq!(self.told(Step::Ask(Box::new(asking), afresh)), Ok(None));
     }
 
@@ -2378,14 +2442,14 @@ fn keys_typed_after_an_answer_are_not_kept_for_what_is_asked_next() {
     // As polkit's agent does: what was typed is checked, and PAM asks
     // something more, in the same box, keeping what is typed as each
     // question after the first does.
-    let checking = omorfos_ask::Asking {
+    let checking = Asking {
         checking: true,
         ..asking("Authentication is needed to install software")
     };
     desk.ask(checking, false);
     assert_eq!(desk.turn(), None);
     desk.ask(
-        omorfos_ask::Asking {
+        Asking {
             question: "Verification code: ".to_owned(),
             ..asking("Authentication is needed to install software")
         },
@@ -2433,9 +2497,9 @@ fn keys_sent_to_a_box_gone_or_to_the_next_before_it_is_shown_are_not_typed_into_
 }
 
 /// What a box asks, saying `message`, of one of several who may answer.
-fn among_others(message: &str) -> omorfos_ask::Asking {
-    omorfos_ask::Asking {
-        account: omorfos_ask::Account::OwnAmongOthers,
+fn among_others(message: &str) -> Asking {
+    Asking {
+        account: Account::OwnAmongOthers,
         ..asking(message)
     }
 }
@@ -2452,7 +2516,13 @@ fn a_click_sent_to_a_box_gone_presses_nothing_on_the_next() {
     taps(&mut session, &[key::ESCAPE]);
     assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Cancel));
     // A click where the box had Switch user, sent to the box given up on.
-    click(&mut session, on_prompt(SWITCH));
+    click(
+        &mut session,
+        on_box(
+            &among_others("Authentication is needed to install software"),
+            switch,
+        ),
+    );
     session.step();
     desk.dismiss();
     desk.ask(
@@ -2473,7 +2543,10 @@ fn a_button_let_go_once_its_box_has_gone_presses_nothing_on_the_next() {
     lockstep_up(&mut session, &desk);
     let first = boxed(&mut session);
     // The pointer's button goes down on Switch user...
-    let (x, y) = on_prompt(SWITCH);
+    let (x, y) = on_box(
+        &among_others("Authentication is needed to install software"),
+        switch,
+    );
     session.compositor_mut().input(Input::Motion { x, y }, 0);
     session.compositor_mut().input(left_button(true), 0);
     session.step();
@@ -2494,13 +2567,28 @@ fn a_button_let_go_once_its_box_has_gone_presses_nothing_on_the_next() {
     assert_eq!(desk.turn(), None, "the next box's button was pressed");
 }
 
-/// The eye at the end of the field, as it is drawn.
-fn eye(session: &mut Session) -> Vec<u32> {
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + EYE.0;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + EYE.1;
+/// The middle of `part` of the box that asks what `asking` says, on the
+/// tests' screen.
+fn on_box(asking: &Asking, part: impl Fn(&Layout) -> Area) -> (f64, f64) {
+    let laid = laid(&Theme::default(), asking, None);
+    middle(on_screen(&laid, part(&laid)))
+}
+
+/// Where the button that switches to the next administrator is, in a box
+/// that has one.
+fn switch(laid: &Layout) -> Area {
+    laid.switch
+        .unwrap_or_else(|| unreachable!("a box with nobody else to switch to"))
+}
+
+/// The eye at the end of the field of the box that asks what `asking`
+/// says, as it is drawn.
+fn eye(session: &mut Session, asking: &Asking) -> Vec<u32> {
+    let laid = laid(&Theme::default(), asking, None);
+    let (left, top, wide, tall) = on_screen(&laid, laid.eye);
     let picture = session.draw();
-    let rows = top..top + EYE.3.cast_signed();
-    let places = rows.flat_map(|y| (left..left + EYE.2.cast_signed()).map(move |x| (x, y)));
+    let rows = top..top + tall.cast_signed();
+    let places = rows.flat_map(|y| (left..left + wide.cast_signed()).map(move |x| (x, y)));
     places.map(|(x, y)| picture.at(x, y)).collect()
 }
 
@@ -2511,23 +2599,31 @@ fn what_is_typed_is_hidden_again_for_the_next_try_or_person_asked() {
     let message = "Authentication is needed to install software";
     desk.ask(among_others(message), true);
     lockstep_up(&mut session, &desk);
-    let hidden = eye(&mut session);
-    click(&mut session, on_prompt(EYE));
-    shown_by(&mut session, &desk, |session| eye(session) != hidden);
+    let hidden = eye(&mut session, &among_others(message));
+    click(
+        &mut session,
+        on_box(&among_others(message), |laid| laid.eye),
+    );
+    shown_by(&mut session, &desk, |session| {
+        eye(session, &among_others(message)) != hidden
+    });
     // Another administrator picked, as polkit's agent asks for them:
     // afresh. So it is after a wrong password.
-    click(&mut session, on_prompt(SWITCH));
+    click(&mut session, on_box(&among_others(message), switch));
     session.step();
     assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Switch));
     desk.ask(among_others(message), true);
     assert_eq!(desk.turn(), None);
     session.step();
-    assert!(eye(&mut session) == hidden, "what is typed is still shown");
+    assert!(
+        eye(&mut session, &among_others(message)) == hidden,
+        "what is typed is still shown"
+    );
 }
 
 /// What PAM asks next, in the same box, after the password.
-fn more(message: &str) -> omorfos_ask::Asking {
-    omorfos_ask::Asking {
+fn more(message: &str) -> Asking {
+    Asking {
         question: "Verification code: ".to_owned(),
         ..asking(message)
     }
@@ -2590,13 +2686,13 @@ fn a_click_sent_before_the_compositor_has_the_next_question_drawn_presses_nothin
     let message = "Authentication is needed to install software";
     desk.ask(asking(message), true);
     lockstep_up(&mut session, &desk);
-    let hidden = eye(&mut session);
+    let hidden = eye(&mut session, &asking(message));
     // PAM asks something more in the same box; the box draws it, and a
     // click on the eye reaches the box before the compositor has what it
     // drew, the pointer then going off the box.
     desk.ask(more(message), false);
     assert_eq!(desk.turn(), None);
-    click(&mut session, on_prompt(EYE));
+    click(&mut session, on_box(&asking(message), |laid| laid.eye));
     session
         .compositor_mut()
         .input(Input::Motion { x: 0.0, y: 0.0 }, 0);
@@ -2606,7 +2702,7 @@ fn a_click_sent_before_the_compositor_has_the_next_question_drawn_presses_nothin
     });
     session.step();
     assert!(
-        eye(&mut session) == hidden,
+        eye(&mut session, &asking(message)) == hidden,
         "a click sent while the question before was shown opened the eye on the next"
     );
 }
@@ -2644,7 +2740,7 @@ fn escape_on_a_box_reopened_after_its_screen_goes_before_it_is_drawn_cancels_not
     assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Typed(String::new())));
     // As polkit's agent does while checking: a new box is put on the
     // surviving screen, which gets the keyboard before it has a picture.
-    let checking = omorfos_ask::Asking {
+    let checking = Asking {
         checking: true,
         ..asking(message)
     };
@@ -2712,9 +2808,9 @@ fn a_press_on_the_eye_let_go_once_the_next_question_is_shown_shows_nothing() {
     taps(&mut session, &[key::A, key::T]);
     assert_eq!(desk.turn(), None);
     session.step();
-    let hidden = eye(&mut session);
+    let hidden = eye(&mut session, &asking(message));
     // The pointer's button goes down on the eye...
-    let (x, y) = on_prompt(EYE);
+    let (x, y) = on_box(&asking(message), |laid| laid.eye);
     session.compositor_mut().input(Input::Motion { x, y }, 0);
     session.compositor_mut().input(left_button(true), 0);
     session.step();
@@ -2736,7 +2832,7 @@ fn a_press_on_the_eye_let_go_once_the_next_question_is_shown_shows_nothing() {
     assert_eq!(desk.turn(), None);
     session.step();
     assert!(
-        eye(&mut session) == hidden,
+        eye(&mut session, &asking(message)) == hidden,
         "a press that went down on the question before opened the eye on the next"
     );
 }
@@ -2752,7 +2848,7 @@ fn a_press_on_authenticate_let_go_once_the_next_question_is_shown_gives_nothing(
     assert_eq!(desk.turn(), None);
     // The pointer's button goes down on Authenticate, long after the box
     // was put up...
-    let (x, y) = on_prompt(GO);
+    let (x, y) = on_box(&asking(message), |laid| laid.go);
     session.compositor_mut().input(Input::Motion { x, y }, 0);
     session.compositor_mut().input(left_button(true), 0);
     session.step();
@@ -2818,6 +2914,34 @@ fn a_key_held_as_the_next_question_is_asked_is_not_done_again_into_it() {
 }
 
 #[test]
+fn page_down_stops_a_key_held_down_being_done_again() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    let message = "Authentication is needed to install software";
+    desk.ask(asking(message), true);
+    lockstep_up(&mut session, &desk);
+    // A letter goes down, and is held ...
+    key_down(&mut session, key::Q, true);
+    session.step();
+    desk.at(ms(1000));
+    assert_eq!(desk.turn(), None);
+    // ... and Page Down is pressed while it is, and seconds go by.
+    taps(&mut session, &[key::PAGE_DOWN]);
+    desk.at(ms(1100));
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(5000));
+    assert_eq!(desk.turn(), None);
+    key_down(&mut session, key::Q, false);
+    taps(&mut session, &[key::RETURN]);
+    desk.at(ms(5100));
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("q".to_owned())),
+        "the letter held was done again after Page Down"
+    );
+}
+
+#[test]
 fn a_key_held_as_the_box_is_answered_by_a_click_is_not_done_again_into_what_comes_next() {
     let mut session = Session::new();
     let desk = lockstep(&mut session);
@@ -2831,7 +2955,7 @@ fn a_key_held_as_the_box_is_answered_by_a_click_is_not_done_again_into_what_come
     assert_eq!(desk.turn(), None);
     // ... as Authenticate is clicked, which the box takes in in the turn
     // the key is due to be done again.
-    click(&mut session, on_prompt(GO));
+    click(&mut session, on_box(&asking(message), |laid| laid.go));
     session.step();
     desk.at(ms(2000));
     assert_eq!(
@@ -2859,10 +2983,10 @@ fn a_click_on_the_eye_after_the_box_is_answered_shows_nothing_of_what_comes_next
     let message = "Authentication is needed to install software";
     desk.ask(asking(message), true);
     lockstep_up(&mut session, &desk);
-    let hidden = eye(&mut session);
+    let hidden = eye(&mut session, &asking(message));
     // Enter, and a click on the eye straight after, taken in together.
     tap(&mut session, key::RETURN);
-    click(&mut session, on_prompt(EYE));
+    click(&mut session, on_box(&asking(message), |laid| laid.eye));
     session
         .compositor_mut()
         .input(Input::Motion { x: 0.0, y: 0.0 }, 0);
@@ -2872,7 +2996,7 @@ fn a_click_on_the_eye_after_the_box_is_answered_shows_nothing_of_what_comes_next
     assert_eq!(desk.turn(), None);
     session.step();
     assert!(
-        eye(&mut session) == hidden,
+        eye(&mut session, &asking(message)) == hidden,
         "the eye was opened on what was asked next"
     );
 }
@@ -2892,7 +3016,13 @@ fn authenticate_waits_its_moment_again_in_each_box_put_up() {
     shown_by(&mut session, &desk, |session| {
         up(session) && boxed(session) != first
     });
-    click(&mut session, on_prompt(GO));
+    click(
+        &mut session,
+        on_box(
+            &asking("Authentication is needed to change the time"),
+            |laid| laid.go,
+        ),
+    );
     session.step();
     assert_eq!(
         desk.turn(),
@@ -2978,8 +3108,17 @@ fn polkit_program_detail_is_shown_and_format_characters_stripped() {
         HashMap::from([("program", "\u{202E}/usr/bin/true")]),
     );
     let bg = question();
-    let taller_top = (HEIGHT - (SIZE.1.cast_signed() + 20)) / 2;
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2;
+    let said = "Authentication is needed to run /usr/bin/true";
+    let wanted = polkit_asks(said, Some("/usr/bin/true"), ("me", Account::Own));
+    let taller = laid(&Theme::default(), &wanted, None);
+    let row = taller.command[0].3;
+    assert_eq!(taller.command.len(), 1, "the command, on a line");
+    assert_eq!(taller.size.1, at().size.1 + row, "a line taller");
+    let (left, taller_top, ..) = on_screen(&taller, (0, 0, 0, 0));
+    assert!(
+        taller_top + 4 < on_screen(at(), (0, 0, 0, 0)).1,
+        "above the other"
+    );
     session.eventually(|session| session.draw().at(left + 12, taller_top + 4) == bg);
     for code in [key::A, key::T, key::X, key::RETURN] {
         tap(&mut session, code);
@@ -2996,11 +3135,10 @@ fn polkit_program_detail_is_shown_and_format_characters_stripped() {
 /// Pixels of the row under the prompt's field, where errors and Caps Lock
 /// are drawn.
 fn under_field(session: &mut Session) -> Vec<u32> {
-    let left = (WIDTH - SIZE.0.cast_signed()) / 2 + 20;
-    let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + FIELD.1 + FIELD.3.cast_signed() + 8;
+    let (left, top, across, down) = on_screen(at(), at().under);
     let picture = session.draw();
-    let rows = top..top + 20;
-    let places = rows.flat_map(|y| (left..left + SIZE.0.cast_signed() - 40).map(move |x| (x, y)));
+    let rows = top..top + down.cast_signed();
+    let places = rows.flat_map(|y| (left..left + across.cast_signed()).map(move |x| (x, y)));
     places.map(|(x, y)| picture.at(x, y)).collect()
 }
 
@@ -3156,25 +3294,33 @@ fn polkit_multi_admin_asks_keyboard_user_first_and_can_switch_to_another() {
         "asks the user at the keyboard first"
     );
 
-    let label_row = |session: &mut Session| {
-        let left = (WIDTH - SIZE.0.cast_signed()) / 2 + 20;
-        let top = (HEIGHT - SIZE.1.cast_signed()) / 2 + SWITCH.1;
+    // The box as it is with more than one who may answer: asking the user
+    // at the keyboard, and then root, whose label may take another line.
+    let several = |user| laid(&theme, &polkit_asks(ASKED, None, user), None);
+    let mine = several(("me", Account::OwnAmongOthers));
+    let roots = several(("root", Account::OtherAmongOthers));
+    let switch = mine.switch.unwrap();
+    assert_eq!(roots.switch, Some(switch), "where it was");
+    let label_row = |session: &mut Session, laid: &Layout| {
+        let rows = (laid.label[0], laid.label[laid.label.len() - 1]);
+        let (left, top, across, _) = on_screen(laid, rows.0);
+        let (_, foot, _, down) = on_screen(laid, rows.1);
         let picture = session.draw();
-        let places = (top..top + 24)
-            .flat_map(|y| (left..left + SIZE.0.cast_signed() - 40).map(move |x| (x, y)));
+        let places = (top..foot + down.cast_signed())
+            .flat_map(|y| (left..left + across.cast_signed()).map(move |x| (x, y)));
         places.map(|(x, y)| picture.at(x, y)).collect::<Vec<u32>>()
     };
     assert!(
-        !label_row(&mut session).contains(&warning),
+        !label_row(&mut session, &mine).contains(&warning),
         "own account is not marked as another account"
     );
 
     // Click Switch user: stops me's helper and starts root's, highlighting
     // the label in --warning as another account.
-    click(&mut session, on_prompt(SWITCH));
+    click(&mut session, middle(on_screen(&mine, switch)));
     session.eventually(|_| helped(&cookie).contains("user root\n"));
     released(&mut session, &cookie);
-    session.eventually(|session| label_row(session).contains(&warning));
+    session.eventually(|session| label_row(session, &roots).contains(&warning));
 
     for code in [key::A, key::T, key::X, key::RETURN] {
         tap(&mut session, code);
@@ -3186,4 +3332,351 @@ fn polkit_multi_admin_asks_keyboard_user_first_and_can_switch_to_another() {
         "{}",
         helped(&cookie)
     );
+}
+
+/// The colour of the button that goes on, as the theme picks it out.
+fn picked() -> u32 {
+    let active = States::NONE.with(omorfos_config::State::Active);
+    let colour = Theme::default()
+        .style(Part::PasswordButton, active)
+        .background;
+    u32::from_be_bytes([colour.alpha, colour.red, colour.green, colour.blue])
+}
+
+/// Turns the wheel `vertical` units down with the pointer at `over`.
+fn wheel(session: &mut Session, (x, y): (f64, f64), vertical: f64) {
+    session.compositor_mut().input(Input::Motion { x, y }, 0);
+    let scroll = Input::Scroll {
+        horizontal: 0.0,
+        vertical,
+    };
+    session.compositor_mut().input(scroll, 0);
+}
+
+/// The colour of the ring round the button the keyboard is on.
+fn ring() -> u32 {
+    let focused = States::NONE.with(omorfos_config::State::Focused);
+    let colour = Theme::default()
+        .style(Part::PasswordButton, focused)
+        .outline
+        .color;
+    u32::from_be_bytes([colour.alpha, colour.red, colour.green, colour.blue])
+}
+
+/// A theme with large text.
+const LARGE: &str = "* { font-size: 22pt; }\n";
+
+/// What polkit asks for in the tests of a short screen: long enough that,
+/// in large text, the field is past the foot of a laptop's screen.
+const LONG: &str = "Authentication is needed to install software, and to tell every other \
+                    program on this computer that it has been installed, each in its turn, \
+                    which may take a while if there are many of them and they are slow";
+
+/// The box on a screen of a size and a scale of its own, as a test of
+/// such a screen looks at it.
+struct Seen {
+    laid: Layout,
+    /// How large the screen is, in units, and how many pixels a unit is.
+    screen: (i32, i32),
+    scale: i32,
+}
+
+impl Seen {
+    /// polkit's box asking `said` under what `files` configure, as the
+    /// agent lays it out on a screen of so many `pixels`.
+    fn of(files: &[(&str, &str)], said: &str, pixels: (i32, i32)) -> Self {
+        let file = |name| files.iter().find(|file| file.0 == name).map(|file| file.1);
+        let theme = Theme::parse(file("theme.css").unwrap_or_default()).unwrap();
+        let scale = if file("config.yaml").unwrap().contains("scale: 4") {
+            4
+        } else {
+            2
+        };
+        let screen = (pixels.0 / scale, pixels.1 / scale);
+        let room = (Some(screen.0.unsigned_abs()), Some(screen.1.unsigned_abs()));
+        let wanted = polkit_asks(said, None, ("me", Account::Own));
+        let look = (&theme, KeyNames::Signs);
+        Self {
+            laid: Layout::within(&mut Text::new(), look, &wanted, room),
+            screen,
+            scale,
+        }
+    }
+
+    /// The colour a place on the box is drawn in, the box scrolled so
+    /// far: none if that is off the screen.
+    fn colour(&self, session: &mut Session, (x, y): (i32, i32), scrolled: u32) -> Option<u32> {
+        let (left, top, ..) = placed(&self.laid, ((x, y, 0, 0), scrolled), self.screen);
+        (0..self.screen.1)
+            .contains(&top)
+            .then(|| session.draw().at(left * self.scale, top * self.scale))
+    }
+
+    /// Whether the field is drawn as typed into, the box scrolled so far.
+    fn typing(&self, session: &mut Session, scrolled: u32) -> bool {
+        let field = self.laid.field;
+        self.colour(session, (field.0 + 20, field.1), scrolled) == Some(field_border(true))
+    }
+
+    /// Whether Authenticate is drawn, picked out, the box scrolled so far.
+    fn go(&self, session: &mut Session, scrolled: u32) -> bool {
+        let go = self.laid.go;
+        self.colour(session, (go.0 + 4, go.1 + 2), scrolled) == Some(picked())
+    }
+
+    /// Whether the button in `area` is ringed, as what the keyboard is
+    /// on, just above its top, the box scrolled so far.
+    fn ringed(&self, session: &mut Session, area: Area, scrolled: u32) -> bool {
+        let (x, y, across, _) = placed(&self.laid, (area, scrolled), self.screen);
+        let column = (x + across.cast_signed() / 2) * self.scale;
+        let rows = 0..self.screen.1 * self.scale;
+        let picture = session.draw();
+        (1..=4 * self.scale)
+            .map(|up| y * self.scale - up)
+            .any(|row| rows.contains(&row) && picture.at(column, row) == ring())
+    }
+
+    /// Whether all of `area` is on the screen, the box scrolled so far.
+    fn whole(&self, area: Area, scrolled: u32) -> bool {
+        let (x, y, across, down) = placed(&self.laid, (area, scrolled), self.screen);
+        let (right, foot) = (x + across.cast_signed(), y + down.cast_signed());
+        x >= 0 && y >= 0 && right <= self.screen.0 && foot <= self.screen.1
+    }
+}
+
+/// A session on a laptop's screen, 1366 by 768 pixels, configured by
+/// `files`, with polkit asking `said` on it; and the box as it is there.
+fn on_a_laptop(
+    files: &[(&str, &str)],
+    said: &str,
+) -> (Session, Asker, JoinHandle<Result<(), String>>, Seen) {
+    let mut session = Session::with_config(files);
+    session.resize_screen((1366, 768));
+    session.step();
+    let asker = start(&mut session);
+    let cookie = asker.directory.path().join("asked");
+    let me = rustix::process::getuid().as_raw();
+    let answer = begin_with(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+        said,
+        HashMap::new(),
+    );
+    let seen = Seen::of(files, said, (1366, 768));
+    (session, asker, answer, seen)
+}
+
+/// Pages down a box too tall for its screen until its field is whole on
+/// it, and waits for it to be typed into, as it is once polkit's helper
+/// has asked. Returns how far the box is then scrolled, and in how many
+/// pages.
+fn asked(session: &mut Session, seen: &Seen) -> (u32, u32) {
+    // Up, and so with the keyboard, before a key is pressed.
+    session.eventually(|session| seen.colour(session, (12, 12), 0) == Some(question()));
+    let page = seen.laid.window - 40;
+    let (mut scrolled, mut pages) = (0, 0);
+    while !seen.whole(seen.laid.field, scrolled) {
+        tap(session, key::PAGE_DOWN);
+        scrolled = (scrolled + page).min(seen.laid.hidden());
+        pages += 1;
+    }
+    session.eventually(|session| seen.typing(session, scrolled));
+    (scrolled, pages)
+}
+
+#[test]
+fn on_a_short_screen_at_22pt_the_box_scrolls_to_authenticate_which_answers() {
+    // 1366 by 768 at a scale of two: 683 by 384 units, two pixels to each.
+    const SCREEN: (i32, i32) = (683, 384);
+    let files = [
+        ("config.yaml", "output: { scale: 2 }\n"),
+        ("theme.css", LARGE),
+    ];
+    let (mut session, asker, answer, seen) = on_a_laptop(&files, LONG);
+    let laid = &seen.laid;
+    let (field, go, hidden) = (laid.field, laid.go, laid.hidden());
+    // Too tall for its screen though its note has gone: as tall as the
+    // screen, and the field past its foot.
+    assert!(laid.note.is_empty() && hidden > 0, "{hidden}");
+    assert_eq!(laid.surface().1, SCREEN.1.unsigned_abs());
+    let on_field = (field.0 + 20, field.1);
+    assert_eq!(seen.colour(&mut session, on_field, 0), None, "{field:?}");
+    // Up from the top of the screen to its foot.
+    let top = |session: &mut Session| seen.colour(session, (12, 12), 0) == Some(question());
+    session.eventually(top);
+    let foot = (12, SCREEN.1 - 2);
+    assert_eq!(seen.colour(&mut session, foot, 0), Some(question()));
+    // Page Down as far as the field, which is typed into once polkit's
+    // helper has asked; and Page Up to the top again, the field out of
+    // sight, the keyboard on it still.
+    let (shown, pages) = asked(&mut session, &seen);
+    for _ in 0..pages {
+        tap(&mut session, key::PAGE_UP);
+    }
+    session.eventually(|session| top(session) && !seen.typing(session, shown));
+    // What is typed goes to the field, which is scrolled to, with the
+    // line under it.
+    for code in [key::A, key::T, key::X] {
+        tap(&mut session, code);
+    }
+    let mut scrolled = laid.typing(0);
+    assert!(scrolled > 0, "the field was past the foot");
+    session.eventually(|session| seen.typing(session, scrolled));
+    // Tab goes to the eye, Cancel and Authenticate, each ringed in its
+    // turn and scrolled to, the last no longer.
+    let mut last = None;
+    for button in [laid.eye, laid.cancel, go] {
+        tap(&mut session, key::TAB);
+        scrolled = laid.showing(scrolled, button);
+        session.eventually(|session| {
+            seen.ringed(session, button, scrolled)
+                && !seen.typing(session, scrolled)
+                && last.is_none_or(|last| !seen.ringed(session, last, scrolled))
+        });
+        last = Some(button);
+    }
+    assert!(seen.whole(go, scrolled) && seen.go(&mut session, scrolled));
+    // And round to the field, which is scrolled back to.
+    tap(&mut session, key::TAB);
+    let on_go = scrolled;
+    scrolled = laid.typing(scrolled);
+    session
+        .eventually(|session| seen.typing(session, scrolled) && !seen.ringed(session, go, on_go));
+    // The wheel, over the box: up to the top, and down to the end.
+    let over = (f64::from(SCREEN.0 / 2), f64::from(SCREEN.1 / 2));
+    wheel(&mut session, over, -10_000.0);
+    session.eventually(|session| top(session) && !seen.typing(session, scrolled));
+    wheel(&mut session, over, f64::from(hidden) - 0.5);
+    wheel(&mut session, over, 0.5);
+    session.eventually(|session| seen.go(session, hidden));
+    // Authenticate, where it is now, answers: clicked every so many turns,
+    // as it answers only once the box has been up a moment (ADR 111).
+    let on_go = middle(placed(laid, (go, hidden), SCREEN));
+    let mut turns = 0_u32;
+    session.eventually(|session| {
+        if turns.is_multiple_of(20) {
+            click(session, on_go);
+        }
+        turns += 1;
+        answer.is_finished()
+    });
+    assert_eq!(answer.join().unwrap(), Ok(()));
+    let cookie = asker.directory.path().join("asked");
+    assert!(
+        helped(&cookie).ends_with("typed atx\n"),
+        "{}",
+        helped(&cookie)
+    );
+}
+
+#[test]
+fn what_was_not_right_is_said_in_sight_on_a_short_screen() {
+    let files = [
+        ("config.yaml", "output: { scale: 2 }\n"),
+        ("theme.css", LARGE),
+    ];
+    let (mut session, asker, _answer, seen) = on_a_laptop(&files, LONG);
+    let cookie = asker.directory.path().join("asked");
+    let (shown, _) = asked(&mut session, &seen);
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    session.eventually(|_| helped(&cookie).matches("user me").count() == 2);
+    // Asked again, the box is not back at its top, where the field and
+    // what went wrong would be past its foot, but where both are seen.
+    let laid = &seen.laid;
+    let scrolled = laid.typing(0);
+    assert!(scrolled > 0 && scrolled != shown, "{scrolled} and {shown}");
+    assert!(seen.whole(laid.field, scrolled) && seen.whole(laid.under, scrolled));
+    assert!(!seen.whole(laid.under, 0));
+    // What went wrong is drawn under the field, in the colour of danger.
+    let danger = Theme::default().danger();
+    let danger = u32::from_be_bytes([danger.alpha, danger.red, danger.green, danger.blue]);
+    let (left, top, across, down) = placed(laid, (laid.under, scrolled), seen.screen);
+    let (right, foot) = (left + across.cast_signed(), top + down.cast_signed());
+    let said = |session: &mut Session| {
+        let picture = session.draw();
+        (top * 2..foot * 2).any(|y| (left * 2..right * 2).any(|x| picture.at(x, y) == danger))
+    };
+    session.eventually(|session| seen.typing(session, scrolled) && said(session));
+}
+
+#[test]
+fn a_screen_made_shorter_keeps_the_button_the_keyboard_is_on_in_sight() {
+    let files = [
+        ("config.yaml", "output: { scale: 2 }\n"),
+        ("theme.css", LARGE),
+    ];
+    let (mut session, asker, answer, seen) = on_a_laptop(&files, LONG);
+    let go = seen.laid.go;
+    let (mut scrolled, _) = asked(&mut session, &seen);
+    for code in [key::A, key::T, key::X] {
+        tap(&mut session, code);
+    }
+    scrolled = seen.laid.typing(scrolled);
+    for button in [seen.laid.eye, seen.laid.cancel, go] {
+        tap(&mut session, key::TAB);
+        scrolled = seen.laid.showing(scrolled, button);
+    }
+    session.eventually(|session| seen.ringed(session, go, scrolled));
+    // The screen 84 units shorter: where the box was scrolled to,
+    // Authenticate would be past its foot, the keyboard on it.
+    session.resize_screen((1366, 600));
+    let shorter = Seen::of(&files, LONG, (1366, 600));
+    assert_eq!(shorter.laid.go, go, "laid out as it was, in less room");
+    let stayed = scrolled.min(shorter.laid.hidden());
+    assert!(!shorter.whole(go, stayed), "{stayed}");
+    let kept = shorter.laid.showing(stayed, go);
+    assert!(kept > stayed && shorter.whole(go, kept));
+    session.eventually(|session| shorter.ringed(session, go, kept));
+    // And Enter presses it.
+    tap(&mut session, key::RETURN);
+    session.eventually(|_| answer.is_finished());
+    assert_eq!(answer.join().unwrap(), Ok(()));
+    let cookie = asker.directory.path().join("asked");
+    assert!(helped(&cookie).ends_with("typed atx\n"));
+}
+
+#[test]
+fn a_box_wider_than_its_screen_is_as_wide_as_the_screen_with_authenticate_whole() {
+    // 1366 by 768 at a scale of four: 341 by 192 units, the box and the
+    // room it shakes in 456 across.
+    let files = [("config.yaml", "output: { scale: 4 }\n")];
+    let (mut session, asker, answer, seen) = on_a_laptop(&files, ASKED);
+    let laid = &seen.laid;
+    assert_eq!(laid.surface(), (341, 192));
+    assert!(laid.size.0 < omorfos_ask::WIDTH && laid.hidden() > 0);
+    let (mut scrolled, _) = asked(&mut session, &seen);
+    // The box from one side's padding to the other, both on the screen.
+    let (field, go) = (laid.field, laid.go);
+    let over = field.1 - 3;
+    let right = laid.size.0.cast_signed() - 12;
+    for x in [12, right] {
+        let colour = seen.colour(&mut session, (x, over), scrolled);
+        assert_eq!(colour, Some(question()), "{x}");
+    }
+    assert!(seen.whole((0, over, laid.size.0, 1), scrolled));
+    // The field's end, in its ring, at the right.
+    let end = (field.0 + field.2.cast_signed() - 20, field.1);
+    let border = Some(field_border(true));
+    assert_eq!(seen.colour(&mut session, end, scrolled), border);
+    for code in [key::A, key::T, key::X] {
+        tap(&mut session, code);
+    }
+    scrolled = laid.typing(scrolled);
+    // Authenticate, tabbed to, is whole: picked out to its right end.
+    for button in [laid.eye, laid.cancel, go] {
+        tap(&mut session, key::TAB);
+        scrolled = laid.showing(scrolled, button);
+    }
+    session.eventually(|session| seen.ringed(session, go, scrolled));
+    assert!(seen.whole(go, scrolled) && seen.go(&mut session, scrolled));
+    let end = (go.0 + go.2.cast_signed() - 8, go.1 + 3);
+    assert_eq!(seen.colour(&mut session, end, scrolled), Some(picked()));
+    tap(&mut session, key::RETURN);
+    session.eventually(|_| answer.is_finished());
+    assert_eq!(answer.join().unwrap(), Ok(()));
+    let cookie = asker.directory.path().join("asked");
+    assert!(helped(&cookie).ends_with("typed atx\n"));
 }

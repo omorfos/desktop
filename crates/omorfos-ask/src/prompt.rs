@@ -14,13 +14,14 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
-use omorfos_config::{Font, KeyNames, Part, State, States, Store, Style, Theme};
+use omorfos_config::{Color, KeyNames, Part, State, States, Store, Style, Theme};
 use omorfos_i18n::{Value, Words};
 use omorfos_shell::pasting::{Forms, Pasting};
 use omorfos_shell::shake::{FRAME, SHAKE, SHAKING, shaken};
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::typing::{Key, Repeat, Typing};
 use omorfos_shell::whole;
+use omorfos_ui::scrolling::{self, scrollbar, shade_share};
 use omorfos_ui::{Answering, Area, Blink, Canvas, Scale, Text};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use wayland_client::backend::ReadEventsGuard;
@@ -37,34 +38,23 @@ use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 use crate::Failure;
+use crate::layout::{Layout, WIDTH, hint};
 
-/// How large the box is, in units of layout.
-pub const SIZE: (u32, u32) = (440, 260);
+/// How far in from the right edge of the box the bar is that says where in
+/// it one is, in the box's padding, clear of what it says.
+const BAR_IN: u32 = 8;
 
-/// The room between the edge of the box and what is in it.
-const MARGIN: i32 = 20;
-
-/// Where the button is that switches to the next administrator polkit lists,
-/// when there is more than one (ADR 119).
-pub const SWITCH: Area = (MARGIN + 400 - 116, 94, 116, 24);
-
-/// Where the field is that the secret is typed into.
-pub const FIELD: Area = (MARGIN, 124, 400, 32);
-
-/// Where the eye is, at the end of the field, that shows what is typed or
-/// hides it again.
-pub const EYE: Area = (MARGIN + 400 - 30, 128, 24, 24);
-
-/// How large the surface is, in units of layout: the box, and the room it
-/// shakes in.
-pub const SURFACE: (u32, u32) = (SIZE.0 + 2 * SHAKE.unsigned_abs(), SIZE.1);
-/// Where the button is that gives up.
-pub const CANCEL: Area = (168, 208, 120, 32);
-/// Where the button is that goes on.
-pub const GO: Area = (300, 208, 120, 32);
+/// How far a turn of Page Up or Page Down leaves of what was shown, for
+/// the eye to keep its place by.
+const PAGE_KEEPS: u32 = 40;
 
 /// The left button of a mouse, as Linux numbers it.
 const LEFT_BUTTON: u32 = 0x110;
+
+/// Page Up and Page Down, as Linux numbers them, which scroll a box too
+/// tall for its screen.
+const PAGE_UP: u32 = 104;
+const PAGE_DOWN: u32 = 109;
 
 /// The longest secret taken in, in characters.
 const LONGEST: usize = 1024;
@@ -231,29 +221,6 @@ const fn answered_by(button: Button) -> usize {
     }
 }
 
-/// The button at a place on the box, if there is one.
-#[must_use]
-pub fn button_at((x, y): (i32, i32), lower: i32) -> Option<Button> {
-    button_at_rows((x, y), (lower, lower))
-}
-
-/// The button at a place on the box when the body above the label grew by
-/// `body` units and the whole section above the field grew by `total` units.
-fn button_at_rows((x, y): (i32, i32), (body, total): (i32, i32)) -> Option<Button> {
-    let inside = |(left, top, width, height): Area| {
-        let (right, bottom) = (left + width.cast_signed(), top + height.cast_signed());
-        (left..right).contains(&x) && (top..bottom).contains(&y)
-    };
-    [
-        (below(SWITCH, body), Button::Switch),
-        (below(EYE, total), Button::Show),
-        (below(CANCEL, total), Button::Cancel),
-        (below(GO, total), Button::Go),
-    ]
-    .into_iter()
-    .find_map(|(area, button)| inside(area).then_some(button))
-}
-
 /// What the field is called: whose password it is, as `labels` says,
 /// where PAM asks for one, and what PAM asks otherwise.
 #[must_use]
@@ -299,198 +266,79 @@ fn paint_under_field(
     canvas: &mut Canvas,
     (text, theme, scale): (&mut Text, &Theme, Scale),
     (asking, caps): (&Asking, Option<&str>),
-    (by, lower): (i32, i32),
+    (left, top, row_room, tall): Area,
 ) {
-    let row_room = SIZE.0 - MARGIN.unsigned_abs() * 2;
-    let top = FIELD.1 + FIELD.3.cast_signed() + 8 + lower;
     let font = theme.font(Part::PasswordDetail, States::NONE);
+    // Each sign in the middle of the row, down it.
+    let sign_top = top.saturating_add_unsigned(tall.saturating_sub(SIGN) / 2);
     let mut said_room = row_room;
     if let Some(caps) = caps {
         let ink = theme.warning();
         let wide = SIGN + SIGN_GAP + text.measure(caps, font);
         let at = if asking.said.is_empty() {
-            MARGIN
+            left
         } else {
             said_room = row_room.saturating_sub(wide + 8);
-            MARGIN + row_room.saturating_sub(wide).cast_signed()
+            left + row_room.saturating_sub(wide).cast_signed()
         };
-        paint_caps_sign(canvas, (along((at, top + 4, SIGN, SIGN), by), scale), ink);
+        paint_caps_sign(canvas, ((at, sign_top, SIGN, SIGN), scale), ink);
         let caps_room = row_room
-            .saturating_sub((at - MARGIN).unsigned_abs())
+            .saturating_sub((at - left).unsigned_abs())
             .saturating_sub(SIGN + SIGN_GAP);
-        let words = along(
-            (at + (SIGN + SIGN_GAP).cast_signed(), top, caps_room, 20),
-            by,
-        );
+        let words = (at + (SIGN + SIGN_GAP).cast_signed(), top, caps_room, tall);
         text.draw(canvas, caps, words, ink, font);
     }
     if !asking.said.is_empty() {
         let (x, room, ink) = if asking.error {
             let ink = theme.danger();
-            paint_error_sign(
-                canvas,
-                (along((MARGIN, top + 4, SIGN, SIGN), by), scale),
-                ink,
-            );
+            paint_error_sign(canvas, ((left, sign_top, SIGN, SIGN), scale), ink);
             (
-                MARGIN + (SIGN + SIGN_GAP).cast_signed(),
+                left + (SIGN + SIGN_GAP).cast_signed(),
                 said_room.saturating_sub(SIGN + SIGN_GAP),
                 ink,
             )
         } else {
             (
-                MARGIN,
+                left,
                 said_room,
                 theme.style(Part::PasswordDetail, States::NONE).color,
             )
         };
-        text.draw(
-            canvas,
-            &asking.said,
-            along((x, top, room, 20), by),
-            ink,
-            font,
-        );
+        text.draw(canvas, &asking.said, (x, top, room, tall), ink, font);
     }
 }
 
-/// Moves `area` along by `by` units.
-const fn along((left, top, across, down): Area, by: i32) -> Area {
-    (left + by, top, across, down)
+/// Moves `area` by `by` units, along and down.
+const fn moved((left, top, across, down): Area, by: (i32, i32)) -> Area {
+    (left + by.0, top + by.1, across, down)
 }
 
-/// Moves `area` down by `lower` units, as what is under what is asked for
-/// is, by the lines it takes beyond its first.
-const fn below((left, top, across, down): Area, lower: i32) -> Area {
-    (left, top + lower, across, down)
-}
-
-/// How tall a line of what is asked for is, in units.
-const MESSAGE_LINE: i32 = 20;
-
-/// Breaks `token` across characters so that every line fits in `room`,
-/// taking at least one character on each line so nothing is ever cut.
-fn break_word(text: &mut Text, token: &str, room: u32, font: &Font) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for ch in token.chars() {
-        let mut next = line.clone();
-        next.push(ch);
-        if !line.is_empty() && text.measure(&next, font) > room {
-            lines.push(mem::replace(&mut line, ch.to_string()));
-        } else {
-            line = next;
-        }
-    }
-    lines.extend((!line.is_empty()).then_some(line));
-    lines
-}
-
-/// Wraps `said` in `font` to fit within `room`, breaking on whitespace
-/// where possible and across characters for any token wider than `room`,
-/// so nothing is ever cut (ADR 119).
-fn wrap_full(text: &mut Text, said: &str, room: u32, font: &Font) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in said.split_whitespace() {
-        if !line.is_empty() {
-            let longer = format!("{line} {word}");
-            if text.measure(&longer, font) <= room {
-                line = longer;
-                continue;
-            }
-            lines.push(mem::take(&mut line));
-        }
-        if text.measure(word, font) <= room {
-            word.clone_into(&mut line);
-        } else {
-            let mut broken = break_word(text, word, room, font);
-            line = broken.pop().unwrap_or_default();
-            lines.extend(broken);
-        }
-    }
-    lines.extend((!line.is_empty()).then_some(line));
-    lines
-}
-
-/// Wrapped lines of the box's body: what is asked for, any `program`
-/// command polkit gave, the note naming what the user can check, and the
-/// field's label so `(another account)` is never truncated (ADR 119).
-#[derive(Default)]
-struct Body {
-    message: Vec<String>,
-    command: Vec<String>,
-    note: Vec<String>,
-    label: Vec<String>,
-}
-
-/// What is asked for, the `program` command under it if polkit gave one,
-/// the note naming what the user can check, and the field label, wrapped to
-/// fit the box in their fonts, never cut (ADR 119).
-fn wrapped(text: &mut Text, theme: &Theme, asking: &Asking) -> Body {
-    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
-    let font = theme.font(Part::PasswordDetail, States::NONE);
-    let message = wrap_full(text, &asking.message, room, font);
-    let mono = theme.monospace_font(Part::PasswordDetail, States::NONE);
-    let command = asking
-        .command
-        .as_deref()
-        .map(|command| break_word(text, command, room, &mono))
-        .unwrap_or_default();
-    let note = wrap_full(text, &asking.labels.note, room, font);
-    let label_room = if asking.account.has_others() {
-        room.saturating_sub(SWITCH.2 + 8)
-    } else {
-        room
-    };
-    let called = label(&asking.question, &asking.labels);
-    let label = wrap_full(text, &called, label_room, font);
-    Body {
-        message,
-        command,
-        note,
-        label,
-    }
-}
-
-/// How far down the label row and Switch button move, by the lines of
-/// `message` and `note` beyond their first and every line of `command`.
-fn body_lower(body: &Body) -> i32 {
-    let extra = body.message.len().max(1) - 1 + body.command.len() + body.note.len().max(1) - 1;
-    i32::try_from(extra).unwrap_or_default() * MESSAGE_LINE
-}
-
-/// How far down everything below the label row goes, including any wrapped
-/// lines of `label` beyond its first: the box is that much taller.
-fn lower(body: &Body) -> i32 {
-    let label_extra = i32::try_from(body.label.len().max(1) - 1).unwrap_or_default() * MESSAGE_LINE;
-    body_lower(body) + label_extra
-}
-
-/// Paints the wrapped message, any monospace `program` command, and the
-/// real-or-fake note under them in `--text-dim`.
-fn paint_detail(canvas: &mut Canvas, text: &mut Text, theme: &Theme, body: &Body, by: i32) {
-    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
+/// Paints what the box says it is, the wrapped message, any monospace
+/// `program` command, and the real-or-fake note under them in
+/// `--text-dim`, each line where `laid` has it.
+fn paint_detail(
+    canvas: &mut Canvas,
+    text: &mut Text,
+    theme: &Theme,
+    laid: &Layout,
+    by: (i32, i32),
+) {
+    let whole = theme.style(Part::Password, States::NONE);
+    let head = theme.font(Part::Password, States::NONE);
     let detail = theme.style(Part::PasswordDetail, States::NONE);
     let font = theme.font(Part::PasswordDetail, States::NONE);
-    let mut top = MARGIN + 28;
-    for said in &body.message {
-        let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
-        text.draw(canvas, said, line, detail.color, font);
-        top += MESSAGE_LINE;
-    }
-    if !body.command.is_empty() {
-        let mono = theme.monospace_font(Part::PasswordDetail, States::NONE);
-        for said in &body.command {
-            let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
-            text.draw(canvas, said, line, detail.color, &mono);
-            top += MESSAGE_LINE;
+    let mono = theme.monospace_font(Part::PasswordDetail, States::NONE);
+    let lines = &laid.lines;
+    let parts = [
+        (&lines.heading, &laid.heading, whole.color, head),
+        (&lines.message, &laid.message, detail.color, font),
+        (&lines.command, &laid.command, detail.color, &mono),
+        (&lines.note, &laid.note, detail.color, font),
+    ];
+    for (said, areas, ink, font) in parts {
+        for (said, area) in said.iter().zip(areas) {
+            text.draw(canvas, said, moved(*area, by), ink, font);
         }
-    }
-    for said in &body.note {
-        let line = along((MARGIN, top, room, MESSAGE_LINE.unsigned_abs()), by);
-        text.draw(canvas, said, line, detail.color, font);
-        top += MESSAGE_LINE;
     }
 }
 
@@ -499,13 +347,12 @@ fn paint_detail(canvas: &mut Canvas, text: &mut Text, theme: &Theme, body: &Body
 fn paint_label(
     canvas: &mut Canvas,
     (text, theme): (&mut Text, &Theme),
-    (asking, lines, focused): (&Asking, &Body, Option<Button>),
-    (by, row_lower): (i32, i32),
+    (asking, laid, focused): (&Asking, &Layout, Option<Button>),
+    by: (i32, i32),
 ) {
-    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
     let detail = theme.style(Part::PasswordDetail, States::NONE);
     let font = theme.font(Part::PasswordDetail, States::NONE);
-    let label_room = if asking.account.has_others() {
+    if let Some(switch) = laid.switch {
         let states = States::NONE
             .when(State::Focused, focused == Some(Button::Switch))
             .when(State::Disabled, asking.checking);
@@ -514,30 +361,16 @@ fn paint_label(
             canvas,
             text,
             (&style, bfont),
-            (
-                &asking.labels.switch_user,
-                along(below(SWITCH, row_lower), by),
-            ),
+            (&asking.labels.switch_user, moved(switch, by)),
         );
-        room.saturating_sub(SWITCH.2 + 8)
-    } else {
-        room
-    };
+    }
     let label_ink = if asking.account.is_other() {
         theme.warning()
     } else {
         detail.color
     };
-    let mut top = SWITCH.1 + 2 + row_lower;
-    for said in &lines.label {
-        text.draw(
-            canvas,
-            said,
-            along((MARGIN, top, label_room, MESSAGE_LINE.unsigned_abs()), by),
-            label_ink,
-            font,
-        );
-        top += MESSAGE_LINE;
+    for (said, area) in laid.lines.label.iter().zip(&laid.label) {
+        text.draw(canvas, said, moved(*area, by), label_ink, font);
     }
 }
 
@@ -554,52 +387,46 @@ pub fn paint(
     asked: (&Asking, (&str, bool), bool),
     looks: (i32, bool, Option<Button>),
 ) -> Canvas {
-    let lines = wrapped(text, theme, asked.0);
-    paint_lines(
+    let laid = Layout::of(text, (theme, KeyNames::Signs), asked.0, None);
+    paint_laid(
         theme,
         text,
         scale,
-        &lines,
+        &laid,
         asked,
-        looks,
+        ((looks.0, 0), looks.1, looks.2),
         (true, None, KeyNames::Signs),
     )
 }
 
-/// Paints the box as [`paint`] does, with what is asked for in `lines`
-/// as they were wrapped when it was asked: wrapping them for each frame
-/// held the box back as it shook. The cursor is drawn only if the `cursor`
-/// half of its blink is the one it is shown in, `caps` is drawn under the
-/// field while Caps Lock is on, and `key_names` chooses whether `Esc` at
-/// the foot is drawn as a key or named in words.
-fn paint_lines(
+/// Paints the box as [`paint`] does, as it was laid out in `laid` when it
+/// was asked: wrapping its lines for each frame held the box back as it
+/// shook. It is drawn `shift` units from where it rests and scrolled
+/// `scrolled` units down, as much of it as its window has room for, with
+/// the thin bar that says where in it one is and a shade at each edge with
+/// more past it, while there is more. The cursor is drawn only if the
+/// `cursor` half of its blink is the one it is shown in, `caps` is drawn
+/// under the field while Caps Lock is on, and `key_names` chooses whether
+/// `Esc` at the foot is drawn as a key or named in words.
+fn paint_laid(
     theme: &Theme,
     text: &mut Text,
     scale: Scale,
-    lines: &Body,
+    laid: &Layout,
     (asking, (typed, marked), open): (&Asking, (&str, bool), bool),
-    (shift, on_eye, focused): (i32, bool, Option<Button>),
+    ((shift, scrolled), on_eye, focused): ((i32, u32), bool, Option<Button>),
     (cursor, caps, key_names): (bool, Option<&str>, KeyNames),
 ) -> Canvas {
-    let lower = lower(lines);
-    let taller = lower.unsigned_abs();
-    let (width, height) = SURFACE;
-    let mut canvas = Canvas::scaled(width, height + taller, scale);
-    let by = SHAKE + shift;
+    let (width, height) = laid.surface();
+    let mut canvas = Canvas::scaled(width, height, scale);
+    // The box whole, as far up as it is scrolled: what is past its window
+    // falls off the canvas.
+    let by = (SHAKE + shift, laid.down - scrolled.cast_signed());
     let whole_box = theme.style(Part::Password, States::NONE);
-    canvas.draw_box((by, 0, SIZE.0, SIZE.1 + taller), &whole_box);
-    let room = SIZE.0 - MARGIN.unsigned_abs() * 2;
-    let font = theme.font(Part::Password, States::NONE);
-    let line = along((MARGIN, MARGIN, room, 24), by);
-    text.draw(&mut canvas, &asking.heading, line, whole_box.color, font);
-    paint_detail(&mut canvas, text, theme, lines, by);
-    paint_label(
-        &mut canvas,
-        (text, theme),
-        (asking, lines, focused),
-        (by, body_lower(lines)),
-    );
-    let (field_area, eye) = (below(FIELD, lower), below(EYE, lower));
+    canvas.draw_box(moved((0, 0, laid.size.0, laid.size.1), by), &whole_box);
+    paint_detail(&mut canvas, text, theme, laid, by);
+    paint_label(&mut canvas, (text, theme), (asking, laid, focused), by);
+    let (field_area, eye) = (laid.field, laid.eye);
     // Typed into while the keyboard is on the field, and not on a button.
     let typed_into = !asking.checking && focused.is_none();
     let typing = if typed_into {
@@ -611,11 +438,12 @@ fn paint_lines(
     // Cancel stays open (ADR 111, #318).
     let typing = typing.when(State::Disabled, asking.checking);
     let field = theme.style(Part::PasswordInput, typing);
-    canvas.draw_box(along(field_area, by), &field);
+    canvas.draw_box(moved(field_area, by), &field);
     let font = theme.font(Part::PasswordInput, typing);
     let (left, top, across, down) = field_area;
     // The text stops short of the eye.
-    let within = along((left + 8, top + 6, across - 48, down - 12), by);
+    let short = across.saturating_sub(eye.2 + 24);
+    let within = moved((left + 8, top + 6, short, down.saturating_sub(12)), by);
     let showing = shown(typed, open || asking.open);
     let (left, top, room, tall) = within;
     let at = text.measure(&showing, font).min(room.saturating_sub(1));
@@ -643,7 +471,7 @@ fn paint_lines(
     }
     // A question whose answer may be seen has nothing to hide.
     if !asking.open {
-        paint_eye(&mut canvas, (along(eye, by), scale), field.color, open);
+        paint_eye(&mut canvas, (moved(eye, by), scale), field.color, open);
         // The keyboard on the eye rings it as it would a button, but close
         // round it: it is in the field, with no room to stand off from it.
         let eye_states = States::NONE.when(State::Focused, focused == Some(Button::Show));
@@ -654,78 +482,93 @@ fn paint_lines(
             radius: ringed.radius,
             ..Style::NONE
         };
-        canvas.draw_box(along(eye, by), &ring);
+        canvas.draw_box(moved(eye, by), &ring);
     }
     paint_under_field(
         &mut canvas,
         (text, theme, scale),
         (asking, caps),
-        (by, lower),
+        moved(laid.under, by),
     );
-    paint_foot(
-        &mut canvas,
-        (text, theme),
-        (&asking.labels, key_names),
-        (
-            (whole_box.border.left.width, whole_box.border.right.width),
-            by,
-            lower,
-        ),
-    );
-    paint_buttons(&mut canvas, theme, text, (asking, focused), (by, lower));
+    // The foot's hairline and its hint that Escape gives up, in
+    // `--text-dim`, beside the buttons or over them (ADR 119, finding 12).
+    let said = hint(&asking.labels, key_names);
+    let across = (moved(laid.foot, by), laid.hint);
+    omorfos_ui::legend::paint(&mut canvas, (text, theme), &said, across);
+    paint_buttons(&mut canvas, theme, text, (asking, focused), (laid, by));
     if (on_eye || focused == Some(Button::Show)) && !asking.open {
-        paint_tooltip(
-            &mut canvas,
-            theme,
-            text,
-            (eye_says(&asking.labels, open), by, lower),
-        );
+        let says = eye_says(&asking.labels, open);
+        paint_tooltip(&mut canvas, theme, text, (says, moved(field_area, by)));
     }
+    paint_scrolling(&mut canvas, (theme, scale), (laid, scrolled), by.0);
     canvas
 }
 
-/// Paints the foot's hairline and `"Esc cancels"` hint in `--text-dim`,
-/// beside the buttons (ADR 119, finding 12).
-fn paint_foot(
+/// Paints, over a box too tall for its window, the shade at each edge of
+/// the window with more past it, as far as it is scrolled from that edge,
+/// and at its right the thin bar that says where in it one is, as "About"
+/// has them over what it lists (ADR 123); nothing over a box shown whole.
+fn paint_scrolling(
     canvas: &mut Canvas,
-    (text, theme): (&mut Text, &Theme),
-    (labels, key_names): (&Labels, KeyNames),
-    ((left, right), by, lower): ((u32, u32), i32, i32),
+    (theme, scale): (&Theme, Scale),
+    (laid, scrolled): (&Layout, u32),
+    by: i32,
 ) {
-    let said = match key_names {
-        KeyNames::Words => omorfos_ui::legend::Said {
-            before: labels.esc_hint_words.clone(),
-            key: None,
-            after: String::new(),
-        },
-        KeyNames::Signs => omorfos_ui::legend::Said {
-            before: labels.esc_hint.0.clone(),
-            key: Some(omorfos_ui::legend::ESCAPE.0),
-            after: labels.esc_hint.1.clone(),
-        },
+    let (list, window) = (laid.size.1, laid.window);
+    let Some((down, tall)) = scrollbar(f64::from(scrolled), list, window) else {
+        return;
     };
-    let foot = along(
-        (
-            left.cast_signed(),
-            CANCEL.1 - 21 + lower,
-            SIZE.0.saturating_sub(left + right),
-            CANCEL.3 + 21,
-        ),
-        by,
-    );
-    let words = (CANCEL.0 - MARGIN - 8).unsigned_abs();
-    omorfos_ui::legend::paint(canvas, (text, theme), &said, (foot, words));
+    let shade = theme.style(Part::AboutShade, States::NONE);
+    let depth = shade.height.min(window / 2);
+    let hidden = f64::from(laid.hidden());
+    let shares = shade_share(f64::from(scrolled), hidden, f64::from(depth));
+    let (over, under) = scrolling::shade(laid.size.0, depth, shade.color, scale);
+    let foot = laid.down + (window - depth).cast_signed();
+    for (glow, share, top) in [(over, shares.0, laid.down), (under, shares.1, foot)] {
+        // Each of its pixels over the box, as much of it as its share.
+        let (left, top) = (scale.pixels(by), scale.pixels(top));
+        let tint = Color {
+            alpha: u8::MAX,
+            ..shade.color
+        };
+        for y in 0..glow.height() {
+            for x in 0..glow.width() {
+                let alpha = f64::from(glow.at(x, y) >> 24) * f64::from(share);
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a share from 0 to 1 of an alpha from 0 to 255"
+                )]
+                let coverage = alpha.round() as u8;
+                canvas.blend(
+                    left + x.cast_signed(),
+                    top + y.cast_signed(),
+                    tint,
+                    coverage,
+                );
+            }
+        }
+    }
+    // The bar in the padding at the box's right, and no wider than that,
+    // whatever the theme has it be: it is never over what the box says.
+    let bar = theme.style(Part::AboutScrollbar, States::NONE);
+    let padding = theme.style(Part::Password, States::NONE).inset().right;
+    let wide = bar.min_width.clamp(1, padding.max(1));
+    let within = BAR_IN.min(padding.saturating_sub(wide));
+    let left = by + laid.size.0.saturating_sub(within + wide).cast_signed();
+    let top = laid.down + down.cast_signed();
+    canvas.draw_box((left, top, wide, tall), &bar);
 }
 
-/// Paints the button that gives up and the one that goes on, `by` units
-/// along and `lower` down: the second picked out, and the one the keyboard
+/// Paints the button that gives up and the one that goes on, where `laid`
+/// has them, moved `by`: the second picked out, and the one the keyboard
 /// is on, `focused`, as such.
 fn paint_buttons(
     canvas: &mut Canvas,
     theme: &Theme,
     text: &mut Text,
     (asking, focused): (&Asking, Option<Button>),
-    (by, lower): (i32, i32),
+    (laid, by): (&Layout, (i32, i32)),
 ) {
     let on_it = |button: Button, states: States| {
         if focused == Some(button) {
@@ -737,48 +580,43 @@ fn paint_buttons(
     let picked = States::NONE.with(State::Active);
     let cancel = asking.labels.cancel.as_str();
     let buttons = [
+        (laid.cancel, cancel, on_it(Button::Cancel, States::NONE)),
         (
-            below(CANCEL, lower),
-            cancel,
-            on_it(Button::Cancel, States::NONE),
-        ),
-        (
-            below(GO, lower),
+            laid.go,
             asking.go.as_str(),
             on_it(Button::Go, picked).when(State::Disabled, asking.checking),
         ),
     ];
     for (area, label, states) in buttons {
         let (style, font) = omorfos_ui::button_look(theme, Part::PasswordButton, states);
-        omorfos_ui::button(canvas, text, (&style, font), (label, along(area, by)));
+        omorfos_ui::button(canvas, text, (&style, font), (label, moved(area, by)));
     }
 }
 
-/// Paints what the eye is for, under it, ending where the field does.
+/// Paints what the eye is for, under the field at `field`, ending where it
+/// does, as tall as its words.
 fn paint_tooltip(
     canvas: &mut Canvas,
     theme: &Theme,
     text: &mut Text,
-    (says, by, lower): (&str, i32, i32),
+    (says, (field_left, field_top, field_across, field_down)): (&str, Area),
 ) {
     let style = theme.style(Part::Tooltip, States::NONE);
     let font = theme.font(Part::Tooltip, States::NONE);
     let across = text.measure(says, font) + 16;
-    let (field_left, field_top, field_across, field_down) = below(FIELD, lower);
     let right = field_left + field_across.cast_signed();
     let area = (
         right - across.cast_signed(),
         field_top + field_down.cast_signed() + 4,
         across,
-        24,
+        font.line() + 6,
     );
-    let area = along(area, by);
     canvas.draw_box(area, &style);
     let (left, top, across, down) = area;
     text.draw(
         canvas,
         says,
-        (left + 8, top + 4, across - 16, down - 8),
+        (left + 8, top + 3, across - 16, down - 6),
         style.color,
         font,
     );
@@ -791,6 +629,11 @@ struct Face {
     fraction: wp_fractional_scale_v1::WpFractionalScaleV1,
     /// Whether the compositor has made room for it.
     ready: bool,
+    /// How wide and how tall the compositor last said it may be, of what
+    /// was asked for: all of it, or as much as its screen has room for.
+    room: (Option<u32>, Option<u32>),
+    /// Whether it has been drawn, and so seen where it is scrolled to.
+    drawn: bool,
     scale: Scale,
     /// The question it was put up for, counted as [`Shell::question`]
     /// counts them: the first that may have been shown on it.
@@ -813,6 +656,16 @@ struct Globals {
     layers: zwlr_layer_shell_v1::ZwlrLayerShellV1,
     viewporter: wp_viewporter::WpViewporter,
     scales: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+}
+
+/// What the box was last laid out for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LaidFor {
+    /// Not what is asked now: it is to be laid out before it is drawn.
+    Another,
+    /// What is asked now, with as much room as the compositor had said,
+    /// if it had.
+    This((Option<u32>, Option<u32>)),
 }
 
 /// What the compositor has said, and what is being asked.
@@ -873,10 +726,17 @@ struct Shell {
     answering: Answering<Instant, 2>,
     /// The button the pointer's button went down on, if one.
     down: Option<Button>,
-    /// What is asked for, any `program` command, and the real-or-fake note
-    /// under it, wrapped once as it is asked: the box is as much taller as
-    /// they take beyond their baseline lines.
-    lines: Body,
+    /// Where everything of the box is, its words wrapped, laid out once as
+    /// it is asked and again when the compositor says how much room there
+    /// is for it.
+    laid: Layout,
+    /// What it was laid out for.
+    laid_for: LaidFor,
+    /// How far down the box is scrolled, where it is too tall for its
+    /// screen, in units; and what of the wheel's turning has not yet come
+    /// to a whole unit.
+    scrolled: u32,
+    wheel: f64,
     /// While the box shakes: when the first frame of it was shown, once one
     /// has been, and how long it has shaken for since, in milliseconds, as
     /// the compositor tells the time of each frame.
@@ -981,6 +841,21 @@ impl Shell {
         if self.answer.is_some() || !self.shown_on(on, false) {
             return;
         }
+        // Page Up and Page Down scroll a box too tall for its screen, and
+        // do nothing else: the keyboard stays where it is. They do so while
+        // what was typed is checked too, answering nothing; and like any
+        // other key, a key held down stops being done again.
+        if matches!(code, PAGE_UP | PAGE_DOWN) {
+            self.repeat.pressed(code, false, self.now);
+            let page = self.laid.window.saturating_sub(PAGE_KEEPS).max(1);
+            let to = if code == PAGE_DOWN {
+                self.scrolled.saturating_add(page)
+            } else {
+                self.scrolled.saturating_sub(page)
+            };
+            self.scroll_to(to);
+            return;
+        }
         let key = self.typing.pressed(code);
         let checking = self
             .asked
@@ -1026,6 +901,52 @@ impl Shell {
         if matches!(key, Key::Typed(_) | Key::Back(_) | Key::All | Key::Paste) {
             self.focused = None;
         }
+        // And what the keyboard is then on, or is moved to, is scrolled to.
+        let shows = matches!(
+            key,
+            Key::Typed(_) | Key::Back(_) | Key::All | Key::Paste | Key::Next | Key::Previous
+        );
+        self.act(key);
+        if shows {
+            self.reveal();
+        }
+    }
+
+    /// Scrolls the box to `to` units down, or as near as it goes.
+    fn scroll_to(&mut self, to: u32) {
+        let to = to.min(self.laid.hidden());
+        self.stale |= to != self.scrolled;
+        self.scrolled = to;
+    }
+
+    /// Scrolls the box as the wheel is turned `by` units, a whole unit at
+    /// a time, keeping what is left over for the next turn.
+    fn scroll(&mut self, by: f64) {
+        self.wheel += by;
+        let units = whole(self.wheel);
+        self.wheel -= f64::from(units);
+        self.scroll_to(self.scrolled.saturating_add_signed(units));
+    }
+
+    /// Scrolls the box, no further than it has to go, so that what the
+    /// keyboard is on is in its window: the button it is on, or the field.
+    fn reveal(&mut self) {
+        self.scroll_to(self.revealed());
+    }
+
+    /// How far down the box is to be scrolled for what the keyboard is on
+    /// to be in its window: the button it is on; or the field, with the
+    /// line under it that says what went wrong.
+    fn revealed(&self) -> u32 {
+        let button = self.focus().and_then(|button| self.laid.place(button));
+        button.map_or_else(
+            || self.laid.typing(self.scrolled),
+            |area| self.laid.showing(self.scrolled, area),
+        )
+    }
+
+    /// Does what `key` does to what is typed, the buttons and the answer.
+    fn act(&mut self, key: Key) {
         match key {
             // Enter presses the button the keyboard is on, at once, and in
             // the field hands over what is typed, as Authenticate does: a
@@ -1137,15 +1058,11 @@ impl Shell {
     }
 
     /// The button the pointer is on, if any: where it is on the surface,
-    /// less the room the box shakes in, among those currently shown.
+    /// less the room the box shakes in and as far down the box as it is
+    /// scrolled, among those currently shown.
     fn pointed(&self) -> Option<Button> {
         self.over
-            .and_then(|(x, y)| {
-                button_at_rows(
-                    (x - SHAKE, y),
-                    (body_lower(&self.lines), lower(&self.lines)),
-                )
-            })
+            .and_then(|at| self.laid.pointed(at, self.scrolled))
             .filter(|button| self.buttons().contains(button))
     }
 
@@ -1195,18 +1112,36 @@ impl Shell {
         if self.face.is_none() && self.answer.is_some() {
             return Ok(());
         }
-        let lower = lower(&self.lines);
-        let on_eye = self.pointed() == Some(Button::Show);
-        let focused = self.focus();
-        let face = self
-            .face
-            .get_or_insert_with(|| Face::new(globals, handle, lower, self.question));
-        if !face.ready {
-            return Ok(());
-        }
         let config = self.store.current();
         let theme = &config.theme;
         let key_names = config.general.appearance.key_names;
+        // Laid out as it is asked, and again once the compositor has said
+        // how much room its screen has for it.
+        let seen = self.face.as_ref().map(|face| (face.room, face.drawn));
+        let (room, drawn) = seen.unwrap_or_default();
+        if self.laid_for != LaidFor::This(room) {
+            // A box on the screen whose room has changed keeps what the
+            // keyboard is on in sight, if it was: a screen made shorter
+            // does not leave the button the keyboard is on past its foot.
+            // And one that says what went wrong goes to where it says so.
+            let resized = self.laid_for != LaidFor::Another;
+            let kept = resized && self.revealed() == self.scrolled;
+            self.laid = Layout::within(&mut self.text, (theme, key_names), asking, room);
+            self.laid_for = LaidFor::This(room);
+            self.scrolled = self.scrolled.min(self.laid.hidden());
+            if drawn && (kept || asking.error) {
+                self.scrolled = self.revealed();
+            }
+        }
+        let on_eye = self.pointed() == Some(Button::Show);
+        let focused = self.focus();
+        let asks = self.laid.asks;
+        let face = self
+            .face
+            .get_or_insert_with(|| Face::new(globals, handle, asks, self.question));
+        if !face.ready {
+            return Ok(());
+        }
         // Shaking, it is drawn again as each frame is shown, until it has
         // shaken for as long as it does.
         let elapsed = self.shaking.map(|(_, elapsed)| elapsed);
@@ -1221,30 +1156,36 @@ impl Shell {
             .typing
             .caps_lock()
             .then_some(asking.labels.caps_lock.as_str());
-        let canvas = paint_lines(
+        let canvas = paint_laid(
             theme,
             &mut self.text,
             face.scale,
-            &self.lines,
+            &self.laid,
             (asking, (&self.typed, self.marked), self.open),
-            (shift, on_eye, focused),
+            ((shift, self.scrolled), on_eye, focused),
             (cursor, caps, key_names),
         );
         // The box takes the pointer and the room it shakes in does not;
         // the compositor casts the box's shadow round that, as it goes.
         let region = globals.compositor.create_region(handle, ());
-        let (across, down) = (SIZE.0.cast_signed(), SIZE.1.cast_signed() + lower);
-        region.add(SHAKE + shift, 0, across, down);
+        let laid = &self.laid;
+        let (across, down) = (laid.size.0.cast_signed(), laid.window.cast_signed());
+        region.add(SHAKE + shift, laid.down, across, down);
         surface.set_input_region(Some(&region));
         region.destroy();
-        let size = (SURFACE.0, SURFACE.1 + lower.unsigned_abs());
-        face.layer.set_size(size.0, size.1);
+        // Asked for whole, its note with it, whatever of it is drawn: what
+        // the compositor answers is then how much room its screen has.
+        // And as wide as it would be, however wide it is drawn, likewise.
+        let size = laid.surface();
+        face.layer
+            .set_size(WIDTH + 2 * SHAKE.unsigned_abs(), laid.asks);
         let put = face.sheet.put(&globals.shm, &canvas, size, handle);
         // The compositor answers once it has taken in what came before,
         // the picture among it: after every key it sent while it had not.
         if put.is_ok() && self.taken != self.question {
             self.display.sync(handle, Taken(self.question));
         }
+        face.drawn = true;
         // Up from when it is first drawn, and answering nothing that goes
         // on until a moment after.
         self.answering.shown(self.now);
@@ -1253,9 +1194,9 @@ impl Shell {
 }
 
 impl Face {
-    /// Puts the box on the screen, `lower` units taller than it is with
-    /// what is asked for on one line, for the question counted `first`.
-    fn new(globals: &Globals, handle: &QueueHandle<Shell>, lower: i32, first: u64) -> Self {
+    /// Puts the box on the screen, asking for `asks` units of height for
+    /// it, for the question counted `first`.
+    fn new(globals: &Globals, handle: &QueueHandle<Shell>, asks: u32, first: u64) -> Self {
         let surface = globals.compositor.create_surface(handle, ());
         let layer = globals.layers.get_layer_surface(
             &surface,
@@ -1265,7 +1206,7 @@ impl Face {
             handle,
             (),
         );
-        layer.set_size(SURFACE.0, SURFACE.1 + lower.unsigned_abs());
+        layer.set_size(WIDTH + 2 * SHAKE.unsigned_abs(), asks);
         let exclusive = zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive;
         layer.set_keyboard_interactivity(exclusive);
         let viewport = globals.viewporter.get_viewport(&surface, handle, ());
@@ -1276,6 +1217,8 @@ impl Face {
             layer,
             fraction,
             ready: false,
+            room: (None, None),
+            drawn: false,
             scale: Scale::ONE,
             first,
         }
@@ -1334,7 +1277,10 @@ impl Desk {
                 focused: None,
                 answering: Answering::new(CANCEL_AT),
                 down: None,
-                lines: Body::default(),
+                laid: Layout::default(),
+                laid_for: LaidFor::Another,
+                scrolled: 0,
+                wheel: 0.0,
                 shaking: None,
                 store,
                 text: Text::new(),
@@ -1376,6 +1322,8 @@ impl Desk {
             self.shell.answer = None;
             self.shell.focused = None;
             self.shell.answering = Answering::new(CANCEL_AT);
+            self.shell.scrolled = 0;
+            self.shell.wheel = 0.0;
         }
         if afresh || asking.checking {
             self.shell.pasting = None;
@@ -1383,8 +1331,7 @@ impl Desk {
         // What is asked now takes nothing until the compositor has taken
         // in a picture of it (#348).
         self.shell.question = self.shell.question.wrapping_add(1);
-        let theme = &self.shell.store.current().theme;
-        self.shell.lines = wrapped(&mut self.shell.text, theme, &asking);
+        self.shell.laid_for = LaidFor::Another;
         let globals = self.shell.globals();
         let asked = globals.is_some();
         self.shell.asked = globals.map(|globals| (asking, globals));
@@ -1423,6 +1370,8 @@ impl Desk {
         self.shell.focused = None;
         self.shell.marked = false;
         self.shell.pasting = None;
+        self.shell.scrolled = 0;
+        self.shell.wheel = 0.0;
         wipe(&mut self.shell.typed);
         self.shell.stale = true;
     }
@@ -1524,10 +1473,21 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for Shell {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let zwlr_layer_surface_v1::Event::Configure { serial, .. } = event {
+        if let zwlr_layer_surface_v1::Event::Configure {
+            serial,
+            width,
+            height,
+        } = event
+        {
             shell.stale = true;
             layer.ack_configure(serial);
-            shell.face.iter_mut().for_each(|face| face.ready = true);
+            // As wide and as tall as was asked for, or as its screen has
+            // room for: none of either leaves it to the box.
+            let room = ((width > 0).then_some(width), (height > 0).then_some(height));
+            shell.face.iter_mut().for_each(|face| {
+                face.ready = true;
+                face.room = room;
+            });
             return;
         }
         // The only other thing it says is that the compositor closed it, as
@@ -1662,6 +1622,16 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Shell {
             } if shell.answer.is_none() && shell.shown_on(shell.pointer_on.as_ref(), true) => {
                 shell.clicked(button, state == wl_pointer::ButtonState::Pressed);
             }
+            // The wheel scrolls a box too tall for its screen: the one
+            // shown, as a press is taken by it, and not one answered or
+            // gone.
+            wl_pointer::Event::Axis {
+                axis: WEnum::Value(wl_pointer::Axis::VerticalScroll),
+                value,
+                ..
+            } if shell.answer.is_none() && shell.shown_on(shell.pointer_on.as_ref(), true) => {
+                shell.scroll(value);
+            }
             _ => {}
         }
     }
@@ -1770,11 +1740,206 @@ delegate_noop!(Shell: wp_viewport::WpViewport);
 delegate_noop!(Shell: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 
 #[cfg(test)]
-mod tests {
-    use omorfos_config::Color;
+pub(crate) mod tests {
     use omorfos_i18n::ASK;
 
     use super::*;
+
+    /// The box laid out whole, its keys drawn by their signs.
+    fn laid(text: &mut Text, theme: &Theme, asking: &Asking) -> Layout {
+        Layout::of(text, (theme, KeyNames::Signs), asking, None)
+    }
+
+    /// The box as it is laid out with the built-in theme.
+    fn built_in() -> Layout {
+        laid(&mut Text::new(), &Theme::default(), &asking())
+    }
+
+    /// How many pixels of `area` of `canvas`, in pixels, are not as the
+    /// one at the left of their row, outside the area, is: its ink.
+    fn ink(canvas: &Canvas, (left, top, across, down): (u32, u32, u32, u32)) -> usize {
+        let rows = top..top + down;
+        let inked = rows.flat_map(|y| {
+            let ground = canvas.at(left - 2, y);
+            (left..left + across).filter(move |x| canvas.at(*x, y) != ground)
+        });
+        inked.count()
+    }
+
+    #[test]
+    fn at_22pt_on_a_screen_384_tall_the_box_is_on_the_screen_and_what_is_asked_is_not_cut() {
+        let theme = Theme::parse("* { font-size: 22pt; }").unwrap();
+        let mut text = Text::new();
+        let asked = Asking {
+            command: Some("/usr/bin/true --with-a-flag".to_owned()),
+            ..asking()
+        };
+        let look = (&theme, KeyNames::Signs);
+        let short = Layout::of(&mut text, look, &asked, Some(384));
+        // Wholly on the screen: its surface no taller than it, and what is
+        // shown of the box within the surface.
+        assert_eq!(short.surface().1, 384);
+        assert_eq!(short.down, 0);
+        assert!(short.window <= 384, "{}", short.window);
+        // Every line of what is asked and of the command is there, each
+        // row as tall as its text and as wide as its words at least.
+        assert_eq!(short.lines.message.join(" "), asked.message);
+        assert_eq!(
+            short.lines.command.concat(),
+            asked.command.clone().unwrap_or_default()
+        );
+        let detail = theme.font(Part::PasswordDetail, States::NONE).clone();
+        let mono = theme.monospace_font(Part::PasswordDetail, States::NONE);
+        let parts = [
+            (&short.lines.message, &short.message, &detail),
+            (&short.lines.command, &short.command, &mono),
+        ];
+        let ground = theme.style(Part::Password, States::NONE).ground();
+        let color = theme.style(Part::PasswordDetail, States::NONE).color;
+        let mut checked = 0;
+        for (lines, areas, font) in parts {
+            assert_eq!(lines.len(), areas.len());
+            for (said, area) in lines.iter().zip(areas) {
+                assert!(area.3 >= font.line(), "{said}: {area:?}");
+                assert!(text.measure(said, font) <= area.2, "{said}: {area:?}");
+                let foot = area.1 + area.3.cast_signed();
+                assert!(area.1 >= 0 && foot.unsigned_abs() <= short.size.1);
+                // Scrolled to the middle of the window, clear of the shades
+                // at its edges, it is drawn with as much ink as where there
+                // is room to spare above and below it: none of it is cut.
+                let middle = (short.window - area.3) / 2;
+                let scrolled = area.1.unsigned_abs().saturating_sub(middle);
+                let scrolled = scrolled.min(short.hidden());
+                let canvas = paint_laid(
+                    &theme,
+                    &mut text,
+                    Scale::ONE,
+                    &short,
+                    (&asked, ("", false), false),
+                    ((0, scrolled), false, None),
+                    (true, None, KeyNames::Signs),
+                );
+                let (x, y, wide, tall) = short.on_surface(*area, scrolled);
+                assert!(y >= 0 && (y.unsigned_abs() + tall) <= 384, "in its window");
+                let drawn = ink(&canvas, (x.unsigned_abs(), y.unsigned_abs(), wide, tall));
+                let mut spare = Canvas::new(wide + 4, tall + 40);
+                spare.fill((0, 0, wide + 4, tall + 40), ground);
+                text.draw(&mut spare, said, (2, 0, wide, tall + 40), color, font);
+                let whole = ink(&spare, (2, 0, wide, tall + 40));
+                assert!(whole > 0, "{said}");
+                assert_eq!(drawn, whole, "{said}");
+                checked += 1;
+            }
+        }
+        assert!(checked >= 2, "what is asked, and the command");
+    }
+
+    #[test]
+    fn a_box_too_tall_for_its_window_is_drawn_scrolled_with_its_bar_and_its_shades() {
+        const BAR: u32 = 0xffff_00ff;
+        let bar = "dialog.about > list > scrollbar { background: #ff00ff; }\n";
+        let theme = Theme::parse(bar).unwrap();
+        let unshaded = format!("{bar}dialog.about > list > shade {{ color: rgba(0, 0, 0, 0); }}");
+        let unshaded = Theme::parse(&unshaded).unwrap();
+        let mut text = Text::new();
+        let asked = asking();
+        let look = (&theme, KeyNames::Signs);
+        let whole = Layout::of(&mut text, look, &asked, None);
+        let room = whole.size.1 - 150;
+        let short = Layout::of(&mut text, look, &asked, Some(room));
+        let hidden = short.hidden();
+        assert!(hidden > 24, "{hidden}");
+        let mut drawn = |theme: &Theme, laid: &Layout, scrolled: u32| {
+            paint_laid(
+                theme,
+                &mut text,
+                Scale::ONE,
+                laid,
+                (&asked, ("", false), false),
+                ((0, scrolled), false, None),
+                (true, None, KeyNames::Signs),
+            )
+        };
+        let (top, end) = (drawn(&theme, &short, 0), drawn(&theme, &short, hidden));
+        assert_eq!(top.units(), short.surface());
+        assert_eq!(top.units().1, room);
+        // The bar, inside the box at its right, clear of what it says: at
+        // the top of the window, and at its foot once scrolled to the end.
+        let barred = |canvas: &Canvas| {
+            let all = (0..canvas.height()).flat_map(|y| (0..canvas.width()).map(move |x| (x, y)));
+            let on: Vec<_> = all.filter(|&(x, y)| canvas.at(x, y) == BAR).collect();
+            let rows = on.iter().map(|&(_, y)| y);
+            let columns = on.iter().map(|&(x, _)| x);
+            (
+                rows.clone().min().zip(rows.max()),
+                columns.clone().min().zip(columns.max()),
+            )
+        };
+        let (_, tall) = scrollbar(0.0, short.size.1, room).unwrap();
+        // Its ends are rounded, so that its first and last rows are faint.
+        let (rows, columns) = barred(&top);
+        assert_eq!(rows, Some((1, tall - 2)));
+        let right = SHAKE.unsigned_abs() + WIDTH;
+        let inset = theme.style(Part::Password, States::NONE).inset();
+        let (first, last) = columns.unwrap();
+        assert!(first >= right - inset.right && last < right, "{columns:?}");
+        assert_eq!(barred(&end).0, Some((room - tall + 1, room - 2)));
+        // All of it shown, there is none.
+        assert_eq!(barred(&drawn(&theme, &whole, 0)), (None, None));
+        // The box scrolls as one: the button that goes on is past the
+        // window until it is scrolled to.
+        let picked = theme.style(Part::PasswordButton, States::NONE.with(State::Active));
+        let (x, y, ..) = short.on_surface(short.go, hidden);
+        assert!(short.on_surface(short.go, 0).1 + 2 >= room.cast_signed());
+        let at = ((x + 4).unsigned_abs(), (y + 2).unsigned_abs());
+        assert_eq!(end.at(at.0, at.1), argb(picked.background));
+        // A shade at each edge with more past it, and none at the other.
+        let depth = theme.style(Part::AboutShade, States::NONE).height;
+        let differs = |shaded: &Canvas, plain: &Canvas, rows: std::ops::Range<u32>| {
+            let mut all = rows.flat_map(|y| (0..shaded.width()).map(move |x| (x, y)));
+            all.any(|(x, y)| shaded.at(x, y) != plain.at(x, y))
+        };
+        let (plain_top, plain_end) = (
+            drawn(&unshaded, &short, 0),
+            drawn(&unshaded, &short, hidden),
+        );
+        assert!(differs(&top, &plain_top, room - depth..room), "more below");
+        assert!(!differs(&top, &plain_top, 0..room - depth), "none above");
+        assert!(differs(&end, &plain_end, 0..depth), "more above");
+        assert!(!differs(&end, &plain_end, depth..room), "none below");
+    }
+
+    #[test]
+    fn a_bar_the_theme_makes_wider_than_the_box_is_still_drawn() {
+        let wide = "dialog.about > list > scrollbar { min-width: 4096px; }";
+        let theme = Theme::parse(wide).unwrap();
+        let mut text = Text::new();
+        let asked = asking();
+        let look = (&theme, KeyNames::Signs);
+        let whole = Layout::of(&mut text, look, &asked, None);
+        let short = Layout::of(&mut text, look, &asked, Some(whole.size.1 - 150));
+        let canvas = paint_laid(
+            &theme,
+            &mut text,
+            Scale::ONE,
+            &short,
+            (&asked, ("", false), false),
+            ((0, 0), false, None),
+            (true, None, KeyNames::Signs),
+        );
+        assert_eq!(canvas.units(), short.surface());
+        // In the box's padding at its right, and over nothing it says.
+        let inset = theme.style(Part::Password, States::NONE).inset();
+        // A row across the padding at its top, where the bar begins.
+        let ground = argb(theme.style(Part::Password, States::NONE).background);
+        let (left, right) = (SHAKE.unsigned_abs(), SHAKE.unsigned_abs() + short.size.0);
+        let padding = right - inset.right;
+        let row = inset.top / 2;
+        for x in left + inset.left..padding {
+            assert_eq!(canvas.at(x, row), ground, "{x}");
+        }
+        assert!((padding..right - 1).any(|x| canvas.at(x, row) != ground));
+    }
 
     #[test]
     fn a_box_drawn_moved_is_where_it_was_moved_to() {
@@ -1799,7 +1964,7 @@ mod tests {
         assert_ne!(right.at(12, 12), background, "not yet there");
     }
 
-    fn asking() -> Asking {
+    pub(crate) fn asking() -> Asking {
         Asking {
             heading: "Authentication is required".to_owned(),
             go: "Authenticate".to_owned(),
@@ -1834,58 +1999,30 @@ mod tests {
     }
 
     #[test]
-    fn each_button_is_where_it_is_drawn_and_nowhere_else() {
-        assert_eq!(
-            button_at((SWITCH.0 + 2, SWITCH.1 + 2), 0),
-            Some(Button::Switch)
-        );
-        assert_eq!(button_at((EYE.0 + 2, EYE.1 + 2), 0), Some(Button::Show));
-        assert_eq!(button_at((CANCEL.0, CANCEL.1 + 6), 0), Some(Button::Cancel));
-        assert_eq!(
-            button_at(
-                (GO.0 + GO.2.cast_signed() - 1, GO.1 + GO.3.cast_signed() - 1),
-                0
-            ),
-            Some(Button::Go)
-        );
-        assert_eq!(
-            button_at(
-                (GO.0 + GO.2.cast_signed(), GO.1 + GO.3.cast_signed() - 1),
-                0
-            ),
-            None
-        );
-        assert_eq!(button_at((MARGIN, CANCEL.1 + 6), 0), None, "where Show was");
-        assert_eq!(button_at((200, FIELD.1 + 10), 0), None, "on the field");
-        // Under a longer question, they are as much lower.
-        assert_eq!(button_at((CANCEL.0, CANCEL.1 + 6), 40), None);
-        assert_eq!(
-            button_at((CANCEL.0, CANCEL.1 + 46), 40),
-            Some(Button::Cancel)
-        );
-    }
-
-    #[test]
     fn a_long_question_is_said_whole_and_the_box_grows_to_say_it() {
         let theme = Theme::default();
         let mut text = Text::new();
         let short = asking();
-        let short_lines = wrapped(&mut text, &theme, &short);
-        assert_eq!(lower(&short_lines), 0, "one line");
+        let short_laid = laid(&mut text, &theme, &short);
+        assert_eq!(short_laid.message.len(), 1, "one line");
         let long = Asking {
             message: "Authentication is needed to run `/usr/bin/true' as the super user, \
                       which is a long way of saying very little at all"
                 .to_owned(),
             ..asking()
         };
-        let lines = wrapped(&mut text, &theme, &long);
+        let long_laid = laid(&mut text, &theme, &long);
+        let lines = &long_laid.lines;
         assert!(lines.message.len() > 1, "{:?}", lines.message);
         assert_eq!(lines.message.join(" "), long.message, "nothing left out");
-        let lower_by = lower(&lines);
+        let row = long_laid.message[0].3;
+        let lower_by = (row * u32::try_from(lines.message.len() - 1).unwrap()).cast_signed();
         assert_eq!(
-            lower_by,
-            MESSAGE_LINE * i32::try_from(lines.message.len() - 1).unwrap()
+            long_laid.size.1,
+            short_laid.size.1 + lower_by.unsigned_abs()
         );
+        let go = short_laid.go;
+        assert_eq!(long_laid.go.1, go.1 + lower_by);
         let canvas = paint(
             &theme,
             &mut text,
@@ -1893,15 +2030,16 @@ mod tests {
             (&long, ("", false), false),
             (0, false, None),
         );
-        assert_eq!(
-            canvas.units(),
-            (SURFACE.0, SURFACE.1 + lower_by.unsigned_abs())
-        );
+        assert_eq!(canvas.units(), long_laid.surface());
         // The button that goes on is drawn as much lower as it is pressed.
         let picked = theme.style(Part::PasswordButton, States::NONE.with(State::Active));
-        let (x, y) = on((GO.0 + 4, GO.1 + 2 + lower_by));
+        let (x, y) = on((go.0 + 4, go.1 + 2 + lower_by));
         assert_eq!(canvas.at(x, y), argb(picked.background));
-        let (x, y) = on((GO.0 + 4, GO.1 + 2));
+        assert_eq!(
+            long_laid.button_at((go.0 + 4, go.1 + 2 + lower_by)),
+            Some(Button::Go)
+        );
+        let (x, y) = on((go.0 + 4, go.1 + 2));
         assert_ne!(canvas.at(x, y), argb(picked.background), "not where it was");
         // A 600-character path and a program command are never cut: every
         // character fits on its wrapped lines (ADR 119).
@@ -1912,7 +2050,8 @@ mod tests {
             command: Some(path.clone()),
             ..asking()
         };
-        let body = wrapped(&mut text, &theme, &with_path);
+        let path_laid = laid(&mut text, &theme, &with_path);
+        let body = &path_laid.lines;
         assert!(
             body.message.len() > 4,
             "not capped at four lines: {:?}",
@@ -1937,16 +2076,24 @@ mod tests {
             (&with_path, ("", false), false),
             (0, false, None),
         );
-        let expected = lower(&body).unsigned_abs();
-        assert_eq!(grown.units(), (SURFACE.0, SURFACE.1 + expected));
+        assert_eq!(grown.units(), path_laid.surface());
+        let rows = body.message.len() + body.command.len() - 1;
+        assert_eq!(
+            path_laid.size.1,
+            short_laid.size.1 + row * u32::try_from(rows).unwrap(),
+            "as much taller as its lines"
+        );
+    }
+
+    #[test]
+    fn the_note_is_drawn_under_what_is_asked_and_a_longer_one_grows_the_box() {
         // The real-or-fake note is drawn in `--text-dim` and grows the box
         // without cutting when longer than one line (ADR 119, finding 2).
-        let note_row = (
-            MARGIN,
-            MARGIN + 28 + MESSAGE_LINE,
-            SIZE.0 - MARGIN.unsigned_abs() * 2,
-            20,
-        );
+        let theme = Theme::default();
+        let mut text = Text::new();
+        let short = asking();
+        let short_laid = laid(&mut text, &theme, &short);
+        let note_row = short_laid.note[0];
         let bg = argb(theme.style(Part::Password, States::NONE).background);
         let baseline = paint(
             &theme,
@@ -1963,9 +2110,16 @@ mod tests {
         long_note.labels.note = "Everything else on every screen is dimmed, and Super does \
             nothing while this sealed box is up so you can tell it from a fake."
             .to_owned();
-        let long_body = wrapped(&mut text, &theme, &long_note);
-        assert!(long_body.note.len() > 1, "long note wraps cleanly");
-        assert!(lower(&long_body) > 0, "box grows for multi-line note");
+        let noted = laid(&mut text, &theme, &long_note);
+        assert!(
+            noted.note.len() > short_laid.note.len(),
+            "long note wraps cleanly"
+        );
+        assert_eq!(noted.lines.note.join(" "), long_note.labels.note);
+        assert!(
+            noted.size.1 > short_laid.size.1,
+            "box grows for multi-line note"
+        );
     }
 
     #[test]
@@ -1998,6 +2152,7 @@ mod tests {
 
     #[test]
     fn the_button_that_goes_on_is_in_the_colour_of_what_is_picked_out() {
+        let at = built_in();
         let theme = Theme::default();
         let mut text = Text::new();
         let canvas = paint(
@@ -2009,11 +2164,11 @@ mod tests {
         );
         let picked = theme.style(Part::PasswordButton, States::NONE.with(State::Active));
         let unpicked = theme.style(Part::PasswordButton, States::NONE);
-        let (x, y) = on((GO.0 + 4, GO.1 + 2));
+        let (x, y) = on((at.go.0 + 4, at.go.1 + 2));
         assert_eq!(canvas.at(x, y), argb(picked.background));
-        let (x, y) = on((CANCEL.0 + 4, CANCEL.1 + 2));
+        let (x, y) = on((at.cancel.0 + 4, at.cancel.1 + 2));
         assert_eq!(canvas.at(x, y), argb(unpicked.background));
-        assert_eq!(canvas.units(), SURFACE);
+        assert_eq!(canvas.units(), at.surface());
         // Being checked, the field is not being typed into.
         let checking = Asking {
             checking: true,
@@ -2031,14 +2186,14 @@ mod tests {
             field(States::NONE),
             field(States::NONE.with(State::Focused))
         );
-        let (x, y) = on((FIELD.0, FIELD.1 + 16));
+        let (x, y) = on((at.field.0, at.field.1 + 16));
         assert_ne!(canvas.at(x, y), other.at(x, y));
         // What is typed is dim while it is checked, and only then.
         let ink = |states| argb(theme.style(Part::PasswordInput, states).color);
         let dim = ink(States::NONE.with(State::Disabled));
         assert_ne!(dim, ink(States::NONE));
         let field = |canvas: &Canvas| {
-            pixels(canvas, FIELD)
+            pixels(canvas, at.field)
                 .into_iter()
                 .filter(|p| *p == dim)
                 .count()
@@ -2050,14 +2205,15 @@ mod tests {
         let off = States::NONE.with(State::Disabled);
         let disabled = theme.style(Part::PasswordButton, off.with(State::Active));
         assert_ne!(disabled.background, picked.background);
-        let (x, y) = on((GO.0 + 4, GO.1 + 2));
+        let (x, y) = on((at.go.0 + 4, at.go.1 + 2));
         assert_eq!(other.at(x, y), argb(disabled.background));
-        let (x, y) = on((CANCEL.0 + 4, CANCEL.1 + 2));
+        let (x, y) = on((at.cancel.0 + 4, at.cancel.1 + 2));
         assert_eq!(other.at(x, y), argb(unpicked.background));
     }
 
     #[test]
     fn what_is_typed_when_all_of_it_is_chosen_is_drawn_on_the_themes_mark() {
+        let at = built_in();
         let theme = Theme::default();
         let mut text = Text::new();
         let mut drawn = |marked: bool| {
@@ -2073,7 +2229,7 @@ mod tests {
         let typing = States::NONE.with(State::Focused);
         let mark = theme.style(Part::PasswordSelection, typing);
         // Just inside where the text begins, above its dots.
-        let (left, top, ..) = FIELD;
+        let (left, top, ..) = at.field;
         let corner = (left + 9, top + 7, 1, 1);
         assert_eq!(pixels(&marked, corner), [argb(mark.background)]);
         assert_ne!(pixels(&plain, corner), [argb(mark.background)]);
@@ -2081,12 +2237,13 @@ mod tests {
 
     #[test]
     fn a_line_shows_where_the_next_character_goes_while_one_may_be_typed() {
+        let at = built_in();
         let theme = Theme::default();
         let mut text = Text::new();
         let field = |states| theme.style(Part::PasswordInput, states);
         let ink = argb(field(States::NONE.with(State::Focused)).color);
         // The first column of the field's text, half way down.
-        let (left, top, _, down) = FIELD;
+        let (left, top, _, down) = at.field;
         let start = (left + 8, top + 6, 1, down - 12);
         let middle = (left + 8, top + down.cast_signed() / 2, 1, 1);
         let mut drawn = |asked: &Asking, typed: &str| {
@@ -2108,7 +2265,8 @@ mod tests {
         assert!(between(&typed) > 0);
         // However much is typed, it stays in the field, short of the eye.
         let long = drawn(&asking(), &"x".repeat(200));
-        let last = (left + 8 + 352 - 1, top + down.cast_signed() / 2, 1, 1);
+        let room = (at.field.2 - at.eye.2 - 24).cast_signed();
+        let last = (left + 8 + room - 1, top + down.cast_signed() / 2, 1, 1);
         assert_eq!(pixels(&long, last), [ink]);
         // While what was typed is being checked, there is none.
         let checking = Asking {
@@ -2124,6 +2282,7 @@ mod tests {
 
     #[test]
     fn the_eye_is_open_or_struck_through_and_not_there_when_nothing_is_hidden() {
+        let at = built_in();
         let theme = Theme::default();
         let mut text = Text::new();
         let ink = argb(
@@ -2131,7 +2290,7 @@ mod tests {
                 .style(Part::PasswordInput, States::NONE.with(State::Focused))
                 .color,
         );
-        let at = |open: bool, asked: &Asking| {
+        let eyed = |open: bool, asked: &Asking| {
             let canvas = paint(
                 &theme,
                 &mut Text::new(),
@@ -2139,23 +2298,23 @@ mod tests {
                 (asked, ("", false), open),
                 (0, false, None),
             );
-            pixels(&canvas, EYE)
+            pixels(&canvas, at.eye)
         };
-        let hidden = at(false, &asking());
-        let showing = at(true, &asking());
+        let hidden = eyed(false, &asking());
+        let showing = eyed(true, &asking());
         assert!(
             hidden.contains(&ink) && showing.contains(&ink),
             "an eye is drawn"
         );
         assert_ne!(hidden, showing, "struck through, or not");
         // Its corner is where the stroke is, and only that.
-        let corner = |eye: &[u32]| eye[EYE.2 as usize + 1];
+        let corner = |eye: &[u32]| eye[at.eye.2 as usize + 1];
         assert_ne!(corner(&hidden), corner(&showing));
         let open = Asking {
             open: true,
             ..asking()
         };
-        let none = at(false, &open);
+        let none = eyed(false, &open);
         assert!(!none.contains(&ink), "nothing to hide, no eye");
         // At a scale of two it is as sharp.
         let large = paint(
@@ -2165,7 +2324,7 @@ mod tests {
             (&asking(), ("", false), false),
             (0, false, None),
         );
-        assert_eq!(large.units(), SURFACE);
+        assert_eq!(large.units(), at.surface());
     }
 
     #[test]
@@ -2173,12 +2332,13 @@ mod tests {
         let labels = asking().labels;
         assert_eq!(eye_says(&labels, false), "Show the password");
         assert_eq!(eye_says(&labels, true), "Hide the password");
+        let at = built_in();
         let theme = Theme::default();
         let mut text = Text::new();
         // Under the end of the field, where what was said is not.
         let below = (
-            FIELD.0 + FIELD.2.cast_signed() - 60,
-            FIELD.1 + FIELD.3.cast_signed() + 4,
+            at.field.0 + at.field.2.cast_signed() - 60,
+            at.field.1 + at.field.3.cast_signed() + 4,
             60,
             24,
         );
@@ -2232,24 +2392,21 @@ mod tests {
         let mut text = Text::new();
         let danger = argb(theme.danger());
         let warning = argb(theme.warning());
-        let row = (
-            MARGIN,
-            FIELD.1 + FIELD.3.cast_signed() + 8,
-            SIZE.0 - MARGIN.unsigned_abs() * 2,
-            20,
-        );
+        let at = built_in();
+        let row = at.under;
+        assert_eq!(row.1, at.field.1 + at.field.3.cast_signed() + 8);
         let has = |canvas: &Canvas, colour: u32| pixels(canvas, row).contains(&colour);
 
         // Caps Lock alone draws its warning sign and notice in `--warning`.
         let plain = asking();
-        let lines = wrapped(&mut text, &theme, &plain);
-        let caps_only = paint_lines(
+        let lines = laid(&mut text, &theme, &plain);
+        let caps_only = paint_laid(
             &theme,
             &mut text,
             Scale::ONE,
             &lines,
             (&plain, ("", false), false),
-            (0, false, None),
+            ((0, 0), false, None),
             (true, Some(&plain.labels.caps_lock), KeyNames::Signs),
         );
         assert!(has(&caps_only, warning), "Caps Lock drawn in --warning");
@@ -2262,25 +2419,24 @@ mod tests {
             error: true,
             ..asking()
         };
-        let both = paint_lines(
+        let worded = Layout::of(&mut text, (&theme, KeyNames::Words), &wrong, None);
+        assert_eq!(worded.foot, at.foot, "the foot where it was");
+        let both = paint_laid(
             &theme,
             &mut text,
             Scale::ONE,
-            &lines,
+            &worded,
             (&wrong, ("", false), false),
-            (0, false, None),
+            ((0, 0), false, None),
             (true, Some(&wrong.labels.caps_lock), KeyNames::Words),
         );
         assert!(has(&both, danger), "error drawn in --danger");
         assert!(has(&both, warning), "Caps Lock kept beside the error");
         // Foot hint renders differently when Esc is drawn as a key vs named
-        // in words, and focused field is ringed 2 px outside FIELD (findings 10 & 12).
-        let foot_hint = (
-            MARGIN,
-            CANCEL.1,
-            (CANCEL.0 - MARGIN - 8).unsigned_abs(),
-            CANCEL.3,
-        );
+        // in words, and focused field is ringed 2 px outside the field
+        // (findings 10 & 12).
+        let foot_hint = (at.field.0, at.cancel.1, at.hint, at.cancel.3);
+        assert!(at.hint > 0, "beside the buttons");
         assert_ne!(
             pixels(&caps_only, foot_hint),
             pixels(&both, foot_hint),
@@ -2292,7 +2448,7 @@ mod tests {
                 .outline
                 .color,
         );
-        let (rx, ry) = on((FIELD.0 - 3, FIELD.1 + 16));
+        let (rx, ry) = on((at.field.0 - 3, at.field.1 + 16));
         assert_eq!(
             caps_only.at(rx, ry),
             ring,
@@ -2305,13 +2461,13 @@ mod tests {
             error: false,
             ..asking()
         };
-        let neutral = paint_lines(
+        let neutral = paint_laid(
             &theme,
             &mut text,
             Scale::ONE,
             &lines,
             (&info, ("", false), false),
-            (0, false, None),
+            ((0, 0), false, None),
             (true, None, KeyNames::Signs),
         );
         assert!(!has(&neutral, danger) && !has(&neutral, warning));
@@ -2361,29 +2517,39 @@ mod tests {
             (&another, ("", false), false),
             (0, false, Some(Button::Switch)),
         );
-        let label_row = (MARGIN, SWITCH.1, SIZE.0 - MARGIN.unsigned_abs() * 2, 24);
+        let multi_laid = laid(&mut text, &theme, &another);
+        assert_eq!(laid(&mut text, &theme, &plain).switch, None);
+        let switch = multi_laid.switch.unwrap();
+        let label_row = multi_laid.label[0];
         assert!(
             pixels(&multi, label_row).contains(&warning),
             "other-account label highlighted in --warning"
         );
+        assert!(
+            label_row.0 + label_row.2.cast_signed() <= switch.0,
+            "the label ends before the button"
+        );
         assert_ne!(
-            pixels(&multi, SWITCH),
-            pixels(&single, SWITCH),
+            pixels(&multi, switch),
+            pixels(&single, switch),
             "Switch user button drawn when multiple admins exist"
         );
+        assert_eq!(
+            multi_laid.button_at((switch.0 + 2, switch.1 + 2)),
+            Some(Button::Switch)
+        );
         // A longer username wraps its `(another account)` label rather than
-        // truncating it, and Polish `Zmień konto` fits inside SWITCH.
+        // truncating it, and the button is as wide as its words in Polish.
+        // Long enough to take another line in any font.
+        let name = "administrator.of.this.whole.machine";
         let long_admin = Asking {
-            user: "administrator".to_owned(),
+            user: name.to_owned(),
             account: Account::OtherAmongOthers,
-            labels: Box::new(Labels::of(
-                &Words::in_languages(&ASK, &[]),
-                "administrator",
-                true,
-            )),
+            labels: Box::new(Labels::of(&Words::in_languages(&ASK, &[]), name, true)),
             ..asking()
         };
-        let long_body = wrapped(&mut text, &theme, &long_admin);
+        let long_laid = laid(&mut text, &theme, &long_admin);
+        let long_body = &long_laid.lines;
         assert!(
             long_body.label.len() > 1,
             "long other-account label wraps instead of cutting: {:?}",
@@ -2393,18 +2559,28 @@ mod tests {
             long_body.label.join(" ").contains("(another account)"),
             "warning suffix preserved in full"
         );
-        assert_eq!(
-            lower(&long_body),
-            body_lower(&long_body)
-                + MESSAGE_LINE * i32::try_from(long_body.label.len() - 1).unwrap()
-        );
-        let polish = Labels::of(&Words::in_languages(&ASK, &["pl".to_owned()]), "root", true);
-        let bfont = theme.font(Part::PasswordButton, States::NONE);
+        let more = u32::try_from(long_body.label.len() - multi_laid.label.len()).unwrap();
         assert!(
-            text.measure(&polish.switch_user, bfont) + 16 <= SWITCH.2,
-            "Polish switch-user label '{}' fits inside {} px",
-            polish.switch_user,
-            SWITCH.2
+            long_laid.field.1 > multi_laid.field.1
+                && long_laid.field.1 <= multi_laid.field.1 + (more * label_row.3).cast_signed(),
+            "the field under the label's last line"
+        );
+        let polish = Asking {
+            labels: Box::new(Labels::of(
+                &Words::in_languages(&ASK, &["pl".to_owned()]),
+                "root",
+                true,
+            )),
+            ..another
+        };
+        let bfont = theme.font(Part::PasswordButton, States::NONE);
+        let words = text.measure(&polish.labels.switch_user, bfont);
+        let polish_switch = laid(&mut text, &theme, &polish).switch.unwrap();
+        assert!(
+            words + 16 <= polish_switch.2,
+            "Polish switch-user label '{}' fits inside {} px with its padding",
+            polish.labels.switch_user,
+            polish_switch.2
         );
     }
 }

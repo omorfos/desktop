@@ -109,6 +109,32 @@ a known gap.
   go of both: nothing reaches the window under them. With a fingerprint
   reader, lock, sleep and wake: the finger is asked for again within a
   second or two, though the reader is slow to come back, and unlocks.
+- **Secret prompts: large text and a short screen (ADR 119, #180
+  finding 10).** With the built-in theme, run `pkexec /usr/bin/true`: the
+  box looks as it did but for its buttons, now as wide as their words
+  and 36 tall, and nothing in it is cut. Put `* { font-size: 22pt; }` in
+  `theme.css` and ask again: every row is as tall as its text, the
+  message, the command and the label whole, and `Esc cancels` on a line
+  of its own over the buttons. Then on a short screen (1366 by 768 at
+  `output: { scale: 2 }`, or any screen at a scale that leaves about 384
+  units of height): the box is no taller than the screen, the note
+  ("Everything else is dimmed; Super does nothing.") is gone, a thin bar
+  stands at the box's right and a shade at its foot, and Authenticate is
+  past the foot. The wheel and Page Down bring Authenticate into sight,
+  Page Up goes back; Tab to the eye, Cancel and Authenticate scrolls to
+  each, and typing brings the field back, with the line under it; what
+  is typed goes to the field throughout, and a click on Authenticate
+  once scrolled to it answers. A wrong password leaves the box where
+  what went wrong, under the field, is seen, not at its top. With
+  Authenticate tabbed to, make the screen shorter (a lower mode, or a
+  larger scale): Authenticate is still in sight. At `output: { scale: 4 }`
+  on 1366 by 768 the box is as narrow as the screen, its words wrapped
+  and Authenticate whole. And `pkexec` on a path a thousand characters
+  long, at scale 1: the box scrolls, and the note is still in it, over
+  the label. Worth judging by eye: the box's top and foot cut flat at the
+  screen's edges while there is more past them, and whether starting at
+  the top (what is asked in sight, the field perhaps not, on a screen
+  shorter still) is right.
 - **Secret prompts: Super, captures and pasting (ADR 119, #340).**
   In a virtual machine or remote desktop that asks for every key, the
   notice says every key but Super goes to it, Super still opens the
@@ -4615,6 +4641,63 @@ to be put right before a release of any kind, and the first release
       box scrolling as one; what is asked and the command never cut
       ([ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md)). Test first: at 22pt on a screen 384 tall, the box
       is wholly on the screen and no line of what is asked is cut.
+      Done, the box that asks (`omorfos-ask`): laid out by
+      `omorfos_ask::Layout` from the theme's fonts and padding, every row
+      as tall as its text, its buttons as wide as their words, the hint
+      over them where it has no room beside them; against the height the
+      compositor answers its layer surface with, the note going first and
+      the box then scrolling as one, by the wheel, Page Up and Page Down
+      and to whatever the keyboard is on, with the thin bar and the edge
+      shade "About" has; the compositor's tests take every place in the
+      box from that layout. Against the width it answers with too: on a
+      screen narrower than the box, as 1366 pixels at a scale of four,
+      the box is as narrow and its words wrapped to that. Each part as
+      large as the largest of the states it is drawn in. The note goes
+      for the screen's sake alone, decided without the command's rows; a
+      screen made shorter keeps what the keyboard is on in sight; typing,
+      and a password that was not right, show the field with the line
+      under it; a place past the window of a scrolled box is on no
+      button; and the bar is held to the box's padding.
+      Left of the box: its buttons' words and the line under its field
+      are still cut with an ellipsis where one is wider than the box, a
+      long line of PAM's at any size and a button's words at 40pt and
+      above; its bar is not dragged or pressed; a key held on
+      Page Up or Page Down scrolls once; and the bar and the shade are
+      `dialog.about`'s parts, there being none of `dialog.password`'s.
+      Open, for the maintainer, of a long command, which is the caller's
+      (`pkexec` sends the path whole, and about 1,100 characters of it
+      pass a screen 768 units tall): at the first key what the box says
+      it is and what polkit asks leave the window, the caller's path over
+      the field. Either keep the heading and what is asked at the top and
+      scroll the command alone, or draw a space in the command as a sign,
+      or both (ADR 119's risks; the security review of this change on 5
+      December, before it was ported, finding 1). The note no longer goes
+      for a command's sake. Low, seen in that review and from before this
+      change: letters written right to left reorder a row of the command,
+      by the shaper's own ordering; a command of characters with no width
+      has `break_word` measure ever longer lines; and Page Up and Page
+      Down are taken by their numbers before the keymap, so a layout that
+      moves them does not move them here. Low, of this change: the shades
+      of a scrolled box are made anew for every drawing of it, where
+      "About" keeps its own. Low, security, found by the review of the
+      ported change (#376): a GnuPG key's first user ID, chosen by whoever
+      made the key and up to 80 characters, is the box's message, and
+      its rows count when whether the note goes is decided, so a long one
+      takes the note on a screen where a short one would not, and the
+      heading leaves the window at the first key, as the command's does;
+      to change, leave the message's rows beyond its first out of that
+      decision, as the command's are, a test first in `layout.rs`. And a
+      scroll or a new layout does not count as a new picture as a new
+      question does (#348), so a press in the same batch as a wheel turn,
+      a Page key or a narrower configure is read against a place the
+      screen does not show yet; to change, count each picture put and
+      take a press only for the one the compositor has.
+      Left of finding 10, outside the box: the rows of fixed height of a
+      question's lines (`omorfos_ui::question`, the portal's and the one
+      before leaving), "About", a tooltip, the notice, an arrangement's
+      caption and the picker's help, and the lock screen's sizes; and, at
+      a large scale, the root menu, the welcome card, the grid of every
+      program and the lock screen running off the screen.
 - [ ] What the [review of the box that asks for a password](reviews/2026-12-02-the-box-that-asks-for-a-password.md)
       found, beyond findings 8, 9 and 10 above, each decided by
       [ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md):

@@ -60,8 +60,32 @@ far as its `backdrop-filter` says, and the box
 is drawn as `dialog.password`, its field as `dialog.password > input`, and what
 is chosen in it as `dialog.password > input::selection`; until your theme says
 otherwise, as a question is.
-While what you typed is checked, the box takes no key and no press, and
-its field and buttons are `:disabled`, which the built-in theme draws dim.
+While what you typed is checked, nothing typed goes into the box and
+Authenticate does nothing: Escape, like Cancel, gives up, and Page Up,
+Page Down and the wheel scroll a box too tall for its screen. Its field
+and buttons are `:disabled` meanwhile, which the built-in theme draws dim.
+
+Every row of the box is as tall as its text, in whichever of its states
+your theme writes it largest, so a larger `font-size` makes the box
+taller: what is asked, the command and the field's label are wrapped and
+never cut. A button's words, and the one line under the field, which says
+what went wrong as PAM words it and that Caps Lock is on, are still
+shortened with an ellipsis where they are wider than the box. Where the
+screen is narrower than the box, as at a large scale on a small screen,
+the box is as narrow as the screen and its words are wrapped to that.
+Where the screen is too short for the box, the note of what you can
+check is left out first; if the box is still too tall, it is as tall as
+the screen and scrolls as one: by the wheel, by Page Up and Page Down,
+and by itself to whatever the keyboard is on, so that Tab to Authenticate
+brings it into sight, and typing brings back the field and the line under
+it, as does a password that was not right. The note is left out for the
+screen's sake alone: a command long enough to make the box scroll does
+not take the note with it. A thin bar at its
+right says where in it you are, and a shade at an edge says there is more
+past it, both as "About" draws them (`dialog.about > list > scrollbar`
+and `dialog.about > list > shade`). Scrolling never moves the keyboard:
+what you type still goes to the field, and Enter still hands it over.
+What is asked and the command are never cut, however long (ADR 119).
 
 What you type goes only to polkit's own helper, which checks it, and is
 not kept once it has been handed over. Programs written for X11, and one in a

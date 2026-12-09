@@ -347,7 +347,13 @@ pieces is to do the same, so that the hand learns them once.
   anything the keyboard is on, and under it one line that holds an error
   and Caps Lock together, each after its sign, the error in `--danger`;
   and its foot, the hint with its keys drawn as keys in `--text-dim`,
-  and its buttons. Nothing on it is in `--text-faint`.
+  and its buttons. Nothing on it is in `--text-faint`. Every row is as
+  tall as its text in the theme's fonts, and its buttons as wide as
+  their words; where the hint has no room beside the buttons it has a
+  line of its own over them. Where the screen is narrower than it, it
+  is as narrow as the screen. Where the screen is too short for it the
+  note goes first, and then the box scrolls as one, with the thin bar
+  and the shade at an edge with more past it that "About" has.
 
 The parts the bar's popovers are drawn with are to be built so, in
 `omorfos-ui`, before the first program that uses each

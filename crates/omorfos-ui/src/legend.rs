@@ -61,6 +61,14 @@ pub fn lines(text: &mut Text, theme: &Theme, said: &Said, room: u32) -> u32 {
     u32::try_from(lines).unwrap_or(u32::MAX)
 }
 
+/// How wide `said` is under `theme` on one line, its key drawn as a key:
+/// the room it needs not to be broken or cut, as beside a box's buttons.
+#[must_use]
+pub fn wide(text: &mut Text, theme: &Theme, said: &Said) -> u32 {
+    let pieces = units(said).into_iter().flatten();
+    pieces.map(|piece| width(text, theme, piece)).sum()
+}
+
 /// `said` in pieces that are not broken: each runs to the end of a space,
 /// so that the key keeps what follows it up to one, as a comma.
 fn units(said: &Said) -> Vec<Vec<Piece<'_>>> {
@@ -299,6 +307,18 @@ mod tests {
         assert!(!past, "nothing past the room");
         // Room enough, one line.
         assert_eq!(super::lines(&mut text, &theme, &said, 5000), 1);
+        // As wide as it says it is, it is on one line; a unit narrower, two.
+        let wide = wide(&mut text, &theme, &said);
+        assert!(wide > room, "{wide}");
+        assert_eq!(super::lines(&mut text, &theme, &said, wide), 1);
+        assert_eq!(super::lines(&mut text, &theme, &said, wide - 1), 2);
+        let key = text.measure(ESCAPE.0, theme.font(Part::AboutLegend, States::NONE));
+        let named = Said {
+            before: ESCAPE.0.to_owned(),
+            key: None,
+            after: String::new(),
+        };
+        assert_eq!(super::wide(&mut text, &theme, &named), key);
     }
 
     #[test]
