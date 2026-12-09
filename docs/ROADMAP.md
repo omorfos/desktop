@@ -71,6 +71,13 @@ a known gap.
   have come back: on waking the second time, both are black again until
   the lock screen draws, and it then unlocks as ever.
 
+- **A password typed as the lid closes does not unlock on waking (#375,
+  ADR 127).** At the lock screen, type the password, and close the lid
+  at once as Enter is pressed. On opening it, the session is still
+  locked: the lock screen comes back, maybe after a moment's black, and
+  asks for the password again, which then unlocks as ever. A finger
+  laid on the reader after the lid is open unlocks at once.
+
 - **Secret prompts: cleaned polkit command, real-or-fake note, focus ring,
   Esc hint, multi-admin switcher, Caps Lock + error, and GnuPG mismatch
   retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`: the
@@ -1166,8 +1173,10 @@ what only games and touchpads need last.
       stamped at or before the sleep was noticed while locked, and holds
       back as many of their releases, so Enter, a power button held, or a
       finger or key touched as the lid shut takes no effect after waking,
-      unless its answer was already being taken in (#350, ADR 52,
-      addendum of 5 December 2026).
+      unless its answer was already being taken in, which the lock
+      screen drops by its clock that counts sleep (#350, ADR 52,
+      addendum of 5 December 2026; what is left is the Medium item on
+      its clock brackets below).
 - [x] A frame a locker sent before a sleep and handled after it is not
       shown: on waking each lock surface is sent a configure of its own,
       and shown again only once the locker has acknowledged it and
@@ -1195,7 +1204,10 @@ what only games and touchpads need last.
       `configured` (`omorfos-relay/src/keep.rs`): a lock surface with
       nothing attached passes the configure on to the locker to draw.
       Also to trace: a restart while the machine sleeps, where the relay
-      would answer the wake configure itself with the frame from before.
+      would answer the wake configure itself with the frame from before,
+      and the compositor come up anew takes the machine to be awake, so
+      that an unlock from before the sleep the relay passes on after is
+      let through (seen by the security review of #375).
 - [ ] Low, reliability (found by the reliability review of #353): a
       `wl_output` whose global was withdrawn names the same screen when
       it stands again, so a locker asking for a lock surface on the old
@@ -1209,6 +1221,8 @@ what only games and touchpads need last.
       thread of `omorfos-session` that follows the state then ends, and
       with it the watcher, which lets go of sleep: until it is started
       again, the machine sleeps without the session being locked first.
+      It ends with status 0, which may mean it is never started again;
+      to be checked (reviews of #375).
       Asked directly, as it now is before a locked sleep is let go, the
       state cannot be read either, and each such sleep is held for
       logind's whole delay. To change: a state for the watcher without
@@ -1225,14 +1239,49 @@ what only games and touchpads need last.
       locker's buttons before it has answered; and `sleeping()` counts
       screens turned off in the configuration among those to be black,
       so a sleep straight after a wake waits a frame it need not.
-- [ ] Medium, security (left by #350): a password, finger or security
-      key whose right answer the lock screen is taking in, in the turn the
-      machine goes to sleep, unlocks as it wakes, if `omorfos-session` has
-      by then said it woke (#355). The compositor now sends each lock
-      surface a configure on waking (#353); what is left is to refuse an
-      unlock that comes before the locker has acknowledged it, as #355
-      refuses one as the machine goes to sleep.
-- [ ] Low, security (found by the security review of #350): when all
+- [x] An unlock a locker sent before it knew the machine had woken no
+      longer unlocks as it wakes: one that comes before the locker has
+      acknowledged a configure sent on waking is refused as one as the
+      machine goes to sleep is (#355), and a locker started again. When
+      what says the machine woke is given up on, it is taken as a wake,
+      with the configure sent (#375, ADR 127, addendum of 9 December
+      2026).
+- [ ] Medium, security (left by #375, found by its security review): a
+      right answer whose check the machine slept through (PAM, a
+      finger, a key), read by the locker after it has acknowledged the
+      wake configure, still unlocks: the compositor cannot tell it from
+      one begun after waking. `omorfos-lock` drops it by its clock that
+      counts sleep (#350), the one defence there now; a locker named in
+      the configuration that does not is as open as before. To decide:
+      whether to say so where `locker` is described, or refuse lockers
+      other than `omorfos-lock` this.
+- [ ] Low, reliability (found by the reliability review of #375): that
+      the locker has heard the machine woke is kept on each lock
+      surface, so if the one screen it acknowledged on goes before it
+      unlocks, the unlock is refused and a locker started again, and the
+      answer asked for twice. To change: keep it on the lock, set by an
+      acknowledgement of a wake configure and cleared as it is covered
+      again; a test first, with two screens and the first withdrawn.
+- [ ] Low, security (found by the review of #375): a session locked
+      after `omorfos-session` said the machine was to sleep is covered,
+      and so fenced on waking, only once it says so again as it hears
+      the session locked; were that lost, an unlock sent before the
+      sleep would be let through on waking.
+- [ ] Low, reliability (found by the reviews of #375): with no screen
+      at all as the machine wakes, every lock surface gone, an unlock is
+      refused and a locker started on each try until a screen comes
+      back, whose lock surface is then sent the wake configure. A finger
+      or a key could unlock with no screen, but letting that through
+      would let an unlock sent before the sleep through as well: to
+      decide.
+- [ ] Low, reliability (seen by the reliability review of #375, older
+      than it): `omorfos-session` ending with status 0 while the machine
+      is said to be about to sleep is neither started again nor given up
+      on, so the machine is never said to have woken and every unlock is
+      refused, a locker started each time.
+- [ ] Medium, security (found by the security review of #350, raised
+      by that of #375, as the compositor's fence stands behind it only
+      for an unlock sent before the wake was heard): when all
       eight clock brackets in one check are wider than 5 ms, the check
       says no sleep; if that is so of both the lock screen's checks in its
       first turn awake, a right answer from before the sleep is taken in.
@@ -4414,7 +4463,8 @@ to be put right before a release of any kind, and the first release
 - [ ] Low, security (found by the security review of #355): an unlock
       refused as the machine goes to sleep starts the locker named, but
       a locker that cannot be started (a program not installed) leaves
-      the session black and locked with nothing to start another, and
+      the session black and locked with nothing to start another (since
+      #375, also when refused on waking, with the user there), and
       these starts are outside `relock`'s three a minute. To decide:
       unlock as with no locker named, which leaves that sleep open, or
       say "the locker keeps stopping", which tells how to unlock from
@@ -4438,9 +4488,10 @@ to be put right before a release of any kind, and the first release
       new hold on sleep while a sleep waits on others' holds, so that
       `omorfos-session`, started again in that moment, fails at once
       each time and is given up on, and the compositor, taking the
-      machine to be awake, lets an unlock through before it sleeps. To
-      change, once checked: go on without a hold until the machine has
-      woken, rather than end.
+      machine to be awake, lets an unlock through before it sleeps, and,
+      since #375, lifts the cover once the locker answers, so the locker
+      may be shown again before it sleeps. To change, once checked: go
+      on without a hold until the machine has woken, rather than end.
 - [ ] Low, security (found by the security review of #355): the
       compositor may step down for its own new version between being
       told the machine is about to sleep and being told it woke, and the

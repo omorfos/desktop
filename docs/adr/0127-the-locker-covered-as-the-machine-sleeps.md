@@ -187,3 +187,43 @@ on what the compositor answers when asked after being told. What the
 compositor says of itself may have been sent before the machine last
 woke and read only after; let go on that, a sleep straight after a wake
 would be neither covered nor refused an unlock as #355 refuses it.
+
+## Addendum, 9 December 2026: an unlock only once the locker has heard it woke (#375)
+
+An unlock refused from the word that the machine is to sleep until the
+word that it woke left a gap: a password, finger or security key whose
+right answer was being taken in as the machine went to sleep, its
+unlock written before and handled after the word that it woke, unlocked
+the session as it woke.
+
+So an unlock is refused, as one as the machine goes to sleep is, until
+the locker has acknowledged one of the configures sent on waking. What
+a client asks is handled in the order it asked it: an unlock handled
+after that acknowledgement was asked by a locker that had heard the
+machine woke, and one before it may have been asked before the sleep.
+One acknowledgement is enough, on any screen, and drawing is not asked
+for: a locker kept from unlocking by a screen that lags would ask for a
+password twice for nothing. An acknowledgement of a configure sent
+before the sleep does not count. With nothing set to lock with, an
+unlock is let through, as before.
+
+The cost is that a right answer given just as the lid closes is asked
+for again on waking, by a locker started anew.
+
+What this cannot stop is an answer whose check the machine slept
+through: a password handed to PAM, or a finger to its reader, as the
+lid closed, whose verdict the locker reads after the wake configure,
+and whose unlock it sends after acknowledging it. Nothing the
+compositor sees tells a check begun before the sleep from one begun
+after; that is the locker's to tell, and `omorfos-lock` drops such an
+answer by the clock that counts sleep (#350). A locker named in the
+configuration that does not is left as open there as before. Nor does
+it cover a session locked only after `omorfos-session` said the
+machine was to sleep, whose cover goes on only when that is said again
+once it is locked; nor a compositor that came up anew, as it comes up
+taking the machine to be awake.
+
+When what says the machine woke is given up on, the compositor takes
+it as a wake, and sends the configures of one: refusing every unlock
+until one acknowledged a configure never sent would keep the session
+locked for good.

@@ -78,10 +78,12 @@ pub enum Request {
     /// waking, and says so in [`State::veiled`] once that is on every
     /// screen. Woken, it sends each lock surface a configure, and shows
     /// each again once the locker has acknowledged that configure and
-    /// committed the lock surface after it (ADR 127). From `true` until `false`,
-    /// an unlock by the locker leaves the session locked, and the locker
-    /// named in the configuration is started again to unlock it; with none
-    /// named, it unlocks.
+    /// committed the lock surface after it (ADR 127). From `true` until
+    /// `false`, and after it until the locker has acknowledged one of
+    /// those configures (for a session locked when `true` was said), an unlock
+    /// by the locker leaves the session
+    /// locked, and the locker named in the configuration is started again
+    /// to unlock it; with none named, it unlocks.
     Sleeping {
         /// About to sleep if `true`; woken if `false`.
         sleeping: bool,

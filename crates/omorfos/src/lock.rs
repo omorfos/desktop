@@ -19,8 +19,9 @@
 //!
 //! The session stays locked if the locker dies. Only an unlock from the
 //! locker that locked it, or a new locker taking over from a dead one,
-//! changes that; and an unlock as the machine goes to sleep leaves it
-//! locked, for a locker started then to take (ADR 127).
+//! changes that; and an unlock as the machine goes to sleep, or once it
+//! has woken before the locker has acknowledged a configure sent on
+//! waking, leaves it locked, for a locker started then to take (ADR 127).
 //!
 //! See `docs/adr/0014-idle-and-session-lock.md`.
 
@@ -97,6 +98,24 @@ pub(crate) struct Lock {
     unconfirmed: bool,
     /// Whether what the locker shows is covered, as the machine sleeps.
     veil: Veil,
+}
+
+impl Lock {
+    /// Whether the locker has heard that the machine last woke, if it
+    /// slept: it has acknowledged the configure one of its lock surfaces
+    /// was sent on waking. What it asks after that, it asked knowing; what
+    /// it asks before, it may have asked before the machine slept, its
+    /// requests being handled in the order it made them (#375).
+    fn heard_woken(&self) -> bool {
+        match self.veil {
+            Veil::Off => true,
+            Veil::Covered { .. } => false,
+            Veil::Lifting { .. } => self
+                .surfaces
+                .iter()
+                .any(|entry| matches!(entry.woken, Woken::Acked | Woken::Answered)),
+        }
+    }
 }
 
 /// A lock surface held by the active locker on one output, together with
@@ -389,11 +408,13 @@ impl Compositor {
         });
     }
 
-    /// Takes the machine to be awake, whatever was last said: what would
-    /// say it woke has been given up on, and an unlock would otherwise be
-    /// refused for good.
-    pub(crate) const fn take_as_awake(&mut self) {
-        self.presence.machine = Machine::Awake;
+    /// Takes the machine to be awake, whatever was last said, as if it
+    /// were said to have woken: what would say it woke has been given up
+    /// on, and an unlock would otherwise be refused for good. The locker
+    /// is sent the configure of a wake, which, once it has acknowledged
+    /// it, lets it unlock (#375).
+    pub(crate) fn take_as_awake(&mut self) {
+        self.sleeping(false);
     }
 
     /// Whether the session is locked.
@@ -1016,11 +1037,14 @@ impl Compositor {
         // again, and wake unlocked (#355). So it stays locked, held by
         // nobody, as when a locker dies, covered as it was, and a locker is
         // started to take it; unless none is set, which could never
-        // unlock it. Until it is said to have woken: an unlock made as
-        // the lid closed may be handled only once it is open again.
+        // unlock it. Until it is said to have woken, and the locker has
+        // heard so: an unlock made as the lid closed, with a password
+        // whose right answer was being taken in then, may be handled only
+        // once it is open again (#375).
         let locker = self.config().general.locker.command().is_some();
         let going = self.presence.machine == Machine::GoingToSleep;
-        if let Some(lock) = self.lock.as_mut().filter(|_| going && locker) {
+        let unheard = self.lock.as_ref().is_some_and(|lock| !lock.heard_woken());
+        if let Some(lock) = self.lock.as_mut().filter(|_| (going || unheard) && locker) {
             lock.by = None;
             lock.surfaces.clear();
             self.start_locker();

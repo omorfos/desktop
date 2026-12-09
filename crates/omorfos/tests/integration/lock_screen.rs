@@ -272,6 +272,38 @@ fn a_reader_not_yet_there_as_the_machine_wakes_is_asked_again_and_a_finger_then_
 }
 
 #[test]
+fn a_finger_after_waking_unlocks_as_ever_the_lock_screen_having_heard_it_woke() {
+    // An unlock that comes before the locker has acknowledged the
+    // configure sent on waking is refused (#375); the lock screen
+    // acknowledges it as it is sent, so a finger after unlocks. A locker
+    // is named, so that a refused unlock would leave the session locked.
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("config.yaml", "locker: ['true']\n")]);
+    let mut lock = joined(
+        &mut session,
+        there.path(),
+        &[Way::Password, Way::Fingerprint],
+    );
+    until(&mut session, &mut lock, |session| {
+        session.compositor().is_locked()
+    });
+    settle(&mut session, &mut lock);
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    for sleeping in [true, false] {
+        let told = omorfos_ipc::Request::Sleeping { sleeping };
+        assert_eq!(session.ask(&mut peer, &told), omorfos_ipc::Reply::Done);
+        session.draw();
+        session.send_frames(Duration::from_millis(16));
+    }
+    std::fs::write(there.path().join("finger"), "").unwrap();
+    assert!(
+        until(&mut session, &mut lock, |_| false),
+        "the lock screen ended"
+    );
+    assert!(!session.compositor().is_locked(), "unlocked by the finger");
+}
+
+#[test]
 fn a_key_that_asks_for_its_pin_is_not_asked_here() {
     let there = tempfile::TempDir::new().unwrap();
     std::fs::write(there.path().join("pin"), "").unwrap();

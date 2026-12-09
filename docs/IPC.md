@@ -100,10 +100,15 @@ committed the surface after it, so that what is shown on waking is
 what the locker drew, or kept, knowing the machine had woken, and not a
 frame it sent before the sleep and that was handled only after
 ([ADR 127](adr/0127-the-locker-covered-as-the-machine-sleeps.md)).
-Unlocked, nothing is covered. From `true` until `false`, an unlock by
-the locker leaves the session locked, and the locker named in the
+Unlocked, nothing is covered. From `true` until `false`, and, for a
+session locked when `true` was said, after it until the locker has
+acknowledged one of the configures sent on waking, an unlock by the
+locker leaves the session locked, and the locker named in the
 configuration is started again to unlock it, so that the machine never
-sleeps and wakes unlocked; with none named, it unlocks.
+sleeps and wakes unlocked, nor wakes unlocked by an unlock the locker
+sent before it knew the machine had woken; with none named, it unlocks.
+An answer whose check the machine slept through, and that the locker
+sends after it knew, is the locker's to drop.
 `omorfos-session` says `false` each time it starts, unless the machine is
 about to sleep, so that a `false` lost as one before it ended is said.
 
