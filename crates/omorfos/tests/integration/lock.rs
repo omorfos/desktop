@@ -1224,22 +1224,32 @@ fn unlocks_once_the_session_is_gone(script: &str, told: &str) -> bool {
     crate::common::runnable(&program, script);
     session.compositor_mut().set_session(&program);
     session.compositor_mut().autostart();
-    // No time passes for the compositor meanwhile: how often it starts
-    // something again goes by the clock.
-    let gone = |session: &Session| session.compositor().problems().join("\n").contains(told);
+    // Taken as woken, the locker is told as on any wake: waited for, and
+    // not the word that it is gone, which the same program started to do
+    // something else may have said first, as it finds the program gone
+    // that the session's own has just taken away (#377). No time passes
+    // for the compositor meanwhile: how often it starts something again
+    // goes by the clock.
+    let mut woken = false;
     for _ in 0..20_000 {
-        session.step();
-        if gone(&session) {
+        session.roundtrip(&mut locker);
+        let told = locker.take_events();
+        if told
+            .iter()
+            .any(|event| matches!(event, Event::LockSize(..)))
+        {
+            woken = true;
             break;
         }
         std::thread::sleep(Duration::from_millis(1));
     }
-    assert!(gone(&session), "never told {told:?}");
-    // Taken as woken, the locker is told as on any wake, and its unlock
-    // once it has heard is let through (#375).
-    session.roundtrip(&mut locker);
+    assert!(woken, "never taken as woken");
+    let problems = session.compositor().problems().join("\n");
+    assert!(problems.contains(told), "never told {told:?}");
+    // Its unlock, once it has heard, is let through (#375).
     unlocked(&mut session, (locker, lock));
-    !session.compositor().is_locked() && session.draw().at(50, 50) == RED
+    assert!(!session.compositor().is_locked(), "still locked");
+    session.draw().at(50, 50) == RED
 }
 
 #[test]
