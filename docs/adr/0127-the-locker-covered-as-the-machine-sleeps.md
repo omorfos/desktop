@@ -180,3 +180,10 @@ configure has been sent and answered.
 
 A locker that takes the lock after the machine has woken, while what
 the one before drew is still covered, answers its first configure.
+
+`omorfos-session` tells the compositor of every sleep with the session
+locked, whatever it last heard of the cover, and lets the sleep go only
+on what the compositor answers when asked after being told. What the
+compositor says of itself may have been sent before the machine last
+woke and read only after; let go on that, a sleep straight after a wake
+would be neither covered nor refused an unlock as #355 refuses it.

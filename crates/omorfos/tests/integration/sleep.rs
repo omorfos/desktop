@@ -21,7 +21,7 @@ use zbus::blocking::connection::Builder;
 use zbus::zvariant::{OwnedFd, OwnedObjectPath};
 
 use crate::common::{HEIGHT, Session, WIDTH};
-use crate::windows::RED;
+use crate::windows::{BLUE, RED};
 
 const BLACK: u32 = 0xff00_0000;
 
@@ -251,4 +251,23 @@ fn a_locked_machine_sleeps_only_once_its_locker_is_covered_and_shows_it_again_on
     locker.fill(&surface, (WIDTH, HEIGHT), RED);
     session.roundtrip(&mut locker);
     assert_eq!(session.draw().at(50, 50), RED);
+
+    // Asleep a second time, it is covered again before it is let sleep,
+    // and on waking shown again only once the locker has answered anew.
+    logind.sleeping(true);
+    // Held until a frame of black has been shown again.
+    for _ in 0..20 {
+        session.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(logind.holds(), [false, true], "not before");
+    shown_until(&mut session, || logind.holds() == [false, false]);
+    assert_eq!(session.draw().at(50, 50), BLACK, "covered again");
+    logind.sleeping(false);
+    session.eventually(|_| logind.holds() == [false, false, true]);
+    assert_eq!(session.draw().at(50, 50), BLACK, "until it answers again");
+    session.roundtrip(&mut locker);
+    locker.fill(&surface, (WIDTH, HEIGHT), BLUE);
+    session.roundtrip(&mut locker);
+    assert_eq!(session.draw().at(50, 50), BLUE);
 }

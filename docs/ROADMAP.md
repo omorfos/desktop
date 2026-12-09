@@ -67,7 +67,9 @@ a known gap.
   then suspend and wake the machine some minutes later. Each screen stays
   black until the lock screen has drawn on it again, and then shows the
   time it is now, never the minute it went to sleep at, not even for a
-  frame.
+  frame. Put it to sleep again as soon as it wakes, before both screens
+  have come back: on waking the second time, both are black again until
+  the lock screen draws, and it then unlocks as ever.
 
 - **Secret prompts: cleaned polkit command, real-or-fake note, focus ring,
   Esc hint, multi-admin switcher, Caps Lock + error, and GnuPG mismatch
@@ -1180,12 +1182,10 @@ what only games and touchpads need last.
       drops presses from before a sleep counts 995 ms. Either alone is
       safe, as the cover lifts only once the locker has answered; to
       tidy, have both ask `SleepWatch`.
-- [ ] Medium, security (found by the review of #353): `omorfos-session`
-      tells the compositor of a sleep with the session locked only when
-      it last heard the cover was off, and lets the sleep go on that;
-      what the compositor said of itself before a wake, read after it,
-      lets a sleep straight after go uncovered. To change: tell it of
-      every locked sleep, and let it go on what it answers when asked.
+- [x] `omorfos-session` tells the compositor of every sleep with the
+      session locked and lets it go only on what the compositor answers
+      when asked after: what it said of itself before a wake, read after
+      it, let a sleep straight after go uncovered (#353, ADR 127).
 - [ ] Low, security (found by the security review of #353): a locker
       the relay kept across a compositor restart before it ever drew is
       ended with `null_buffer`, as the relay replays its lock surface
@@ -1209,7 +1209,9 @@ what only games and touchpads need last.
       thread of `omorfos-session` that follows the state then ends, and
       with it the watcher, which lets go of sleep: until it is started
       again, the machine sleeps without the session being locked first.
-      To change: a state for the watcher without
+      Asked directly, as it now is before a locked sleep is let go, the
+      state cannot be read either, and each such sleep is held for
+      logind's whole delay. To change: a state for the watcher without
       the windows, or the state the compositor says kept within the
       bound; a test first through a client with that many windows.
 - [ ] Low, security (seen by the security review of #353, older than

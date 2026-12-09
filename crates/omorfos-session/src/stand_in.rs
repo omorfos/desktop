@@ -473,6 +473,9 @@ pub(crate) struct Compositor {
     refusing: Arc<AtomicBool>,
     /// Whether it hangs up on what it is asked without answering.
     mute: Arc<AtomicBool>,
+    /// Whether it last said the locker is covered, as it answers when
+    /// asked for its state.
+    covered: Arc<AtomicBool>,
     subscribers: Asked<UnixStream>,
     pub(crate) asked: Asked<String>,
     _directory: tempfile::TempDir,
@@ -493,6 +496,8 @@ impl Compositor {
         let refuses = Arc::clone(&refusing);
         let mute = Arc::new(AtomicBool::new(false));
         let hangs_up = Arc::clone(&mute);
+        let covered = Arc::new(AtomicBool::new(false));
+        let veiled = Arc::clone(&covered);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
@@ -501,6 +506,15 @@ impl Compositor {
                 let request: Request = omorfos_ipc::decode(&line).unwrap();
                 if request == Request::Subscribe {
                     kept.lock().unwrap().push(stream);
+                } else if request == Request::State {
+                    // Asked, not told: not among what it was asked to do.
+                    let veiled = veiled.load(Ordering::Relaxed);
+                    let state = Reply::State(State {
+                        locked: veiled,
+                        veiled,
+                        ..State::default()
+                    });
+                    stream.write_all(encode(&state).as_bytes()).unwrap();
                 } else {
                     heard.lock().unwrap().push(line.trim().to_owned());
                     if hangs_up.load(Ordering::Relaxed) {
@@ -517,6 +531,7 @@ impl Compositor {
             path,
             refusing,
             mute,
+            covered,
             subscribers,
             asked,
             _directory: directory,
@@ -546,6 +561,7 @@ impl Compositor {
 
     /// Tells each that follows the state whether the session is locked.
     pub(crate) fn locked(&self, locked: bool) {
+        self.covered.store(false, Ordering::Relaxed);
         self.tell(State {
             locked,
             ..State::default()
@@ -553,8 +569,20 @@ impl Compositor {
     }
 
     /// Tells each that follows the state that the session is locked, and
+    /// not that its locker is covered, which it is, as it answers when
+    /// asked.
+    pub(crate) fn locked_and_covered_unsaid(&self) {
+        self.covered.store(true, Ordering::Relaxed);
+        self.tell(State {
+            locked: true,
+            ..State::default()
+        });
+    }
+
+    /// Tells each that follows the state that the session is locked, and
     /// its locker covered.
     pub(crate) fn veiled(&self) {
+        self.covered.store(true, Ordering::Relaxed);
         self.tell(State {
             locked: true,
             veiled: true,
