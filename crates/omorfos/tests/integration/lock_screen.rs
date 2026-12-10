@@ -1160,12 +1160,21 @@ fn a_security_key_is_shown_only_once_one_is_plugged_in() {
         assert!(!under(&mut session));
     }
     std::fs::write(there.path().join("key"), "").unwrap();
-    let shown = (0..5000).any(|_| {
+    // Its helper is started again a second after it last failed, which on
+    // a machine as busy as the whole suite makes it may take a while
+    // longer: waited for by the clock, not counted in turns.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let shown = loop {
         lock.turn(Instant::now()).unwrap();
         session.step();
+        if under(&mut session) {
+            break true;
+        }
+        if Instant::now() > deadline {
+            break false;
+        }
         std::thread::sleep(Duration::from_millis(1));
-        under(&mut session)
-    });
+    };
     assert!(shown, "the key says to touch it");
     std::fs::write(there.path().join("touched"), "").unwrap();
     assert!(until(&mut session, &mut lock, |_| false));
