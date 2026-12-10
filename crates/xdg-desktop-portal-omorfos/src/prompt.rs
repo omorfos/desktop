@@ -19,9 +19,10 @@ use std::mem;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use omorfos_config::{Color, Part, State, States, Store, Theme};
+use omorfos_config::{Color, Config, Part, State, States, Store, Theme};
 use omorfos_i18n::{Value, Words};
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::{picture, whole};
@@ -413,6 +414,8 @@ struct Shell {
     over: Option<(usize, (i32, i32))>,
     /// How the box asking the question is laid out, while one is asked.
     laid: Option<Laid<2>>,
+    /// The configuration it was laid out under.
+    laid_by: Option<Arc<Config>>,
     /// How what is asked is being answered (ADR 111): which button the
     /// keyboard is on, and what of the keys and the pointer was meant for
     /// it. Made anew for each question.
@@ -703,6 +706,43 @@ impl Shell {
             self.hovered = None;
             return Ok(());
         };
+        // A box is as large as its layout makes it, under the theme as it
+        // is now: laid out again, and made that large, if the theme changes
+        // while it is up, so that a press is taken where its buttons are
+        // drawn. A picture is as large as its screen.
+        let config = self.store.current();
+        let same = self
+            .laid_by
+            .as_ref()
+            .is_some_and(|by| Arc::ptr_eq(by, config));
+        let up = !self.faces.is_empty();
+        if !up || !same {
+            let had = mem::replace(
+                &mut self.laid,
+                match asking {
+                    Asking::Question(app, question) => {
+                        let writing = (&mut self.text, &self.words);
+                        Some(laid(&config.theme, writing, (app, *question)))
+                    }
+                    Asking::Pick(_) => None,
+                },
+            );
+            // Its buttons moved, a press aimed at where they were drawn
+            // before would land on another: the half second before it gives
+            // starts again, and what was held down is forgotten (ADR 111).
+            if up && had != self.laid {
+                self.answering.again(Instant::now());
+            }
+            self.laid_by = Some(Arc::clone(config));
+            let size = self.laid.as_ref().map(|laid| laid.size);
+            let faces = &self.faces;
+            let sized = size
+                .into_iter()
+                .flat_map(|size| faces.iter().map(move |face| (face, size)));
+            for (face, (width, height)) in sized {
+                face.layer.set_size(width, height);
+            }
+        }
         if self.faces.is_empty() {
             // In the middle of the screen, above everything, with the
             // keyboard; or a picture of each screen, all over it.
@@ -717,18 +757,7 @@ impl Shell {
                 }
                 Asking::Question(..) => vec![(None, None)],
             };
-            // A box is as large as its layout makes it; a picture is as
-            // large as its screen.
-            let laid = match asking {
-                Asking::Question(app, question) => {
-                    let theme = &self.store.current().theme;
-                    let writing = (&mut self.text, &self.words);
-                    Some(laid(theme, writing, (app, *question)))
-                }
-                Asking::Pick(_) => None,
-            };
-            let size = laid.as_ref().map(|laid| laid.size);
-            self.laid = laid;
+            let size = self.laid.as_ref().map(|laid| laid.size);
             let made = on
                 .into_iter()
                 .map(|on| Face::new(globals, on, size, handle));
@@ -876,6 +905,7 @@ impl Desk {
                 answer: None,
                 over: None,
                 laid: None,
+                laid_by: None,
                 answering: Answering::new(KEEP),
                 keyboard: None,
                 store,

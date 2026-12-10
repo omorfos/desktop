@@ -34,6 +34,15 @@ a known gap.
   ends, and a click chooses the row under the pointer. Open a submenu and
   scroll the menu under it: the submenu closes. At a scale of 1 the menu
   is as it was, with neither shade nor bar.
+- **A portal's question when the theme changes (#383).** Share the
+  screen from a browser (a call in a meeting, or a page that asks to
+  share it), and while the question is up, write `dialog.question {
+  font-size: 24pt; }` into `theme.css` from another screen or over
+  ssh: the box grows at once, in the middle of the screen, its words
+  whole. Click Cancel where it is drawn now: nothing is shared. Ask
+  again, and with `dialog.question > button { font-size: 24pt; }`
+  written, click Share the instant the box changes: nothing happens
+  until half a second after, and then it does.
 - **Rows as tall as larger text (#382).** Put `tooltip, notice,
   dialog.question, dialog.question > detail, menu > item { font-size:
   24pt; }` in `theme.css`. A mistake in `config.yaml` brings the notice:
@@ -780,6 +789,15 @@ calls for them.
 - [x] The portal's question lights the button under the pointer, as
       the theme's `dialog.question > button:hover` says, drawn again as
       the pointer comes onto a button or leaves it, or the box (#320).
+- [x] The portal's question laid out again when the theme changes while
+      it is up: the box takes the size the new theme makes it, a press is
+      taken where its buttons are drawn now, and, where they moved, the
+      half second before it gives starts again (#383).
+- [ ] The button the portal's question lights under a pointer that has
+      not moved, when a theme change moves its buttons but not the box's
+      size, is the one by the layout before, until the pointer moves or
+      something else draws it again: how it looks only, as a press goes by
+      the new layout (found by verify on #383).
 - [ ] Known gaps in what is private: a notification about a private
       window is in a picture, as is a menu of a program written for X11
       that does not say what process it is of; a program cannot yet say

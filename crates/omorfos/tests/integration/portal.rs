@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use omorfos::{Compositor, Input, Roles};
-use omorfos_config::{Part, States, Theme};
+use omorfos_config::{Part, State, States, Theme};
 use smithay::reexports::wayland_server::ListeningSocket;
 use xdg_desktop_portal_omorfos::{NAME, PATH, REQUEST, SCREENSHOT};
 use zbus::blocking::Connection;
@@ -1130,6 +1130,110 @@ fn the_question_takes_the_look_of_the_theme_and_ends_with_the_session() {
     drop(session);
     assert_eq!(running.join().unwrap(), "the session ended");
     drop(asking);
+}
+
+#[test]
+fn a_question_whose_theme_changes_while_it_is_up_is_laid_out_and_answered_anew() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "relaid");
+    asked(&mut session);
+    // What is asked and its line, at 30pt, are taller than they were: the
+    // box grows, in the middle of the screen, its buttons as far from its
+    // foot as before, 36.
+    let config = session.config.path().join(".config/omorfos");
+    std::fs::create_dir_all(&config).unwrap();
+    let theme = "dialog.question { background: #ff0000; font-size: 30pt; }\n\
+                 dialog.question > detail { font-size: 30pt; }\n";
+    std::fs::write(config.join("theme.css"), theme).unwrap();
+    let was = (HEIGHT - 150) / 2;
+    let top = |session: &mut Session| {
+        let picture = session.draw();
+        (0..HEIGHT).find(|&y| picture.at(WIDTH / 2 + 100, y) == RED)
+    };
+    // Drawn anew, down to its foot.
+    let grown = |session: &mut Session| {
+        let top = top(session).filter(|top| *top < was - 10)?;
+        let foot = HEIGHT - top;
+        (session.draw().at(WIDTH / 2 + 100, foot - 4) == RED).then_some(foot)
+    };
+    session.eventually(|session| grown(session).is_some());
+    let foot = grown(&mut session).unwrap();
+    // The button that gives is in the accent, its words larger and so it
+    // wider; where the one that says no is drawn now, left of it, it is
+    // pressed.
+    let accent = Theme::parse(theme).unwrap();
+    let accent = accent.style(Part::QuestionButton, States::NONE.with(State::Active));
+    let accent = accent.background;
+    let accent = u32::from_be_bytes([0xff, accent.red, accent.green, accent.blue]);
+    let picture = session.draw();
+    let gives = (0..WIDTH)
+        .find(|&x| picture.at(x, foot - 36) == accent)
+        .unwrap();
+    let at = Input::Motion {
+        x: f64::from(gives - 16),
+        y: f64::from(foot - 36),
+    };
+    session.compositor_mut().input(at, 0);
+    session.step();
+    for pressed in [true, false] {
+        let button = Input::Button {
+            button: LEFT,
+            pressed,
+        };
+        session.compositor_mut().input(button, 0);
+    }
+    assert_eq!(answered(&mut session, asking).0, 1, "cancelled");
+}
+
+#[test]
+fn a_question_laid_out_anew_waits_half_a_second_again_before_it_gives() {
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let asking = ask(&daemon, "rearmed");
+    asked(&mut session);
+    // Larger, the button that gives reaches further left, over what was
+    // drawn before: a click aimed at that picture is not taken for it.
+    let config = session.config.path().join(".config/omorfos");
+    std::fs::create_dir_all(&config).unwrap();
+    let theme = "dialog.question { background: #ff0000; }\n\
+                 dialog.question > button { font-size: 30pt; }\n";
+    std::fs::write(config.join("theme.css"), theme).unwrap();
+    let accent = Theme::parse(theme).unwrap();
+    let accent = accent
+        .style(Part::QuestionButton, States::NONE.with(State::Active))
+        .background;
+    let accent = u32::from_be_bytes([0xff, accent.red, accent.green, accent.blue]);
+    let laid = |session: &mut Session| {
+        let picture = session.draw();
+        let top = (0..HEIGHT).find(|&y| picture.at(WIDTH / 2 + 200, y) == RED)?;
+        let row = HEIGHT - top - 36;
+        let gives = (0..WIDTH).find(|&x| picture.at(x, row) == accent)?;
+        (gives < (WIDTH - 440) / 2 + 300).then_some((gives, row))
+    };
+    session.eventually(|session| laid(session).is_some());
+    let (gives, row) = laid(&mut session).unwrap();
+    let on_give = Input::Motion {
+        x: f64::from(gives + 8),
+        y: f64::from(row),
+    };
+    session.compositor_mut().input(on_give, 0);
+    session.step();
+    click_here(&mut session);
+    for_real(&mut session, Duration::from_millis(200));
+    assert!(
+        laid(&mut session).is_some(),
+        "a click as it changed gave nothing, and the question is still up"
+    );
+    // Half a second after, it gives.
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(laid(&mut session).is_some(), "still asked, a second on");
+    session.compositor_mut().input(on_give, 0);
+    session.step();
+    click_here(&mut session);
+    assert!(given(&mut session, asking), "given, once it was seen");
 }
 
 #[test]

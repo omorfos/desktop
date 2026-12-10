@@ -192,7 +192,8 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
 
     /// Takes in that the box is shown again at `now`, as it is once it has
     /// the keyboard after not having it, as when the session it was put up
-    /// behind is unlocked: what gives waits again as
+    /// behind is unlocked, or is laid out anew with its buttons moved, as
+    /// when the theme changes while it is up: what gives waits again as
     /// it did when the box was first shown, and where the keyboard was
     /// moved to, as when it came there.
     ///

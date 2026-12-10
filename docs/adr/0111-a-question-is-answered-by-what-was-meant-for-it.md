@@ -180,7 +180,11 @@ pointer still said yes for something else.
   the keyboard after not having it, as once the session it was asked
   behind is unlocked. Not the pointer coming onto it: it comes onto the
   box on its way to every button, and a click soon after would be
-  nothing; a lock takes the keyboard from the box as well.
+  nothing; a lock takes the keyboard from the box as well. It starts
+  again too when the box is laid out anew with its buttons moved, as
+  when the theme changes while it is up (#383): a click aimed at the
+  picture from before would land on another button. A change of colour
+  alone moves nothing, and the wait goes on as it was.
 - **Waking the screens shows every question anew** (decided by the
   maintainer, 2 December 2026). A question already up as the screens
   went off had been seen and waited for, and the press that woke them,
