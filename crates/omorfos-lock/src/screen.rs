@@ -54,10 +54,38 @@ const LONGEST: usize = 1024;
 /// How large the time is drawn, in points.
 const CLOCK: u32 = 64;
 
-/// How wide the field is, and how tall each line of the lock screen is, in
-/// units of layout.
+/// How wide the field is, and how tall it and each line of the lock
+/// screen are at least, in units of layout: as tall as their text needs,
+/// where that is taller.
 const FIELD: (u32, u32) = (320, 36);
 const LINE: u32 = 28;
+
+/// How tall a line of what the lock screen says is, and its field, in
+/// units of layout, in a theme: as tall as their text needs, and no less
+/// than built in, so that text set larger is drawn whole.
+#[derive(Clone, Copy)]
+struct Rows {
+    /// A line of what is said, as under the field and above the buttons.
+    line: u32,
+    /// The field, with its padding and border, in whichever state it is
+    /// tallest in.
+    field: u32,
+}
+
+impl Rows {
+    fn of(theme: &Theme) -> Self {
+        let said = theme.font(Part::LockDialog, States::NONE).line();
+        // The field is laid out once, and drawn with the keyboard on it or
+        // not: as tall as it is in whichever state the theme makes it
+        // tallest in, so that none of them cuts what is typed.
+        let typed = |states| theme.font(Part::LockInput, states).line();
+        let field = theme.tallest(Part::LockInput, typed);
+        Self {
+            line: said.max(LINE),
+            field: field.max(FIELD.1),
+        }
+    }
+}
 
 /// How large the face is, in units of layout, and in pixels as it is read:
 /// enough for a screen of three pixels to a unit.
@@ -90,7 +118,9 @@ const REST: Duration = Duration::from_secs(30);
 /// the only one that presses anything.
 const FIRST_BUTTON: u32 = 0x110;
 
-/// How tall what the eye says it does is drawn, in units of layout.
+/// How tall what the eye says it does is drawn at least, in units of
+/// layout: as tall as its text needs with room round it, where that is
+/// taller.
 const TIP: u32 = 24;
 
 /// The lock screen: a connection to the compositor as a Wayland client,
@@ -1256,16 +1286,14 @@ fn paint(
     let layout = shown
         .layout
         .map(|layout| (layout, text.measure(layout, font) <= room));
-    let under = under_field(shown.ways, matches!(layout, Some((_, false))));
-    let (power_said, row) = power_row(theme, shown.power.0, height, under);
+    let rows = Rows::of(theme);
+    let under = under_field(shown.ways, matches!(layout, Some((_, false))), rows.line);
+    let (power_said, row) = power_row(theme, shown.power.0, (height, rows), under);
     let above = height.saturating_sub(row);
     // What is above the field: as much of it as leaves room for all under
     // it, and else only the field (ADR 52, addendum of 9 December 2026).
-    let over = ABOVE
-        .iter()
-        .find(|over| over.tall() + under <= above)
-        .unwrap_or(&ABOVE[ABOVE.len() - 1]);
-    let all = over.tall();
+    let over = Above::fitting(rows.field, above.saturating_sub(under));
+    let all = over.tall(rows.field);
     let alone = f32::from(u16::try_from((height / 2).saturating_sub(CLOCK)).unwrap_or(0));
     let centred = (above / 2).saturating_sub(all / 2);
     let raised = above.saturating_sub(all + under);
@@ -1311,7 +1339,7 @@ fn paint(
         .find(|asking| asking.way == Way::Password);
     // The field looks focused while the keyboard is on it and it asks.
     let asks = password.is_some_and(|password| password.asks) && shown.power.2.is_none();
-    let field = (middle(FIELD.0) + shown.shift, top, FIELD.0, FIELD.1);
+    let field = (middle(FIELD.0) + shown.shift, top, FIELD.0, rows.field);
     let on_eye = shown.power.2 == Some(Control::Eye);
     paint_field(
         theme,
@@ -1324,19 +1352,26 @@ fn paint(
     // place while the field shakes.
     let font = theme.font(Part::LockDialog, States::NONE);
     if let Some((layout, true)) = layout {
-        text.draw(&mut canvas, layout, (after, top, room, FIELD.1), said, font);
+        let beside = (after, top, room);
+        paint_beside(&mut canvas, text, (layout, beside, rows), (said, font));
     }
-    top += FIELD.1.cast_signed() + 8;
+    top += rows.field.cast_signed() + 8;
     // Nothing under the field is drawn past the top of the power buttons,
     // or the screen's end: on a screen too short for all of it, what does
     // not fit is left out, the last first.
     let floor = above.cast_signed();
-    let fits = |top: i32| top.saturating_add_unsigned(LINE) <= floor;
+    let fits = |top: i32| top.saturating_add_unsigned(rows.line) <= floor;
     if let Some((layout, false)) = layout.filter(|_| fits(top)) {
-        text.draw_centered(&mut canvas, layout, (left, top, across, LINE), said, font);
-        top += LINE.cast_signed();
+        text.draw_centered(
+            &mut canvas,
+            layout,
+            (left, top, across, rows.line),
+            said,
+            font,
+        );
+        top += rows.line.cast_signed();
     }
-    let under = (left, top, across, LINE);
+    let under = (left, top, across, rows.line);
     let below = paint_said(theme, (&mut canvas, text), shown, (under, floor, scale));
     // The power buttons first, as they are drawn over the field on a
     // screen too short for both: what is pressed is what is seen.
@@ -1345,7 +1380,7 @@ fn paint(
     let mut buttons = power.map_or_else(Vec::new, |(power, said)| {
         let painting = (&mut canvas, &mut *text);
         let asked = (power, said.as_slice(), pointed, focused);
-        paint_power(theme, painting, asked, (size, share))
+        paint_power(theme, painting, asked, (size, rows.line, share))
     });
     buttons.push((Control::Eye, eye_in(field)));
     // What the eye does, under the end of the field and under all that
@@ -1357,6 +1392,20 @@ fn paint(
         paint_tip(theme, (&mut canvas, text), does, (field, room, share));
     }
     (canvas, buttons)
+}
+
+/// Paints the name of the `layout` typed with beside the field, from
+/// `left` and `room` wide, in the middle of the field's height from `top`:
+/// whole where its text is the taller of the two.
+fn paint_beside(
+    canvas: &mut Canvas,
+    text: &mut Text,
+    (layout, (left, top, room), rows): (&str, (i32, i32, u32), Rows),
+    (ink, font): (Color, &Font),
+) {
+    let tall = rows.field.max(rows.line);
+    let raised = ((tall - rows.field) / 2).cast_signed();
+    text.draw(canvas, layout, (left, top - raised, room, tall), ink, font);
 }
 
 /// Paints who is to unlock in `area`, `share` of it in view: their face,
@@ -1415,14 +1464,15 @@ fn paint_tip(
         .blended(&Style::NONE, share);
     let font = theme.font(Part::Tooltip, States::NONE);
     let across = text.measure(does, font) + 16;
+    let tall = font.line().saturating_add(8).max(TIP);
     let (left, field_top, wide, _) = field;
     let right = left + wide.cast_signed();
-    let top = if below.saturating_add_unsigned(TIP) <= floor {
+    let top = if below.saturating_add_unsigned(tall) <= floor {
         below
     } else {
-        field_top - (TIP + 4).cast_signed()
+        field_top - (tall + 4).cast_signed()
     };
-    let area = (right - across.cast_signed(), top, across, TIP);
+    let area = (right - across.cast_signed(), top, across, tall);
     canvas.draw_box(area, &style);
     let (left, top, across, down) = area;
     let words = (left + 8, top + 4, across - 16, down - 8);
@@ -1488,13 +1538,15 @@ fn said_lines(ways: &Ways) -> impl Iterator<Item = &Asking> {
 
 /// How tall what is under the field is, in units of layout: the layout's
 /// line, if it is `named` there, a line for each way, and one for Caps
-/// Lock whether or not it is on, so that nothing moves as it is pressed.
-fn under_field(ways: &Ways, named: bool) -> u32 {
+/// Lock whether or not it is on, so that nothing moves as it is pressed,
+/// each `line` tall.
+fn under_field(ways: &Ways, named: bool, line: u32) -> u32 {
     let lines = u32::from(named) + u32::try_from(said_lines(ways).count()).unwrap_or(u32::MAX) + 1;
-    lines.saturating_mul(LINE).saturating_add(8)
+    lines.saturating_mul(line).saturating_add(8)
 }
 
 /// What is above the field, as much of it as there is room for.
+#[derive(Clone, Copy)]
 struct Above {
     /// How large the time is drawn as the rest is in view, in points; its
     /// rows are twice that.
@@ -1509,16 +1561,27 @@ struct Above {
 }
 
 impl Above {
-    /// How tall it is, with the field under it, in units of layout.
-    const fn tall(&self) -> u32 {
+    /// As much of what is above the field as fits in `room`, with the
+    /// field, `field` tall, under it: all of it, else less, and else
+    /// none.
+    fn fitting(field: u32, room: u32) -> Self {
+        let last = ABOVE[ABOVE.len() - 1];
+        let fits = ABOVE.into_iter().find(|over| over.tall(field) <= room);
+        fits.unwrap_or(last)
+    }
+
+    /// How tall it is, with the field, `field` tall, under it, in units
+    /// of layout.
+    const fn tall(&self, field: u32) -> u32 {
         let face = if self.face { FACE + 8 } else { 0 };
-        self.clock * 2 + self.after_clock + face + self.name + self.after_name + FIELD.1
+        self.clock * 2 + self.after_clock + face + self.name + self.after_name + field
     }
 }
 
 /// What is above the field, from all of it to none: the first that leaves
 /// room for all that is said under the field is drawn (ADR 52, addendum
-/// of 9 December 2026).
+/// of 9 December 2026). The name's row is of its own size, as the name
+/// is drawn at a size of its own.
 const ABOVE: [Above; 4] = [
     Above {
         clock: CLOCK,
@@ -1647,21 +1710,21 @@ fn paint_field(
 fn power_row(
     theme: &Theme,
     power: Option<&Power>,
-    height: u32,
+    (height, rows): (u32, Rows),
     under: u32,
 ) -> (Option<Vec<String>>, u32) {
     let tall = theme.style(Part::LockButton, States::NONE).height;
-    let left_over = height.saturating_sub(tall + BOTTOM + 8 + 8 + FIELD.1 + under);
+    let left_over = height.saturating_sub(tall + BOTTOM + 8 + 8 + rows.field + under);
     // With nothing offered and nothing to say, nothing is drawn there,
     // nor any room kept.
     let power = power.filter(|power| {
         let quiet = power.offered.held.is_empty() && power.failed.is_empty();
         !(power.buttons().is_empty() && quiet)
     });
-    let said = power.map(|power| power_lines(power, left_over / LINE));
+    let said = power.map(|power| power_lines(power, left_over / rows.line));
     let row = said.as_ref().map_or(0, |(said, either)| {
         let lines = u32::try_from(said.len()).unwrap_or(u32::MAX) + u32::from(!either);
-        tall + BOTTOM + 8 + 8 + lines * LINE
+        tall + BOTTOM + 8 + 8 + lines * rows.line
     });
     (said.map(|(said, _)| said), row)
 }
@@ -1690,24 +1753,24 @@ fn power_lines(power: &Power, room: u32) -> (Vec<String>, bool) {
 /// large, `share` of them in view, the one `hovered` and the one `focused`
 /// as such; and above
 /// them what is being asked about, why what was asked last failed, and who
-/// keeps the machine from sleeping or turning off. Returns where each
-/// button is.
+/// keeps the machine from sleeping or turning off, on lines `line_tall`
+/// units tall. Returns where each button is.
 fn paint_power(
     theme: &Theme,
     (canvas, text): (&mut Canvas, &mut Text),
     (power, lines, (hovered, pressed), focused): (&Power, &[String], Pointed, Option<Control>),
-    ((width, height), share): ((u32, u32), f32),
+    ((width, height), line_tall, share): ((u32, u32), u32, f32),
 ) -> Vec<(Control, Area)> {
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, share);
     let said = faint(theme.style(Part::LockDialog, States::NONE).color);
     let font = theme.font(Part::LockDialog, States::NONE);
     let tall = theme.style(Part::LockButton, States::NONE).height;
     let row = height.saturating_sub(BOTTOM + tall).cast_signed();
-    let mut top = row - 8 - (LINE * u32::try_from(lines.len()).unwrap_or(0)).cast_signed();
+    let mut top = row - 8 - (line_tall * u32::try_from(lines.len()).unwrap_or(0)).cast_signed();
     let (left, across) = (MARGIN.cast_signed(), width.saturating_sub(MARGIN * 2));
     for line in lines {
-        text.draw_centered(canvas, line, (left, top, across, LINE), said, font);
-        top += LINE.cast_signed();
+        text.draw_centered(canvas, line, (left, top, across, line_tall), said, font);
+        top += line_tall.cast_signed();
     }
     let buttons = power.buttons();
     let labels: Vec<String> = buttons
@@ -2127,6 +2190,46 @@ mod tests {
         );
         assert_eq!(eye_does(&eye, false), "Show the password");
         assert_eq!(eye_does(&eye, true), "Hide the password");
+    }
+
+    /// The lock screen, all of it in view, on a screen `size` units large
+    /// in `theme`, with `layout` named as the keyboard's.
+    fn painted(theme: &Theme, layout: Option<&str>, size: (u32, u32)) -> Canvas {
+        let words = Words::in_languages(&LOCK, &[]);
+        let ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let shown = Shown {
+            time: "12:00",
+            who: ("Someone", None),
+            typed: ("", false),
+            eye: (false, None),
+            cursor: false,
+            ways: &ways,
+            shift: 0,
+            share: 1.0,
+            placed: 1.0,
+            caps: None,
+            layout,
+            power: (None, (None, None), None),
+        };
+        paint(theme, &mut Text::new(), &shown, size, Scale::ONE).0
+    }
+
+    #[test]
+    fn the_layout_named_beside_the_field_is_whole_though_its_text_is_the_taller() {
+        // At 60pt a line is 100 units, and the field, at the built-in size
+        // of what is typed, 36: what names the layout is not cut to that.
+        let css = "lock > dialog { font-size: 60pt; }\n\
+                   lock > dialog > input { font-size: 11pt; }\n";
+        let theme = Theme::parse(css).unwrap();
+        let (width, height) = (640, 900);
+        let named = painted(&theme, Some("Jy"), (width, height));
+        let unnamed = painted(&theme, None, (width, height));
+        let beside = (width / 2 + FIELD.0 / 2)..width;
+        let changed: Vec<u32> = (0..height)
+            .filter(|y| beside.clone().any(|x| named.at(x, *y) != unnamed.at(x, *y)))
+            .collect();
+        let rows = changed[changed.len() - 1] - changed[0] + 1;
+        assert!(rows > 50, "named in {rows} rows");
     }
 
     #[test]

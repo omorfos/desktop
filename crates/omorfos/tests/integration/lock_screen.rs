@@ -3849,3 +3849,92 @@ fn on_a_screen_with_no_room_beside_the_field_the_layout_is_named_under_it() {
         "the next is named"
     );
 }
+
+/// How many rows of the first screen are `colour` at the column `x`.
+fn rows_coloured(session: &mut Session, x: i32, colour: u32) -> i32 {
+    let picture = session.draw();
+    let rows = (0..HEIGHT).filter(|y| picture.at(x, *y) == colour);
+    i32::try_from(rows.count()).unwrap()
+}
+
+#[test]
+fn the_field_is_as_tall_as_the_text_typed_into_it_needs() {
+    // At 30pt a line is 50 units, and the field, with its padding and
+    // border, 68: inside its border, 66, where it was 34.
+    let css = "lock > dialog > input { background: #ff0000; font-size: 30pt; }\n";
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", css)]);
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    settle(&mut session, &mut lock);
+    let tall = rows_coloured(&mut session, WIDTH / 2 + 40, RED);
+    assert!(tall > 60, "the field is {tall} tall");
+}
+
+#[test]
+fn what_is_said_under_the_field_is_on_lines_as_tall_as_its_text() {
+    let css = "lock > dialog { font-size: 30pt; }\n";
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", css)]);
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    settle(&mut session, &mut lock);
+    let off: Vec<Vec<u32>> = (0..HEIGHT).map(|y| row(&mut session, y)).collect();
+    tap(&mut session, key::CAPS_LOCK);
+    settle(&mut session, &mut lock);
+    let on: Vec<Vec<u32>> = (0..HEIGHT).map(|y| row(&mut session, y)).collect();
+    // Only Caps Lock's line changes, as a line is kept for it; drawn
+    // whole, it is taller than a line of the built-in size.
+    let changed: Vec<usize> = (0..on.len()).filter(|y| on[*y] != off[*y]).collect();
+    let (first, last) = (changed[0], changed[changed.len() - 1]);
+    let tall = i32::try_from(last - first + 1).unwrap();
+    assert!(tall > LINE + 4, "Caps Lock's line is {tall} tall");
+}
+
+#[test]
+fn what_the_eye_says_is_as_tall_as_its_text() {
+    let css = "tooltip { background: #00ff00; font-size: 30pt; }\n";
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", css)]);
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    settle(&mut session, &mut lock);
+    // The keyboard on the eye has it say what it does, ending where the
+    // field does.
+    tap(&mut session, key::TAB);
+    let at = WIDTH / 2 + 160 - 4;
+    eventually(&mut session, &mut lock, |session| {
+        rows_coloured(session, at, GREEN) > 0
+    });
+    settle(&mut session, &mut lock);
+    let tall = rows_coloured(&mut session, at, GREEN);
+    assert!(tall > 40, "what it says is {tall} tall");
+}
+
+#[test]
+fn who_keeps_the_machine_awake_is_said_on_lines_as_tall_as_their_text() {
+    let there = tempfile::TempDir::new().unwrap();
+    let css = "lock > dialog { font-size: 30pt; }\n";
+    let mut session = Session::with_config(&[("theme.css", css)]);
+    let offered = "held shut-down Firefox: Downloading\nheld shut-down Steam: Updating\n";
+    let mut lock = powered(&mut session, there.path(), offered);
+    tap(&mut session, key::SHIFT);
+    // The last two things drawn, with no buttons offered, are those lines:
+    // each whole, taller than a line of the built-in size, and clear of
+    // the other.
+    eventually(&mut session, &mut lock, |session| {
+        let runs = inked_runs(&session.draw());
+        let tall = |(top, end): &(i32, i32)| (LINE + 4..2 * LINE).contains(&(end - top));
+        runs.len() > 2 && runs[runs.len() - 2..].iter().all(tall)
+    });
+}
+
+#[test]
+fn the_field_is_as_tall_as_its_text_needs_with_the_keyboard_on_it() {
+    // Larger only while it is typed into, as it is drawn while it asks.
+    let css = "lock > dialog > input { background: #ff0000; }\n\
+               lock > dialog > input:focus { font-size: 30pt; }\n";
+    let there = tempfile::TempDir::new().unwrap();
+    let mut session = Session::with_config(&[("theme.css", css)]);
+    let mut lock = awake(&mut session, there.path(), &[Way::Password]);
+    settle(&mut session, &mut lock);
+    let tall = rows_coloured(&mut session, WIDTH / 2 + 40, RED);
+    assert!(tall > 60, "the field is {tall} tall");
+}

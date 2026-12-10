@@ -21,10 +21,10 @@ is, what is not there yet, and how to tell us what stands in your way.
 - The text of the desktop's parts can be set larger in the theme, from
   6pt to 72pt (`font-size` in `theme.css`), as can every colour. A
   question's rows, a tooltip's, the notice's, the password box's, About's
-  and the words under an arrangement's pictures grow with their text.
-  The lock screen does not yet: its time and name keep sizes of their
-  own whatever the theme says, and its lines, field and tooltip cut
-  larger text at a height fixed in it (#180).
+  and the words under an arrangement's pictures grow with their text,
+  as do the lock screen's lines, its field and what its eye says. The
+  lock screen's time and name do not yet: they keep sizes of their own
+  whatever the theme says (#180).
 - The pointer can be from 8 to 128 pixels, in any cursor theme installed
   (`cursor.size` and `cursor.theme`).
 - The colours of the design language are measured as WCAG 2 does: text at

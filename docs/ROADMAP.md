@@ -43,6 +43,15 @@ a known gap.
   again, and with `dialog.question > button { font-size: 24pt; }`
   written, click Share the instant the box changes: nothing happens
   until half a second after, and then it does.
+- **The lock screen's rows as tall as larger text.** Put `lock >
+  dialog, lock > dialog > input, tooltip { font-size: 24pt; }` in
+  `theme.css` and lock (`Super+l`), then press a key. The field is
+  taller, the dots and the eye in its middle; turn Caps Lock on: its
+  line under the field is whole, not cut at top and foot. Tab to the
+  eye: what it says is whole in its box. With a download or another
+  program keeping the machine from turning off, its lines above the
+  power buttons are whole and clear of each other. With the built-in
+  theme, all of it is as it was.
 - **Rows as tall as larger text (#382).** Put `tooltip, notice,
   dialog.question, dialog.question > detail, menu > item { font-size:
   24pt; }` in `theme.css`. A mistake in `config.yaml` brings the notice:
@@ -4921,11 +4930,20 @@ to be put right before a release of any kind, and the first release
       portal's and the one before leaving), a tooltip, the notice, an
       arrangement's caption and the picker's help are each as tall as a
       line of their font, and no shorter than they were; "About" was so
-      already. Left of finding 10, the lock screen
-      (`omorfos-lock/src/screen.rs`): its time and name, 64pt and 20pt
-      whatever the theme says; its lines under the field, 28 tall, the
-      field's text, 36, and its tooltip, a box of fixed size, which cut
-      larger text. Left beside it: the password box's tooltip and the lock
+      already. Done, the lock screen's rows: its lines under the field
+      and above the power buttons, its field and what its eye says are
+      each as tall as their text, and no shorter than they were, the
+      field in whichever state the theme makes it tallest, and the
+      layout's name beside the field in a row as tall as its text,
+      centred on the field. Left by it: on a short screen at the
+      largest sizes, what is under the field gives
+      way, the last first, sooner than it did, as each line is taller,
+      and what the eye says, put above the field when there is no room
+      under it, can go off the top of the screen. Left of
+      finding 10, the lock screen's time and name
+      (`omorfos-lock/src/screen.rs`), 64pt and 20pt whatever the theme
+      says: the theme's `lock > clock` and the name's size, a change to
+      what the theme promises, to be decided. Left beside it: the password box's tooltip and the lock
       screen's are not drawn by `omorfos_ui::tooltip_row`, the one rule
       for a tooltip's row; a notice of eight rows at the largest sizes is
       taller than a short screen and loses its last rows off its foot; and
