@@ -34,6 +34,12 @@ a known gap.
   ends, and a click chooses the row under the pointer. Open a submenu and
   scroll the menu under it: the submenu closes. At a scale of 1 the menu
   is as it was, with neither shade nor bar.
+- **The grid of every program on a narrow screen (#381).** At the same
+  scale of 2 on 1366 by 768, open every program (`show_programs`, or
+  Super and 1 in the launcher): five to a line, the launcher clear of
+  both edges of the screen, where six ran 15 units off its right. The
+  arrows walk across five, and Down goes to the program five on, under
+  it. At a scale of 1, six to a line, as before.
 - **The lock screen on a short screen (#379).** Set
   `output.scale: 2` on a screen of 1366 by 768 (or 1920 by 1080 at 2.8),
   and lock with the power buttons offered. Type a wrong password with
@@ -3265,15 +3271,18 @@ to false, as `launcher.sums` is (ADR 83).
 - [x] Every program as a grid (#157), as a Mac shows its Apps: the
       action `show_programs` starts the launcher with `--programs`, which
       opens onto every program installed as tiles, `launcher-tile` in the
-      theme, each icon over its name, six to a line, alphabetically, and
+      theme, each icon over its name, six to a line, alphabetically (as
+      many as the screen has room for since #381), and
       scrolled by lines past half the screen. Typing narrows the grid; the
       arrows walk it, Left and Right only while nothing is typed, as they
       move the cursor once something is; a sum's answer has a line to
       itself above. No key is bound to it; four fingers pinched open it
       (#138). Still missing: a screen reader is told nothing of
       it, as of the rest of the launcher, which has no accessibility at
-      all yet; the number of columns is fixed, not the theme's or the
-      screen's; and with `launcher.icons: false` a tile keeps the room its
+      all yet; the most columns, six, is fixed, not the theme's (the
+      screen's has fewer where it is narrow, #381); a theme whose tile is
+      no wider than its padding has no room for an icon, and none is
+      drawn; and with `launcher.icons: false` a tile keeps the room its
       icon would have.
 - [x] Down gives the launcher's programs the keyboard, as Spotlight does
       (#166): while the field has it, no program is lit and Enter starts
@@ -3293,8 +3302,9 @@ to false, as `launcher.sums` is (ADR 83).
       screen's left edge, not in the middle, as Smithay makes it as wide as
       the screen and puts it there, and the launcher draws itself as wide
       as it would be anyway: it is to lay itself out at the width it is
-      given. Only a screen less than 480 units wide shows it, or, for the
-      grid of every program, about 700.
+      given. Only a screen less than 480 units wide shows it; the grid of
+      every program has fewer to a line on a narrower screen (#381), and
+      down to one is no wider than the list.
 - [ ] The launcher's look (asked on 17 November 2026): of glass by
       default, see-through and blurring what is behind it, as menus and
       notifications are; its text field with no background of its own;
@@ -4883,8 +4893,10 @@ to be put right before a release of any kind, and the first release
       Left of finding 10, outside the box: the rows of fixed height of a
       question's lines (`omorfos_ui::question`, the portal's and the one
       before leaving), "About", a tooltip, the notice, an arrangement's
-      caption and the picker's help, and the lock screen's sizes; and, at
-      a large scale, the grid of every program running off the screen.
+      caption and the picker's help, and the lock screen's sizes.
+      Done, the grid of every program (#381): as many to a line as its
+      screen has room for, up to six, and one at least, the program lit
+      kept in sight as that changes.
 - [ ] What the [review of the box that asks for a password](reviews/2026-12-02-the-box-that-asks-for-a-password.md)
       found, beyond findings 8, 9 and 10 above, each decided by
       [ADR 119](adr/0119-what-the-box-that-asks-for-a-secret-says.md):

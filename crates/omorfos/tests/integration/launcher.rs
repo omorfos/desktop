@@ -165,7 +165,7 @@ fn corner_at(height: i32) -> (i32, i32) {
         omorfos_config::Launcher::default(),
         Numbers::Point,
     );
-    picker.fit(&theme, height.unsigned_abs());
+    picker.fit(&theme, (WIDTH.unsigned_abs(), height.unsigned_abs()));
     let (width, _) = picker.size(&theme);
     let top = picker.top(&theme, height.unsigned_abs());
     ((WIDTH - width.cast_signed()) / 2, top.cast_signed())
@@ -1013,7 +1013,7 @@ fn modes_place((width, height): (i32, i32)) -> ((i32, i32), i32) {
         Numbers::Point,
     );
     picker.speak(&omorfos_i18n::Words::of(&omorfos_i18n::LAUNCHER));
-    picker.fit(&theme, height.unsigned_abs());
+    picker.fit(&theme, (width.unsigned_abs(), height.unsigned_abs()));
     picker.hover(true);
     let text = &mut Text::new();
     let (wide, tall) = picker.modes_size(&theme, text).unwrap();
@@ -1091,7 +1091,7 @@ fn glasses(css: &str) -> Vec<(i32, i32, i32, i32)> {
         Numbers::Point,
     );
     picker.speak(&omorfos_i18n::Words::of(&omorfos_i18n::LAUNCHER));
-    picker.fit(&theme, HEIGHT.unsigned_abs());
+    picker.fit(&theme, (WIDTH.unsigned_abs(), HEIGHT.unsigned_abs()));
     picker.hover(true);
     let text = &mut Text::new();
     let (wide, tall) = picker.modes_size(&theme, text).unwrap();
@@ -1562,7 +1562,7 @@ fn the_launcher_is_drawn_with_as_many_pixels_as_its_screen_has() {
         Numbers::Point,
     );
     let units = (HEIGHT / 2).unsigned_abs();
-    placed.fit(&Theme::default(), units);
+    placed.fit(&Theme::default(), ((WIDTH / 2).unsigned_abs(), units));
     let top = placed.top(&Theme::default(), units).cast_signed();
     let y = 2 * (top + 13 + 28);
     let picture = session.draw();
@@ -1588,7 +1588,7 @@ fn the_launcher_is_done_with_when_its_screen_goes() {
         omorfos_config::Launcher::default(),
         Numbers::Point,
     );
-    placed.fit(&theme, 600);
+    placed.fit(&theme, (800, 600));
     let field = placed.top(&theme, 600).cast_signed() + 13 + 28;
     let drawn = session.draw_on(1).at(400, field);
     assert!([surface(), lit()].contains(&drawn), "{drawn:#x}");
@@ -2427,6 +2427,28 @@ fn with_the_launcher_up_super_and_a_digit_bound_by_the_user_is_still_its_mode() 
     press(&mut session, key::RETURN);
     assert!(settle(&mut session, &mut launcher));
     session.eventually(|session| mark(session, "firefox") == "x");
+}
+
+#[test]
+fn the_grid_of_every_program_has_as_many_to_a_line_as_its_screen_has_room_for() {
+    // Six to a line are 698 units across, wider than the screen's 640, and
+    // would be put against its left edge, cut at its right: five, 586,
+    // stand in its middle, 27 in from each edge, the launcher's glass in
+    // from there, and only its shadow out to the edges.
+    let mut session = Session::new();
+    let mut launcher = launcher(&mut session);
+    settle(&mut session, &mut launcher);
+    let (_, y) = field_middle();
+    chord(&mut session, &[key::SUPER], key::ONE);
+    session.eventually(|session| {
+        settle(session, &mut launcher);
+        session.draw().at(30, y) == surface()
+    });
+    let picture = session.draw();
+    for x in [4, 10, WIDTH - 10, WIDTH - 5] {
+        assert_ne!(picture.at(x, y), surface(), "{x}: clear of the edge");
+    }
+    assert_eq!(picture.at(WIDTH - 30, y), surface(), "in from the right");
 }
 
 #[test]

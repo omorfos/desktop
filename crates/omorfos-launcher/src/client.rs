@@ -1124,7 +1124,7 @@ impl Shell {
         let Some((across, screen)) = screen else {
             return behind;
         };
-        self.picker.fit(&self.theme, screen);
+        self.picker.fit(&self.theme, (across, screen));
         let (width, height) = self.picker.size(&self.theme);
         let top = self.picker.top(&self.theme, screen);
         let made = (compositor, layers, (viewporter, scales));

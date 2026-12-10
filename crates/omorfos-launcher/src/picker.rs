@@ -49,7 +49,8 @@ const CHIP_APART: u32 = 8;
 /// The narrowest the launcher is made, whatever the theme says.
 const NARROWEST: u32 = 160;
 
-/// How many programs a line of the grid has.
+/// How many programs a line of the grid has at most, and until the
+/// launcher is told how wide its screen is.
 const COLUMNS: usize = 6;
 
 /// The room between a program's icon in the grid and its name under it.
@@ -141,6 +142,9 @@ pub struct Picker {
     chosen: usize,
     /// How many rows are listed at most.
     room: usize,
+    /// How many programs a line of the grid has: as many as its screen
+    /// has room for, up to six, and one at least.
+    across: usize,
     /// The first row listed: as far down as the wheel has scrolled, or as
     /// the arrows have taken the chosen row.
     top: usize,
@@ -219,33 +223,35 @@ impl Layout {
         Self::of(theme, false)
     }
 
-    /// How the list, or the `grid`, is laid out under `theme`. The grid's
-    /// lines are as tall as a program's tile, and the launcher as wide as
-    /// a line of them, if that is wider than it would be.
+    /// How the list, or the `grid` of six to a line, is laid out under
+    /// `theme`.
+    #[cfg(test)]
     fn of(theme: &Theme, grid: bool) -> Self {
-        Self::across(theme, grid, None)
+        Self::across(theme, grid.then_some(COLUMNS), None)
     }
 
-    /// The same, as wide as `width` if it is given, as the launcher is on
-    /// its way from one width to another.
-    fn across(theme: &Theme, grid: bool, width: Option<u32>) -> Self {
+    /// How the list, or the grid of `grid` programs to a line, is laid out
+    /// under `theme`, as wide as `width` if it is given, as the launcher is
+    /// on its way from one width to another. The grid's lines are as tall
+    /// as a program's tile, and the launcher as wide as a line of them, if
+    /// that is wider than it would be.
+    fn across(theme: &Theme, grid: Option<usize>, width: Option<u32>) -> Self {
         let launcher = theme.style(Part::Launcher, States::NONE);
         let input = theme.style(Part::LauncherInput, States::NONE);
-        let tile = theme.style(Part::LauncherTile, States::NONE);
         let heading = theme.style(Part::LauncherHeading, States::NONE);
         let modes = theme.style(Part::LauncherModes, States::NONE);
-        let (columns, pitch, needed) = if grid {
-            let wide = tile.min_width.saturating_add(tile.margin.across());
-            let tall = tile_pitch(theme);
-            let line = wide.saturating_mul(u32::try_from(COLUMNS).unwrap_or(u32::MAX));
-            (
-                COLUMNS,
-                tall,
-                line.saturating_add(launcher.inset().across()),
-            )
-        } else {
-            (1, row_pitch(theme, Part::LauncherItem), 0)
-        };
+        let (columns, pitch, needed) = grid.map_or_else(
+            || (1, row_pitch(theme, Part::LauncherItem), 0),
+            |columns| {
+                let line =
+                    tile_wide(theme).saturating_mul(u32::try_from(columns).unwrap_or(u32::MAX));
+                (
+                    columns,
+                    tile_pitch(theme),
+                    line.saturating_add(launcher.inset().across()),
+                )
+            },
+        );
         let typed = tall(theme, Part::LauncherInput, line(theme, Part::LauncherInput));
         let field = typed.saturating_add(input.margin.down());
         // The field's margin under it only where something is under it.
@@ -603,6 +609,12 @@ const fn says_of(view: View) -> &'static str {
     }
 }
 
+/// How wide a program's tile in the grid is under `theme`, with its margin.
+fn tile_wide(theme: &Theme) -> u32 {
+    let tile = theme.style(Part::LauncherTile, States::NONE);
+    tile.min_width.saturating_add(tile.margin.across())
+}
+
 /// How far apart the lines of programs' tiles in the grid are under
 /// `theme`: a tile's icon, half as wide as the room inside its padding,
 /// the room under that, and a line for its name, with its border, padding
@@ -633,6 +645,7 @@ impl Picker {
             found: Vec::new(),
             chosen: 0,
             room: ROWS,
+            across: COLUMNS,
             top: 0,
             dragging: false,
             pressing: Pressing::new(),
@@ -700,7 +713,8 @@ impl Picker {
 
     /// How the launcher is laid out under `theme`.
     fn layout(&self, theme: &Theme) -> Layout {
-        Layout::across(theme, self.grid(), self.drawn.map(|(width, _)| width))
+        let width = self.drawn.map(|(width, _)| width);
+        Layout::across(theme, self.grid().then_some(self.across), width)
     }
 
     /// Draws it `size` large, as it is on its way to the size it is going
@@ -1002,9 +1016,16 @@ impl Picker {
         Some((wide, last.3))
     }
 
-    /// Lists as many rows as fit in half of a screen `height` units tall,
-    /// under `theme`, and one at least.
-    pub fn fit(&mut self, theme: &Theme, height: u32) {
+    /// Lists as many rows as fit in half of a screen `across` units wide
+    /// and `height` tall, under `theme`, and one at least; and has the grid
+    /// as many programs to a line as fit across it, up to six, and one at
+    /// least, so that it is never wider than its screen for want of fewer.
+    pub fn fit(&mut self, theme: &Theme, (across, height): (u32, u32)) {
+        let launcher = theme.style(Part::Launcher, States::NONE);
+        let room = across.saturating_sub(launcher.inset().across());
+        let fit = room / tile_wide(theme).max(1);
+        let fit = usize::try_from(fit).unwrap_or(usize::MAX).clamp(1, COLUMNS);
+        let had = std::mem::replace(&mut self.across, fit);
         let layout = self.layout(theme);
         // The field over the rows, and the line at the foot under them.
         let above = layout.bare.saturating_add(layout.under);
@@ -1012,6 +1033,13 @@ impl Picker {
         let room = (height / 2).saturating_sub(above) / layout.pitch.max(1);
         self.room = usize::try_from(room).unwrap_or(usize::MAX).max(1);
         self.top = self.top.min(self.last_top());
+        // The program lit is on another line of a grid with more or fewer
+        // to a line: it is kept in sight. Not otherwise, as this is asked
+        // each time the launcher is drawn, nor while the field has the
+        // keyboard, as the wheel may have scrolled the first out of sight.
+        if had != self.across && self.listing {
+            self.follow();
+        }
         // The modes, and the room the theme keeps under them, over the
         // launcher's top.
         self.above.room = self.top(theme, height) >= layout.modes;
@@ -1021,7 +1049,7 @@ impl Picker {
     /// tall as the rows it lists, up to as many as it has room for.
     #[must_use]
     pub fn size(&self, theme: &Theme) -> (u32, u32) {
-        let layout = Layout::of(theme, self.grid());
+        let layout = Layout::across(theme, self.grid().then_some(self.across), None);
         let modes = if self.legend_shown() {
             layout.legend
         } else {
@@ -1078,7 +1106,7 @@ impl Picker {
     /// many rows are listed, and in whichever mode.
     #[must_use]
     pub fn top(&self, theme: &Theme, height: u32) -> u32 {
-        let list = Layout::of(theme, false);
+        let list = Layout::across(theme, None, None);
         let above = list.bare.saturating_add(list.under);
         let rows = (height / 2).saturating_sub(above) / list.pitch.max(1);
         let rows = usize::try_from(rows).unwrap_or(usize::MAX).max(1);
@@ -1129,7 +1157,7 @@ impl Picker {
 
     /// How many programs a line has: one in the list, more in the grid.
     const fn columns(&self) -> usize {
-        if self.grid() { COLUMNS } else { 1 }
+        if self.grid() { self.across } else { 1 }
     }
 
     /// How many lines there are: in the generic mode the heading over
@@ -2049,9 +2077,18 @@ impl Picker {
         let area = inset(place, style.margin);
         canvas.draw_box(area, &grounded(&style, theme, Part::LauncherTile, apart));
         let (left, top, width, height) = inset(area, style.inset());
-        let side = width / 2;
+        // Half as wide as the room the theme makes a tile with, which the
+        // line is as tall as, though a launcher wider than a line of them
+        // gives each more: in the middle of that.
+        let made = style.min_width.saturating_sub(style.inset().across());
+        let side = width.min(made) / 2;
         if self.show.icons {
-            let square = (left.saturating_add_unsigned(side / 2), top, side, side);
+            let square = (
+                left.saturating_add_unsigned((width - side) / 2),
+                top,
+                side,
+                side,
+            );
             let icon = found.icon.as_deref();
             draw_icon(canvas, icons, (icon, square, scale), style.color);
         }
@@ -2930,7 +2967,7 @@ mod tests {
         let foot = 8 + 1 + 9 + 17;
         // Nothing typed, the field alone.
         let mut picker = several();
-        picker.fit(&theme, 1080);
+        picker.fit(&theme, (1920, 1080));
         assert_eq!(picker.size(&theme), (wide, bare));
         // Five rows, each of two lines, the top hit 64 for its larger icon
         // and the rest 56, and a heading over the top hit, a line of 9pt,
@@ -2938,7 +2975,7 @@ mod tests {
         // above it (ADR 123), with room for eight.
         let headings = 23 + 35;
         let mut picker = every();
-        picker.fit(&theme, 1080);
+        picker.fit(&theme, (1920, 1080));
         assert_eq!(
             picker.size(&theme),
             (wide, bare + under + headings + 64 + 4 * 56 + foot)
@@ -2958,7 +2995,7 @@ mod tests {
         // A smaller screen has room for fewer: two lines, the top hit and
         // its heading.
         let mut picker = every();
-        picker.fit(&theme, 480);
+        picker.fit(&theme, (1920, 480));
         assert_eq!(picker.size(&theme), (wide, bare + under + 23 + 64 + foot));
         // Scrolled to the heading over the rest, that heading at the top
         // of what is in sight leaves out the margin above it, as the first
@@ -2971,7 +3008,7 @@ mod tests {
         assert!(picker.scroll(-1));
         assert_eq!(picker.size(&theme), (wide, bare + under + 64 + 35 + foot));
         assert!(picker.scroll(-1));
-        picker.fit(&theme, 100);
+        picker.fit(&theme, (1920, 100));
         assert_eq!(
             picker.size(&theme),
             (wide, bare + under + 23 + foot),
@@ -2990,7 +3027,7 @@ mod tests {
         let many: Vec<String> = (0..20).map(|n| format!("Program {n:02}")).collect();
         let mut long = self::picker(&many.iter().map(String::as_str).collect::<Vec<_>>());
         typed(&mut long, "program");
-        long.fit(&wide, 480);
+        long.fit(&wide, (1920, 480));
         // Its two headings as the built-in theme has them, and its top hit
         // as the rest: the top hit is an item, which `item` reaches, as
         // `.top` names apart (ADR 110). Seven lines fit in half the screen
@@ -3013,12 +3050,12 @@ mod tests {
     fn the_launcher_stands_where_it_would_in_the_middle_were_it_full() {
         let theme = Theme::default();
         let mut picker = several();
-        picker.fit(&theme, 1080);
+        picker.fit(&theme, (1920, 1080));
         // Eight rows at most: 538 tall in all.
         assert_eq!(picker.top(&theme, 1080), (1080 - 538) / 2);
         typed(&mut picker, "zzz");
         assert_eq!(picker.top(&theme, 1080), (1080 - 538) / 2, "however few");
-        picker.fit(&theme, 100);
+        picker.fit(&theme, (1920, 100));
         assert_eq!(picker.top(&theme, 100), 0, "however small the screen");
     }
 
@@ -3519,7 +3556,7 @@ mod tests {
         assert!(wide > Layout::new(&theme).width);
         // Room for two lines of the four, and the line at the foot.
         let two = layout.bare + layout.under + 2 * layout.pitch + layout.legend;
-        picker.fit(&theme, 2 * two);
+        picker.fit(&theme, (1920, 2 * two));
         assert_eq!(picker.size(&theme).1, two);
         picker.key(Key::Down);
         assert!(picker.scroll(1));
@@ -3532,6 +3569,110 @@ mod tests {
         picker.key(Key::Up);
         assert_eq!(picker.chosen(), Some("Program 00"));
         assert!(picker.scroll(1));
+    }
+
+    #[test]
+    fn the_grid_has_as_many_columns_as_its_screen_has_room_for_and_one_at_least() {
+        let theme = Theme::default();
+        let names: Vec<String> = (0..20).map(|n| format!("Program {n:02}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut picker = grid(&names);
+        let launcher = theme.style(Part::Launcher, States::NONE);
+        let wide = |columns| columns * tile_wide(&theme) + launcher.inset().across();
+        // At a scale of 2 on a screen of 1366 by 768, 683 units across, a
+        // line of six would run off it: five fit.
+        picker.fit(&theme, (683, 384));
+        assert!(wide(6) > 683 && wide(5) <= 683);
+        assert_eq!(picker.size(&theme).0, wide(5));
+        picker.key(Key::Down);
+        picker.key(Key::Down);
+        assert_eq!(
+            picker.chosen(),
+            Some("Program 05"),
+            "first on the second line"
+        );
+        // Half of 384 has room for that line alone, scrolled to.
+        let (x, y) = cell_of(&picker, &theme, 0, 4);
+        assert!(picker.point(x, y, &theme));
+        assert_eq!(picker.chosen(), Some("Program 09"), "last on it");
+        // Narrower than a tile, one to a line, and as wide as the list;
+        // the program lit kept in sight, ten lines down now.
+        picker.fit(&theme, (100, 384));
+        let (line, _) = picker.line_of(picker.chosen);
+        assert_eq!((line, picker.top), (9, 9), "in sight");
+        picker.key(Key::Up);
+        assert_eq!(picker.chosen(), Some("Program 08"));
+        assert_eq!(picker.size(&theme).0, Layout::new(&theme).width);
+        // On a screen with room, six again, the program lit two lines down.
+        picker.fit(&theme, (1920, 1080));
+        assert_eq!(picker.size(&theme).0, wide(6));
+        let (line, _) = picker.line_of(picker.chosen);
+        assert!((picker.top..picker.top + picker.room).contains(&line));
+        assert_eq!(line, 1, "Program 08, the third of the second line");
+    }
+
+    #[test]
+    fn a_grid_scrolled_with_the_fields_keyboard_stays_where_it_was_as_it_narrows() {
+        let theme = Theme::default();
+        let names: Vec<String> = (0..40).map(|n| format!("Program {n:02}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut picker = grid(&names);
+        picker.fit(&theme, (1920, 384));
+        assert!(picker.scroll(2));
+        // The first program would be started, and is out of sight: the
+        // grid is not scrolled back to it.
+        picker.fit(&theme, (683, 384));
+        assert_eq!(picker.top, 2);
+    }
+
+    #[test]
+    fn a_tile_wider_than_the_theme_makes_it_has_its_icon_as_large_as_it_makes_it() {
+        let root = tempfile::TempDir::new().unwrap();
+        let green = "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>\
+                     <rect width='8' height='8' fill='#00ff00'/></svg>";
+        std::fs::write(root.path().join("books.svg"), green).unwrap();
+        let mut icons = Icons::new(vec![root.path().to_owned()]);
+        let theme = Theme::default();
+        let show = Show {
+            icons: true,
+            ..NAMES
+        };
+        let apps = EIGHT.iter().map(|name| app(name)).collect();
+        let mut picker = Picker::new(apps, show, Numbers::Point);
+        picker.set_view(View::Mode(Mode::Programs));
+        // One to a line, in a launcher as wide as the list.
+        picker.fit(&theme, (100, 1080));
+        let canvas = still(&picker, &theme, Scale::ONE, &mut icons);
+        let style = theme.style(Part::LauncherTile, States::NONE);
+        let side = style.min_width.saturating_sub(style.inset().across()) / 2;
+        let green = (0..canvas.width())
+            .flat_map(|x| (0..canvas.height()).map(move |y| (x, y)))
+            .filter(|&(x, y)| canvas.at(x, y) == 0xff00_ff00)
+            .count();
+        assert_eq!(green, (side * side) as usize);
+        // In the middle across.
+        let (left, _, width, _) = inset(
+            inset(picker.layout(&theme).tile(1, 0), style.margin),
+            style.inset(),
+        );
+        let inked = (0..canvas.width())
+            .filter(|&x| (0..canvas.height()).any(|y| canvas.at(x, y) == 0xff00_ff00));
+        let (first, last) = inked.fold((u32::MAX, 0), |(a, b), x| (a.min(x), b.max(x)));
+        let left = left.unsigned_abs();
+        assert_eq!(
+            (first, last + 1),
+            (left + (width - side) / 2, left + u32::midpoint(width, side))
+        );
+    }
+
+    /// The middle of the tile `column` places across the line `line` lines
+    /// down those in sight of the grid, as `picker` lays it out.
+    fn cell_of(picker: &Picker, theme: &Theme, line: usize, column: usize) -> (i32, i32) {
+        let (left, top, width, height) = picker.layout(theme).tile(line, column);
+        (
+            left + (width / 2).cast_signed(),
+            top + (height / 2).cast_signed(),
+        )
     }
 
     #[test]
@@ -4227,7 +4368,7 @@ mod tests {
     fn a_heading_at_the_top_of_what_is_in_sight_is_drawn_without_the_margin_above_it() {
         let theme = Theme::default();
         let mut picker = every();
-        picker.fit(&theme, 480);
+        picker.fit(&theme, (1920, 480));
         // Scrolled to the heading over all but the top hit.
         assert!(picker.scroll(2));
         let canvas = painted(&picker);
@@ -4636,10 +4777,10 @@ mod tests {
         let theme = Theme::default();
         for screen in [1080, 720, 480, 100] {
             let mut picker = several();
-            picker.fit(&theme, screen);
+            picker.fit(&theme, (1920, screen));
             let generic = picker.top(&theme, screen);
             picker.set_view(View::Mode(Mode::Programs));
-            picker.fit(&theme, screen);
+            picker.fit(&theme, (1920, screen));
             assert_eq!(picker.top(&theme, screen), generic, "on {screen}");
             // And the grid, as tall as it can be, still on the screen.
             let (_, _, _, tallest) = picker.layout(&theme).whole(picker.room);
@@ -4768,7 +4909,7 @@ mod tests {
         let theme = Theme::default();
         let text = &mut Text::new();
         let mut picker = several();
-        picker.fit(&theme, 1080);
+        picker.fit(&theme, (1920, 1080));
         let (_, alone) = picker.size(&theme);
         assert_eq!(picker.modes_size(&theme, text), None, "not until hovered");
         assert_eq!(picker.mode_glasses(&theme, text), Vec::new(), "nor drawn");
@@ -4795,7 +4936,7 @@ mod tests {
         // On a screen with no room above the launcher for them, never: and
         // Up does nothing.
         let mut short = several();
-        short.fit(&theme, 200);
+        short.fit(&theme, (1920, 200));
         assert!(short.top(&theme, 200) < Layout::new(&theme).modes);
         short.hover(true);
         assert_eq!(short.modes_size(&theme, text), None);

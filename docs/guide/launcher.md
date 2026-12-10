@@ -153,9 +153,10 @@ Opened onto every program, below, the launcher starts empty.
 
 The `show_programs` action opens the launcher onto every program
 installed, as a Mac shows its Apps: a grid of their icons, each with its
-name under it, six to a line in alphabetical order, the launcher as wide
-as a line of them. Four fingers pinched together on a touchpad open it,
-with no window set aside to bring back, and spread apart close it again,
+name under it, in alphabetical order, six to a line or as many as the
+screen has room for, and one at least, the launcher as wide as a line
+of them, or as the list where that is wider. Four fingers pinched
+together on a touchpad open it, with no window set aside to bring back, and spread apart close it again,
 as a click beside it does. It has no key of its own; bind
 one in `keys.yaml`:
 
