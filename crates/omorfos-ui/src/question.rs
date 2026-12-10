@@ -9,7 +9,8 @@ use omorfos_config::{Part, States, Theme};
 
 use crate::{Area, Canvas, Scale, Text, button, button_look, button_size};
 
-/// How tall what is asked is, and each line under it.
+/// How tall what is asked is, and each line under it, at least: as tall
+/// as a line of their font needs, where that is taller.
 const ASKED: u32 = 26;
 const LINE: u32 = 20;
 /// The room above the buttons, and between two of them.
@@ -60,14 +61,19 @@ pub fn lay_out<const N: usize>(
     let room = width.saturating_sub(inset.across());
     let left = inset.left.cast_signed();
     let mut top = inset.top.cast_signed();
-    let question = (left, top, room, ASKED);
-    top += ASKED.cast_signed();
+    let asked_tall = theme.font(Part::Question, States::NONE).line().max(ASKED);
+    let line_tall = theme
+        .font(Part::QuestionDetail, States::NONE)
+        .line()
+        .max(LINE);
+    let question = (left, top, room, asked_tall);
+    top += asked_tall.cast_signed();
     let lines = asked
         .lines
         .iter()
         .map(|_| {
-            let line = (left, top, room, LINE);
-            top += LINE.cast_signed();
+            let line = (left, top, room, line_tall);
+            top += line_tall.cast_signed();
             line
         })
         .collect();
@@ -191,6 +197,33 @@ mod tests {
         assert_eq!(roomy.room.3, 50);
         assert_eq!(roomy.buttons[0].1, laid.buttons[0].1 + 50);
         assert_eq!(roomy.size.1, laid.size.1 + 50);
+    }
+
+    #[test]
+    fn what_is_asked_and_each_line_are_as_tall_as_their_text_and_never_shorter_than_built_in() {
+        let css = "dialog.question { font-size: 36pt; }\n\
+                   dialog.question > detail { font-size: 30pt; }\n";
+        let theme = Theme::parse(css).unwrap();
+        let mut text = Text::new();
+        let lines = vec!["One".to_owned(), "Two".to_owned()];
+        let laid = lay_out(&mut text, &theme, 380, &asked(&lines, 0));
+        // Five thirds of the points: 60 and 50.
+        assert_eq!(laid.question.3, 60);
+        assert_eq!(laid.lines[0].1, laid.question.1 + 60);
+        assert_eq!(
+            (laid.lines[0].3, laid.lines[1].1 - laid.lines[0].1),
+            (50, 50)
+        );
+        assert_eq!(
+            laid.buttons[0].1,
+            laid.lines[1].1 + 50 + ABOVE.cast_signed()
+        );
+        // Small text keeps the rows as built in.
+        let css = "dialog.question { font-size: 6pt; }\n\
+                   dialog.question > detail { font-size: 6pt; }\n";
+        let theme = Theme::parse(css).unwrap();
+        let laid = lay_out(&mut text, &theme, 380, &asked(&lines, 0));
+        assert_eq!((laid.question.3, laid.lines[0].3), (ASKED, LINE));
     }
 
     #[test]

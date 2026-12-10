@@ -3,12 +3,21 @@
 //! mark that says the screen is captured, and the shell's components over
 //! what is on their bars.
 
-use omorfos_config::{Part, States, Theme};
+use omorfos_config::{Font, Part, States, Theme};
 
 use crate::{Canvas, Scale, Text};
 
-/// How tall each line of a tooltip is, in units of layout.
-pub const ROW: u32 = 22;
+/// How tall each line of a tooltip is at least, in units of layout: as
+/// tall as a line of its font needs, where that is taller.
+const ROW: u32 = 22;
+
+/// How tall a line of a tooltip, or of anything drawn as one, is in
+/// `font`: as tall as a line of it needs, and no less than 22.
+#[must_use]
+pub const fn row(font: &Font) -> u32 {
+    let line = font.line();
+    if line > ROW { line } else { ROW }
+}
 
 /// Paints a tooltip saying `lines`, a line of text for each, in a box as
 /// wide as the widest.
@@ -23,15 +32,16 @@ pub fn tooltip(text: &mut Text, theme: &Theme, lines: &[String], scale: Scale) -
         .unwrap_or(0);
     let inset = style.inset();
     let width = widest.saturating_add(inset.across());
+    let row = row(font);
     let rows = u32::try_from(lines.len()).unwrap_or(u32::MAX);
-    let height = rows.saturating_mul(ROW).saturating_add(inset.down());
+    let height = rows.saturating_mul(row).saturating_add(inset.down());
     let whole = (0, 0, width, height);
     let mut canvas = Canvas::scaled(width, height, scale);
     canvas.draw_box(whole, &style);
     let (left, mut top, room, _) = crate::inset(whole, inset);
     for line in lines {
-        text.draw(&mut canvas, line, (left, top, room, ROW), style.color, font);
-        top += ROW.cast_signed();
+        text.draw(&mut canvas, line, (left, top, room, row), style.color, font);
+        top += row.cast_signed();
     }
     canvas
 }
@@ -62,6 +72,19 @@ mod tests {
         let font = theme.font(Part::Tooltip, States::NONE);
         let inset = theme.style(Part::Tooltip, States::NONE).inset();
         assert_eq!(one_wide, text.measure("Saturday", font) + inset.across());
+    }
+
+    #[test]
+    fn a_tooltip_of_large_text_has_rows_as_tall_as_it_and_of_small_text_as_built_in() {
+        let mut text = Text::new();
+        let tall = |text: &mut Text, points: u32| {
+            let theme = Theme::parse(&format!("tooltip {{ font-size: {points}pt; }}")).unwrap();
+            let inset = theme.style(Part::Tooltip, States::NONE).inset();
+            let said = lines(&["Saturday", "Sunday"]);
+            tooltip(text, &theme, &said, Scale::ONE).units().1 - inset.down()
+        };
+        assert_eq!(tall(&mut text, 30), 2 * 50, "five thirds of 30, twice");
+        assert_eq!(tall(&mut text, 6), 2 * ROW);
     }
 
     #[test]

@@ -53,9 +53,8 @@ pub type Failure = Box<dyn Error + Send + Sync>;
 const LEFT: u32 = 0x110;
 
 /// How far the line that says what to do is from the bottom of a
-/// screen, and how tall a line of its text is, in units of layout.
+/// screen, in units of layout.
 const HINT_EDGE: i32 = 24;
-const HINT_ROW: u32 = 22;
 
 /// The largest keyboard layout taken in, in bytes.
 const LARGEST_KEYMAP: u32 = 1024 * 1024;
@@ -681,7 +680,9 @@ impl Hint {
             .measure(words, font)
             .saturating_add(inset.across())
             .min(widest);
-        let height = HINT_ROW.saturating_add(inset.down());
+        // As a tooltip's lines, which it is drawn as.
+        let row = omorfos_ui::tooltip_row(font);
+        let height = row.saturating_add(inset.down());
         let whole = (0, 0, width, height);
         let mut canvas = Canvas::scaled(width, height, scale);
         canvas.draw_box(whole, style);
@@ -689,7 +690,7 @@ impl Hint {
         text.draw(
             &mut canvas,
             words,
-            (left, top, room, HINT_ROW),
+            (left, top, room, row),
             style.color,
             font,
         );

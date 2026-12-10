@@ -36,4 +36,4 @@ pub use motion::{Motion, Seen};
 pub use pressing::Pressing;
 pub use scale::Scale;
 pub use shadow::{Cut, Piece, Shade, falls};
-pub use tooltip::{ROW as TOOLTIP_ROW, tooltip};
+pub use tooltip::{row as tooltip_row, tooltip};

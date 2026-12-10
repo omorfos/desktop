@@ -28,7 +28,8 @@ const GAP: i32 = 2;
 /// How far outside the pictures the pointer may stray before they go.
 const STRAY: i32 = 8;
 /// The height of the line of words under the pictures, which says what
-/// the one under the pointer is.
+/// the one under the pointer is, at least: as tall as a line of a menu's
+/// row's text, where that is taller.
 const CAPTION: u32 = 22;
 /// How far the arrow that points at the button stands up from the
 /// pictures, and so how wide it is at its foot: twice that. The pictures
@@ -139,10 +140,16 @@ fn parts(corner: DomainPoint) -> impl Iterator<Item = (usize, usize, Rect)> {
     })
 }
 
-/// How large the pictures are altogether, with the words under them.
-fn size() -> DomainSize {
+/// How tall the line of words under the pictures is under `theme`.
+fn caption_tall(theme: &Theme) -> u32 {
+    theme.font(Part::MenuItem, States::NONE).line().max(CAPTION)
+}
+
+/// How large the pictures are altogether under `theme`, with the words
+/// under them.
+fn size(theme: &Theme) -> DomainSize {
     let count = u32::try_from(Arrangement::ALL.len()).unwrap_or(1);
-    let height = PICTURE.1 + 2 * PAD + CAPTION;
+    let height = PICTURE.1 + 2 * PAD + caption_tall(theme);
     DomainSize::new(count * (PICTURE.0 + PAD) + PAD, height)
 }
 
@@ -157,7 +164,7 @@ fn paint(
     scale: Scale,
     (picked, arrow): (Option<(usize, usize)>, u32),
 ) -> Canvas {
-    let size = size();
+    let size = size(theme);
     let ground = theme.style(Part::Menu, States::NONE);
     let mut canvas = Canvas::scaled(size.width, size.height + ARROW, scale);
     let down = ARROW.cast_signed();
@@ -191,7 +198,7 @@ fn paint(
     let font = theme.font(Part::MenuItem, States::NONE);
     let under = (PICTURE.1 + 2 * PAD).cast_signed() + down;
     let room = size.width.saturating_sub(2 * PAD);
-    let line = (PAD.cast_signed(), under - 4, room, CAPTION);
+    let line = (PAD.cast_signed(), under - 4, room, caption_tall(theme));
     text.draw(&mut canvas, &caption(said, picked), line, words, font);
     canvas
 }
@@ -278,6 +285,7 @@ impl Compositor {
         now: Instant,
     ) -> (Option<Wanted>, Option<(WindowId, Instant)>) {
         let point = self.pointer_position();
+        let theme = &self.store.current().theme;
         let button = self.hover.button;
         let button = button.filter(|(_, which)| *which == Button::Maximize);
         let on = button.map(|(window, _)| window);
@@ -290,7 +298,7 @@ impl Compositor {
             let button = frame.decoration?.button(Button::Maximize);
             let down = (button.size.height + ARROW).cast_signed();
             let corner = button.origin.offset(0, down);
-            let placed = (Rect::new(corner, size()), button.size.width / 2);
+            let placed = (Rect::new(corner, size(theme)), button.size.width / 2);
             (frame.home == Home::Desktop).then_some(placed)
         };
         let since = |window: WindowId| {

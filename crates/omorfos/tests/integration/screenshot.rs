@@ -831,6 +831,41 @@ fn a_click_where_there_is_no_window_takes_the_screen() {
 }
 
 #[test]
+fn the_pickers_line_of_help_is_as_tall_as_its_text() {
+    // A tooltip's text, 36pt, is 60 tall, where the row was 22: the box,
+    // its ground magenta here, 24 above the screen's foot, reaches well
+    // above where it did, 32 tall.
+    let theme = "tooltip { font-size: 36pt; background: #ff00ff; }\n";
+    let mut session = Session::with_config(&[("theme.css", theme)]);
+    // The directory the configuration's own is in.
+    let home = session
+        .config
+        .path()
+        .parent()
+        .unwrap()
+        .as_os_str()
+        .to_owned();
+    let tool = start_with(
+        &mut session,
+        PICKING,
+        &[("XDG_CONFIG_HOME", home)],
+        &["--pick"],
+    );
+    let high = HEIGHT - 24 - 55;
+    session.eventually(|session| {
+        let picture = session.draw();
+        let mut across = WIDTH / 2 - 60..WIDTH / 2 + 60;
+        across.any(|x| picture.at(x, high) == 0xffff_00ff) || tool.is_finished()
+    });
+    assert!(!tool.is_finished(), "it stopped before it was up");
+    press(&mut session, crate::common::key::ESCAPE);
+    assert_eq!(
+        picked(&mut session, tool, 1).unwrap(),
+        [PathBuf::from("nothing was picked")]
+    );
+}
+
+#[test]
 fn the_picker_says_what_to_do_at_the_bottom_of_each_screen() {
     let mut session = Session::new();
     session.add_output((320, 240));

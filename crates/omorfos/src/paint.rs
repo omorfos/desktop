@@ -516,7 +516,8 @@ fn draw_keys(
     }
 }
 
-/// The height of one line of the problem notice, in pixels.
+/// The height of one line of the problem notice, in units of layout, at
+/// least: as tall as a line of its text, where that is taller.
 const NOTICE_ROW: u32 = 22;
 
 /// How far the keys at the end of a row of a menu are from its label, at
@@ -550,24 +551,27 @@ pub(crate) fn notice(
         .collect();
 
     let style = theme.style(Part::Notice, States::NONE);
-    let rows = u32::try_from(lines.len()).unwrap_or(u32::MAX);
-    let height = rows.saturating_mul(NOTICE_ROW);
-    let height = height.saturating_add(style.inset().down());
+    // The first line is the heading.
+    let part = |index| {
+        if index == 0 {
+            Part::NoticeHeading
+        } else {
+            Part::Notice
+        }
+    };
+    let row = |index| theme.font(part(index), States::NONE).line().max(NOTICE_ROW);
+    let rows = (0..lines.len()).map(row).fold(0, u32::saturating_add);
+    let height = rows.saturating_add(style.inset().down());
     let whole = (0, 0, width, height);
     let mut canvas = Canvas::scaled(width, height, scale);
     canvas.draw_box(whole, &style);
     let (left, mut top, room, _) = inset(whole, style.inset());
     for (index, line) in lines.into_iter().enumerate() {
-        // The first line is the heading.
-        let part = if index == 0 {
-            Part::NoticeHeading
-        } else {
-            Part::Notice
-        };
-        let ink = theme.style(part, States::NONE).color;
-        let font = theme.font(part, States::NONE);
-        text.draw(&mut canvas, line, (left, top, room, NOTICE_ROW), ink, font);
-        top += NOTICE_ROW.cast_signed();
+        let ink = theme.style(part(index), States::NONE).color;
+        let font = theme.font(part(index), States::NONE);
+        let tall = row(index);
+        text.draw(&mut canvas, line, (left, top, room, tall), ink, font);
+        top += tall.cast_signed();
     }
     canvas
 }
@@ -1605,6 +1609,23 @@ mod tests {
         assert_eq!(last.at(100, 50), argb(red), "the row is highlighted");
         assert_eq!(last.at(2, 58), 0, "but not beyond the bottom left corner");
         assert_eq!(last.at(197, 58), 0, "nor the bottom right one");
+    }
+
+    #[test]
+    fn a_notice_of_large_text_has_each_row_as_tall_as_its_own() {
+        let css = "notice { font-size: 30pt; }\nnotice > heading { font-size: 36pt; }\n";
+        let theme = Theme::parse(css).unwrap();
+        let problems = vec!["One".to_owned(), "Two".to_owned()];
+        let mut text = Text::new();
+        let canvas = notice((&mut text, &english()), &theme, &problems, 400, Scale::ONE);
+        let inset = theme.style(Part::Notice, States::NONE).inset();
+        // The heading's 60, five thirds of 36, and the problems' 50 each.
+        assert_eq!(canvas.units().1, 60 + 2 * 50 + inset.down());
+        // Small text keeps the rows of 22.
+        let css = "notice, notice > heading { font-size: 6pt; }\n";
+        let theme = Theme::parse(css).unwrap();
+        let canvas = notice((&mut text, &english()), &theme, &problems, 400, Scale::ONE);
+        assert_eq!(canvas.units().1, 3 * NOTICE_ROW + inset.down());
     }
 
     #[test]

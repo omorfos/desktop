@@ -34,6 +34,15 @@ a known gap.
   ends, and a click chooses the row under the pointer. Open a submenu and
   scroll the menu under it: the submenu closes. At a scale of 1 the menu
   is as it was, with neither shade nor bar.
+- **Rows as tall as larger text (#382).** Put `tooltip, notice,
+  dialog.question, dialog.question > detail, menu > item { font-size:
+  24pt; }` in `theme.css`. A mistake in `config.yaml` brings the notice:
+  each line whole, none cut at its foot. Rest on a titlebar's third
+  button: the words under the pictures whole. Hover the mark that the
+  screen is captured, or a panel's clock: the tooltip's lines whole.
+  Choose Log out… from the menu: the question and its line whole. Take a
+  screenshot of an area (Print): the line of help at the foot whole.
+  Take the theme's lines out: each as it was before.
 - **The grid of every program on a narrow screen (#381).** At the same
   scale of 2 on 1366 by 768, open every program (`show_programs`, or
   Super and 1 in the launcher): five to a line, the launcher clear of
@@ -4890,10 +4899,21 @@ to be put right before a release of any kind, and the first release
       which a menu of thousands of rows makes slow.
       The welcome card's part was done by finding 9 of the review of the
       three cards, held by its test on a screen 400 tall at 22pt.
-      Left of finding 10, outside the box: the rows of fixed height of a
-      question's lines (`omorfos_ui::question`, the portal's and the one
-      before leaving), "About", a tooltip, the notice, an arrangement's
-      caption and the picker's help, and the lock screen's sizes.
+      Done, the rows of fixed height (#382): a question's lines (the
+      portal's and the one before leaving), a tooltip, the notice, an
+      arrangement's caption and the picker's help are each as tall as a
+      line of their font, and no shorter than they were; "About" was so
+      already. Left of finding 10, the lock screen
+      (`omorfos-lock/src/screen.rs`): its time and name, 64pt and 20pt
+      whatever the theme says; its lines under the field, 28 tall, the
+      field's text, 36, and its tooltip, a box of fixed size, which cut
+      larger text. Left beside it: the password box's tooltip and the lock
+      screen's are not drawn by `omorfos_ui::tooltip_row`, the one rule
+      for a tooltip's row; a notice of eight rows at the largest sizes is
+      taller than a short screen and loses its last rows off its foot; and
+      the pictures of arrangements go, rather than being drawn again, if
+      the theme changes the height of their words while the pointer is on
+      them.
       Done, the grid of every program (#381): as many to a line as its
       screen has room for, up to six, and one at least, the program lit
       kept in sight as that changes.

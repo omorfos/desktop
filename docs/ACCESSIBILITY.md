@@ -19,9 +19,12 @@ is, what is not there yet, and how to tell us what stands in your way.
   of these settings can be set without opening the file, as
   `omorfosctl config set output.scale 2`.
 - The text of the desktop's parts can be set larger in the theme, from
-  6pt to 72pt (`font-size` in `theme.css`), as can every colour; some
-  fixed-height rows (questions, tooltips, the password box and the lock
-  screen's clock) still clip or ignore the largest sizes (#180).
+  6pt to 72pt (`font-size` in `theme.css`), as can every colour. A
+  question's rows, a tooltip's, the notice's, the password box's, About's
+  and the words under an arrangement's pictures grow with their text.
+  The lock screen does not yet: its time and name keep sizes of their
+  own whatever the theme says, and its lines, field and tooltip cut
+  larger text at a height fixed in it (#180).
 - The pointer can be from 8 to 128 pixels, in any cursor theme installed
   (`cursor.size` and `cursor.theme`).
 - The colours of the design language are measured as WCAG 2 does: text at

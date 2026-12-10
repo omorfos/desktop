@@ -20,7 +20,12 @@ const REST: Duration = Duration::from_millis(400);
 /// A session with one window, 200 by 100 with a titlebar, and where the
 /// pictures of arrangements go: the corner under its third button.
 fn window() -> (Session, Client, (i32, i32)) {
-    let mut session = Session::new();
+    window_with(&[])
+}
+
+/// The same, with the configuration `files`.
+fn window_with(files: &[(&str, &str)]) -> (Session, Client, (i32, i32)) {
+    let mut session = Session::with_config(files);
     let mut client = session.connect();
     session.open_decorated(&mut client, "app", (200, 100), RED);
     let frame = session.compositor().desktop().frames().next();
@@ -264,6 +269,24 @@ fn the_pictures_say_in_words_what_the_one_under_the_pointer_is() {
     let quarter = (corner.0 + 8 + 6 * 52 + 5, corner.1 + 8 + 5);
     point(&mut session, quarter);
     assert_ne!(written(&mut session, corner, GROUND), left);
+}
+
+#[test]
+fn the_line_of_words_under_the_pictures_is_as_tall_as_its_text() {
+    // A menu's row's text, 36pt, is 60 tall, not the built-in 22: the
+    // pictures, 30 with 8 round them, and it are 106, where they were 68;
+    // its foot, under where the words may reach, the pictures' ground.
+    let theme = "menu > item { font-size: 36pt; }\n";
+    let (mut session, _client, corner) = window_with(&[("theme.css", theme)]);
+    rest(&mut session, corner);
+    let picture = session.draw();
+    let (x, y) = (corner.0 + 200, corner.1 + 104);
+    assert_eq!(picture.at(x, y), GROUND, "the pictures' ground");
+    let ink = (corner.1 + 70..corner.1 + 104)
+        .flat_map(|y| (corner.0 + 8..corner.0 + 300).map(move |x| (x, y)))
+        .filter(|&(x, y)| picture.at(x, y) != GROUND)
+        .count();
+    assert!(ink > 100, "words below where the line ended: {ink}");
 }
 
 #[test]
