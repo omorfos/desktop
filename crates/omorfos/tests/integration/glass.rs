@@ -248,7 +248,7 @@ fn a_menu_of_glass_over_a_red_window_is_red_there_and_not_beside_it() {
     session.blurring();
     let mut client = session.connect();
     session.open(&mut client, "app", (200, 400), RED);
-    // Its corner at (100, 100), 220 wide: half over the window.
+    // Its corner at (100, 100), 264 wide: half over the window.
     let motion = Input::Motion { x: 100.0, y: 100.0 };
     session.compositor_mut().input(motion, 0);
     session.compositor_mut().perform(&Action::ShowMenu);
@@ -330,7 +330,7 @@ fn a_menu_fading_out_keeps_its_glass_as_it_goes() {
     session.blurring();
     let mut client = session.connect();
     session.open(&mut client, "app", (200, 400), RED);
-    // Its corner at (100, 100), 220 wide: half over the window.
+    // Its corner at (100, 100), 264 wide: half over the window.
     let motion = Input::Motion { x: 100.0, y: 100.0 };
     session.compositor_mut().input(motion, 0);
     session.compositor_mut().perform(&Action::ShowMenu);

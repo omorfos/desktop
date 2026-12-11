@@ -253,10 +253,10 @@ fn what_is_already_on_screen_is_repainted_when_the_scale_changes() {
     session.compositor_mut().perform(&menu);
     session.settle();
     let before = session.draw();
-    // The menu opens at the pointer and is 220 wide; the notice of the
+    // The menu opens at the pointer and is 264 wide; the notice of the
     // broken theme is at the top right.
     assert_ne!(before.at(200, 120), BACKGROUND, "the menu");
-    let beside = before.at(300, 120);
+    let beside = before.at(324, 120);
     assert!(shaded(beside, BACKGROUND), "beside the menu: {beside:#x}");
     assert_ne!(before.at(WIDTH - 20, 20), BACKGROUND, "the notice");
     // The menu is taller than room below the pointer, so is moved up to

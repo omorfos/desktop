@@ -1189,6 +1189,14 @@ fn row(at: (i32, i32), which: i32) -> (i32, i32) {
     (at.0 + 60, row_top(at, which) + MENU_ROW / 2)
 }
 
+/// A point `down` below `from`, a point on a row of the menu opened at
+/// [`TITLE`], on the submenu that row opens: a screen 640 wide has no room
+/// on the right for two panels 264 wide from 120, nor on the left, so it
+/// is put at the screen's left edge, from 0 to 264, over the menu's left.
+fn beside(from: (i32, i32), down: i32) -> (i32, i32) {
+    (from.0 - 160, from.1 + down)
+}
+
 /// Chooses a row of the menu of the first window.
 fn choose(session: &mut Session, which: i32) {
     open_window_menu(session, TITLE);
@@ -1449,7 +1457,7 @@ fn a_window_can_be_shown_on_every_workspace_or_sent_to_one() {
     let send = row(TITLE, 8);
     point(&mut session, send);
     session.step();
-    click(&mut session, (send.0 + 220, send.1 + 2 * MENU_ROW));
+    click(&mut session, beside(send, 2 * MENU_ROW));
     assert_eq!(session.draw().at(100, 80), BACKGROUND, "gone from this one");
     session.compositor_mut().perform(&Action::NextWorkspace);
     session.settle();
@@ -1479,7 +1487,7 @@ fn a_window_is_put_in_a_half_of_the_screen_from_the_menu_of_its_titlebar() {
     let tile = row(TITLE, 4);
     point(&mut session, tile);
     session.step();
-    click(&mut session, (tile.0 + 220, tile.1 + MENU_ROW));
+    click(&mut session, beside(tile, MENU_ROW));
 
     let frame = first_frame(&session);
     assert_eq!(frame.home, omorfos_core::Home::Shared);
@@ -1505,7 +1513,7 @@ fn a_window_is_put_beside_a_fullscreen_one_from_the_menu_of_its_titlebar() {
     let send = row(TITLE, 8);
     point(&mut session, send);
     session.step();
-    click(&mut session, (send.0 + 220, send.1 + MENU_ROW));
+    click(&mut session, beside(send, MENU_ROW));
 
     let desktop = session.compositor().desktop();
     assert_eq!(desktop.active_workspace(), 1, "shown, with both on it");
@@ -1529,7 +1537,7 @@ fn a_window_can_be_sent_to_a_new_workspace_from_its_titlebar() {
     let send = row(TITLE, 8);
     point(&mut session, send);
     session.step();
-    click(&mut session, (send.0 + 220, send.1 + MENU_ROW + 9));
+    click(&mut session, beside(send, MENU_ROW + 9));
 
     assert_eq!(session.draw().at(100, 80), BACKGROUND, "gone from this one");
     assert_eq!(session.compositor().desktop().workspace_count(), 2);

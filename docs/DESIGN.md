@@ -446,7 +446,11 @@ a program's picture for one that starts it. A row that turns something
 on and off has a sign of its own too, and its words are the same either
 way; while it is on, its sign is in the accent, as a toggle is, with
 nothing behind it: a faint square of the accent left it under 3 to 1 over
-glass at its worst. A submenu lies 4 over the edge of the menu it opens from
+glass at its worst. And a tick stands at the end of its row, in the
+label's colour, so that on is told from off by a shape in any accent
+and to anyone who does not see colour; every entry of a panel with such
+a row keeps room for it there, so that their keys stand in one column. A
+submenu lies 4 over the edge of the menu it opens from
 ([ADR 70](adr/0070-signs-and-pictures-in-menus.md)).
 
 What is not ours is credited. Everything drawn or designed by someone

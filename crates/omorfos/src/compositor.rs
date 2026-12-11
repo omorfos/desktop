@@ -6113,9 +6113,10 @@ const RELOCKING: Duration = Duration::from_secs(5);
 pub(crate) const MENU_DRAG: i32 = 8;
 
 /// The width of a menu panel, in pixels: room for the longest of the
-/// labels of a window's menu, "Show on every workspace", after its sign. A
+/// labels of a window's menu, "Show on every workspace", after its sign
+/// and before the tick that stands at its end while it is on (ADR 70). A
 /// translation keeps its labels as short (ADR 79).
-const MENU_WIDTH: u32 = 240;
+const MENU_WIDTH: u32 = 264;
 /// How far a submenu lies over the edge of the menu it opens from: a
 /// little, so that the two are seen to belong together.
 const MENU_OVERLAP: u32 = 4;

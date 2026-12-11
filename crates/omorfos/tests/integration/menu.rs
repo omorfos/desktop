@@ -82,8 +82,8 @@ fn a_right_click_on_the_desktop_opens_the_menu_at_the_pointer() {
     open_menu(&mut session);
 
     let picture = session.draw();
-    assert_eq!(picture.at(530, 220), PANEL, "a panel 240 pixels wide");
-    for x in [541, 299] {
+    assert_eq!(picture.at(554, 220), PANEL, "a panel 264 pixels wide");
+    for x in [565, 299] {
         let beside = picture.at(x, 220);
         assert!(shaded(beside, BACKGROUND), "at {x}: {beside:#x}");
     }
@@ -245,8 +245,8 @@ fn a_row_gets_to_the_colour_of_being_pointed_at_over_the_time_the_theme_gives() 
 
 /// How far round a point of the menu's ground nothing is drawn on it, in
 /// pixels, for [`bare_ground`]: as it comes and goes it is drawn at 96%
-/// of its size at the least, which moves what is on it by under 5 pixels
-/// across a menu 240 wide, and so leaves that point on its bare ground.
+/// of its size at the least, which moves what is on it by under 6 pixels
+/// across a menu 264 wide, and so leaves that point on its bare ground.
 const BARE_ROUND: i32 = 8;
 
 /// A point of the menu `files` give, open, with nothing drawn on it for
@@ -393,8 +393,9 @@ fn a_submenu_opens_beside_its_row_and_its_entries_can_be_chosen() {
     let mut session = session();
     open_menu(&mut session);
 
-    // The screen is 640 wide and the menu ends at 540, so there is no room
-    // for another 240 pixel panel on the right; it opens on the left.
+    // The screen is 640 wide and the menu ends at 564, so there is no room
+    // for another 264 pixel panel on the right; it opens on the left, from
+    // 40 to 304.
     move_to(&mut session, 400, 255);
     session.step();
     assert_eq!(
@@ -402,7 +403,7 @@ fn a_submenu_opens_beside_its_row_and_its_entries_can_be_chosen() {
         PANEL,
         "a second panel beside the row"
     );
-    let beside = session.draw().at(50, 255);
+    let beside = session.draw().at(30, 255);
     assert!(shaded(beside, BACKGROUND), "{beside:#x}");
 
     move_to(&mut session, 150, 255);
@@ -524,13 +525,13 @@ fn a_menu_taller_than_its_screen_scrolls_to_the_row_the_keyboard_is_on() {
     open_menu(&mut session);
     let foot = HEIGHT - 12;
     assert_eq!(
-        session.draw().at(510, foot),
+        session.draw().at(534, foot),
         PANEL,
         "nothing is highlighted"
     );
     // Up goes to the last row, which is brought onto the screen at its foot.
     press(&mut session, &[key::UP]);
-    assert_eq!(session.draw().at(510, foot), KEYED, "the last row");
+    assert_eq!(session.draw().at(534, foot), KEYED, "the last row");
     press(&mut session, &[key::RETURN]);
     assert_eq!(session.compositor().desktop().active_workspace(), 1);
 }
@@ -539,9 +540,9 @@ fn a_menu_taller_than_its_screen_scrolls_to_the_row_the_keyboard_is_on() {
 fn a_menu_that_scrolls_shades_the_edge_past_which_there_is_more_and_has_a_bar_that_says_where() {
     let mut session = long_menu();
     open_menu(&mut session);
-    // The panel, 240 wide from 300, as tall as the screen; its bar at its
+    // The panel, 264 wide from 300, as tall as the screen; its bar at its
     // right, inside its border.
-    let (bar, middle) = (535, 420);
+    let (bar, middle) = (559, 432);
     let picture = session.draw();
     // At its top, nothing above: no shade there; the bar at its top.
     assert_eq!(picture.at(middle, 3), PANEL, "no shade at the top");
@@ -561,7 +562,7 @@ fn a_row_pressed_and_scrolled_from_under_the_pointer_is_pressed_no_longer() {
     let mut session = long_menu();
     open_menu(&mut session);
     let foot = HEIGHT - 12;
-    move_to(&mut session, 510, foot);
+    move_to(&mut session, 534, foot);
     session.compositor_mut().input(
         Input::Button {
             button: LEFT,
@@ -570,7 +571,7 @@ fn a_row_pressed_and_scrolled_from_under_the_pointer_is_pressed_no_longer() {
         0,
     );
     session.step();
-    let pressed = session.draw().at(510, foot);
+    let pressed = session.draw().at(534, foot);
     assert_ne!(pressed, RAISED, "pressed, it looks so");
     // Two rows on, the row pressed is two rows up, and looks as any row.
     session.compositor_mut().input(
@@ -582,8 +583,8 @@ fn a_row_pressed_and_scrolled_from_under_the_pointer_is_pressed_no_longer() {
     );
     session.step();
     let picture = session.draw();
-    assert_eq!(picture.at(510, foot - 64), PANEL, "pressed no longer");
-    assert_eq!(picture.at(510, foot), RAISED, "the row under the pointer");
+    assert_eq!(picture.at(534, foot - 64), PANEL, "pressed no longer");
+    assert_eq!(picture.at(534, foot), RAISED, "the row under the pointer");
 }
 
 #[test]
@@ -752,7 +753,7 @@ fn an_action_from_a_key_closes_the_menu_and_does_not_carry_it_along() {
 #[test]
 fn moving_from_row_to_row_draws_the_menu_again_and_not_its_shadow() {
     // The built-in theme's menu casts a shadow 32 pixels soft, round the
-    // panel, which is from 300 to 540 across; its rows are 32 high.
+    // panel, which is from 300 to 564 across; its rows are 32 high.
     let plain = "items:\n  - { label: One, action: quit }\n  - { label: Two, action: quit }\n";
     let mut session = Session::with_config(&[("menu.yaml", plain)]);
     open_menu(&mut session);
@@ -766,7 +767,7 @@ fn moving_from_row_to_row_draws_the_menu_again_and_not_its_shadow() {
     assert!(picture.damaged, "the rows are drawn again");
     for damage in &picture.damage {
         let (left, right) = (damage.loc.x, damage.loc.x + damage.size.w);
-        assert!(left >= 300 && right <= 540, "{damage:?}");
+        assert!(left >= 300 && right <= 564, "{damage:?}");
     }
 }
 

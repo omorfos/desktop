@@ -43,6 +43,12 @@ a known gap.
   does nothing; stop for a moment and type its passphrase: it takes it.
   Again, but click Cancel as soon as GnuPG's box is up: it gives up at
   once. After a box answered, the next takes keys at once, as before.
+- **A tick at the end of a menu row that is on (#395).** Open a
+  window's menu and turn "Keep above" on: next time the menu opens, the
+  row has a tick at its right end, in the label's colour, besides its
+  pin in the accent; the other rows' keys stand in one column before
+  where the tick goes. Turn it off: no tick. Again with an accent of
+  your own and with the light scheme.
 - **GnuPG's box for a new passphrase stays up until asked again
   (#391).** Run `gpg --passwd` of a key that has a passphrase, give the
   one it has, and type a new one; before pressing Enter, run `pkexec
@@ -3082,10 +3088,20 @@ stage 8, under "Accessibility":
       notification's level has an edge in dim text's colour, 3 to 1 on
       the glass at its worst where its faint ground was 1.1 to 1.6, and
       the theme's test holds every bar's edge and fill to 3 to 1 through
-      `Part::ALL`. Left: a row of a menu that is on, told from one that
-      is off only by colour, for ADR 70's tick or switch, the
-      maintainer's to choose; whether a level says a number, which it
-      does not; and a window that wants attention.
+      `Part::ALL`. Done on 11 December 2026, as the maintainer chose that
+      day: a row of a menu that is on has a tick at its end, in its
+      label's colour (#395, ADR 70). Left, also chosen that day: the
+      bar of how loud or how bright says the number as well; and a
+      window that wants attention has a bell before its title on its
+      tab, and beside it in the panel's list of windows, until it has
+      focus.
+- [ ] Low: a submenu with room on neither side of its menu is moved onto
+      the screen over it, and covers the row it opens from. Menus made
+      264 wide for the tick (#395) bring that about on any screen under
+      about 784 across, where it was 716: on one 640 across, up to 144
+      of a window's menu is covered. Opened over the menu, a submenu
+      could be put below the row it opens from instead, or the menu
+      moved left to make room beside it.
 - [x] Low: the faint colour used for the days of other months
       ([finding 16](reviews/2026-11-26-accessibility-design-wcag.md#16-the-faint-colour-is-used-for-text)).
 - [x] Low: an offered window's title written straight onto the wallpaper

@@ -88,4 +88,6 @@ pub enum Sign {
     Settings,
     /// Four squares: every program, the launcher's grid of them.
     Programs,
+    /// A tick: what turns something on and off is on.
+    Tick,
 }

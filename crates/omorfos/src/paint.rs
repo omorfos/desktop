@@ -394,6 +394,18 @@ fn menu_rows<A: Clone>(
     scale: Scale,
 ) {
     let (_, tall) = canvas.units();
+    // A row that turns something on and off has a tick at its end while it
+    // is on (ADR 70); every entry of a panel with one keeps room for it, so
+    // that their keys stand in one column.
+    let ticks = panel.items().iter().any(|item| {
+        matches!(
+            item,
+            Item::Entry {
+                mark: Mark::Toggle(..),
+                ..
+            }
+        )
+    });
     let rows = panel.items().iter().zip(menu.rows(panel)).zip(looks);
     for (index, ((item, row), style)) in rows.enumerate() {
         let top = row.origin.y - down;
@@ -444,6 +456,11 @@ fn menu_rows<A: Clone>(
         } else {
             0
         };
+        let tick = if ticks && matches!(item, Item::Entry { .. }) {
+            style.inset().left + SIGN
+        } else {
+            0
+        };
         // The keys that do the same stand at the end of the row, each sign
         // or word a little apart, and the label has what room is left
         // before them.
@@ -453,7 +470,7 @@ fn menu_rows<A: Clone>(
         };
         let written = theme.style(Part::MenuKeys, marked);
         let keys_font = theme.font(Part::MenuKeys, marked);
-        let room = room.saturating_sub(used + arrow);
+        let room = room.saturating_sub(used + arrow + tick);
         let keys_wide = keys_width(text, keys, keys_font);
         let apart = if keys_wide > 0 { KEYS_APART } else { 0 };
         text.draw(
@@ -471,8 +488,17 @@ fn menu_rows<A: Clone>(
             let area = (left, top, ARROW, tall);
             text.draw(canvas, "\u{203a}", area, style.color, font);
         }
+        // In the label's colour: a shape that says it is on in any accent.
+        let at = left.saturating_add_unsigned(room + tick.saturating_sub(SIGN));
+        let place = (at, top.saturating_add_unsigned(around), SIGN, SIGN);
+        if on && let Some(image) = icons.mark(&TICK, pixels, style.color) {
+            canvas.draw_image(place, image);
+        }
     }
 }
+
+/// What stands at the end of a row of a menu while it is on.
+const TICK: Mark = Mark::Sign(omorfos_core::Sign::Tick);
 
 /// How wide `keys` are drawn at the end of a row of a menu, in `font`,
 /// with the room between them.
@@ -1411,6 +1437,77 @@ mod tests {
         };
         assert_eq!(red(4..32), 0, "off");
         assert!(red(32..60) > 5, "on");
+    }
+
+    #[test]
+    fn a_row_that_is_on_has_a_tick_at_its_end_in_its_labels_colour_and_keys_stand_before_it() {
+        use omorfos_core::MenuMetrics;
+
+        let theme = Theme::default();
+        let colors = palette(&theme);
+        let toggle = |on| Item::Entry {
+            label: "Keep above".to_owned(),
+            action: (),
+            mark: Mark::Toggle(Sign::Pin, on),
+            keys: Vec::new(),
+        };
+        let keyed = Item::Entry {
+            label: "Lock".to_owned(),
+            action: (),
+            mark: Mark::Sign(Sign::Lock),
+            keys: vec![Keycap::Text("Q".to_owned())],
+        };
+        let metrics = MenuMetrics {
+            width: 240,
+            row: 32,
+            separator: 9,
+            above: 4,
+            below: 4,
+            overlap: 0,
+        };
+        let area = Rect::new(Point::new(0, 0), Size::new(1000, 800));
+        let submenu = Item::Submenu {
+            label: "Send".to_owned(),
+            items: Vec::new(),
+            mark: Mark::Sign(Sign::Send),
+        };
+        let items = vec![toggle(false), toggle(true), keyed, submenu];
+        let menu = Menu::open(items, Point::new(0, 0), area, metrics);
+        let panel = menu_panel(&mut Text::new(), &theme, &menu);
+        let background = argb(colors.surface);
+        // Rows at 4..36, 36..68, 68..100 and 100..132.
+        let ink = |rows: std::ops::Range<u32>, columns: std::ops::Range<u32>| {
+            let place = rows.flat_map(|y| columns.clone().map(move |x| (x, y)));
+            place.filter(|&(x, y)| panel.at(x, y) != background).count()
+        };
+        let last = |rows: std::ops::Range<u32>| {
+            let inked = |x: &u32| ink(rows.clone(), *x..*x + 1) > 0;
+            (0..236).rev().find(inked).unwrap_or_default()
+        };
+        // The tick, in the label's colour, at the end of the row that is on.
+        let end = last(40..64);
+        assert!(end > 215, "at the row's end: {end}");
+        let tick = end + 1 - SIGN..end + 1;
+        assert!(ink(40..64, tick.clone()) > 10, "a tick");
+        assert_eq!(ink(8..32, tick.clone()), 0, "none where it is off");
+        // Not in the accent, cyan, but in the label's colour, nearly white:
+        // where it is bright, as much red as the rest.
+        let place = tick.clone().flat_map(|x| (40..64).map(move |y| (x, y)));
+        let bright: Vec<u32> = place
+            .map(|(x, y)| panel.at(x, y))
+            .filter(|pixel| pixel >> 8 & 0xff > 150)
+            .collect();
+        assert!(!bright.is_empty(), "drawn bright");
+        assert!(
+            bright.iter().all(|pixel| pixel >> 16 & 0xff > 150),
+            "{bright:x?}"
+        );
+        // The keys of the panel end before its column, where it would be;
+        // a submenu's arrow, which turns nothing on, stays at the end.
+        let keys = last(72..96);
+        assert!(keys < tick.start, "keys {keys} before the tick at {tick:?}");
+        let arrow = last(104..128);
+        assert!(arrow >= tick.start, "arrow at {arrow}, at the row's end");
     }
 
     #[test]

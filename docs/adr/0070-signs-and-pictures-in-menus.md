@@ -76,7 +76,8 @@ old.
 
 The tick in "About"'s button stays drawn as a stroke (ADR 69): it is
 drawn as it goes, a share of its length at a time, which a drawing in a
-file is not. The menus have no tick of their own.
+file is not. The menus have no tick of their own (but see the addendum
+of 11 December 2026).
 
 Menus are 240 wide, where they were 220, for "Show on every workspace"
 after its sign. A submenu lies 4 over the edge of the menu it opens
@@ -101,3 +102,33 @@ accent on what is behind, and still told by its shape and colour.
   it.
 - A program started from the menu is known by its file's name only, not
   by the desktop entry whose `Exec` starts it.
+
+## Addendum, 11 December 2026: a tick at the end of a row that is on
+
+The review of 26 November 2026 for accessibility found a row that is on
+told from one that is off by colour alone, its sign in the accent where
+it was the text's, at 1.5 to 1 against itself off (finding 11, #395).
+Colour is never the only sign (DESIGN.md), and a tick in the sign's
+place, left above, would have lost what the sign says the row does.
+
+As the maintainer decided on 11 December 2026, **a row that is on has a
+tick at the end of the row**, Lucide's `check`, 16 across, in the
+colour of the row's label, which the theme's test holds at 4.5 to 1 as
+text: a shape, the same in any accent. The sign before the label stays
+as it was, in the accent while the row is on. Every entry of a panel
+with a row that turns something on and off keeps the tick's room at its
+end, on or off, and its keys stand before it, so that they are in one
+column; a panel with none keeps nothing. A submenu's arrow is where it
+was: a row that opens a submenu turns nothing on and off.
+
+Menus are 264 wide, where they were 240, for the same reason they were
+widened before: "Show on every workspace", the longest label of a
+window's menu, which always has rows that turn something on, is about
+192 across in the fonts the tests use, and had 194 after its sign; with
+the tick's 24 kept at its end it would have been cut short. With both
+panels wider, a submenu finds no room on its menu's right sooner, and
+opens on its left; where there is no room there either, it is moved
+onto the screen over the menu it opens from, as before. A window's menu
+and its submenu need 524 across side by side, where they needed 476, so
+on a screen under about 784 across a submenu covers part of its menu
+from more places than it did: up to 144 of it on one 640 across.
