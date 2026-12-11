@@ -60,7 +60,7 @@ jobs:
           persist-credentials: false
       - name: Install the nightly toolchain
         run: rustup toolchain install "$NIGHTLY" --profile minimal
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.90.13
         with:
           tool: cargo-fuzz@0.13.2
       # Each target keeps its corpus across runs so the nightly hour goes on
