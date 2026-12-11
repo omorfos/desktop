@@ -284,11 +284,22 @@ and it knows so before taking in anything read or any helper answer.
   (`MONOTONIC`, `BOOTTIME`, `MONOTONIC`), retrying up to 8 times if the
   two monotonic reads are more than 5 ms apart and taking `boottime - after`
   (the lower bound). A scheduler pause between reads never inflates into a
-  false sleep, wide brackets are skipped, and the baseline never advances
-  upward on sub-second readings so clock skew cannot hide a real sleep.
-  Each sample may fall short of the truth by up to 5 ms, so a growth of
-  `SLEPT` (a second) less 5 ms is taken for a sleep: every sleep of a
-  second or more is found, and awake nothing grows by more than 5 ms. A
+  false sleep, and the baseline never advances upward on sub-second
+  readings so clock skew cannot hide a real sleep. Where every bracket is
+  wider than 5 ms, the tightest is taken (11 December 2026; until then
+  the check said no sleep): its lower bound is never more than the truth,
+  so grown by a second over the baseline it is a sleep, but it never sets
+  the first baseline. Once it has said a sleep the baseline is moved to
+  it, short of the truth by as long as the thread was held, and each check
+  after may say the same sleep again until one is tight: the field
+  wiped and the helpers started again once more, and the compositor
+  dropping a press made since, never letting one through; as each
+  repeat moves the baseline up by at least 995 ms and never past the
+  truth, they are as few as the seconds the thread was held.
+  Each tight sample may fall short of the truth by up to 5 ms, so a
+  growth of `SLEPT` (a second) less 5 ms is taken for a sleep: every
+  sleep of a second or more read through a tight bracket is found, and
+  awake nothing grows by more than 5 ms. A
   sleep shorter than that may not be found. The compositor and the lock
   screen share this implementation.
 - **Resting at once, and discarding pre-sleep input and answers.** At
@@ -326,7 +337,14 @@ and it knows so before taking in anything read or any helper answer.
   a stamp is taken as omorfos handles the event, and the drop does little.
 
 What this does not close yet, each a window as wide as one turn of the
-program that is frozen in it:
+program that is frozen in it, but the first:
+
+- **A sleep read only through a wide bracket.** A bracket whose thread
+  was held between its reads falls short of the truth by as long as it
+  was held, so where every bracket of both the lock screen's checks in
+  its first turn awake is wide, a sleep is missed if that hold is longer
+  than the sleep less 995 ms, and an answer from before it taken in. A
+  sleep before the first tight check ever made is missed as well.
 
 - **An answer already being taken in.** If the machine sleeps in the
   turn in which the lock screen hands a password to PAM, or takes in a

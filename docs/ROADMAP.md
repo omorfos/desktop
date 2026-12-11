@@ -25,6 +25,12 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **A sleep found on a machine busy as it wakes.** Lock the screen,
+  type the password without pressing Enter, and with the machine
+  as busy as it can be made (`stress-ng --cpu 0`, or a build), shut
+  the lid, wait some seconds and open it: the lock screen shows the
+  time only, what was typed is gone, and nothing unlocks without the
+  password typed again. Without the load, as before.
 - **The root menu on a short screen (#380).** Set `output.scale: 2` on
   a screen of 1366 by 768, and right-click the desktop: the menu is as
   tall as the screen and no taller, with a thin bar at its right and a
@@ -1420,10 +1426,22 @@ what only games and touchpads need last.
       by that of #375, as the compositor's fence stands behind it only
       for an unlock sent before the wake was heard): when all
       eight clock brackets in one check are wider than 5 ms, the check
-      says no sleep; if that is so of both the lock screen's checks in its
-      first turn awake, a right answer from before the sleep is taken in.
-      To change: fall back to the tightest bracket, whose lower bound
-      never makes a sleep up, without moving where the watch counts from.
+      may say no sleep; if that is so of both the lock screen's checks in
+      its first turn awake, a right answer from before the sleep is taken
+      in. Narrowed on 11 December 2026: where every bracket was wide the
+      check said no sleep at all; now the tightest is taken, whose lower
+      bound never makes a sleep up, and grown over a tight baseline by a
+      second less 5 ms it is a sleep. A wide one never sets the first
+      baseline, nor moves it but on a sleep, after which each check may
+      say the same sleep again until one is tight, the lesser harm (ADR
+      52). Left: a wide bracket falls short of the truth by as long as
+      its thread was held after reading the clock that counts sleep, so a
+      sleep is still missed where that is more than the sleep less
+      995 ms: one of a second through a thread held more than 5 ms, one of
+      three through one held more than 2 s; and a sleep before any tight
+      check was ever made. To change: what holds the
+      thread between the reads is not known; a check that waits for a
+      tight bracket, at the cost of a turn, would close it.
 - [ ] Low, reliability (found by the reviews of #350, older than it):
       `Helper::stop` waits for the helper it kills on the lock screen's
       own thread, now on every sleep; one stuck in the kernel on a device

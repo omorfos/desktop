@@ -10,10 +10,10 @@ use rustix::time::{
     timerfd_create, timerfd_settime,
 };
 
-/// The least sleep [`SleepWatch`] finds for certain: far longer than the
-/// tight clock bracket it reads within, and far shorter than a real
-/// suspend. A growth of this less the bracket's 5 ms is taken for one, as
-/// a reading may fall short of the truth by that much.
+/// The least sleep [`SleepWatch`] finds for certain where its clock
+/// brackets are tight: far longer than such a bracket, and far shorter than
+/// a real suspend. A growth of this less the bracket's 5 ms is taken for
+/// one, as a tight reading may fall short of the truth by that much.
 pub const SLEPT: Duration = Duration::from_secs(1);
 
 /// Maximum gap between the two `CLOCK_MONOTONIC` reads in a three-read
@@ -40,28 +40,26 @@ pub fn monotonic_ms() -> u64 {
     seconds.saturating_add(time.tv_nsec.unsigned_abs() / 1_000_000)
 }
 
-/// Samples `BOOTTIME - MONOTONIC` using a three-read bracket
-/// (`MONOTONIC`, `BOOTTIME`, `MONOTONIC`), retrying up to [`TRIES`] times
-/// when the two monotonic reads are further apart than [`BRACKET`].
-///
-/// Returns `None` if every try was wider than [`BRACKET`]. Uses
-/// `boot.saturating_sub(after)` (the bracket's lower bound) so a pause
-/// between reads can never inflate the reading into a false sleep.
-fn sample_asleep_from(read: &mut dyn FnMut(ClockId) -> Duration) -> Option<Duration> {
-    for _ in 0..TRIES {
-        let before = read(ClockId::Monotonic);
-        let boot = read(ClockId::Boottime);
-        let after = read(ClockId::Monotonic);
-        if after.saturating_sub(before) <= BRACKET {
-            return Some(boot.saturating_sub(after));
-        }
-    }
-    None
+/// One reading of how long the machine has slept, by a three-read
+/// bracket (`MONOTONIC`, `BOOTTIME`, `MONOTONIC`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Sample {
+    /// `BOOTTIME` less the later `MONOTONIC`, the bracket's lower bound:
+    /// never more than the truth, so a pause between reads can never
+    /// inflate it into a false sleep, and short of it by as much as the
+    /// two monotonic reads are apart.
+    asleep: Duration,
+    /// Whether those two reads were no further apart than [`BRACKET`], so
+    /// that it is short of the truth by no more than that.
+    tight: bool,
 }
 
-/// Reads `BOOTTIME - MONOTONIC` using a three-read bracket, returning the
-/// tightest sample seen within [`TRIES`] tries.
-fn asleep_from(read: &mut dyn FnMut(ClockId) -> Duration) -> Duration {
+/// Reads `BOOTTIME - MONOTONIC` using a three-read bracket, retrying up to
+/// [`TRIES`] times while the two monotonic reads are further apart than
+/// [`BRACKET`], and keeping the tightest bracket seen: so that a starved
+/// thread never spins forever, and still has a reading that is never more
+/// than the truth.
+fn sample(read: &mut dyn FnMut(ClockId) -> Duration) -> Sample {
     let mut best = (Duration::MAX, Duration::ZERO);
     for _ in 0..TRIES {
         let before = read(ClockId::Monotonic);
@@ -76,7 +74,10 @@ fn asleep_from(read: &mut dyn FnMut(ClockId) -> Duration) -> Duration {
             break;
         }
     }
-    best.1
+    Sample {
+        asleep: best.1,
+        tight: best.0 <= BRACKET,
+    }
 }
 
 /// How long the machine has slept since it started: how far the clock
@@ -85,7 +86,7 @@ fn asleep_from(read: &mut dyn FnMut(ClockId) -> Duration) -> Duration {
 /// machine slept.
 #[must_use]
 fn time_asleep() -> Duration {
-    asleep_from(&mut read_clock)
+    sample(&mut read_clock).asleep
 }
 
 /// Tracks whether the machine has slept since the last check, without
@@ -130,11 +131,10 @@ impl SleepWatch {
     /// the baseline.
     pub fn slept(&mut self) -> bool {
         let sample = self.asleep.as_ref().map_or_else(
-            || sample_asleep_from(&mut read_clock),
-            |told| {
-                Some(Duration::from_millis(
-                    told.load(std::sync::atomic::Ordering::Relaxed),
-                ))
+            || sample(&mut read_clock),
+            |told| Sample {
+                asleep: Duration::from_millis(told.load(std::sync::atomic::Ordering::Relaxed)),
+                tight: true,
             },
         );
         self.update(sample)
@@ -145,16 +145,25 @@ impl SleepWatch {
     /// the truth by as much as [`BRACKET`], so a growth of [`SLEPT`] less
     /// [`BRACKET`] is taken for one: a sleep of [`SLEPT`] read at its worst
     /// grows by that much, and awake nothing grows by more than [`BRACKET`].
-    fn update(&mut self, sample: Option<Duration>) -> bool {
-        let Some(asleep) = sample else {
-            return false;
-        };
+    ///
+    /// A sample whose bracket was wide, read by a thread held up between
+    /// its reads, is never more than the truth either: grown that much over
+    /// a tight baseline, it is a sleep, which is not to be missed because
+    /// the machine is busy as it wakes. Being short of the truth by however
+    /// long the thread was held, it never sets the first baseline; and once
+    /// it has said a sleep and the watch counts from it, each sample after
+    /// may say the same sleep again until one is tight, the lesser harm: a
+    /// bounded number of times, as each moves the baseline up by at least
+    /// [`SLEPT`] less [`BRACKET`] and never past the truth.
+    fn update(&mut self, sample: Sample) -> bool {
         let Some(before) = self.baseline else {
-            self.baseline = Some(asleep);
+            if sample.tight {
+                self.baseline = Some(sample.asleep);
+            }
             return false;
         };
-        if asleep.saturating_sub(before) >= SLEPT.saturating_sub(BRACKET) {
-            self.baseline = Some(asleep);
+        if sample.asleep.saturating_sub(before) >= SLEPT.saturating_sub(BRACKET) {
+            self.baseline = Some(sample.asleep);
             true
         } else {
             false
@@ -236,6 +245,23 @@ mod tests {
 
     use super::*;
 
+    /// A sample of a tight bracket, `millis` asleep.
+    fn tight(millis: u64) -> Sample {
+        Sample {
+            asleep: Duration::from_millis(millis),
+            tight: true,
+        }
+    }
+
+    /// A sample of a bracket wider than [`BRACKET`], `millis` asleep at
+    /// least.
+    fn wide(millis: u64) -> Sample {
+        Sample {
+            asleep: Duration::from_millis(millis),
+            tight: false,
+        }
+    }
+
     /// Whether `alarm` becomes readable within `millis`.
     fn readable(alarm: &Alarm, millis: i64) -> bool {
         let mut fds = [PollFd::new(alarm, PollFlags::IN)];
@@ -279,39 +305,19 @@ mod tests {
             ms(11_502), // gap 1 ms -> boot - after = 4999 ms
         ];
         let mut i = 0;
-        let sample = sample_asleep_from(&mut |_| {
+        let read = sample(&mut |_| {
             let v = seq[i];
             i += 1;
             v
         });
-        assert_eq!(sample, Some(ms(4999)));
+        assert_eq!(read, tight(4999));
         assert_eq!(i, 6);
 
-        // Same sequence through asleep_from picks the tightest bracket.
-        let mut j = 0;
-        let best = asleep_from(&mut |_| {
-            let v = seq[j];
-            j += 1;
-            v
-        });
-        assert_eq!(best, ms(4999));
-
-        // Every try stalled: sample_asleep_from returns None, asleep_from
-        // picks the smallest bracket and never inflates into a false sleep.
-        let mut k = 0;
-        let none = sample_asleep_from(&mut |clock| {
-            k += 1;
-            match clock {
-                ClockId::Monotonic if k % 3 == 1 => ms(10_000),
-                ClockId::Boottime => ms(15_000),
-                _ => ms(12_000),
-            }
-        });
-        assert_eq!(none, None);
-        assert_eq!(k, TRIES * 3);
-
+        // Every try stalled: the tightest bracket is taken, the fourth, and
+        // said to be wide; and its lower bound never inflates into a false
+        // sleep.
         let mut m = 0;
-        let tightest = asleep_from(&mut |clock| {
+        let tightest = sample(&mut |clock| {
             m += 1;
             let try_no = (m - 1) / 3;
             let gap = if try_no == 3 { 20 } else { 2000 };
@@ -323,19 +329,30 @@ mod tests {
                 _ => ms(10_000 + gap),
             }
         });
-        assert_eq!(tightest, ms(5030), "the tightest bracket, the fourth");
+        assert_eq!(tightest, wide(5030), "the tightest bracket, the fourth");
+        assert_eq!(m, TRIES * 3);
 
-        // SleepWatch: None preserves baseline; sub-SLEPT drift does not
-        // advance baseline so a subsequent 1.2 s sleep is not masked.
+        // A bracket as wide as BRACKET is tight, and one a millisecond
+        // wider is not.
+        for (gap, tight) in [(BRACKET, true), (BRACKET + ms(1), false)] {
+            let mut reads = [ms(10_000), ms(15_000), ms(10_000) + gap]
+                .into_iter()
+                .cycle();
+            let read = sample(&mut |_| reads.next().unwrap());
+            assert_eq!(read.tight, tight, "{gap:?}");
+        }
+
+        // SleepWatch: a wide first sample sets no baseline; sub-SLEPT drift
+        // does not advance it, so a subsequent 1.2 s sleep is not masked.
         let mut watch = SleepWatch::default();
-        assert!(!watch.update(None));
-        assert!(!watch.update(Some(ms(5000))));
-        assert!(!watch.update(None));
-        assert!(!watch.update(Some(ms(5400))));
-        assert!(!watch.update(Some(ms(5994))));
-        assert!(watch.update(Some(ms(6200))));
-        assert!(!watch.update(Some(ms(7194))));
-        assert!(watch.update(Some(ms(7200))));
+        assert!(!watch.update(wide(4000)));
+        assert!(!watch.update(tight(5000)), "where it counts from");
+        assert!(!watch.update(wide(4000)));
+        assert!(!watch.update(tight(5400)));
+        assert!(!watch.update(tight(5994)));
+        assert!(watch.update(tight(6200)));
+        assert!(!watch.update(tight(7194)));
+        assert!(watch.update(tight(7200)));
 
         // On the real clocks, awake: what is read is what the clocks say,
         // and a second reading is no sleep after a first.
@@ -360,19 +377,50 @@ mod tests {
         // Each sample is as much as BRACKET short of the truth. A sleep of
         // 1,001 ms after a sample 1 ms short, read 4 ms short: 998 ms.
         let mut watch = SleepWatch::new();
-        assert!(!watch.update(Some(ms(4999))));
-        assert!(watch.update(Some(ms(5997))), "a sleep of 1,001 ms");
+        assert!(!watch.update(tight(4999)));
+        assert!(watch.update(tight(5997)), "a sleep of 1,001 ms");
         // A sleep of exactly SLEPT after a true sample, read BRACKET short.
         let mut watch = SleepWatch::new();
-        assert!(!watch.update(Some(ms(5000))));
+        assert!(!watch.update(tight(5000)));
+        let worst = (ms(5000) + SLEPT).saturating_sub(BRACKET);
         assert!(
-            watch.update(Some((ms(5000) + SLEPT).saturating_sub(BRACKET))),
+            watch.update(Sample {
+                asleep: worst,
+                tight: true
+            }),
             "a sleep of SLEPT"
         );
         // Awake, a sample grows by no more than BRACKET: never a sleep.
         let mut watch = SleepWatch::new();
-        assert!(!watch.update(Some(ms(5000))));
-        assert!(!watch.update(Some(ms(5000) + BRACKET)));
+        assert!(!watch.update(tight(5000)));
+        let awake = Sample {
+            asleep: ms(5000) + BRACKET,
+            tight: true,
+        };
+        assert!(!watch.update(awake));
+    }
+
+    #[test]
+    fn a_sleep_read_only_by_a_thread_held_up_between_its_reads_is_found_and_none_made_up() {
+        // As a busy machine wakes, every bracket may be wide: the lower
+        // bound of the tightest says a sleep it has grown by.
+        let mut watch = SleepWatch::new();
+        assert!(!watch.update(tight(5000)));
+        assert!(watch.update(wide(6200)), "a sleep of at least 1.2 s");
+        // Counted from that, short of the truth by as much as 2.8 s, each
+        // sample after may say it again, wide ones each a second further,
+        // until a tight one, which the watch then counts from.
+        assert!(watch.update(wide(7300)), "the same sleep, said again");
+        assert!(watch.update(tight(9000)), "and again");
+        assert!(!watch.update(tight(9000)));
+        assert!(!watch.update(wide(8000)));
+        // Awake, a wide bracket's lower bound is no more than the truth: it
+        // never grows over a tight baseline, however wide.
+        let mut watch = SleepWatch::new();
+        assert!(!watch.update(tight(5000)));
+        assert!(!watch.update(wide(5004)));
+        assert!(!watch.update(wide(3000)));
+        assert!(watch.update(tight(5995)), "and a sleep after is found");
     }
 
     #[test]
