@@ -133,3 +133,13 @@ and asks nothing: GnuPG then says why, and another pinentry can be named.
   no `SSH_ASKPASS`.
 - `omorfos-ask` gains a socket and a second kind of request, and keeps
   polkit's as they are.
+
+## Addendum, 11 December 2026: a new passphrase asked for again goes first
+
+`omorfos-ask` keeps the process the kernel says each pinentry let in at
+the door is. A new passphrase is asked for twice, as two requests of the
+same pinentry; once the first is answered, its box stays up, taking
+only Escape, and the same process asking for the new passphrase again
+goes ahead of whatever else waits, for a second at most (ADR 48,
+addendum of the same day). One request at a time still: the second of
+the two is the first's going on.

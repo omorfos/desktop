@@ -527,4 +527,63 @@ and accepted.
 
 GnuPG's box asking for a new passphrase again, the other case the
 addendum of 5 December left, is not changed by this: that box follows
-one answered.
+one answered. It is changed by the addendum below.
+
+## Addendum, 11 December 2026: the box for a new passphrase stays up until it is asked for again
+
+GnuPG asks for a new passphrase twice, and `omorfos-pinentry` asks
+`omorfos-ask` for each as a request of its own (ADR 58). Once the first
+was answered its box went, and the box asking for it again came only
+once the pinentry had the first and asked again: after whatever else
+was waiting, polkit's request among it, and with the keyboard handed
+back between. A user typing the new passphrase again straight after
+Enter typed it into the window under the boxes, or into polkit's box
+(#391).
+
+As the maintainer decided on 5 December:
+
+- **The box for a new passphrase, answered, stays up**, what was typed
+  wiped, taking only Escape, as a box does while what was typed is
+  checked. It keeps the keyboard meanwhile, so nothing typed goes
+  elsewhere, and nothing typed into it is kept for the next.
+- **The same pinentry asking for it again goes ahead of whatever
+  waits**, in a box of its own, put up in place of one answered. It is
+  known by its process, as the kernel said it was as it was let in at
+  the door, and by asking for the new passphrase again; not by anything
+  it says of itself. A process's number may be had again by another,
+  but only once this one has ended, and the door lets in only the
+  installed pinentry, started by `gpg-agent`.
+- **For a second at most**, no longer than the compositor counts an
+  answer for. A pinentry that has not asked again by then leaves the
+  box unanswered: the next box, its own asking again among them, waits
+  for the keyboard to be quiet (above), as the user may be typing on.
+  One whose asking again is read only after the second, as by a loop
+  held up, is late too, though it is in line by then. A pinentry whose
+  `gpg-agent` has gone never asks again, and is not otherwise seen to
+  have gone: the second is what ends its box. The tests wait longer, as
+  `Places` lets them, but for the one about that end: a busy machine is
+  not to make the rest fail.
+- **Escape gives the change up.** The box goes, and the pinentry, if it
+  asks again within a second of the Escape, is told it was cancelled,
+  which it tells GnuPG. One that asks later is asked.
+
+What it does not close (the security review of #391): a program of the
+user's that runs a `gpg-agent` of its own with the installed pinentry
+(ADR 58) can have that pinentry ask for a new passphrase of the user's
+key, waiting in line, and stop the user's own pinentry with a signal
+once its box is answered. The box then goes after the second, and the
+program's box, in our words and naming the same key, comes next. Such a
+program can as well rewrite `gpg-agent.conf`. Holding `omorfos-ask`'s
+loop up for the second does the same, as a pinentry let in at the door
+that says nothing does for two seconds (the security review of #391,
+second pass). Keeping the box until the
+pinentry asks again, ends (seen through a pidfd) or is given up with
+Escape would close it, and is on the roadmap to decide.
+
+Not changed: once the passphrase asked for again is answered, its box
+goes as before. If the two were not the same, the pinentry asks for a
+new one once more (#180), and that box comes after whatever waits, with
+the keyboard handed back between: `omorfos-ask` cannot tell, as the
+pinentry compares them. That is left to the general form on the
+roadmap, one connection for each pinentry's session, which would keep
+one box across every question of it.

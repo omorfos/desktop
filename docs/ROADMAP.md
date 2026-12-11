@@ -43,6 +43,14 @@ a known gap.
   does nothing; stop for a moment and type its passphrase: it takes it.
   Again, but click Cancel as soon as GnuPG's box is up: it gives up at
   once. After a box answered, the next takes keys at once, as before.
+- **GnuPG's box for a new passphrase stays up until asked again
+  (#391).** Run `gpg --passwd` of a key that has a passphrase, give the
+  one it has, and type a new one; before pressing Enter, run `pkexec
+  true` in another terminal. Press Enter: the box stays up for a moment,
+  its dots gone, taking nothing, and the box asking for the new
+  passphrase again comes next, before polkit's. Type it there. Again, but press
+  Escape as soon as the first new one is given: the box goes, nothing
+  is asked again within a second, and the passphrase is not changed.
 - **The panel and the notifications under many windows (#388).** With
   the same 70 windows open, the panel still shows its clock, workspaces
   and windows, their titles cut to some 128 characters, and
@@ -4786,17 +4794,41 @@ to be put right before a release of any kind, and the first release
       one that comes up takes the machine to be awake, so an unlock then
       is let through. To change: hold the step-down back while the
       machine is about to sleep, as while the screens are off.
-- [ ] **High, security: GnuPG's two boxes for a new passphrase.** Once
-      the box for a new passphrase is answered it goes, and the box that
-      asks for it again comes up only after whatever else was waiting to
-      be asked; what is typed meanwhile goes where it should not. To
-      change: once the first is answered, the box stays up taking only
-      Escape, and the same pinentry's asking again, known by its process,
-      goes ahead of what waits, for no longer than a bound. Decided by
-      the maintainer on 5 December 2026.
-- [ ] Later, the general form of the item above: one connection to
-      ADR 58's door for each pinentry's session, which also covers a
-      passphrase asked again after a wrong one. A change to ADR 58.
+- [x] **High, security: GnuPG's two boxes for a new passphrase**
+      ([#391](https://github.com/omorfos/desktop/issues/391)). Once the
+      box for a new passphrase was answered it went, and the box that
+      asks for it again came only after whatever else was waiting; what
+      was typed meanwhile went where it should not. Now, as the
+      maintainer decided on 5 December, the box stays up, wiped, taking
+      only Escape, and the same pinentry asking again, known by the
+      process the door let in, goes ahead of what waits, for a second at
+      most; then the box goes unanswered, and the next waits for the
+      keyboard to be quiet. Escape gives the change up (ADR 48 and ADR
+      58, addenda of 11 December 2026).
+- [ ] Low, security: a program of the user's can stop the user's
+      pinentry to turn the kept box's going first off (security review
+      of #391). With a `gpg-agent` of its own running the installed
+      pinentry, it has a new passphrase of the user's key asked for, in
+      line, and stops the user's pinentry once the first new passphrase
+      is given, or holds `omorfos-ask`'s loop up with a pinentry that
+      says nothing at the door for two seconds: after the second, its
+      box comes next, in our words. To
+      decide: keep the box until the pinentry asks again, ends (a pidfd
+      from the door, `SO_PEERPIDFD`, also rules out a reused number) or
+      is given up with Escape, which leaves a stopped pinentry's box up
+      until Escape (ADR 48, addendum of 11 December 2026).
+- [ ] Low, reliability: the door's loop of `accept` stops at the first
+      error, and an error other than having none to take, as too many
+      descriptors open, leaves the socket readable: the loop then wakes
+      at once, again and again, while it lasts (reliability review of
+      #391, seen in passing). To change: note the error and wait a
+      moment before listening again.
+- [ ] Later, the general form of GnuPG's two boxes, above: one
+      connection to ADR 58's door for each pinentry's session, which
+      also covers a passphrase asked again after a wrong one, and a new
+      one asked for once more after the two given were not the same,
+      whose box still comes after whatever waits (#391). A change to
+      ADR 58.
 - [ ] **Security review of ADR 58's door.** It lets the installed
       pinentry in when whatever started it has a program file named
       `gpg-agent`. Whether that is enough, and what else the door should

@@ -108,7 +108,13 @@ lists them. What GnuPG gives the box to say is not shown, as any program
 can give it words to say there, such as "Type your login password"; it is
 in the session's log, under `omorfos-ask`, if you want to read it. A wrong
 passphrase is asked for again; two typings of a new passphrase that do not
-match are asked again in the box rather than cancelling GnuPG. Asked to confirm something, it says no,
+match are asked again in the box rather than cancelling GnuPG. Once you
+give a new passphrase, its box stays up, taking nothing more, until GnuPG
+asks for it again, which comes next, before anything else waiting to be
+asked; Escape there gives the change up, and if GnuPG still asks again
+later, Escape that too. If GnuPG has not asked again
+within a second, the box goes, and what comes next may be something else
+asking: read it before typing. Asked to confirm something, it says no,
 and GnuPG goes on as if you had. GnuPG's question gives nothing but its
 own words to say what is to be confirmed, and any program can ask one
 with words of its own, so the box does not ask it. A new passphrase

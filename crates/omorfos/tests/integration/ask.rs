@@ -298,11 +298,25 @@ fn start_with(session: &mut Session, helper: PathBuf) -> Asker {
 }
 
 /// The same, with the door GnuPG's pinentry asks at where `door` says, in
-/// the agent's directory.
+/// the agent's directory. The box for a new passphrase, answered, waits
+/// for it to be asked again for a minute and more, as no test but one
+/// about that wait ending is to be caught by it however slow the machine.
 fn start_with_door(
     session: &mut Session,
     helper: PathBuf,
     door: impl FnOnce(&Path) -> Option<PathBuf>,
+) -> Asker {
+    let again_within = crate::common::patience(ms(60_000));
+    start_with_everything(session, helper, door, again_within)
+}
+
+/// The same, with the box for a new passphrase, answered, waiting
+/// `again_within` for it to be asked again.
+fn start_with_everything(
+    session: &mut Session,
+    helper: PathBuf,
+    door: impl FnOnce(&Path) -> Option<PathBuf>,
+    again_within: std::time::Duration,
 ) -> Asker {
     let daemon = Daemon::start();
     let polkit = Polkit::start(&daemon);
@@ -321,6 +335,7 @@ fn start_with_door(
         wayland: None,
         door: door(directory.path()),
         pinentry: pinentry(),
+        again_within,
     };
     let (ours, theirs) = UnixStream::pair().unwrap();
     session
@@ -985,6 +1000,7 @@ fn the_agent_cannot_start_without_its_session_or_polkit() {
         wayland: None,
         door: None,
         pinentry: PathBuf::from("/nowhere"),
+        again_within: omorfos_ask::AGAIN_WITHIN,
     };
     let (ours, theirs) = UnixStream::pair().unwrap();
     session
@@ -1519,6 +1535,31 @@ impl Gnupg {
         gpg
     }
 
+    /// Changes the key's passphrase, which asks for the one it has and for
+    /// a new one twice, on a thread of its own; and says whether it was
+    /// changed.
+    fn change(&self) -> JoinHandle<bool> {
+        let mut changing = self.gpg(&["--pinentry-mode", "ask", "--passwd", "alice@example.org"]);
+        std::thread::spawn(move || changing.output().is_ok_and(|done| done.status.success()))
+    }
+
+    /// Whether the key's passphrase is `passphrase`: whether it signs with
+    /// it, given as GnuPG is told it by a program, not in the prompt, and
+    /// not by the agent having it already.
+    fn has(&self, passphrase: &str) -> bool {
+        // Not by what the agent keeps of the key once unlocked.
+        let forgot = Command::new("gpgconf")
+            .env("GNUPGHOME", self.home.path())
+            .args(["--reload", "gpg-agent"])
+            .status()
+            .unwrap();
+        assert!(forgot.success());
+        let mut signing = self.gpg(&["--pinentry-mode", "loopback", "--passphrase"]);
+        signing.args([passphrase, "--sign"]);
+        signing.arg(self.home.path().join("gpg-agent.conf"));
+        signing.output().unwrap().status.success()
+    }
+
     /// Signs a file, which asks for the key's passphrase, on a thread of its
     /// own; and says whether it was signed.
     fn sign(&self) -> JoinHandle<bool> {
@@ -1810,6 +1851,190 @@ fn gnupg_asked_once_polkits_helper_cannot_be_started_takes_nothing_typed_until_q
     }
     finished(&mut session, &signed);
     assert!(signed.join().unwrap(), "only `atx` was typed");
+}
+
+#[test]
+fn polkit_asking_while_a_new_passphrase_is_typed_waits_until_it_is_asked_again() {
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let gnupg = Gnupg::new(&asker);
+    let changed = gnupg.change();
+    let had = type_in(&mut session, &asker, &[], &[key::A, key::T, key::X]);
+    session.eventually(|session| up(session) && said_above(session) != had);
+    let me = rustix::process::getuid().as_raw();
+    let cookie = asker.directory.path().join("asked");
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    // polkit's request in line meanwhile.
+    for _ in 0..100 {
+        session.step();
+        std::thread::sleep(ms(10));
+    }
+    let new = type_in(&mut session, &asker, &had, &[key::Q, key::A, key::T]);
+    // The box after it asks for it again, not polkit's.
+    type_in(&mut session, &asker, &new, &[key::Q, key::A, key::T]);
+    finished(&mut session, &changed);
+    assert!(changed.join().unwrap());
+    assert!(!answer.is_finished(), "polkit's request waits");
+    wait_up(&mut session);
+    tap(&mut session, key::ESCAPE);
+    session.eventually(|_| answer.is_finished());
+}
+
+#[test]
+fn the_box_for_a_new_passphrase_waits_a_second_at_most_to_be_asked_again_taking_nothing() {
+    let mut session = Session::new();
+    let mut app = session.connect_plain();
+    session.open(&mut app, "app", (200, 100), crate::windows::RED);
+    let helper = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/polkit-helper");
+    let door = |directory: &Path| Some(directory.join(omorfos_ask::DOOR));
+    // Long beside what the test does before it looks, and well within how
+    // long it waits for the box to go.
+    let within = crate::common::patience(ms(3000));
+    let asker = start_with_everything(&mut session, helper, door, within);
+    let gnupg = Gnupg::new(&asker);
+    let changed = gnupg.change();
+    let had = type_in(&mut session, &asker, &[], &[key::A, key::T, key::X]);
+    let (new, stopped) = new_given_unasked_again(&mut session, &gnupg, &had);
+    // The box stays up and takes nothing typed.
+    for _ in 0..10 {
+        tap(&mut session, key::Q);
+        session.step();
+        std::thread::sleep(ms(10));
+    }
+    assert!(up(&mut session), "kept");
+    // It goes unasked again once its wait is over, though nothing else
+    // happens.
+    session.eventually(|session| !up(session));
+    drop(stopped);
+    // Asked again after all, the box comes after one unanswered, and takes
+    // nothing typed while the user may still be typing on (#389).
+    typing_across(&mut session, |session| {
+        up(session) && said_above(session) != new
+    });
+    for code in [key::Q, key::A, key::T, key::RETURN] {
+        tap(&mut session, code);
+    }
+    finished(&mut session, &changed);
+    assert!(changed.join().unwrap(), "only `qat` was typed again");
+    session.roundtrip(&mut app);
+    let told = app.take_events();
+    assert!(
+        !told
+            .iter()
+            .any(|event| matches!(event, crate::common::Event::Key { .. })),
+        "typed into the window: {told:?}"
+    );
+}
+
+#[test]
+fn escape_on_the_box_kept_for_a_new_passphrase_gives_the_change_up_unasked_again() {
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let gnupg = Gnupg::new(&asker);
+    let changed = gnupg.change();
+    let had = type_in(&mut session, &asker, &[], &[key::A, key::T, key::X]);
+    let (_, stopped) = new_given_unasked_again(&mut session, &gnupg, &had);
+    tap(&mut session, key::ESCAPE);
+    session.eventually(|session| !up(session));
+    // Asking again, it is told the change was given up, and nothing is put
+    // up.
+    drop(stopped);
+    let mut shown = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !changed.is_finished() && std::time::Instant::now() < deadline {
+        session.step();
+        shown |= up(&mut session);
+        std::thread::sleep(ms(5));
+    }
+    assert!(!shown, "asked again");
+    assert!(changed.is_finished(), "GnuPG did not finish in a minute");
+    changed.join().unwrap();
+    assert!(gnupg.has("atx"), "the key keeps the passphrase it had");
+    assert!(!gnupg.has("qat"));
+}
+
+/// Types `qat` into the box for a new passphrase, once it is up after
+/// the box shown `had`, with its pinentry stopped, and Enter: the box is
+/// answered, and its pinentry does not ask again until it is let go on.
+/// Returns what the box says above its field, and the pinentry stopped.
+fn new_given_unasked_again(
+    session: &mut Session,
+    gnupg: &Gnupg,
+    had: &[u32],
+) -> (Vec<u32>, Stopped) {
+    session.eventually(|session| up(session) && said_above(session) != had);
+    wait_up(session);
+    let new = said_above(session);
+    for code in [key::Q, key::A, key::T] {
+        tap(session, code);
+    }
+    session.eventually(dotted);
+    let stopped = Stopped::stop(pinentry_of(gnupg));
+    tap(session, key::RETURN);
+    // Answered once the field is typed into no longer.
+    session.eventually(|session| !dotted(session));
+    assert!(up(session), "kept");
+    (new, stopped)
+}
+
+/// A process stopped, let go on as this is dropped, however the test
+/// ends: a pinentry left stopped would keep its `gpg-agent` waiting.
+struct Stopped(String);
+
+impl Stopped {
+    fn stop(pid: String) -> Self {
+        signalled(&pid, "STOP");
+        Self(pid)
+    }
+}
+
+impl Drop for Stopped {
+    fn drop(&mut self) {
+        let sent = Command::new("kill").args(["-CONT", &self.0]).status();
+        let sent = sent.is_ok_and(|sent| sent.success());
+        assert!(sent || std::thread::panicking(), "CONT to {}", self.0);
+    }
+}
+
+/// The pinentry `gnupg`'s agent started, by its process.
+fn pinentry_of(gnupg: &Gnupg) -> String {
+    let ours = std::fs::canonicalize(pinentry()).unwrap();
+    let home = gnupg.home.path().as_os_str().as_encoded_bytes().to_owned();
+    let started_here = |process: &Path| {
+        let stat = std::fs::read_to_string(process.join("stat")).unwrap_or_default();
+        let parent = stat
+            .rsplit_once(") ")
+            .and_then(|(_, after)| after.split(' ').nth(1));
+        let agent = parent.map(|parent| Path::new("/proc").join(parent).join("cmdline"));
+        let agent = agent.and_then(|agent| std::fs::read(agent).ok());
+        agent.is_some_and(|agent| agent.split(|byte| *byte == 0).any(|arg| arg == home))
+    };
+    let processes = std::fs::read_dir("/proc").unwrap().filter_map(Result::ok);
+    let found = processes.map(|process| process.path()).find(|process| {
+        std::fs::read_link(process.join("exe")).ok().as_ref() == Some(&ours)
+            && started_here(process)
+    });
+    assert!(found.is_some(), "the pinentry is not running");
+    found
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Sends process `pid` the signal `signal`, by its name.
+fn signalled(pid: &str, signal: &str) {
+    let sent = Command::new("kill")
+        .args([&format!("-{signal}"), pid])
+        .status()
+        .unwrap();
+    assert!(sent.success(), "{signal} to {pid}");
 }
 
 /// The pinentries the asker has let in at its door and not yet answered,

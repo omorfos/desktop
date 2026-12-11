@@ -20,7 +20,7 @@ use std::time::Duration;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::assuan::{LONGEST, escaped};
-use crate::pinentry::{Wanted, requested};
+use crate::pinentry::{Step, Wanted, requested};
 
 /// What the socket is called in the runtime directory.
 pub const NAME: &str = "omorfos-ask";
@@ -43,6 +43,8 @@ pub(crate) struct Door {
 #[derive(Debug)]
 pub(crate) struct Passing {
     stream: UnixStream,
+    /// The process that asks, as the kernel said as it was let in.
+    pid: i32,
     /// What is asked.
     pub(crate) wanted: Wanted,
 }
@@ -69,30 +71,34 @@ impl Door {
     pub(crate) fn knocked(&self) -> Vec<Passing> {
         let mut asked = Vec::new();
         while let Ok((stream, _)) = self.listener.accept() {
-            if !self.may_ask(&stream) {
+            let Some(pid) = self.may_ask(&stream) else {
                 note(
                     "a program that is not omorfos-pinentry, started by gpg-agent, was turned away",
                 );
                 continue;
-            }
+            };
             // One that says nothing in time, or nothing understood, is let go.
             asked.extend(said(&stream).map(|wanted| {
                 note("GnuPG asks for a passphrase");
-                Passing { stream, wanted }
+                Passing {
+                    stream,
+                    pid,
+                    wanted,
+                }
             }));
         }
         asked
     }
 
-    /// Whether the program at the other end of `stream` is the installed
-    /// pinentry, started by `gpg-agent`, as the kernel says.
-    fn may_ask(&self, stream: &UnixStream) -> bool {
+    /// The process at the other end of `stream`, if its program is the
+    /// installed pinentry, started by `gpg-agent`, as the kernel says.
+    fn may_ask(&self, stream: &UnixStream) -> Option<i32> {
         let peer = rustix::net::sockopt::socket_peercred(stream).ok();
         let pid = peer.map(|peer| peer.pid.as_raw_nonzero().get());
-        pid.is_some_and(|pid| {
+        pid.filter(|pid| {
             let ours = fs::canonicalize(&self.pinentry).ok();
-            let running = program(pid);
-            let agent = parent(pid).and_then(name);
+            let running = program(*pid);
+            let agent = parent(*pid).and_then(name);
             ours.is_some() && running == ours && agent.as_deref() == Some(AGENT)
         })
     }
@@ -145,6 +151,17 @@ fn said(stream: &UnixStream) -> Option<Wanted> {
 }
 
 impl Passing {
+    /// The process that asks, as the kernel said as it was let in.
+    pub(crate) const fn pid(&self) -> i32 {
+        self.pid
+    }
+
+    /// Whether this is the pinentry of process `pid` asking for a new
+    /// passphrase again: known by its process, not by what it says.
+    pub(crate) fn again_of(&self, pid: i32) -> bool {
+        self.pid == pid && self.wanted.step == Step::NewAgain
+    }
+
     /// Gives the pinentry what was typed, or says that nothing was. What
     /// was typed is wiped once it is on its way.
     pub(crate) fn give(mut self, typed: Option<String>) {
@@ -174,6 +191,24 @@ impl Passing {
         let flags = rustix::net::RecvFlags::PEEK | rustix::net::RecvFlags::DONTWAIT;
         let read = rustix::net::recv(&self.stream, &mut peek, flags);
         woken && read.is_ok_and(|(read, _)| read == 0)
+    }
+}
+
+#[cfg(test)]
+impl Passing {
+    /// What pinentry process `pid` would ask at `step`, its other end
+    /// gone.
+    pub(crate) fn asking(pid: i32, step: Step) -> Self {
+        let (stream, _) = UnixStream::pair().unwrap();
+        let wanted = Wanted {
+            step,
+            ..Wanted::default()
+        };
+        Self {
+            stream,
+            pid,
+            wanted,
+        }
     }
 }
 
@@ -208,6 +243,24 @@ mod tests {
         // The first process's program is the kernel's alone to read; its name
         // is not.
         assert!(name(1).is_some_and(|name| !name.is_empty()));
+    }
+
+    #[test]
+    fn a_new_passphrase_asked_again_is_known_by_the_process_that_asked_for_it() {
+        let (stream, _other) = UnixStream::pair().unwrap();
+        let mut passing = Passing {
+            stream,
+            pid: 7,
+            wanted: Wanted {
+                step: Step::NewAgain,
+                ..Wanted::default()
+            },
+        };
+        assert_eq!(passing.pid(), 7);
+        assert!(passing.again_of(7));
+        assert!(!passing.again_of(8), "another pinentry");
+        passing.wanted.step = Step::New;
+        assert!(!passing.again_of(7), "asked first");
     }
 
     #[test]

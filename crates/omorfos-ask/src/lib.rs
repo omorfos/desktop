@@ -29,7 +29,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub use agent::{AGENT, Agent, Asked, Begin, PATH, POLKIT};
 pub use clean::clean;
@@ -118,6 +118,11 @@ pub struct Places {
     pub door: Option<PathBuf>,
     /// The pinentry that may ask there: the one installed beside this.
     pub pinentry: PathBuf,
+    /// How long the box for a new passphrase, once answered, waits for
+    /// the same pinentry to ask for it again, ahead of whatever else
+    /// waits; and how long after Escape on it that pinentry's asking again
+    /// is told it was given up.
+    pub again_within: Duration,
 }
 
 impl Places {
@@ -156,6 +161,7 @@ impl Places {
                 .map(|runtime| Path::new(runtime).join(door::NAME)),
             wayland: runtime.zip(display).map(socket),
             pinentry: beside("omorfos-pinentry"),
+            again_within: AGAIN_WITHIN,
         }
     }
 }
@@ -241,6 +247,39 @@ enum Waiting {
 enum Current {
     Polkit(Box<Request>),
     Key(Passing),
+    /// The box for a new passphrase, answered, kept up taking only Escape
+    /// until the same pinentry asks for it again.
+    Again(Expected),
+}
+
+/// How long the box for a new passphrase, once answered, waits for the
+/// same pinentry to ask for it again, ahead of whatever else waits: no
+/// longer than an answer counts for in the compositor (ADR 48).
+pub const AGAIN_WITHIN: Duration = Duration::from_secs(1);
+
+/// A pinentry expected to ask for a new passphrase again, known by its
+/// process, until when.
+#[derive(Clone, Copy)]
+struct Expected {
+    pid: i32,
+    until: Instant,
+}
+
+/// Takes out of what waits the request for a new passphrase again of the
+/// pinentry `expected`, if it has asked.
+fn taken(waiting: &mut VecDeque<Waiting>, expected: Expected) -> Option<Passing> {
+    let mut found = None;
+    *waiting = std::mem::take(waiting)
+        .into_iter()
+        .filter_map(|waiting| match waiting {
+            Waiting::Key(passing) if passing.again_of(expected.pid) => {
+                found = Some(passing);
+                None
+            }
+            other => Some(other),
+        })
+        .collect();
+    found
 }
 
 /// What wakes the loop when the helper has said something.
@@ -277,6 +316,9 @@ fn serve(
     let words = Words::in_locale(&ASK, &places.locale);
     let mut waiting: VecDeque<Waiting> = VecDeque::new();
     let mut asked: Option<Current> = None;
+    // A pinentry whose box for a new passphrase was given up on as it was
+    // to ask again, told so as it does.
+    let mut refused: Option<Expected> = None;
     loop {
         let heard = drain(polkit(asked.as_ref()), &woken);
         if let Some(Current::Polkit(request)) =
@@ -312,6 +354,7 @@ fn serve(
             desk.dismiss(Went::Unanswered);
             asked = None;
         }
+        asked = again_first(&mut desk, asked, &mut waiting, &mut refused);
         // One at a time: the next once this is done.
         while asked.is_none()
             && let Some(next) = waiting.pop_front()
@@ -347,12 +390,37 @@ fn serve(
                         Answer::Typed(typed) => Some(typed),
                         Answer::Cancel | Answer::Switch => None,
                     };
+                    // A new passphrase, given, is asked for again by the same
+                    // pinentry once it has it: the box stays up meanwhile,
+                    // taking only Escape, so that nothing typed goes
+                    // elsewhere and nothing waiting comes between.
+                    if typed.is_some() && passing.wanted.step == Step::New {
+                        let mut kept = of_key(&words, &passing.wanted);
+                        kept.checking = true;
+                        desk.ask(kept, true);
+                        let expected = Expected {
+                            pid: passing.pid(),
+                            until: Instant::now() + places.again_within,
+                        };
+                        passing.give(typed);
+                        return Some(Current::Again(expected));
+                    }
                     // Taken down first: whatever gpg-agent asks next, once
                     // the pinentry has its answer, is put up in a box that
                     // comes after this one's going on the same connection
                     // (#348).
                     desk.dismiss(Went::Answered);
                     passing.give(typed);
+                    None
+                }
+                // Given up on with Escape, the only answer it takes: the box
+                // goes, and the pinentry is told so as it asks again.
+                Current::Again(expected) => {
+                    desk.dismiss(Went::Answered);
+                    refused = Some(Expected {
+                        until: Instant::now() + places.again_within,
+                        ..expected
+                    });
                     None
                 }
             });
@@ -364,9 +432,66 @@ fn serve(
     }
 }
 
+/// What is asked once the box kept for a new passphrase again has had
+/// its due: the same pinentry asking for it again goes ahead of whatever
+/// waits, in a box of its own; one that does not ask in time leaves the
+/// box unanswered, as the user may be typing on. A pinentry whose kept box
+/// was given up on with Escape is told so as it asks again, within as long
+/// after the Escape.
+fn again_first(
+    desk: &mut Desk,
+    asked: Option<Current>,
+    waiting: &mut VecDeque<Waiting>,
+    refused: &mut Option<Expected>,
+) -> Option<Current> {
+    let now = Instant::now();
+    *refused = refused.filter(|refused| now < refused.until);
+    if let Some(passing) = refused.and_then(|refused| taken(waiting, refused)) {
+        passing.give(None);
+    }
+    let Some(Current::Again(expected)) = asked else {
+        return asked;
+    };
+    match kept(expected, now, waiting) {
+        Kept::Again(again) => {
+            desk.dismiss(Went::Answered);
+            waiting.push_front(Waiting::Key(again));
+            None
+        }
+        Kept::Late => {
+            desk.dismiss(Went::Unanswered);
+            None
+        }
+        Kept::Waiting => asked,
+    }
+}
+
+/// What becomes of the box kept for a new passphrase again, by `now`.
+enum Kept {
+    /// The pinentry asked again in time: this goes first.
+    Again(Passing),
+    /// It did not: the box goes unanswered, and what it asks, whenever it
+    /// does, waits its turn.
+    Late,
+    /// It may yet.
+    Waiting,
+}
+
+/// What becomes of the box kept for `expected` by `now`, taking its
+/// asking again out of what waits if it is in time. Late is late, though
+/// the asking again was read with it: the user may have been typing on
+/// into the box for longer than its wait.
+fn kept(expected: Expected, now: Instant, waiting: &mut VecDeque<Waiting>) -> Kept {
+    if now >= expected.until {
+        return Kept::Late;
+    }
+    taken(waiting, expected).map_or(Kept::Waiting, Kept::Again)
+}
+
 /// Waits until polkit, the compositor, a helper, a pinentry or a paste has
-/// something to say, or a key or cursor timer is due; returns whether
-/// polkit has gone.
+/// something to say, a key or cursor timer is due, or the box kept for a
+/// new passphrase again has waited long enough; returns whether polkit
+/// has gone.
 fn wait(
     (agent, door): (&Agent, Option<&Door>),
     desk: &Desk,
@@ -396,9 +521,13 @@ fn wait(
             .chain(current)
             .map(|passing| PollFd::new(passing, PollFlags::IN)),
     );
-    // Until something is heard, or a key held is due to be done again.
-    let longest = desk
-        .deadline()
+    // Until something is heard, a key held is due to be done again, or
+    // the box kept for a new passphrase again has waited long enough.
+    let again = match asked {
+        Some(Current::Again(expected)) => Some(expected.until),
+        _ => None,
+    };
+    let longest = (desk.deadline().into_iter().chain(again).min())
         .map(|due| due.saturating_duration_since(Instant::now()));
     let longest = longest.and_then(|longest| Timespec::try_from(longest).ok());
     let _ = poll(&mut sources, longest.as_ref());
@@ -715,12 +844,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_new_passphrase_asked_again_in_time_goes_first_and_late_waits_its_turn() {
+        let now = Instant::now();
+        let expected = Expected {
+            pid: 7,
+            until: now + Duration::from_secs(1),
+        };
+        let asking = |pid| Waiting::Key(Passing::asking(pid, Step::NewAgain));
+        let mut waiting = VecDeque::from([asking(8), asking(7)]);
+        let said = |what: Kept| match what {
+            Kept::Again(again) => format!("asked again by {}", again.pid()),
+            Kept::Late => "late".to_owned(),
+            Kept::Waiting => "waiting".to_owned(),
+        };
+        assert_eq!(said(kept(expected, now, &mut waiting)), "asked again by 7");
+        assert_eq!(waiting.len(), 1, "another's waits");
+        assert_eq!(said(kept(expected, now, &mut waiting)), "waiting");
+        waiting.push_back(asking(7));
+        assert_eq!(said(kept(expected, expected.until, &mut waiting)), "late");
+        assert_eq!(waiting.len(), 2, "read late, it keeps its place");
+    }
+
+    #[test]
     fn places_are_where_the_environment_says() {
         let none = Places::from(&|_| None);
         assert_eq!(none.system, SYSTEM_BUS);
         assert_eq!((none.session, none.locale.as_str()), (None, "C"));
         assert_eq!(none.users, PathBuf::from("/etc/passwd"));
         assert_eq!(none.groups, PathBuf::from("/etc/group"));
+        assert_eq!(none.again_within, AGAIN_WITHIN);
         assert_eq!(none.wayland, None);
         assert!(
             HELPERS

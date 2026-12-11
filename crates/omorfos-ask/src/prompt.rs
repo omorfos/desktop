@@ -200,8 +200,9 @@ pub enum Went {
     /// The user answered it.
     Answered,
     /// It went without the user answering, as when polkit withdraws what
-    /// it asked, GnuPG's pinentry goes, or the helper that checks cannot be
-    /// started: the user may still be typing into it.
+    /// it asked, GnuPG's pinentry goes, the helper that checks cannot be
+    /// started, or the box kept for a new passphrase again was not asked
+    /// again in time: the user may still be typing into it.
     Unanswered,
 }
 
