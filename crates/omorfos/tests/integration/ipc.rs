@@ -487,6 +487,74 @@ fn a_subscriber_is_told_of_a_change_to_anything_the_state_is_made_of() {
 }
 
 #[test]
+fn whether_the_session_is_locked_is_told_however_long_its_windows_make_the_state() {
+    let mut session = Session::new();
+    let socket = session.listen();
+    let mut client = session.connect();
+    // Windows enough, of titles as long as any is kept, that the state
+    // is longer than a message may be, as an ordinary program can make it.
+    let title = "t".repeat(1024);
+    let windows: Vec<_> = (0..70).map(|_| client.toplevel("app", &title)).collect();
+    session.roundtrip(&mut client);
+    for window in &windows {
+        client.fill(&window.surface, (50, 50), RED);
+    }
+    session.roundtrip(&mut client);
+    let mut whole = Client::connect(&socket).unwrap();
+    whole.send(&Request::State).unwrap();
+    session.step();
+    session.step();
+    assert!(whole.receive().is_err(), "the state is too long to read");
+
+    // What follows the lock is told it, now and as it changes.
+    let mut follower = Client::connect(&socket).unwrap();
+    let unlocked = omorfos_ipc::Lock::default();
+    let told = session.ask(&mut follower, &Request::FollowLock);
+    assert_eq!(told, Reply::Lock(unlocked));
+    follower.set_nonblocking(true).unwrap();
+    let _lock = crate::lock::lock(&mut session);
+    let mut last = None;
+    for _ in 0..10 {
+        session.step();
+        while let Ok(Some(reply)) = follower.try_receive() {
+            last = Some(reply);
+        }
+    }
+    let locked = omorfos_ipc::Lock {
+        locked: true,
+        veiled: false,
+    };
+    assert_eq!(last, Some(Reply::Lock(locked)));
+    // And what asks it once.
+    let mut once = Client::connect(&socket).unwrap();
+    let asked = session.ask(&mut once, &Request::LockState);
+    assert_eq!(asked, Reply::Lock(locked));
+}
+
+#[test]
+fn what_follows_the_lock_is_told_only_as_it_changes() {
+    let mut session = Session::new();
+    let socket = session.listen();
+    let mut follower = Client::connect(&socket).unwrap();
+    let told = session.ask(&mut follower, &Request::FollowLock);
+    assert_eq!(told, Reply::Lock(omorfos_ipc::Lock::default()));
+    follower.set_nonblocking(true).unwrap();
+    // A window opened changes the state, and not the lock.
+    let mut client = session.connect();
+    session.open(&mut client, "foot", (200, 100), RED);
+    session.step();
+    assert_matches!(follower.try_receive(), Ok(None), "nothing said");
+    // Asked to subscribe on the same connection, it is told the lock
+    // again, and not the state, which it may not be able to read.
+    follower.send(&Request::Subscribe).unwrap();
+    session.step();
+    session.step();
+    let again = follower.try_receive();
+    let unlocked = Reply::Lock(omorfos_ipc::Lock::default());
+    assert_matches!(again, Ok(Some(reply)) if reply == unlocked, "nor the state");
+}
+
+#[test]
 fn a_line_that_is_not_a_request_gets_an_error_and_the_connection_survives() {
     let mut session = Session::new();
     let path = session.listen();

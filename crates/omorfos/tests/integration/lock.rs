@@ -686,10 +686,19 @@ fn nothing_is_forgotten_as_the_session_locks_unless_it_is_named() {
 /// locker shows is covered on every screen.
 #[track_caller]
 fn said_veiled(session: &mut Session, peer: &mut omorfos_ipc::Client) -> bool {
-    match session.ask(peer, &omorfos_ipc::Request::State) {
+    let veiled = match session.ask(peer, &omorfos_ipc::Request::State) {
         omorfos_ipc::Reply::State(state) => state.veiled,
         other => unreachable!("expected the state, got {other:?}"),
-    }
+    };
+    // Said alike when only the lock is asked, as `omorfos-session` asks.
+    let alone = session.ask(peer, &omorfos_ipc::Request::LockState);
+    let alone = alone.into_lock().map(|lock| lock.veiled);
+    assert_eq!(
+        alone,
+        Some(veiled),
+        "the lock alone says it as the state does"
+    );
+    veiled
 }
 
 /// Tells the compositor that the machine is about to sleep, or has woken,

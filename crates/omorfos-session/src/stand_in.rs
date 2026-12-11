@@ -476,7 +476,14 @@ pub(crate) struct Compositor {
     /// Whether it last said the locker is covered, as it answers when
     /// asked for its state.
     covered: Arc<AtomicBool>,
-    subscribers: Asked<UnixStream>,
+    /// Whether it is too old to say whether the session is locked alone,
+    /// and answers as one that does not know the request.
+    old: Arc<AtomicBool>,
+    /// Whether it can be asked nothing more once it has answered what it
+    /// is asked next, beyond what it is followed by and asked of the lock.
+    gone: Arc<AtomicBool>,
+    /// Those that follow it, each with whether it follows the lock alone.
+    subscribers: Asked<(UnixStream, bool)>,
     pub(crate) asked: Asked<String>,
     _directory: tempfile::TempDir,
 }
@@ -498,25 +505,51 @@ impl Compositor {
         let hangs_up = Arc::clone(&mute);
         let covered = Arc::new(AtomicBool::new(false));
         let veiled = Arc::clone(&covered);
+        let (old, gone) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let (too_old, goes) = (Arc::clone(&old), Arc::clone(&gone));
+        let socket = path.clone();
         std::thread::spawn(move || {
+            let mut open = Vec::new();
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
                 let mut line = String::new();
                 BufReader::new(&stream).read_line(&mut line).unwrap();
                 let request: Request = omorfos_ipc::decode(&line).unwrap();
-                if request == Request::Subscribe {
-                    kept.lock().unwrap().push(stream);
-                } else if request == Request::State {
+                let of_lock = matches!(request, Request::FollowLock | Request::LockState);
+                if of_lock && too_old.load(Ordering::Relaxed) {
+                    let message = "unknown variant".to_owned();
+                    stream
+                        .write_all(encode(&Reply::Error { message }).as_bytes())
+                        .unwrap();
+                    // Kept open, as the compositor keeps a connection on
+                    // which it was asked what it does not know.
+                    open.push(stream);
+                } else if matches!(request, Request::Subscribe | Request::FollowLock) {
+                    kept.lock().unwrap().push((stream, of_lock));
+                } else if matches!(request, Request::State | Request::LockState) {
                     // Asked, not told: not among what it was asked to do.
                     let veiled = veiled.load(Ordering::Relaxed);
-                    let state = Reply::State(State {
-                        locked: veiled,
-                        veiled,
-                        ..State::default()
-                    });
-                    stream.write_all(encode(&state).as_bytes()).unwrap();
+                    let answer = if of_lock {
+                        Reply::Lock(omorfos_ipc::Lock {
+                            locked: veiled,
+                            veiled,
+                        })
+                    } else {
+                        Reply::State(State {
+                            locked: veiled,
+                            veiled,
+                            ..State::default()
+                        })
+                    };
+                    stream.write_all(encode(&answer).as_bytes()).unwrap();
                 } else {
                     heard.lock().unwrap().push(line.trim().to_owned());
+                    if goes.swap(false, Ordering::Relaxed) {
+                        std::fs::remove_file(&socket).unwrap();
+                    }
                     if hangs_up.load(Ordering::Relaxed) {
                         continue;
                     }
@@ -532,6 +565,8 @@ impl Compositor {
             refusing,
             mute,
             covered,
+            old,
+            gone,
             subscribers,
             asked,
             _directory: directory,
@@ -549,12 +584,26 @@ impl Compositor {
         self.mute.store(true, Ordering::Relaxed);
     }
 
+    /// Is too old, from now on, to say whether the session is locked
+    /// alone, and answers as one that does not know the request.
+    pub(crate) fn too_old(&self) {
+        self.old.store(true, Ordering::Relaxed);
+    }
+
+    /// Is too old, as [`Compositor::too_old`], and can be asked nothing
+    /// more once it has answered the next request beyond those of the lock
+    /// and the state, as the watcher's first, that the machine woke.
+    pub(crate) fn too_old_and_gone(&self) {
+        self.too_old();
+        self.gone.store(true, Ordering::Relaxed);
+    }
+
     /// Refuses to lock from now on.
     pub(crate) fn refuse(&self) {
         self.refusing.store(true, Ordering::Relaxed);
     }
 
-    /// How many are following the state.
+    /// How many are following it, its state or whether it is locked.
     pub(crate) fn subscribers(&self) -> usize {
         self.subscribers.lock().unwrap().len()
     }
@@ -590,11 +639,39 @@ impl Compositor {
         });
     }
 
-    /// Tells each that follows the state that it is `state`.
+    /// Tells each that follows the state that it is `state`, and each that
+    /// follows the lock alone what of it is that.
     fn tell(&self, state: State) {
-        let said = encode(&Reply::State(state));
-        for mut subscriber in self.subscribers.lock().unwrap().iter() {
-            subscriber.write_all(said.as_bytes()).unwrap();
+        let lock = omorfos_ipc::Lock {
+            locked: state.locked,
+            veiled: state.veiled,
+        };
+        let said = [encode(&Reply::State(state)), encode(&Reply::Lock(lock))];
+        for (subscriber, of_lock) in self.subscribers.lock().unwrap().iter() {
+            let mut subscriber = subscriber;
+            subscriber
+                .write_all(said[usize::from(*of_lock)].as_bytes())
+                .unwrap();
+        }
+    }
+
+    /// Tells each that follows it a line longer than any message may be,
+    /// as a state of many windows with long titles is.
+    pub(crate) fn too_long(&self) {
+        self.say(&vec![b' '; omorfos_ipc::MAX_MESSAGE + 1]);
+    }
+
+    /// Tells each that follows it what is neither its state nor whether it
+    /// is locked.
+    pub(crate) fn not_a_state(&self) {
+        self.say(encode(&Reply::Done).as_bytes());
+    }
+
+    /// Writes `said` to each that follows it.
+    fn say(&self, said: &[u8]) {
+        for (subscriber, _) in self.subscribers.lock().unwrap().iter() {
+            let mut subscriber = subscriber;
+            subscriber.write_all(said).unwrap();
         }
     }
 

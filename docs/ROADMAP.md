@@ -25,6 +25,15 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **The session locked before a sleep, however many windows (#387).**
+  Log in anew after installing, so that the watcher and the compositor
+  are both new. Open some 70 windows with titles of 1024 characters
+  (`for i in $(seq 70); do foot --title "$(printf 'x%.0s' $(seq 1024))"
+  & done`), and shut the lid: the screen locks before the machine
+  sleeps, and on waking the lock screen is shown, not the desktop. No
+  notice says that something keeps stopping. Without the windows, as
+  before.
+
 - **A sleep found on a machine busy as it wakes.** Lock the screen,
   type the password without pressing Enter, and with the machine
   as busy as it can be made (`stress-ng --cpu 0`, or a build), shut
@@ -1357,11 +1366,11 @@ what only games and touchpads need last.
       and then on the new one is ended with `duplicate_output`; Smithay
       told them apart by the object. To change: a lock surface asked on
       a withdrawn global is inert.
-- [ ] Medium, security (seen by the security review of #353, older
+- [x] Medium, security (seen by the security review of #353, older
       than it): an ordinary program can make the compositor's state
       larger than `omorfos-ipc` reads in one message (`MAX_MESSAGE`, 64
       KiB), as some 64 windows with titles of 1024 characters do. The
-      thread of `omorfos-session` that follows the state then ends, and
+      thread of `omorfos-session` that followed the state then ended, and
       with it the watcher, which lets go of sleep. It ends with status 0,
       as if it meant to, and the compositor starts again only a program
       that failed: that compositor never starts it again, not even as a
@@ -1388,10 +1397,27 @@ what only games and touchpads need last.
       for nothing. An end of the connection is not proof the compositor
       ended, either: it drops a follower whose backlog passes 1 MiB, and
       the watcher then ends as if meant to, and is not started again.
-      The state kept within the bound, for the watcher and for the
-      notifications, which follow problems in it, is the fix; what to
-      bound, and whether a watcher given up on while a locked sleep is
-      held should take the machine to be awake, are the maintainer's.
+      Done on 11 December 2026 (#387), as the maintainer decided: the
+      watcher follows only whether the session is locked and its locker
+      covered, by `"follow_lock"`, and asks it by `"lock_state"`, each a
+      short line; anything but the compositor closing the connection is
+      a failure, and it is started again. A compositor too old to know
+      them is followed by its state. A watcher given up on still takes
+      the machine to be awake (ADR 127, addendum of 11 December 2026).
+      The whole state, for the rest that read it, is #388. Left: a
+      follower whose backlog passes 1 MiB is still dropped, and the
+      watcher would then end as if meant to; at some 45 bytes a change,
+      read as they come, that is beyond what anything can make.
+- [ ] Low, reliability (found by the reliability review of #387): a
+      watcher newer than the compositor that started it, as after an
+      upgrade, learns the compositor is too old only once its thread
+      that follows it starts, after it has spoken to logind; should that
+      compositor end meanwhile, the watcher subscribes to the next one,
+      whose holder keeps the socket (ADR 60), and two watchers then hold
+      sleep and ask for the lock. To change: before subscribing, read
+      the first connection without waiting, and end if it has closed; a
+      stand-in that keeps the connection open, as the compositor does,
+      and one that ends after its error, to show it.
 - [ ] Low, security (seen by the security review of #353, older than
       it): with the session held by a locker the configuration does not
       name and no `locker` set, a sleep heard before the watcher knows

@@ -211,7 +211,7 @@ pub fn watch(places: &Places) -> Result<(), Failure> {
     let compositor = places.compositor.as_deref();
     let compositor = compositor.ok_or("there is no compositor to lock the session of")?;
     let news = Client::connect(compositor);
-    let news = news.and_then(|mut news| news.send(&Request::Subscribe).map(|()| news))?;
+    let news = news.and_then(|mut news| news.send(&Request::FollowLock).map(|()| news))?;
     let (radios, told, shown) = (
         places.rfkill.clone(),
         compositor.to_owned(),
@@ -227,8 +227,7 @@ pub fn watch(places: &Places) -> Result<(), Failure> {
     // to sleep: where it cannot be asked, nothing else would say it.
     let Ok(bus) = connect(&places.system) else {
         woken(compositor)?;
-        ended(news);
-        return Ok(());
+        return ended(news);
     };
     // Listened to before sleep is held back, so that nothing said in
     // between goes unheard while it is.
@@ -246,15 +245,17 @@ pub fn watch(places: &Places) -> Result<(), Failure> {
     if let Err(error) = &held
         && absent(error)
     {
-        ended(news);
-        return Ok(());
+        return ended(news);
     }
     let mut held = Some(held?);
     let mut watch = Watch::new(delay(&bus));
     let (tell, heard) = mpsc::channel();
     let (told, followed) = (tell.clone(), tell.clone());
     let _ = omorfos_ipc::threads::start("omorfos-session: signals", move || listen(signals, &told));
-    let _ = omorfos_ipc::threads::start("omorfos-session: news", move || follow(news, &followed));
+    let asked = compositor.to_owned();
+    let _ = omorfos_ipc::threads::start("omorfos-session: news", move || {
+        follow(news, &asked, &followed);
+    });
     loop {
         // While nothing is due, as good as for ever: none is waited for
         // longer than an `Instant` can count.
@@ -409,18 +410,63 @@ fn tell_signals(signals: MessageIterator, session: Option<&OwnedObjectPath>, tel
 }
 
 /// Waits for the compositor to end, hearing nothing else of it.
-fn ended(mut news: Client) {
-    while news.receive().is_ok() {}
+///
+/// # Errors
+///
+/// If what it says cannot be read, which leaves no way to hear it end.
+fn ended(mut news: Client) -> Result<(), Failure> {
+    loop {
+        if let Err(error) = news.receive() {
+            return gone(error);
+        }
+    }
 }
 
 /// Tells whether the session is locked each time the compositor says it
-/// changed, until the compositor ends.
-fn follow(mut news: Client, tell: &Sender<Told>) {
-    while let Some(state) = news.receive().ok().and_then(Reply::into_state) {
-        let _ = tell.send(Ok(Heard::Locked(state.locked)));
-        let _ = tell.send(Ok(Heard::Veiled(state.veiled)));
+/// changed, until the compositor ends, or says what cannot be read as
+/// that: a failure, as this then no longer knows whether the session is
+/// locked, to be started again rather than end as if it were meant to.
+///
+/// A compositor too old to say it alone, which answers that it does not
+/// know what is asked, is followed by its whole state, from `compositor`,
+/// as before: the watcher may be a newer version than the compositor
+/// that starts it.
+fn follow(mut news: Client, compositor: &Path, tell: &Sender<Told>) {
+    let mut asked_again = false;
+    let ended = loop {
+        let lock = match news.receive() {
+            Ok(Reply::Error { .. }) if !asked_again => {
+                asked_again = true;
+                let subscribed = Client::connect(compositor);
+                match subscribed.and_then(|mut news| news.send(&Request::Subscribe).map(|()| news))
+                {
+                    Ok(subscribed) => news = subscribed,
+                    Err(error) => break Err(error.into()),
+                }
+                continue;
+            }
+            Ok(reply) => reply.into_lock(),
+            Err(error) => break gone(error),
+        };
+        let Some(lock) = lock else {
+            break Err(Failure::from(
+                "the compositor said what is not whether it is locked",
+            ));
+        };
+        let _ = tell.send(Ok(Heard::Locked(lock.locked)));
+        let _ = tell.send(Ok(Heard::Veiled(lock.veiled)));
+    };
+    let _ = tell.send(Err(ended));
+}
+
+/// What `error`, the end of hearing the compositor, means: that it ended,
+/// closing the connection, or a failure.
+fn gone(error: std::io::Error) -> Result<(), Failure> {
+    if error.kind() == std::io::ErrorKind::UnexpectedEof {
+        Ok(())
+    } else {
+        Err(error.into())
     }
-    let _ = tell.send(Err(Ok(())));
 }
 
 /// What asks the compositor to lock the session, with the locker its
@@ -446,13 +492,19 @@ fn ask(compositor: &Path, asked: &Request) -> bool {
 /// covered: not, if it cannot be asked, and sleep is then held until
 /// logind would wait no longer.
 fn veiled(compositor: &Path) -> bool {
-    let connected = Client::connect(compositor);
-    let answer = connected
-        .and_then(|mut client| client.send(&Request::State).and_then(|()| client.receive()));
+    let asked = |request: &Request| {
+        let connected = Client::connect(compositor);
+        connected.and_then(|mut client| client.send(request).and_then(|()| client.receive()))
+    };
+    // From a compositor too old to say it alone, as its whole state.
+    let answer = match asked(&Request::LockState) {
+        Ok(Reply::Error { .. }) => asked(&Request::State),
+        answer => answer,
+    };
     answer
         .ok()
-        .and_then(Reply::into_state)
-        .is_some_and(|state| state.veiled)
+        .and_then(Reply::into_lock)
+        .is_some_and(|lock| lock.veiled)
 }
 
 /// Says that the machine slept before the session was locked, so that it
@@ -743,7 +795,7 @@ mod tests {
     }
 
     /// Watches over a session on a thread of its own, and waits until it
-    /// is holding sleep back and following the state.
+    /// is holding sleep back and following whether the session is locked.
     fn watching(places: Places, logind: &Logind, compositor: &Compositor) -> JoinHandle<String> {
         let running = started(places);
         eventually(|| logind.holds() == [true] && compositor.subscribers() == 1);
@@ -1035,6 +1087,87 @@ mod tests {
             compositor.end();
             assert!(running.join().unwrap(), "and then without fault");
         }
+    }
+
+    #[test]
+    fn what_the_compositor_says_that_cannot_be_read_as_whether_it_is_locked_is_a_failure() {
+        let said: [fn(&Compositor); 2] = [Compositor::too_long, Compositor::not_a_state];
+        for say in said {
+            let daemon = Daemon::start();
+            let logind = stand_in::logind_waiting(&daemon, Duration::from_secs(60));
+            let compositor = Compositor::start();
+            let running = watching(places(&daemon, &compositor), &logind, &compositor);
+            say(&compositor);
+            // Not an end it meant: started again, it holds sleep back
+            // again, where ended well it would never be.
+            assert_ne!(running.join().unwrap(), "ended");
+        }
+    }
+
+    #[test]
+    fn a_compositor_too_old_to_say_alone_whether_it_is_locked_is_followed_by_its_state() {
+        let daemon = Daemon::start();
+        let logind = stand_in::logind_waiting(&daemon, Duration::from_secs(60));
+        let compositor = Compositor::start();
+        compositor.too_old();
+        let running = watching(places(&daemon, &compositor), &logind, &compositor);
+        logind.sleeping(true);
+        eventually(|| *compositor.asked.lock().unwrap() == [LOCK]);
+        compositor.locked(true);
+        eventually(|| *compositor.asked.lock().unwrap() == [LOCK, SLEEPING]);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(
+            logind.holds(),
+            [true],
+            "held back while the locker is uncovered"
+        );
+        compositor.veiled();
+        eventually(|| logind.holds() == [false]);
+        compositor.end();
+        assert_eq!(running.join().unwrap(), "ended", "with the compositor");
+    }
+
+    #[test]
+    fn a_compositor_too_old_to_say_alone_whether_it_is_locked_and_gone_is_a_failure() {
+        let daemon = Daemon::start();
+        let _logind = stand_in::logind_waiting(&daemon, Duration::from_secs(60));
+        let compositor = Compositor::start();
+        compositor.too_old_and_gone();
+        let running = started(places(&daemon, &compositor));
+        assert_ne!(running.join().unwrap(), "ended");
+        // Told the machine woke, before it went: what failed is asking it
+        // for its state.
+        assert_eq!(*compositor.asked.lock().unwrap(), [WOKEN]);
+    }
+
+    #[test]
+    fn a_compositor_too_old_to_say_alone_whether_it_is_locked_is_asked_its_state_for_the_cover() {
+        let daemon = Daemon::start();
+        let logind = stand_in::logind_waiting(&daemon, Duration::from_secs(60));
+        let compositor = Compositor::start();
+        compositor.too_old();
+        let _running = watching(places(&daemon, &compositor), &logind, &compositor);
+        logind.sleeping(true);
+        eventually(|| *compositor.asked.lock().unwrap() == [LOCK]);
+        // Covered at once, and said so only when asked: asked in the state.
+        compositor.locked_and_covered_unsaid();
+        eventually(|| logind.holds() == [false]);
+        assert_eq!(*compositor.asked.lock().unwrap(), [LOCK, SLEEPING]);
+    }
+
+    #[test]
+    fn without_logind_what_cannot_be_read_of_the_compositor_is_a_failure_to_start_again_after() {
+        let daemon = Daemon::start();
+        let compositor = Compositor::start();
+        let mut places = places(&daemon, &compositor);
+        "unix:path=/nowhere/bus".clone_into(&mut places.system);
+        let running = started(places);
+        eventually(|| compositor.subscribers() == 1);
+        eventually(|| *compositor.asked.lock().unwrap() == [WOKEN]);
+        // What it says is nothing to act on here, but a line that cannot
+        // be read leaves no way to hear the compositor end.
+        compositor.too_long();
+        assert_ne!(running.join().unwrap(), "ended");
     }
 
     #[test]

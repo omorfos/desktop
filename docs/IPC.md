@@ -54,6 +54,8 @@ and reads one reply.
 | `"state"` | `{"state": {...}}` |
 | `"subscribe"` | `{"state": {...}}` now, and again whenever it changes |
 | `"show_problems"` | as `"subscribe"`, from a program that shows the user what is in `problems` |
+| `"lock_state"` | `{"lock": {"locked": true, "veiled": false}}` |
+| `"follow_lock"` | `{"lock": {...}}` now, and again whenever it changes |
 | `"reload"` | `"done"` |
 | `{"perform": {"action": ...}}` | `"done"` |
 | `{"activate": {"window": 7}}` | `"done"` |
@@ -123,6 +125,17 @@ For as long as such a program is connected the compositor does not show
 them itself, and it shows them again the moment the last one goes. The
 notifications that come with omorfos ask this. A notification program of
 your own may too; one that only wants to know the state asks `"subscribe"`.
+
+`"lock_state"` and `"follow_lock"` say only what `locked` and `veiled`
+in the state say, once or as `"subscribe"` does, and only when one of
+the two changes. However many windows there are, that is a short line,
+where the state that says the same may be longer than a program can
+read. A connection that follows the lock goes on following only that,
+and is sent it again if it then asks `"subscribe"`; `"show_problems"`
+makes it follow the state. One that follows the state goes on doing so,
+and is sent the state again if it then asks `"follow_lock"`. `omorfos-session` follows the lock so, to
+hold sleep back until the session is locked; from a compositor too old
+to know these, which answers with an error, it follows the state.
 
 ### State
 

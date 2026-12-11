@@ -28,6 +28,15 @@ pub enum Request {
     /// omorfos do. For as long as such a program is connected, the
     /// compositor does not show them itself.
     ShowProblems,
+    /// Ask for [`Lock`]: whether the session is locked and what its locker
+    /// shows covered. However many windows there are, it is a short line,
+    /// where the [`State`] that says the same may not be read in one
+    /// message.
+    LockState,
+    /// Ask to be sent [`Lock`] now and again whenever it changes, as
+    /// `omorfos-session` follows it to hold sleep back until the session is
+    /// locked. The connection is then used for nothing else.
+    FollowLock,
     /// Re-read the configuration now.
     Reload,
     /// Perform an action, written exactly as in `keys.yaml`: a string such
@@ -149,6 +158,9 @@ pub enum Reply {
     /// The answer to [`Request::State`], and each update after
     /// [`Request::Subscribe`].
     State(State),
+    /// The answer to [`Request::LockState`], and each update after
+    /// [`Request::FollowLock`].
+    Lock(Lock),
     /// The answer to [`Request::Placed`]: the part of each window that
     /// can be seen on each screen it is on, the window on top first.
     Placed(Vec<Placed>),
@@ -171,6 +183,7 @@ impl Reply {
         match self {
             Self::State(state) => Some(state),
             Self::Version { .. }
+            | Self::Lock(_)
             | Self::Placed(_)
             | Self::Frames(_)
             | Self::Done
@@ -185,11 +198,42 @@ impl Reply {
             Self::Placed(placed) => Some(placed),
             Self::Version { .. }
             | Self::State(_)
+            | Self::Lock(_)
             | Self::Frames(_)
             | Self::Done
             | Self::Error { .. } => None,
         }
     }
+
+    /// Whether the session is locked, and what its locker shows covered,
+    /// if that is what was answered: alone, or in the whole state, as a
+    /// compositor too old to say it alone answers.
+    #[must_use]
+    pub fn into_lock(self) -> Option<Lock> {
+        match self {
+            Self::Lock(lock) => Some(lock),
+            Self::State(state) => Some(Lock {
+                locked: state.locked,
+                veiled: state.veiled,
+            }),
+            Self::Version { .. }
+            | Self::Placed(_)
+            | Self::Frames(_)
+            | Self::Done
+            | Self::Error { .. } => None,
+        }
+    }
+}
+
+/// Whether the session is locked, and what its locker shows covered, as
+/// [`State::locked`] and [`State::veiled`] say, as
+/// [`Request::LockState`] and [`Request::FollowLock`] ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Lock {
+    /// As [`State::locked`].
+    pub locked: bool,
+    /// As [`State::veiled`].
+    pub veiled: bool,
 }
 
 /// Everything a panel or script might show about the session.
@@ -550,6 +594,8 @@ mod tests {
         assert_eq!(encode(&Request::Version), "\"version\"\n");
         assert_eq!(encode(&Request::Subscribe), "\"subscribe\"\n");
         assert_eq!(encode(&Request::ShowProblems), "\"show_problems\"\n");
+        assert_eq!(encode(&Request::FollowLock), "\"follow_lock\"\n");
+        assert_eq!(encode(&Request::LockState), "\"lock_state\"\n");
         assert_eq!(decode("\"state\""), Ok(Request::State));
         assert_eq!(decode("  \"reload\"\n"), Ok(Request::Reload));
     }
@@ -603,6 +649,8 @@ mod tests {
             Request::State,
             Request::Subscribe,
             Request::ShowProblems,
+            Request::LockState,
+            Request::FollowLock,
             Request::Reload,
             Request::Perform {
                 action: json!("close"),
@@ -719,6 +767,10 @@ mod tests {
             },
             Reply::State(state),
             Reply::State(State::default()),
+            Reply::Lock(Lock {
+                locked: true,
+                veiled: false,
+            }),
             Reply::Placed(vec![Placed {
                 id: 3,
                 handle: "3f2a".to_owned(),
@@ -838,5 +890,31 @@ mod tests {
         };
         assert_eq!(version.into_placed(), None);
         assert_eq!(error.into_placed(), None);
+        assert_eq!(Reply::Lock(Lock::default()).into_placed(), None);
+    }
+
+    #[test]
+    fn whether_the_session_is_locked_is_a_short_line_taken_from_an_answer_that_says() {
+        let lock = Lock {
+            locked: true,
+            veiled: true,
+        };
+        assert_eq!(
+            encode(&Reply::Lock(lock)),
+            "{\"lock\":{\"locked\":true,\"veiled\":true}}\n"
+        );
+        assert_eq!(Reply::Lock(lock).into_lock(), Some(lock));
+        assert_eq!(Reply::Lock(lock).into_state(), None);
+        let state = State {
+            locked: true,
+            veiled: true,
+            ..State::default()
+        };
+        assert_eq!(
+            Reply::State(state).into_lock(),
+            Some(lock),
+            "or the whole state"
+        );
+        assert_eq!(Reply::Done.into_lock(), None);
     }
 }

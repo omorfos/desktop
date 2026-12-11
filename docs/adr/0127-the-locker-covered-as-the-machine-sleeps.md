@@ -227,3 +227,29 @@ When what says the machine woke is given up on, the compositor takes
 it as a wake, and sends the configures of one: refusing every unlock
 until one acknowledged a configure never sent would keep the session
 locked for good.
+
+## Addendum, 11 December 2026: the lock followed alone (#387)
+
+`omorfos-session` heard whether the session was locked, and its locker
+covered, in the compositor's whole state, which an ordinary program can
+make longer than a message may be with enough windows of long titles.
+The watcher then ended as if it meant to, and was never started again,
+and the machine slept without being locked first.
+
+It now follows only those two, as `"follow_lock"` sends them, and asks
+them once by `"lock_state"`: a line no program can make long. What it
+reads that is not that, and anything but the compositor closing the
+connection, is a failure, and the watcher is started again. A
+compositor too old to know the requests is followed by its state, as
+before, since a watcher may be newer than the compositor that starts
+it, as one started again after an upgrade is. Under such a compositor a
+state too long to read is still a failure, and the watcher is given up
+on after three, until the session is started anew; where it had ended
+without fault before, and the machine slept unlocked either way.
+
+When the watcher is given up on, the compositor still takes the machine
+to be awake, as above. Holding the fence instead would keep the session
+locked until the compositor was started anew; and with the lock
+followed alone, nothing an ordinary program puts in the state makes the
+watcher fail. A program of the user's own that holds every connection
+the compositor takes still can, and the user is told it keeps stopping.

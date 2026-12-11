@@ -55,6 +55,9 @@ pub(crate) struct Server {
     peers: Vec<Peer>,
     /// The state last sent to subscribers, and what it was made from.
     published: Option<Published>,
+    /// Whether the session was locked, and its locker covered, as last
+    /// sent to those that follow only that.
+    told_lock: Option<omorfos_ipc::Lock>,
     /// When peers that could not be sent everything are tried again, or
     /// the socket listened to again.
     pub(crate) retry: Option<Instant>,
@@ -83,6 +86,9 @@ enum Follows {
     State,
     /// To show the user what is wrong, so that the compositor need not.
     Problems,
+    /// To know only whether the session is locked, and its locker
+    /// covered, which however many windows there are is a short line.
+    Lock,
 }
 
 #[derive(Debug)]
@@ -139,6 +145,7 @@ impl Server {
                 owner,
                 peers: Vec::new(),
                 published: None,
+                told_lock: None,
                 retry: None,
                 listening: None,
                 paused: false,
@@ -367,6 +374,13 @@ impl Compositor {
                 });
                 None
             }
+            Ok(Request::FollowLock) => {
+                self.with_peer(at, |peer| {
+                    peer.follows = peer.follows.or(Some(Follows::Lock));
+                    peer.waiting = true;
+                });
+                None
+            }
             Ok(Request::ShowProblems) => {
                 self.with_peer(at, |peer| {
                     peer.follows = Some(Follows::Problems);
@@ -413,22 +427,22 @@ impl Compositor {
         };
         // Made again only for a peer that follows it, and only once
         // something it is made of has changed, or a peer has just asked.
-        let follows = server.peers.iter().any(|peer| peer.follows.is_some());
+        let of_state = |peer: &Peer| peer.follows.is_some_and(|follows| follows != Follows::Lock);
+        let follows = server.peers.iter().any(of_state);
         let same = server
             .published
             .as_ref()
             .is_some_and(|published| self.as_published(published));
-        let waiting = server.peers.iter().any(|peer| peer.waiting);
+        let waiting = server
+            .peers
+            .iter()
+            .any(|peer| peer.waiting && of_state(peer));
         if follows && (!same || waiting) {
             let state = self.ipc_state();
             let told = server.published.as_ref().map(|published| &published.state);
             let changed = told != Some(&state);
             let update = Reply::State(state.clone());
-            for peer in server
-                .peers
-                .iter_mut()
-                .filter(|peer| peer.follows.is_some())
-            {
+            for peer in server.peers.iter_mut().filter(|peer| of_state(peer)) {
                 if changed || peer.waiting {
                     peer.queue(&update);
                     peer.waiting = false;
@@ -439,6 +453,17 @@ impl Compositor {
                 changes: self.changes,
             });
         }
+        // Made each turn, as it costs nothing, and sent only as it changes.
+        let lock = self.ipc_lock();
+        let changed = server.told_lock != Some(lock);
+        let of_lock = |peer: &&mut Peer| peer.follows == Some(Follows::Lock);
+        for peer in server.peers.iter_mut().filter(of_lock) {
+            if changed || peer.waiting {
+                peer.queue(&Reply::Lock(lock));
+                peer.waiting = false;
+            }
+        }
+        server.told_lock = Some(lock);
         for peer in &mut server.peers {
             peer.flush();
         }
@@ -473,6 +498,8 @@ impl Compositor {
             | Request::ShowProblems
             | Request::Hold { .. }
             | Request::Radios { .. } => Reply::State(self.ipc_state()),
+            // As `FollowLock` would be once, should it get here.
+            Request::LockState | Request::FollowLock => Reply::Lock(self.ipc_lock()),
             Request::Placed => Reply::Placed(self.placed()),
             Request::Frames => {
                 let screens = self.ipc_screens().into_iter();
@@ -669,6 +696,15 @@ impl Compositor {
             && state.veiled == self.is_veiled_for_certain()
             && state.awake.map(|awake| awake.until) == awake
             && state.radios == self.radios
+    }
+
+    /// Whether the session is locked, and its locker covered, as the state
+    /// says.
+    fn ipc_lock(&self) -> omorfos_ipc::Lock {
+        omorfos_ipc::Lock {
+            locked: self.is_locked_for_certain(),
+            veiled: self.is_veiled_for_certain(),
+        }
     }
 
     fn ipc_state(&self) -> State {
