@@ -4935,12 +4935,15 @@ to be put right before a release of any kind, and the first release
       each as tall as their text, and no shorter than they were, the
       field in whichever state the theme makes it tallest, and the
       layout's name beside the field in a row as tall as its text,
-      centred on the field. Left by it: on a short screen at the
+      centred on the field (#384). Left by it: on a short screen at the
       largest sizes, what is under the field gives
       way, the last first, sooner than it did, as each line is taller,
       and what the eye says, put above the field when there is no room
-      under it, can go off the top of the screen. Left of
-      finding 10, the lock screen's time and name
+      under it, can go off the top of the screen; and with the dialog's
+      text above about 52pt, the layout's name, its row taller than the
+      field, can touch the first line under the field with its tails,
+      as nothing keeps room for what it reaches past the field.
+      Left of finding 10, the lock screen's time and name
       (`omorfos-lock/src/screen.rs`), 64pt and 20pt whatever the theme
       says: the theme's `lock > clock` and the name's size, a change to
       what the theme promises, to be decided. Left beside it: the password box's tooltip and the lock
