@@ -1362,10 +1362,14 @@ what only games and touchpads need last.
       larger than `omorfos-ipc` reads in one message (`MAX_MESSAGE`, 64
       KiB), as some 64 windows with titles of 1024 characters do. The
       thread of `omorfos-session` that follows the state then ends, and
-      with it the watcher, which lets go of sleep: until it is started
-      again, the machine sleeps without the session being locked first.
-      It ends with status 0, which may mean it is never started again;
-      to be checked (reviews of #375).
+      with it the watcher, which lets go of sleep. It ends with status 0,
+      as if it meant to, and the compositor starts again only a program
+      that failed: that compositor never starts it again, not even as a
+      new version of it, as taking that up waits for the process to end,
+      which it has; and until a compositor is started anew the machine
+      sleeps without the session being locked first, nor is it locked
+      when logind asks, and nothing says so (reviews of #375; traced on
+      11 December 2026).
       Asked directly, as it now is before a locked sleep is let go, the
       state cannot be read either, and each such sleep is held for
       logind's whole delay. To change: a state for the watcher without
@@ -3003,9 +3007,9 @@ stage 8, under "Accessibility":
       2026: `:disabled`, dim and with nothing picked out, which the box
       that asks for a password is in while it checks. Left: chosen as
       against where the keyboard is, for when a list can have several
-      chosen; more below, in the launcher's lists, "About" and a tall
-      menu; a chain of keys waiting (finding 21); and the line where the
-      next character goes, one unit wide with no setting.
+      chosen; more below, in the launcher's lists, as "About" and a tall
+      menu say it already; a chain of keys waiting (finding 21); and the
+      line where the next character goes, one unit wide with no setting.
 
 ## 5. The shell: a bar and a dock
 
