@@ -163,6 +163,18 @@ pub struct Window {
     /// The size it says it can be no smaller than, without its frame:
     /// nothing either way where it has not said.
     pub least: Size,
+    /// Whether it wants the user's attention, as its program said, and has
+    /// not had focus since: see [`Desktop::want_attention`].
+    wanting: bool,
+}
+
+impl Window {
+    /// Whether it wants the user's attention, as its program said, and has
+    /// not had focus since.
+    #[must_use]
+    pub const fn wants_attention(&self) -> bool {
+        self.wanting
+    }
 }
 
 /// An output: a monitor, or the window a nested compositor draws into.
@@ -2130,6 +2142,7 @@ impl Desktop {
             title,
             decorated,
             least: Size::default(),
+            wanting: false,
         };
         let group = Group {
             serial: self.serial(),
@@ -2221,6 +2234,7 @@ impl Desktop {
             title,
             decorated,
             least: Size::default(),
+            wanting: false,
         };
         // A tab of a frame made again already joins it, in its order.
         let restoring = &mut self.restoring;
@@ -2506,6 +2520,12 @@ impl Desktop {
         let Some(at) = self.locate(id) else { return };
         self.sets[at.set].workspaces[at.workspace].groups[at.group].tabs[at.tab].title =
             title.into();
+    }
+
+    /// Looks a window up, to change it.
+    fn window_mut(&mut self, id: WindowId) -> Option<&mut Window> {
+        self.locate(id)
+            .map(|at| &mut self.sets[at.set].workspaces[at.workspace].groups[at.group].tabs[at.tab])
     }
 
     /// Looks a window up.
@@ -3150,6 +3170,35 @@ impl Desktop {
     /// around.
     pub fn focus_previous(&mut self) {
         self.cycle_focus(true);
+    }
+
+    /// Notes that a window wants the user's attention, or, with `wants`
+    /// false, no longer does, as its program says. The focused window has
+    /// it already, and a window that is not there has no use for it: each
+    /// is left as it is.
+    pub fn want_attention(&mut self, id: WindowId, wants: bool) {
+        let unseen = self.focused() != Some(id);
+        if let Some(window) = self.window_mut(id) {
+            window.wanting = wants && unseen;
+        }
+    }
+
+    /// Whether a window wants the user's attention, as its program said,
+    /// and has not had focus since.
+    #[must_use]
+    pub fn wants_attention(&self, id: WindowId) -> bool {
+        self.window(id).is_some_and(Window::wants_attention)
+    }
+
+    /// Notes that the focused window has the user's attention, and so no
+    /// longer wants it: asked once whatever changes focus is done, as it
+    /// is the shown tab of the focused frame that has it, whichever way it
+    /// came to.
+    pub fn attend(&mut self) {
+        let focused = self.focused();
+        if let Some(window) = focused.and_then(|id| self.window_mut(id)) {
+            window.wanting = false;
+        }
     }
 
     /// The window with keyboard focus: the shown tab of the focused frame on
@@ -4343,6 +4392,7 @@ mod tests {
                 title: "~".to_owned(),
                 decorated: true,
                 least: Size::default(),
+                wanting: false,
             }]
         );
         assert_eq!(
@@ -4587,6 +4637,66 @@ mod tests {
         desktop.remove_window(first);
         assert_eq!(desktop.focused(), None);
         assert_eq!(desktop.window(first), None);
+    }
+
+    #[test]
+    fn a_window_wants_attention_until_it_has_focus_and_not_again_after() {
+        let mut desktop = desktop();
+        let first = open(&mut desktop, "first");
+        let second = open(&mut desktop, "second");
+        desktop.want_attention(first, true);
+        desktop.attend();
+        assert!(desktop.wants_attention(first), "without focus");
+        assert!(!desktop.wants_attention(second));
+
+        desktop.activate(first);
+        desktop.attend();
+        assert!(!desktop.wants_attention(first), "once it has focus");
+        desktop.activate(second);
+        desktop.attend();
+        assert!(!desktop.wants_attention(first), "nor after");
+    }
+
+    #[test]
+    fn the_focused_window_cannot_want_attention_and_a_wish_taken_back_is_gone() {
+        let mut desktop = desktop();
+        let first = open(&mut desktop, "first");
+        let second = open(&mut desktop, "second");
+        desktop.want_attention(second, true);
+        assert!(!desktop.wants_attention(second), "it has it");
+
+        desktop.want_attention(first, true);
+        desktop.want_attention(first, true);
+        desktop.want_attention(first, false);
+        assert!(!desktop.wants_attention(first), "taken back, once");
+    }
+
+    #[test]
+    fn a_tab_not_shown_in_the_focused_frame_wants_attention_until_it_is_shown() {
+        let mut desktop = desktop();
+        let first = open(&mut desktop, "first");
+        let second = open(&mut desktop, "second");
+        desktop.attach(second, first);
+        desktop.want_attention(first, true);
+        desktop.attend();
+        assert!(desktop.wants_attention(first), "its frame focused, not it");
+
+        desktop.next_tab(first);
+        desktop.attend();
+        assert!(!desktop.wants_attention(first), "shown, in focus");
+    }
+
+    #[test]
+    fn a_window_that_goes_takes_its_wish_for_attention_with_it() {
+        let mut desktop = desktop();
+        let first = open(&mut desktop, "first");
+        let _second = open(&mut desktop, "second");
+        desktop.want_attention(first, true);
+        desktop.remove_window(first);
+        assert!(!desktop.wants_attention(first));
+        // Nor is one asked for a window there is not.
+        desktop.want_attention(first, true);
+        assert!(!desktop.wants_attention(first));
     }
 
     #[test]

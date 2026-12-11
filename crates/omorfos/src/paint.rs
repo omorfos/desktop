@@ -125,13 +125,14 @@ impl Looks {
 /// Paints a frame's titlebar: one tab per window with its title, and the
 /// outline that continues the border around the top.
 ///
-/// `titles` are the tabs' titles in order, and `looks` is how the frame
-/// and each of them looks.
+/// `titles` are the tabs' titles in order, `wanting` whether each wants
+/// the user's attention, which a bell before its title says, and `looks`
+/// is how the frame and each of them looks.
 pub(crate) fn titlebar(
-    text: &mut Text,
+    (text, icons): (&mut Text, &mut WindowIcons),
     theme: &Theme,
     decoration: &Decoration,
-    titles: &[&str],
+    (titles, wanting): (&[&str], &[bool]),
     looks: &Looks,
     scale: Scale,
 ) -> Canvas {
@@ -198,20 +199,21 @@ pub(crate) fn titlebar(
         }
         let area = (left, edge, tab.size.width, inner_height);
         let font = theme.font(Part::Tab, tab_states);
-        if tabbed {
+        let bell = wanting.get(index).is_some_and(|wants| *wants);
+        let room = if tabbed {
             canvas.draw_box(area, &style);
-            let within = inset(area, style.inset());
-            text.draw(&mut canvas, title, within, style.color, font);
+            area
         } else {
             // A title alone stands in the middle of its titlebar: of what
             // the buttons leave of it, less as much again at the other end,
             // whichever end they stand at.
             let buttons = bar.size.width.saturating_sub(tab.size.width);
             let clear = tab.size.width.saturating_sub(buttons);
-            let room = (buttons.cast_signed(), edge, clear, inner_height);
-            let within = inset(room, style.inset());
-            text.draw_centered(&mut canvas, title, within, style.color, font);
-        }
+            (buttons.cast_signed(), edge, clear, inner_height)
+        };
+        let room = (inset(room, style.inset()), !tabbed);
+        let tools = (&mut *text, &mut *icons);
+        named(tools, &mut canvas, title, room, (&style, font, bell), scale);
     }
 
     // The outline along the top, down each side and round the corners
@@ -227,6 +229,47 @@ pub(crate) fn titlebar(
     };
     canvas.draw_box((0, 0, width, height.saturating_add(below)), &rim);
     canvas
+}
+
+/// Writes a tab's `title` in `room`, at its start or, `centred`, in its
+/// middle, in the tab's `style` and `font`; with a bell before it, in its
+/// colour, while its window wants the user's attention: a shape, as what
+/// is urgent has (DESIGN.md), where there is room for one. Centred, the
+/// two stand in the middle together.
+fn named(
+    (text, icons): (&mut Text, &mut WindowIcons),
+    canvas: &mut Canvas,
+    title: &str,
+    (room, centred): (Area, bool),
+    (style, font, bell): (&Style, &Font, bool),
+    scale: Scale,
+) {
+    let (left, top, wide, tall) = room;
+    // Only where there is room for it, so that it never reaches into the
+    // next tab or onto the buttons.
+    let bell = bell && wide >= SIGN + BELL_APART;
+    if centred && !bell {
+        text.draw_centered(canvas, title, room, style.color, font);
+        return;
+    }
+    let rung = if bell { SIGN + BELL_APART } else { 0 };
+    let words = wide.saturating_sub(rung);
+    // Centred, as wide as the title is, and no wider than there is room.
+    let (start, words) = if centred {
+        let needed = text.measure(title, font).saturating_add(1).min(words);
+        let start = left.saturating_add_unsigned(wide.saturating_sub(rung + needed) / 2);
+        (start, needed)
+    } else {
+        (left, words)
+    };
+    let written = (start.saturating_add_unsigned(rung), top, words, tall);
+    text.draw(canvas, title, written, style.color, font);
+    let down = tall.saturating_sub(SIGN) / 2;
+    let place = (start, top.saturating_add_unsigned(down), SIGN, SIGN);
+    let pixels = icon_pixels(SIGN, scale);
+    if bell && let Some(image) = icons.mark(&BELL, pixels, style.color) {
+        canvas.draw_image(place, image);
+    }
 }
 
 /// Draws on a titlebar button what it does, for those who cannot tell
@@ -499,6 +542,13 @@ fn menu_rows<A: Clone>(
 
 /// What stands at the end of a row of a menu while it is on.
 const TICK: Mark = Mark::Sign(omorfos_core::Sign::Tick);
+
+/// What stands before the title of a window that wants the user's
+/// attention, on its tab.
+const BELL: Mark = Mark::Sign(omorfos_core::Sign::Bell);
+
+/// How far a title is from the bell before it.
+const BELL_APART: u32 = 6;
 
 /// How wide `keys` are drawn at the end of a row of a menu, in `font`,
 /// with the room between them.
@@ -1179,7 +1229,34 @@ mod tests {
             state,
             (focused, false),
         );
-        super::titlebar(text, theme, decoration, titles, &looks, scale)
+        let tools = (text, &mut WindowIcons::default());
+        super::titlebar(tools, theme, decoration, (titles, &[]), &looks, scale)
+    }
+
+    /// A focused titlebar with nothing on its way anywhere, of whose tabs,
+    /// the first shown, those `wanting` want the user's attention.
+    fn wanting(decoration: &Decoration, titles: &[&str], wanting: &[bool]) -> Canvas {
+        let theme = solid();
+        let tabs = (0_u64..).take(titles.len());
+        let mut motion = Motion::new();
+        let looks = Looks::of_in(
+            Vec::new(),
+            &theme,
+            &mut motion,
+            0,
+            tabs,
+            (0, None),
+            (true, false),
+        );
+        let tools = (&mut Text::new(), &mut WindowIcons::default());
+        super::titlebar(
+            tools,
+            &theme,
+            decoration,
+            (titles, wanting),
+            &looks,
+            Scale::ONE,
+        )
     }
 
     /// The first panel of a menu with nothing on its way anywhere.
@@ -2004,14 +2081,9 @@ mod tests {
                 (0, button),
                 (focused, false),
             );
-            super::titlebar(
-                &mut text,
-                &theme,
-                &buttoned(),
-                &["Title"],
-                &looks,
-                Scale::ONE,
-            )
+            let tools = (&mut text, &mut WindowIcons::default());
+            let titles = (["Title"].as_slice(), [].as_slice());
+            super::titlebar(tools, &theme, &buttoned(), titles, &looks, Scale::ONE)
         };
         let count = |canvas: &Canvas, middle: u32| {
             let around = (middle - 8..middle + 8).flat_map(|x| (16..32).map(move |y| (x, y)));
@@ -2074,6 +2146,77 @@ mod tests {
             inked(&canvas, 150..250, background) > 10,
             "the title is there"
         );
+    }
+
+    #[test]
+    fn a_title_alone_that_wants_attention_has_a_bell_before_it_and_both_stand_in_the_middle() {
+        let background = argb(palette(&solid()).focused.titlebar);
+        let ends = |wants: bool| {
+            let canvas = wanting(&buttoned(), &["Terminal"], &[wants]);
+            let inked = |x: &u32| lettered(&canvas, *x..*x + 1, background) > 0;
+            // Beyond the buttons, which reach 80 in, and short of the
+            // rounded corner at the right.
+            let first = (80..386).find(inked).unwrap_or_default();
+            let last = (80..386).rev().find(inked).unwrap_or_default();
+            (first, last)
+        };
+        let (first, last) = ends(false);
+        let (bell, end) = ends(true);
+        // The two stand in the middle together: the bell before where the
+        // title began by half of itself and the room after it, and the
+        // title on as far past where it ended.
+        assert!(
+            bell + SIGN / 2 < first,
+            "a bell from {bell}, before {first}"
+        );
+        assert!(end > last + SIGN / 2, "the title, on to {end} from {last}");
+        assert!(
+            (195..=205).contains(&u32::midpoint(bell, end)),
+            "{bell} to {end}"
+        );
+    }
+
+    #[test]
+    fn a_tab_that_wants_attention_has_a_bell_before_its_title_and_the_others_do_not() {
+        let background = argb(palette(&solid()).focused.titlebar);
+        let titles = ["one", "two"];
+        // Tab 0 covers columns 0..200, tab 1 covers 200..400; their words
+        // above the line that marks the shown one, and short of the
+        // rounded corner at the right.
+        let ink = |canvas: &Canvas, columns: std::ops::Range<u32>| {
+            let place = (4..24).flat_map(|y| columns.clone().map(move |x| (x, y)));
+            let inked: Vec<u32> = place
+                .filter(|&(x, y)| canvas.at(x, y) != background)
+                .map(|(x, _)| x)
+                .collect();
+            let first = inked.iter().min().copied().unwrap_or_default();
+            (first, inked.iter().max().copied().unwrap_or_default())
+        };
+        let plain = wanting(&frame(2), &titles, &[false, false]);
+        let rung = wanting(&frame(2), &titles, &[false, true]);
+        assert_eq!(
+            ink(&rung, 2..198),
+            ink(&plain, 2..198),
+            "the first as it was"
+        );
+        let (start, last) = ink(&plain, 202..380);
+        let (bell, end) = ink(&rung, 202..380);
+        assert!(start > 202 && bell > 202, "both written: {start}, {bell}");
+        assert!(bell <= start + 2, "the bell where the title began: {bell}");
+        assert!(end >= last + SIGN, "the title after it: {end} from {last}");
+    }
+
+    #[test]
+    fn a_tab_too_narrow_for_a_bell_has_none_to_reach_beyond_it() {
+        // Forty tabs of 10 each, narrower than the bell.
+        let titles = ["a"; 40];
+        let plain = wanting(&frame(40), &titles, &[false; 40]);
+        let rung = wanting(&frame(40), &titles, &[true; 40]);
+        let all = |canvas: &Canvas| {
+            let place = (0..canvas.height()).flat_map(|y| (0..400).map(move |x| (x, y)));
+            place.map(|(x, y)| canvas.at(x, y)).collect::<Vec<u32>>()
+        };
+        assert!(all(&rung) == all(&plain), "no bell drawn");
     }
 
     #[test]
@@ -2146,7 +2289,9 @@ mod tests {
         // Its title written in the font it has then, larger.
         let mut text = Text::new();
         let mut drawn = |looks: &Looks| {
-            super::titlebar(&mut text, &theme, &frame(1), &["Title"], looks, Scale::ONE)
+            let tools = (&mut text, &mut WindowIcons::default());
+            let titles = (["Title"].as_slice(), [].as_slice());
+            super::titlebar(tools, &theme, &frame(1), titles, looks, Scale::ONE)
         };
         let tall = |canvas: &Canvas| {
             let inked = |y: u32| (0..400).any(|x| canvas.at(x, y) >> 16 & 0xff > 0xc0);

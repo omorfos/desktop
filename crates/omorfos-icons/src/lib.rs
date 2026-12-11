@@ -232,6 +232,7 @@ const fn drawing(sign: Sign) -> &'static str {
         Sign::Terminal => include_str!("../signs/terminal.svg"),
         Sign::Settings => include_str!("../signs/settings.svg"),
         Sign::Tick => include_str!("../signs/check.svg"),
+        Sign::Bell => include_str!("../signs/bell.svg"),
     }
 }
 
@@ -853,7 +854,7 @@ mod tests {
     }
 
     /// Every sign there is.
-    const SIGNS: [Sign; 42] = [
+    const SIGNS: [Sign; 43] = [
         Sign::Close,
         Sign::Minimize,
         Sign::Fullscreen,
@@ -896,6 +897,7 @@ mod tests {
         Sign::Settings,
         Sign::Programs,
         Sign::Tick,
+        Sign::Bell,
     ];
 
     /// How much ink there is down the column `x` of `image` drawn on white,

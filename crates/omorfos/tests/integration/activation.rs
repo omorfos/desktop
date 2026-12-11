@@ -62,6 +62,145 @@ fn a_window_cannot_raise_itself_without_the_user_having_done_anything() {
     assert_eq!(focused_app(&session).as_deref(), Some("other"));
 }
 
+/// Whether the window of `app_id` wants the user's attention.
+fn wants_attention(session: &Session, app_id: &str) -> bool {
+    let desktop = session.compositor().desktop();
+    let mut windows = desktop.windows().map(|listed| listed.window);
+    let found = windows.find(|window| window.app_id == app_id);
+    found.is_some_and(|window| desktop.wants_attention(window.id))
+}
+
+#[test]
+fn a_window_refused_the_keyboard_wants_attention_until_it_has_it() {
+    let mut session = Session::new();
+    let mut pushy = session.connect();
+    let window = session.open(&mut pushy, "pushy", (200, 100), RED);
+    let mut other = session.connect();
+    session.open(&mut other, "other", (200, 100), BLUE);
+    assert!(!wants_attention(&session, "pushy"), "nothing asked yet");
+
+    let refused = token(&mut session, &mut pushy, false);
+    pushy.activate(&refused, &window.surface);
+    session.roundtrip(&mut pushy);
+    assert_eq!(focused_app(&session).as_deref(), Some("other"));
+    assert!(wants_attention(&session, "pushy"), "refused, it wants it");
+    assert!(!wants_attention(&session, "other"));
+
+    // Given the keyboard, as the user asked, it has it.
+    session.compositor_mut().input(
+        Input::Key {
+            code: crate::common::key::A,
+            pressed: true,
+        },
+        0,
+    );
+    session.roundtrip(&mut other);
+    let asked = token(&mut session, &mut other, true);
+    pushy.activate(&asked, &window.surface);
+    session.roundtrip(&mut pushy);
+    assert_eq!(focused_app(&session).as_deref(), Some("pushy"));
+    assert!(!wants_attention(&session, "pushy"), "it has it");
+}
+
+#[test]
+fn the_titlebar_of_a_window_that_wants_attention_has_a_bell_until_it_has_focus() {
+    let mut session = Session::new();
+    let mut pushy = session.connect();
+    let window = session.open_decorated(&mut pushy, "pushy", (300, 100), RED);
+    let mut other = session.connect();
+    let others = session.open(&mut other, "other", (50, 50), BLUE);
+    // Its titlebar, without focus all along, where only a bell can change.
+    let titlebar = |session: &mut Session| {
+        let picture = session.draw();
+        let place = (2..46).flat_map(|y| (2..300).map(move |x| (x, y)));
+        place.map(|(x, y)| picture.at(x, y)).collect::<Vec<u32>>()
+    };
+    let plain = titlebar(&mut session);
+
+    let refused = token(&mut session, &mut pushy, false);
+    pushy.activate(&refused, &window.surface);
+    session.roundtrip(&mut pushy);
+    assert_ne!(titlebar(&mut session), plain, "a bell");
+
+    // It has focus, and gives it back: the bell has gone.
+    let key = |session: &mut Session, client: &mut Client| {
+        let code = crate::common::key::A;
+        session.compositor_mut().input(
+            Input::Key {
+                code,
+                pressed: true,
+            },
+            0,
+        );
+        session.roundtrip(client);
+        session.compositor_mut().input(
+            Input::Key {
+                code,
+                pressed: false,
+            },
+            0,
+        );
+        session.roundtrip(client);
+    };
+    key(&mut session, &mut other);
+    let asked = token(&mut session, &mut other, true);
+    pushy.activate(&asked, &window.surface);
+    session.roundtrip(&mut pushy);
+    key(&mut session, &mut pushy);
+    let given = token(&mut session, &mut pushy, true);
+    other.activate(&given, &others.surface);
+    session.roundtrip(&mut other);
+    assert_eq!(focused_app(&session).as_deref(), Some("other"));
+    assert_eq!(titlebar(&mut session), plain, "no bell");
+}
+
+#[test]
+fn tokens_a_program_has_no_right_to_do_not_crowd_out_one_that_has() {
+    let mut session = Session::new();
+    let mut documents = session.connect();
+    let report = session.open(&mut documents, "documents", (200, 100), RED);
+    let mut launcher = session.connect();
+    session.open(&mut launcher, "launcher", (200, 100), BLUE);
+    session.compositor_mut().input(
+        Input::Key {
+            code: crate::common::key::A,
+            pressed: true,
+        },
+        0,
+    );
+    session.roundtrip(&mut launcher);
+    let asked = token(&mut session, &mut launcher, true);
+    // Then, without end, tokens with no right to move focus.
+    for _ in 0..40 {
+        token(&mut session, &mut documents, false);
+    }
+
+    documents.activate(&asked, &report.surface);
+    session.roundtrip(&mut documents);
+    assert_eq!(focused_app(&session).as_deref(), Some("documents"));
+}
+
+#[test]
+fn tokens_a_program_has_no_right_to_are_not_kept_without_end_either() {
+    let mut session = Session::new();
+    let mut pushy = session.connect();
+    let window = session.open(&mut pushy, "pushy", (200, 100), RED);
+    let mut other = session.connect();
+    session.open(&mut other, "other", (200, 100), BLUE);
+    let tokens: Vec<String> = (0..40)
+        .map(|_| token(&mut session, &mut pushy, false))
+        .collect();
+
+    // The first has been forgotten, and says nothing.
+    pushy.activate(&tokens[0], &window.surface);
+    session.roundtrip(&mut pushy);
+    assert!(!wants_attention(&session, "pushy"), "forgotten");
+    // The last is still kept, and says its window wants attention.
+    pushy.activate(&tokens[39], &window.surface);
+    session.roundtrip(&mut pushy);
+    assert!(wants_attention(&session, "pushy"), "kept");
+}
+
 #[test]
 fn a_window_cannot_raise_itself_with_a_serial_it_was_given_before_it_lost_the_keyboard() {
     let mut session = Session::new();
@@ -243,6 +382,23 @@ fn a_window_nobody_asked_for_waits_unseen_and_one_asked_for_is_shown() {
     program.activate(&token, &window.surface);
     session.roundtrip(&mut program);
     assert_eq!(active(&session), 1);
+}
+
+#[test]
+fn a_window_activated_before_it_opens_with_no_right_to_waits_unseen() {
+    let (mut session, _player) = fullscreen();
+    let mut program = session.connect();
+    let window = program.toplevel("pushy", "pushy");
+    session.roundtrip(&mut program);
+    let refused = token(&mut session, &mut program, false);
+    program.activate(&refused, &window.surface);
+    session.roundtrip(&mut program);
+
+    program.fill(&window.surface, (200, 100), BLUE);
+    session.roundtrip(&mut program);
+    session.roundtrip(&mut program);
+    assert_eq!(active(&session), 1, "left where the user was");
+    assert_eq!(focused_app(&session).as_deref(), Some("player"));
 }
 
 #[test]

@@ -325,3 +325,48 @@ activation without a press or key of the user's is refused, and nothing
 follows. The desktop has no state for wanting attention, nothing on the
 bar or the titlebar shows one, and an X11 window's hint that it is
 urgent is not read. That is finding 11's.
+
+## Addendum, 11 December 2026: a window that wants attention is marked
+
+As the maintainer decided on 11 December 2026 (#396, finding 11 of the
+review of 26 November 2026), what the line above means is now built,
+for the titlebar: the panel's part is to follow.
+
+- **What wants attention.** A window whose program asked for it to be
+  activated without the right to move focus, and a window of a program
+  written for X11 whose hints say it is urgent (ICCCM's `UrgencyHint`,
+  read as it joins the desktop and whenever its hints change; its
+  program unsetting it takes the wish back). ICCCM leaves unsetting it to
+  the program: one that leaves it set once its window has had focus, and
+  writes its hints again later, for a new icon, is taken to want
+  attention again. `_NET_WM_STATE_DEMANDS_ATTENTION` is not read, as
+  Smithay does not pass it on.
+- **Until it has focus.** The focused window cannot want attention, and
+  one that wanted it stops as soon as it is the shown tab of the focused
+  frame, however it came to be: a tab not shown in a focused frame still
+  wants it. It is a mark on the window in the desktop model, gone with
+  it, and not kept across the compositor being started anew (ADR 60):
+  a program written for X11 still urgent says so again as its window
+  joins the new desktop; one written for Wayland does not.
+- **What is drawn.** A bell, Lucide's `bell`, before the title on the
+  window's tab, in the title's colour: a shape, as DESIGN.md asks of
+  what says a state.
+
+**A token without the right is kept.** Smithay drops a token
+`token_created` refuses, so that its activation never comes to the
+compositor and there is nothing to mark. Every token is now kept, and
+one made without the right is marked so as it is made. Used, it marks
+its window; it never moves focus, nor counts as asking for a window
+before it opens, by activation or named in `_NET_STARTUP_ID`: such a
+window is shown as any nobody asked for is. Tokens without the right are
+kept within a bound of their own: as each token is made, those of each
+kind beyond the 32 newest, and those made more than a minute before, are
+forgotten, so that 33 of the kind made last stay until the next is made.
+A program making them without end pushes out none that has the right, as
+one the launcher hands a program it starts; those omorfos makes for the
+programs it starts count towards no bound until a program makes one.
+A program written for Wayland can mark only its own windows: the surface
+it activates is an object of its own connection. One written for X11
+can mark another's, or unmark it, by writing its hints, as any X client
+may write any window's properties; that is the reach ADR 37 already
+gives programs written for X11 over each other.

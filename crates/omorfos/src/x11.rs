@@ -963,6 +963,7 @@ impl Compositor {
         // say is of no process omorfos started.
         let process = x11.get_client_pid().ok().filter(|pid| *pid != 0);
         let (pid, startup) = (process, x11.startup_id());
+        let urgent = urgent(&x11);
         self.windows.push(Mapped {
             id,
             window,
@@ -977,6 +978,9 @@ impl Compositor {
         if self.asked_for(surface, pid, startup) {
             self.desktop.activate(id);
         }
+        // Urgent before it was shown, it wants attention, unless shown to
+        // the user with focus.
+        self.desktop.want_attention(id, urgent);
     }
 
     /// Lets go of a window of a program written for X11 that is no longer
@@ -1018,6 +1022,12 @@ impl XWaylandShellHandler for Compositor {
         self.x11.apart.push((window, surface.clone()));
         self.map_x11_if_ready(&surface);
     }
+}
+
+/// Whether a window of a program written for X11 says, in its hints, that
+/// it is urgent: that it wants the user's attention.
+fn urgent(window: &X11Surface) -> bool {
+    window.hints().is_some_and(|hints| hints.urgent)
 }
 
 impl XwmHandler for Compositor {
@@ -1103,6 +1113,13 @@ impl XwmHandler for Compositor {
         let least = self.managed(&window).zip(hints);
         if let Some((id, least)) = least.map(|(mapped, ())| (mapped.id, tiles::least(mapped))) {
             self.desktop.set_least(id, least);
+        }
+        // Its urgency, which ICCCM has a program say in its hints, as
+        // wanting the user's attention.
+        let hints = (property == WmWindowProperty::Hints).then_some(());
+        if let Some((mapped, ())) = self.managed(&window).zip(hints) {
+            let id = mapped.id;
+            self.desktop.want_attention(id, urgent(&window));
         }
     }
 

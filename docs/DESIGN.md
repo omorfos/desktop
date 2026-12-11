@@ -168,7 +168,10 @@ and must hold for anything added:
   while the pointer is on any of them; what is urgent is to have a mark as
   well as a red edge, and what has focus a ring as well as a tint (a
   critical notification's mark and a focused notification's ring are not
-  built yet, #180).
+  built yet, #180). A window that wants attention has a bell, Lucide's
+  `bell`, before its title on its tab, in the title's colour, until it
+  has focus; a title alone in its titlebar stands in the middle with its
+  bell, the two together ([ADR 37](adr/0037-who-may-do-what.md)).
 
 ### Following the sun
 

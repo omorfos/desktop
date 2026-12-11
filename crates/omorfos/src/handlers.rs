@@ -62,6 +62,7 @@ use smithay::{
     delegate_alpha_modifier, delegate_compositor, delegate_cursor_shape, delegate_data_device, delegate_foreign_toplevel_list, delegate_fractional_scale, delegate_single_pixel_buffer, delegate_viewporter, delegate_layer_shell, delegate_primary_selection, delegate_xdg_activation, delegate_xdg_foreign, delegate_output, delegate_xdg_decoration, delegate_seat, delegate_shm, delegate_xdg_shell,
 };
 
+use crate::asked::{Unrighted, unrighted};
 use crate::compositor::{ClientState, Compositor, DragIcon, Mapped, logical_size, set};
 use crate::roles::{Asked, Roles};
 use crate::surfaces;
@@ -801,26 +802,35 @@ impl XdgActivationHandler for Compositor {
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
         // A token is the right to move focus. It is honoured only if the
         // application tied it to something the user did to it (a click, a
-        // key), so that windows cannot raise themselves unprompted.
+        // key), so that windows cannot raise themselves unprompted. One
+        // without is kept, marked, to say its window wants attention.
         self.forget_old_tokens();
         let serial = data.serial.map(|(serial, _)| serial);
         let asked = data.client_id.zip(serial);
-        asked.is_some_and(|(client, serial)| self.may_move_focus(&client, serial))
+        let right = asked.is_some_and(|(client, serial)| self.may_move_focus(&client, serial));
+        if !right {
+            data.user_data.insert_if_missing_threadsafe(|| Unrighted);
+        }
+        true
     }
 
     fn request_activation(
         &mut self,
         token: XdgActivationToken,
-        _data: XdgActivationTokenData,
+        data: XdgActivationTokenData,
         surface: WlSurface,
     ) {
         // A token says so once.
         self.asked.tokens.remove_token(&token);
-        match self.window_id(&surface) {
-            Some(id) => self.desktop.activate(id),
+        match (self.window_id(&surface), unrighted(&data)) {
+            (Some(id), false) => self.desktop.activate(id),
+            // Not given focus, it is marked as wanting it (ADR 37).
+            (Some(id), true) => self.desktop.want_attention(id, true),
             // Before its window is shown, as a program started with a token
             // may activate it: it is shown when it opens.
-            None => self.ask_early(surface),
+            (None, false) => self.ask_early(surface),
+            // Asked for by nobody, it is shown as any such window is.
+            (None, true) => {}
         }
     }
 }

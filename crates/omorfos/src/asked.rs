@@ -19,6 +19,12 @@
 //!   another program.
 //! - failing that, a window being the first of a process omorfos started,
 //!   for the many programs that say nothing of tokens.
+//!
+//! A token a program makes without that right is kept too, marked
+//! [`Unrighted`], so that the window it is used for is marked as wanting
+//! the user's attention instead of being given it (ADR 37). It says no
+//! window was asked for, and is kept within a bound of its own, so that a
+//! program making them without end pushes out none that has the right.
 
 use std::time::{Duration, Instant};
 
@@ -28,13 +34,26 @@ use smithay::reexports::wayland_server::{DisplayHandle, Resource};
 use smithay::utils::{SERIAL_COUNTER, Serial};
 use smithay::wayland::seat::WaylandFocus;
 use smithay::wayland::shell::xdg::ToplevelSurface;
-use smithay::wayland::xdg_activation::{XdgActivationState, XdgActivationToken};
+use smithay::wayland::xdg_activation::{
+    XdgActivationState, XdgActivationToken, XdgActivationTokenData,
+};
 
 use crate::compositor::Compositor;
 
-/// The most tokens kept at once: more than are ever in use together, as a
-/// browser makes one for each link it opens and uses few.
+/// How many of each kind of token, with the right to move focus and
+/// without, are kept as a program makes another: more than are ever in
+/// use together, as a browser makes one for each link it opens and uses
+/// few. The one made is kept besides, until the next.
 const MOST_TOKENS: usize = 32;
+
+/// What a token a program made without the right to move focus carries.
+#[derive(Debug)]
+pub(crate) struct Unrighted;
+
+/// Whether a token was made without the right to move focus.
+pub(crate) fn unrighted(data: &XdgActivationTokenData) -> bool {
+    data.user_data.get::<Unrighted>().is_some()
+}
 
 /// How long a token is good for once made: one that was for something the
 /// user just did is used at once.
@@ -119,15 +138,21 @@ impl Compositor {
     /// oldest first, so that a program making them without end costs
     /// nothing that lasts.
     pub(crate) fn forget_old_tokens(&mut self) {
-        let mut made: Vec<Instant> = self
-            .asked
-            .tokens
-            .tokens()
-            .map(|(_, data)| data.timestamp)
-            .collect();
-        made.sort_unstable_by(|one, other| other.cmp(one));
-        let oldest = made.get(MOST_TOKENS - 1).copied();
+        // Each kind within its own bound: those with the right to move
+        // focus are not pushed out by those without.
+        let tokens = &self.asked.tokens;
+        let oldest = |kind: bool| {
+            let mut made: Vec<Instant> = tokens
+                .tokens()
+                .filter(|(_, data)| unrighted(data) == kind)
+                .map(|(_, data)| data.timestamp)
+                .collect();
+            made.sort_unstable_by(|one, other| other.cmp(one));
+            made.get(MOST_TOKENS - 1).copied()
+        };
+        let (righted, refused) = (oldest(false), oldest(true));
         self.asked.tokens.retain_tokens(|_, data| {
+            let oldest = if unrighted(data) { refused } else { righted };
             data.timestamp.elapsed() < TOKEN_LIFE
                 && oldest.is_none_or(|oldest| data.timestamp >= oldest)
         });
@@ -179,7 +204,13 @@ impl Compositor {
         let early = self.asked.early.iter().position(|early| early == surface);
         let early = early.map(|at| self.asked.early.remove(at)).is_some();
         let token = startup.map(XdgActivationToken::from);
-        let ticket = token.is_some_and(|token| self.asked.tokens.remove_token(&token));
+        let tokens = &mut self.asked.tokens;
+        let ticket = token.is_some_and(|token| {
+            let righted = tokens
+                .data_for_token(&token)
+                .is_some_and(|data| !unrighted(data));
+            tokens.remove_token(&token) && righted
+        });
         let started = self.asked.started.iter();
         let process = pid.and_then(|pid| started.clone().position(|started| *started == pid));
         let process = process.map(|at| self.asked.started.remove(at)).is_some();

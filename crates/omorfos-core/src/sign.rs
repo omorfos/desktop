@@ -90,4 +90,6 @@ pub enum Sign {
     Programs,
     /// A tick: what turns something on and off is on.
     Tick,
+    /// A bell: a window wants the user's attention.
+    Bell,
 }

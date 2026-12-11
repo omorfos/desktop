@@ -1527,6 +1527,9 @@ impl Compositor {
         // be given the keyboard, and its going taken for one answered or
         // not.
         let focused = self.desktop.focused();
+        // The window that has focus, however it came to, has the user's
+        // attention, and so no longer wants it.
+        self.desktop.attend();
         self.sync_keyboard_focus(focused);
         self.update_seal();
         self.space.refresh();
@@ -3141,6 +3144,7 @@ impl Compositor {
         let changes = config.theme.style(Part::Window, States::NONE).transition;
         let (moves, held) = self.moving(changes, sliding);
         let text = &mut self.text;
+        let icons = &mut self.switch.icons;
         let motion = &mut self.animation.motion;
         motion.begin(self.animation.clock);
         let shades = self.animation.shades.begun();
@@ -3175,7 +3179,7 @@ impl Compositor {
                         stretching(role, sizes, before, noted, (changes, clock, held));
                     let chrome = frame.decoration.map(|decoration| {
                         let cached = painted(&mut previous, &frame.tabs);
-                        let tools = (&mut *text, &mut *motion, &mut *shades);
+                        let tools = ((&mut *text, &mut *icons), &mut *motion, &mut *shades);
                         Chrome::paint(tools, &config.theme, cached, frame, decoration)
                     });
                     let origin = (frame.client.origin.x, frame.client.origin.y).into();
@@ -3294,6 +3298,7 @@ impl Compositor {
         let mut kept = std::mem::take(&mut self.animation.portraits);
         let animation = &mut self.animation;
         let (text, shades) = (&mut self.text, &mut animation.shades);
+        let icons = &mut self.switch.icons;
         let (portrayal, portraits) = (&mut animation.portrayal, &mut animation.portraits);
         portrayal.begin(animation.clock);
         for (frame, window, surface) in pictured {
@@ -3305,7 +3310,7 @@ impl Compositor {
             let cached = kept.iter().position(|portrait| portrait.id == id);
             let cached = cached.and_then(|index| kept.swap_remove(index).chrome);
             let chrome = frame.decoration.map(|decoration| {
-                let tools = (&mut *text, &mut *portrayal, &mut *shades);
+                let tools = ((&mut *text, &mut *icons), &mut *portrayal, &mut *shades);
                 Chrome::paint(tools, theme, cached, &frame, decoration)
             });
             portraits.push(Shown {
@@ -7160,6 +7165,8 @@ type Pixels = Rectangle<i32, Physical>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Appearance {
     titles: Vec<String>,
+    /// Whether each tab's window wants the user's attention.
+    wanting: Vec<bool>,
     /// How the frame and its tabs look, which says which tab is shown and
     /// whether the frame has focus.
     looks: paint::Looks,
@@ -7223,7 +7230,7 @@ impl Chrome {
     /// Brings a frame's decoration up to date, reusing `cached` pixels when
     /// nothing they depend on has changed.
     fn paint(
-        (text, motion, shades): (&mut Text, &mut Motion, &mut Shades),
+        ((text, icons), motion, shades): ((&mut Text, &mut WindowIcons), &mut Motion, &mut Shades),
         theme: &Theme,
         mut cached: Option<Self>,
         frame: &FrameInfo,
@@ -7265,6 +7272,7 @@ impl Chrome {
         let same = |chrome: &Self| {
             let had = &chrome.appearance;
             had.titles == frame.titles
+                && had.wanting == frame.wanting
                 && had.looks == looks
                 && (had.size, had.radius, had.scale) == (size, radius, scale)
                 && had.side == decoration.side()
@@ -7277,6 +7285,7 @@ impl Chrome {
         } else {
             let appearance = Appearance {
                 titles: frame.titles.clone(),
+                wanting: frame.wanting.clone(),
                 looks,
                 size,
                 radius,
@@ -7285,8 +7294,10 @@ impl Chrome {
                 scale,
             };
             let titles: Vec<&str> = appearance.titles.iter().map(String::as_str).collect();
-            let looks = &appearance.looks;
-            let titlebar = paint::titlebar(text, theme, &decoration, &titles, looks, scale);
+            let (looks, wanting) = (&appearance.looks, appearance.wanting.as_slice());
+            let tools = (&mut *text, &mut *icons);
+            let named = (titles.as_slice(), wanting);
+            let titlebar = paint::titlebar(tools, theme, &decoration, named, looks, scale);
             let border = straight[0].size.width;
             let corner = |mirrored| {
                 let canvas = paint::corner(outline, radius, border, mirrored, scale);
@@ -7370,6 +7381,8 @@ struct FrameInfo {
     decoration: Option<Decoration>,
     tabs: Vec<WindowId>,
     titles: Vec<String>,
+    /// Whether each tab's window wants the user's attention.
+    wanting: Vec<bool>,
     active: usize,
     /// The button of its titlebar that the pointer is over, if any.
     hovered: Option<Button>,
@@ -7431,7 +7444,7 @@ impl FrameInfo {
     /// as the rules say, with the pointer `over` a button of some frame's
     /// titlebar or of none.
     fn of(frame: &Frame<'_>, drawn: (Scale, Private), over: Option<(WindowId, Button)>) -> Self {
-        Self::with((Vec::new(), Vec::new()), frame, drawn, over)
+        Self::with((Vec::new(), Vec::new(), Vec::new()), frame, drawn, over)
     }
 
     /// Makes it what [`FrameInfo::of`] would, in the room it has for the
@@ -7445,20 +7458,24 @@ impl FrameInfo {
         let room = (
             std::mem::take(&mut self.tabs),
             std::mem::take(&mut self.titles),
+            std::mem::take(&mut self.wanting),
         );
         *self = Self::with(room, frame, drawn, over);
     }
 
-    /// What is known of a frame, as [`FrameInfo::of`], with its tabs and
-    /// their titles written over those in `(tabs, titles)`.
+    /// What is known of a frame, as [`FrameInfo::of`], with its tabs,
+    /// their titles and whether each wants attention written over those
+    /// in `(tabs, titles, wanting)`.
     fn with(
-        (mut tabs, mut titles): (Vec<WindowId>, Vec<String>),
+        (mut tabs, mut titles, mut wanting): (Vec<WindowId>, Vec<String>, Vec<bool>),
         frame: &Frame<'_>,
         (scale, hidden): (Scale, Private),
         over: Option<(WindowId, Button)>,
     ) -> Self {
         tabs.clear();
         tabs.extend(frame.tabs.iter().map(|window| window.id));
+        wanting.clear();
+        wanting.extend(frame.tabs.iter().map(omorfos_core::Window::wants_attention));
         titles.truncate(frame.tabs.len());
         for (at, window) in frame.tabs.iter().enumerate() {
             match titles.get_mut(at) {
@@ -7486,6 +7503,7 @@ impl FrameInfo {
             decoration: frame.decoration,
             tabs,
             titles,
+            wanting,
             active: frame.active,
         }
     }

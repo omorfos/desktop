@@ -43,6 +43,16 @@ a known gap.
   does nothing; stop for a moment and type its passphrase: it takes it.
   Again, but click Cancel as soon as GnuPG's box is up: it gives up at
   once. After a box answered, the next takes keys at once, as before.
+- **A bell on the tab of a window that wants attention (#396).** Start
+  `xterm`, then from a terminal of your own run
+  `sleep 5; xdotool search --class xterm set_window --urgency 1 %@` and
+  click the terminal before the five seconds are up: focus stays there,
+  and a bell stands before xterm's title, in the title's colour, the
+  title and bell together in the middle. Click xterm: the bell goes, and
+  does not come back as focus leaves it. With xterm and another window
+  as tabs of one frame, the bell is on xterm's tab while it is hidden,
+  until it is shown. A program written for Wayland gets the bell where
+  it asks to come forward without your having clicked or typed in it.
 - **A tick at the end of a menu row that is on (#395).** Open a
   window's menu and turn "Keep above" on: next time the menu opens, the
   row has a tick at its right end, in the label's colour, besides its
@@ -3090,11 +3100,29 @@ stage 8, under "Accessibility":
       the theme's test holds every bar's edge and fill to 3 to 1 through
       `Part::ALL`. Done on 11 December 2026, as the maintainer chose that
       day: a row of a menu that is on has a tick at its end, in its
-      label's colour (#395, ADR 70). Left, also chosen that day: the
-      bar of how loud or how bright says the number as well; and a
-      window that wants attention has a bell before its title on its
-      tab, and beside it in the panel's list of windows, until it has
-      focus.
+      label's colour (#395, ADR 70); and a window that wants attention,
+      refused the keyboard or urgent by X11's hints, has a bell before
+      its title on its tab until it has focus (#396, ADR 37). Left, also
+      chosen that day: the bell beside it in the panel's list of
+      windows, and on its workspace's button there while any window on
+      it wants attention; and the bar of how loud or how bright says the
+      number as well.
+- [ ] Low: a window of a program written for Wayland that asks to be
+      activated before it is first shown, without the right to move
+      focus, opens as one nobody asked for, waiting unseen if a
+      workspace made for windows is shown, without a bell; a program
+      written for X11 that says it is urgent before its window is
+      shown has one (#396). The refusal would be kept with the surface
+      until the window is shown.
+- [ ] Low: the signs drawn are kept, each for its size and colour, and
+      never forgotten: a tab with a bell, changing state over a
+      transition, adds one for each colour it passes through, a few
+      hundred at most for a theme (#396), as a menu's signs already do.
+      A bound, or forgetting those not drawn for a while, would end it.
+- [ ] Low: `_NET_WM_STATE_DEMANDS_ATTENTION`, which some programs
+      written for X11 set instead of the urgency hint, is not read, as
+      Smithay does not pass it on (#396): a change to go upstream, or
+      the property read by omorfos's own X11 connection.
 - [ ] Low: a submenu with room on neither side of its menu is moved onto
       the screen over it, and covers the row it opens from. Menus made
       264 wide for the tick (#395) bring that about on any screen under

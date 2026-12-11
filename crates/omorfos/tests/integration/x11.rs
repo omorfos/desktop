@@ -747,6 +747,74 @@ fn a_window_goes_by_the_title_its_program_gives_it_as_that_changes() {
     assert_eq!(windows(&session), renamed);
 }
 
+/// Writes in `window`'s hints whether it is `urgent`, as ICCCM has a
+/// program ask for the user's attention: of the flags, first, the ninth
+/// bit says so; the rest say nothing.
+fn hint(program: &RustConnection, window: u32, urgent: bool) {
+    let flags = if urgent { 1 << 8 } else { 0 };
+    let hints = AtomEnum::WM_HINTS;
+    program
+        .change_property32(
+            PropMode::REPLACE,
+            window,
+            hints,
+            hints,
+            &[flags, 0, 0, 0, 0, 0, 0, 0, 0],
+        )
+        .unwrap();
+}
+
+/// Says in `window`'s hints, as the window is shown, whether it is
+/// `urgent`.
+fn urgent(session: &mut Session, program: &RustConnection, window: u32, urgent: bool) {
+    meanwhile(session, || {
+        hint(program, window, urgent);
+        program.flush().unwrap();
+    });
+}
+
+/// A token a program written for Wayland made with no right to move focus.
+fn refused_token(session: &mut Session) -> String {
+    let mut wayland = session.connect();
+    wayland.request_token(false);
+    session.roundtrip(&mut wayland);
+    let refused = wayland.state.token.clone().unwrap_or_default();
+    assert_eq!(refused.len(), 32, "{refused:?}");
+    refused
+}
+
+/// Whether the window of `app_id` wants the user's attention.
+fn wants_attention(session: &Session, app_id: &str) -> bool {
+    let desktop = session.compositor().desktop();
+    let mut windows = desktop.windows().map(|listed| listed.window);
+    let found = windows.find(|window| window.app_id == app_id);
+    found.is_some_and(|window| desktop.wants_attention(window.id))
+}
+
+#[test]
+fn a_window_of_a_program_written_for_x11_that_says_it_is_urgent_wants_attention_until_focused() {
+    let (mut session, program) = session();
+    let first = open(&mut session, &program, "first", (200, 100), 0x00ff_0000);
+    open(&mut session, &program, "second", (200, 100), 0x0000_00ff);
+
+    urgent(&mut session, &program, first, true);
+    session.eventually(|session| wants_attention(session, "first"));
+    // Taken back by its program, it no longer wants it.
+    urgent(&mut session, &program, first, false);
+    session.eventually(|session| !wants_attention(session, "first"));
+
+    // Said again, until it has focus.
+    urgent(&mut session, &program, first, true);
+    session.eventually(|session| wants_attention(session, "first"));
+    assert!(!wants_attention(&session, "second"));
+    session.compositor_mut().perform(&Action::FocusNext);
+    session.step();
+    let desktop = session.compositor().desktop();
+    let focused = desktop.focused().and_then(|id| desktop.window(id));
+    assert_eq!(focused.map(|window| window.app_id.as_str()), Some("first"));
+    assert!(!wants_attention(&session, "first"), "it has it");
+}
+
 #[test]
 fn a_window_that_is_not_being_shown_is_left_where_it_was() {
     let (mut session, program) = session();
@@ -2171,6 +2239,17 @@ fn a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it() {
     };
     assert!(!shown(&mut session, "claimed", &claimed));
 
+    // Nor by a token a program made with no right to move focus, which is
+    // kept only to say its window wants attention.
+    let refused = refused_token(&mut session);
+    let pretended = |window| {
+        let bytes = refused.as_bytes();
+        program
+            .change_property8(PropMode::REPLACE, window, startup, utf8, bytes)
+            .unwrap();
+    };
+    assert!(!shown(&mut session, "pretended", &pretended));
+
     // But the first window of the process it started, which says nothing.
     let windows = |session: &Session| session.compositor().desktop().windows().count();
     let before = windows(&session);
@@ -2179,9 +2258,12 @@ fn a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it() {
     session.step();
     assert_eq!(active(&session), 0);
 
-    // And not one nobody asked for.
+    // And not one nobody asked for, though urgent before it was shown:
+    // it waits unseen, wanting the user's attention.
     next(&mut session);
-    assert!(!shown(&mut session, "unasked", &|_| ()));
+    let pressing = |window| hint(&program, window, true);
+    assert!(!shown(&mut session, "unasked", &pressing));
+    assert!(wants_attention(&session, "unasked"));
 
     // The program started goes with the X server, and is waited for, as a
     // build that counts what runs writes that down as it ends: one cut
