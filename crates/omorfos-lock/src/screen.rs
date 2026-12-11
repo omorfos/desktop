@@ -2217,9 +2217,11 @@ mod tests {
     #[test]
     fn the_layout_named_beside_the_field_is_whole_though_its_text_is_the_taller() {
         // At 60pt a line is 100 units, and the field, at the built-in size
-        // of what is typed, 36: what names the layout is not cut to that.
+        // of what is typed, 36: what names the layout is not cut to that,
+        // and is in the middle of the field's height. The field is red, to
+        // be found.
         let css = "lock > dialog { font-size: 60pt; }\n\
-                   lock > dialog > input { font-size: 11pt; }\n";
+                   lock > dialog > input { font-size: 11pt; background: #ff0000; }\n";
         let theme = Theme::parse(css).unwrap();
         let (width, height) = (640, 900);
         let named = painted(&theme, Some("Jy"), (width, height));
@@ -2228,8 +2230,26 @@ mod tests {
         let changed: Vec<u32> = (0..height)
             .filter(|y| beside.clone().any(|x| named.at(x, *y) != unnamed.at(x, *y)))
             .collect();
-        let rows = changed[changed.len() - 1] - changed[0] + 1;
-        assert!(rows > 50, "named in {rows} rows");
+        let field: Vec<u32> = (0..height)
+            .filter(|y| named.at(width / 2, *y) == 0xffff_0000)
+            .collect();
+        let (first, last) = (changed[0], changed[changed.len() - 1]);
+        let (above, below) = (field[0], field[field.len() - 1]);
+        // The same name in a row as tall as a line of its text, alone.
+        let font = theme.font(Part::LockDialog, States::NONE);
+        let mut alone = Canvas::new(width, height);
+        let tall = font.line();
+        let ink = Color::rgb(255, 255, 255);
+        Text::new().draw(&mut alone, "Jy", (0, 100, width, tall), ink, font);
+        let inked: Vec<u32> = (0..height)
+            .filter(|y| (0..width).any(|x| alone.at(x, *y) != 0))
+            .collect();
+        let whole = inked[inked.len() - 1] - inked[0] + 1;
+        let rows = last - first + 1;
+        assert_eq!(rows, whole, "named whole, not cut");
+        let (middle, named_middle) = (above + below, first + last);
+        let off = middle.abs_diff(named_middle) / 2;
+        assert!(off < whole / 4, "{off} rows off the field's middle");
     }
 
     #[test]
