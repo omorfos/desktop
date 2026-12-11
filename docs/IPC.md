@@ -196,7 +196,8 @@ to know these, which answers with an error, it follows the state.
       "since": 1761397200
     },
     { "program": "zoom", "pid": 5151, "what": "microphone", "screen": null, "since": null }
-  ]
+  ],
+  "left_out": 0
 }
 ```
 
@@ -244,7 +245,8 @@ when every radio of the kind is, and `switched` when a switch or the
 firmware holds one off, which no program can undo. They are what
 `omorfos-session` says with `"radios"`, which holds for as long as its
 connection does; empty while nothing has said, or from an older
-compositor.
+compositor. `"radios"` saying more than 16 kinds, or naming one in more
+than 32 bytes, is refused (`MOST_RADIOS`, `LONGEST_RADIO_KIND`).
 
 `capturing` is what programs are taking of what the user shows or says
 (ADR 114): pictures of a screen (`"screen"`) or of a window on one
@@ -273,9 +275,28 @@ A window's `handle` is what it is called in the list of windows that
 `ext-foreign-toplevel-list-v1` gives a program with the `panel` role, so
 that a program speaking both can tell which of those windows this is.
 
-`problems` is what is wrong and stays so until it is put right: each is a
-line for the user, such as `theme.css:2:13: ...`. `advice` is what the
-configuration advises of what it used as written, as an accent that may
+`problems` holds each problem once, each of at most 512 bytes as JSON
+writes it. What the configuration and the screens say is wrong comes
+first and stays until it is put right; of what goes wrong while running,
+as a program that cannot be started, only the newest 32 are kept, and one
+said again becomes the newest.
+
+The state is never longer than a message may be, 64 KiB, however many
+windows programs open and whatever they call them ([ADR 135](adr/0135-the-state-within-a-message.md)).
+A state that would be longer is cut, only as far as it must be: first
+titles, `app_id`s and workspaces' names are cut to 128 characters; then
+windows are left out, the focused one kept longest, then those on a
+workspace shown, or made for them and shown, or sticky, then the rest in
+order, with any workspace made only for windows left out; `left_out` says
+how many windows were, and is 0 otherwise, or absent from an older
+compositor. Only should what is left be too long still, with room kept
+for the window kept longest, are whole lists left out: events, advice,
+`capturing`, `radios`, problems, screens and last the workspaces. What it
+says of the lock is never cut, and neither is anything the compositor
+says, so that a problem reads the same however many windows there are.
+
+`problems` is what is wrong: each is a line for the user, such as
+`theme.css:2:13: ...`. `advice` is what the configuration advises of what it used as written, as an accent that may
 be hard to see, a line each in the same form: a program shows it where it
 is looked for, as Settings does, and does not put it in front of the user
 as it does `problems` (ADR 118). It is empty from a compositor from before

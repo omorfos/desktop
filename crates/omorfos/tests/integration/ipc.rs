@@ -500,11 +500,27 @@ fn whether_the_session_is_locked_is_told_however_long_its_windows_make_the_state
         client.fill(&window.surface, (50, 50), RED);
     }
     session.roundtrip(&mut client);
+    // The state, cut to fit, is read whole: titles cut short, and every
+    // window there.
     let mut whole = Client::connect(&socket).unwrap();
-    whole.send(&Request::State).unwrap();
-    session.step();
-    session.step();
-    assert!(whole.receive().is_err(), "the state is too long to read");
+    let read = state(&mut session, &mut whole);
+    assert_eq!(read.windows.len(), 70);
+    assert_eq!(read.left_out, 0);
+    assert!(
+        read.windows
+            .iter()
+            .all(|window| window.title == "t".repeat(128))
+    );
+    // And as it is followed, by what shows the problems as well.
+    let mut problems = Client::connect(&socket).unwrap();
+    let first = session.ask(&mut problems, &Request::ShowProblems);
+    assert_eq!(first.into_state().map(|read| read.windows.len()), Some(70));
+    problems.set_nonblocking(true).unwrap();
+    let command = omorfos_config::Command::new("/nonexistent/omorfos-test-program", [""; 0]);
+    let spawn = omorfos_config::Action::Spawn(command.unwrap().into());
+    session.compositor_mut().perform(&spawn);
+    let shown = told(&mut session, &mut problems).expect("the problem");
+    assert_eq!(shown.problems.len(), 1);
 
     // What follows the lock is told it, now and as it changes.
     let mut follower = Client::connect(&socket).unwrap();
@@ -529,6 +545,61 @@ fn whether_the_session_is_locked_is_told_however_long_its_windows_make_the_state
     let mut once = Client::connect(&socket).unwrap();
     let asked = session.ask(&mut once, &Request::LockState);
     assert_eq!(asked, Reply::Lock(locked));
+}
+
+/// What `peer` is answered to what it asked in one go, the state last.
+fn answered(session: &mut Session, peer: &mut Client) -> State {
+    session.step();
+    session.step();
+    loop {
+        match peer.receive() {
+            Ok(Reply::State(state)) => break state,
+            reply => assert_matches!(reply, Ok(Reply::Done)),
+        }
+    }
+}
+
+#[test]
+fn a_program_that_cannot_be_started_is_a_problem_once_cut_short_and_never_in_place_of_the_configurations()
+ {
+    let keys = "bindings:\n  - { keys: Super+Retrun, action: close }\n";
+    let mut session = Session::with_config(&[("keys.yaml", keys)]);
+    let socket = session.listen();
+    let mut peer = Client::connect(&socket).unwrap();
+    let configured = state(&mut session, &mut peer).problems;
+    assert_eq!(configured.len(), 1, "{configured:?}");
+    let spawn = |program: &str| Request::Perform {
+        action: json!({ "spawn": [program] }),
+    };
+
+    // Asked for again and again, by a name longer than any file's may be,
+    // and the state asked for in the same turn.
+    let long = format!("/nonexistent/{}", "p".repeat(3000));
+    for _ in 0..3 {
+        peer.send(&spawn(&long)).unwrap();
+    }
+    peer.send(&Request::State).unwrap();
+    let problems = answered(&mut session, &mut peer).problems;
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert_eq!(problems[0], configured[0]);
+    let length = omorfos_ipc::encode(&problems[1]).len() - 1;
+    assert!((500..=512).contains(&length), "{length}");
+
+    // More than are kept, each another: the newest are kept, and what the
+    // configuration says stays.
+    for at in 0..40 {
+        peer.send(&spawn(&format!("/nonexistent/{at}"))).unwrap();
+    }
+    peer.send(&Request::State).unwrap();
+    let problems = answered(&mut session, &mut peer).problems;
+    assert_eq!(problems.len(), 1 + 32, "{problems:?}");
+    assert_eq!(problems[0], configured[0]);
+    let said = |at: usize| {
+        let program = format!("/nonexistent/{at}`");
+        problems.iter().any(|problem| problem.contains(&program))
+    };
+    assert!(said(8) && said(39), "{problems:?}");
+    assert!(!said(7), "{problems:?}");
 }
 
 #[test]
@@ -1114,6 +1185,33 @@ fn what_speaks_for_the_radios_says_what_they_are_for_as_long_as_it_is_connected(
     };
     assert_eq!(session.ask(&mut radios, &asked), Reply::Done);
     assert_eq!(state(&mut session, &mut reader).radios, said);
+
+    // Too many, or one named too long, is refused, and what was said
+    // stands: at most as many as the protocol says, each in so many bytes.
+    let radio = |kind: String| omorfos_ipc::Radio {
+        kind,
+        off: false,
+        switched: false,
+    };
+    let most = omorfos_ipc::MOST_RADIOS;
+    let longest = omorfos_ipc::LONGEST_RADIO_KIND;
+    let refused = [
+        vec![radio("wlan".to_owned()); most + 1],
+        vec![radio("w".repeat(longest + 1))],
+    ];
+    for radios_said in refused {
+        let asked = Request::Radios {
+            radios: radios_said,
+        };
+        assert_matches!(session.ask(&mut radios, &asked), Reply::Error { .. });
+    }
+    assert_eq!(state(&mut session, &mut reader).radios, said);
+    let most_said = vec![radio("w".repeat(longest)); most];
+    let asked = Request::Radios {
+        radios: most_said.clone(),
+    };
+    assert_eq!(session.ask(&mut radios, &asked), Reply::Done);
+    assert_eq!(state(&mut session, &mut reader).radios, most_said);
 
     drop(radios);
     session.eventually(|session| state(session, &mut reader).radios.is_empty());

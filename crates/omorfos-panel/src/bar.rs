@@ -500,6 +500,7 @@ mod tests {
             awake: None,
             radios: Vec::new(),
             capturing: Vec::new(),
+            left_out: 0,
         }
     }
 

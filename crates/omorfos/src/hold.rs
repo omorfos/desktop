@@ -168,7 +168,7 @@ impl Compositor {
             }
             if older {
                 let older = self.words.say("older", &[]);
-                self.problems.push(older);
+                self.problems.found(older);
             }
             if let Some(layout) = layout {
                 self.type_with(layout);

@@ -107,6 +107,14 @@ pub enum Request {
     },
 }
 
+/// The most kinds of radio [`Request::Radios`] may say; more is refused.
+/// The kernel knows ten.
+pub const MOST_RADIOS: usize = 16;
+
+/// The longest a kind of radio [`Request::Radios`] says may be named, in
+/// bytes; longer is refused.
+pub const LONGEST_RADIO_KIND: usize = 32;
+
 /// The longest text [`Request::Copy`] puts on the clipboard, in bytes: as
 /// much as a pipe takes at once, so that a program pasting it can never
 /// keep the compositor waiting.
@@ -288,6 +296,13 @@ pub struct State {
     /// say.
     #[serde(default)]
     pub capturing: Vec<Capturing>,
+    /// How many windows are left out of [`State::windows`]. A state longer
+    /// than a message may be ([`MAX_MESSAGE`]), as programs with many
+    /// windows can make it, is cut short: names first, then the windows
+    /// the user is least likely to be looking for, with any workspace
+    /// made only for them. Zero from a compositor too old to say.
+    #[serde(default)]
+    pub left_out: usize,
 }
 
 /// A program taking something of what the user shows or says.
@@ -759,6 +774,7 @@ mod tests {
                 switched: true,
             }],
             capturing: capturing(),
+            left_out: 7,
         };
         for reply in [
             Reply::Version {
@@ -846,6 +862,14 @@ mod tests {
         assert_eq!(written["above"], json!(true));
         assert_eq!(written["shaded"], json!(false));
         assert_eq!(written["sticky"], json!(false));
+    }
+
+    #[test]
+    fn a_state_from_a_compositor_too_old_to_leave_windows_out_left_none_out() {
+        let mut said = serde_json::to_value(State::default()).unwrap();
+        said.as_object_mut().unwrap().remove("left_out");
+        let state: State = serde_json::from_value(said).unwrap();
+        assert_eq!(state.left_out, 0);
     }
 
     #[test]

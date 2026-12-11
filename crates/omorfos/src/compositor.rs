@@ -430,7 +430,7 @@ pub struct Compositor {
     /// up.
     updates: Updates,
     pub(crate) bindings: Bindings,
-    pub(crate) problems: Vec<String>,
+    pub(crate) problems: crate::problems::Problems,
     /// What the configuration advises of what it used as written, as an
     /// accent that may be hard to see: in the state and the log, never put
     /// in front of the user (ADR 118).
@@ -648,7 +648,7 @@ impl Compositor {
                     debouncer: Debouncer::new(RELOAD_DELAY),
                     updates: Updates::default(),
                     bindings: Bindings::new([]),
-                    problems: Vec::new(),
+                    problems: crate::problems::Problems::default(),
                     advice: Vec::new(),
                     unlogged: Vec::new(),
                     events: Vec::new(),
@@ -1248,7 +1248,7 @@ impl Compositor {
     /// described for the user. Empty when all is well.
     #[must_use]
     pub fn problems(&self) -> &[String] {
-        &self.problems
+        self.problems.as_slice()
     }
 
     /// What the configuration advises of what it used as written, said
@@ -1277,10 +1277,11 @@ impl Compositor {
         let at = screens.iter().position(|(screen, _)| screen == name);
         let was = at.map(|at| screens.remove(at));
         if let Some((_, said)) = was {
-            self.problems.retain(|problem| *problem != said);
+            self.problems.take_back(&said);
         }
         if let Some(said) = wrong {
-            self.problems.push(said.clone());
+            // Kept as it is said, to be taken back by it.
+            let said = self.problems.last(said);
             self.refused.screens.push((name.to_owned(), said));
         }
     }
@@ -1294,7 +1295,7 @@ impl Compositor {
 
     /// What there is to tell the user just now.
     pub(crate) fn said(&self) -> Cow<'_, [String]> {
-        said(&self.problems, &self.events)
+        said(self.problems.as_slice(), &self.events)
     }
 
     /// Notes that something has happened, at `now`, that the user might
@@ -1672,7 +1673,7 @@ impl Compositor {
 
         let screens = self.refused.screens.iter();
         problems.extend(screens.map(|(_, said)| said.clone()));
-        self.problems = problems;
+        self.problems.set(problems);
         self.tell_backdrops();
         // The pointer's theme may be another, by a file or by the scheme.
         self.autostarted.environment.1 = false;
@@ -2186,7 +2187,7 @@ impl Compositor {
             self.start_locker();
         } else {
             let said = self.words.say("locker-keeps-stopping", &[]);
-            self.problems.push(said);
+            self.problems.found(said);
         }
     }
 
@@ -2370,7 +2371,7 @@ impl Compositor {
             let why = error.to_string();
             let said = [("path", Value::Words(&path)), ("why", Value::Words(&why))];
             let said = self.words.say("cannot-forget-typed", &said);
-            self.problems.push(said);
+            self.problems.found(said);
         }
     }
 
@@ -2491,7 +2492,7 @@ impl Compositor {
                     ];
                     self.words.say("cannot-start", &said)
                 };
-                self.problems.push(said);
+                self.problems.found(said);
                 None
             }
         };
@@ -2797,7 +2798,7 @@ impl Compositor {
                 let program = component.program.display().to_string();
                 let program = [("program", Value::Words(&program))];
                 let said = self.words.say("keeps-stopping", &program);
-                self.problems.push(said);
+                self.problems.found(said);
             }
             // Given up on, or not started again, nothing is left to say
             // that the machine woke (ADR 127).
@@ -2828,7 +2829,7 @@ impl Compositor {
         if parts.relay.is_none() {
             if !std::mem::replace(&mut updates.told, true) {
                 let said = self.words.say("log-in-again", &[]);
-                self.problems.push(said);
+                self.problems.found(said);
             }
             return;
         }
@@ -2867,7 +2868,7 @@ impl Compositor {
             Own::WaitsForX11 => {
                 if !std::mem::replace(&mut self.updates.told, true) {
                     let said = self.words.say("waits-for-x11", &[]);
-                    self.problems.push(said);
+                    self.problems.found(said);
                 }
             }
             Own::TakenUp { regardless } => {
@@ -2928,7 +2929,7 @@ impl Compositor {
         let own = own.display().to_string();
         let given = [("program", Value::Words(&own)), ("why", Value::Words(why))];
         let said = self.words.say("not-starting", &given);
-        self.problems.push(said);
+        self.problems.found(said);
     }
 
     /// Takes up the new versions of the programs that come with omorfos
@@ -3492,7 +3493,7 @@ impl Compositor {
         let config = Arc::clone(self.store.current());
         let theme = &config.theme;
         let shown_elsewhere = self.problems_shown_elsewhere();
-        let said = said(&self.problems, &self.events);
+        let said = said(self.problems.as_slice(), &self.events);
         if said.is_empty() {
             self.cards.dismissed.clear();
         }

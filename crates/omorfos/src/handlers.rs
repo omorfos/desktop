@@ -295,8 +295,9 @@ fn domain_size(size: Size<i32, Logical>) -> DomainSize {
 }
 
 /// The longest a window's title is kept, in characters: more than any
-/// titlebar, list or switcher shows, and short enough to be told whole to
-/// a panel in one message of the protocol.
+/// titlebar, list or switcher shows. Many such titles may be more than a
+/// message of the protocol holds, and the state then cuts them shorter
+/// (`fitted`).
 const LONGEST_TITLE: usize = 1024;
 
 /// The longest an application's identifier is kept, in characters, as a

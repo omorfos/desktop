@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 use omorfos_config::{Action, OfferedMode};
 use omorfos_core::WindowId;
 use omorfos_ipc::{
-    LONGEST_COPY, MAX_MESSAGE, PROTOCOL, Placed, Reply, Request, State, Window, Workspace, decode,
-    encode,
+    LONGEST_COPY, LONGEST_RADIO_KIND, MAX_MESSAGE, MOST_RADIOS, PROTOCOL, Placed, Reply, Request,
+    State, Window, Workspace, decode, encode,
 };
 use serde::Deserialize;
 use smithay::reexports::calloop::RegistrationToken;
@@ -74,9 +74,33 @@ pub(crate) struct Server {
 /// not make the state again to know it is the same.
 #[derive(Debug)]
 struct Published {
+    /// As it was sent, within what a message may be.
     state: State,
     /// The count of the desktop's and the screens' changes then.
     changes: u64,
+    /// What was said then, before the state was cut to fit.
+    said: Said,
+}
+
+/// What the state says that the compositor keeps as it is, before the
+/// state is cut to fit a message.
+#[derive(Debug)]
+struct Said {
+    problems: Vec<String>,
+    advice: Vec<String>,
+    events: Vec<String>,
+    radios: Vec<omorfos_ipc::Radio>,
+}
+
+impl Said {
+    fn of(state: &State) -> Self {
+        Self {
+            problems: state.problems.clone(),
+            advice: state.advice.clone(),
+            events: state.events.clone(),
+            radios: state.radios.clone(),
+        }
+    }
 }
 
 /// What a peer that is sent the state whenever it changes wants it for.
@@ -392,6 +416,18 @@ impl Compositor {
                 self.with_peer(at, |peer| peer.kept = Kept { idle, sleep });
                 Some(Reply::Done)
             }
+            Ok(Request::Radios { radios })
+                if radios.len() > MOST_RADIOS
+                    || radios
+                        .iter()
+                        .any(|radio| radio.kind.len() > LONGEST_RADIO_KIND) =>
+            {
+                let message = format!(
+                    "too many radios, or one named too long: at most {MOST_RADIOS}, each in \
+                     {LONGEST_RADIO_KIND} bytes"
+                );
+                Some(Reply::Error { message })
+            }
             Ok(Request::Radios { radios }) => {
                 // Kept with the compositor too, as the state is made in
                 // `publish_ipc`, while the server is out of its hands.
@@ -438,7 +474,9 @@ impl Compositor {
             .iter()
             .any(|peer| peer.waiting && of_state(peer));
         if follows && (!same || waiting) {
-            let state = self.ipc_state();
+            let made = self.ipc_state();
+            let said = Said::of(&made);
+            let state = crate::fitted::fitted(made);
             let told = server.published.as_ref().map(|published| &published.state);
             let changed = told != Some(&state);
             let update = Reply::State(state.clone());
@@ -451,6 +489,7 @@ impl Compositor {
             server.published = Some(Published {
                 state,
                 changes: self.changes,
+                said,
             });
         }
         // Made each turn, as it costs nothing, and sent only as it changes.
@@ -497,7 +536,7 @@ impl Compositor {
             | Request::Subscribe
             | Request::ShowProblems
             | Request::Hold { .. }
-            | Request::Radios { .. } => Reply::State(self.ipc_state()),
+            | Request::Radios { .. } => Reply::State(crate::fitted::fitted(self.ipc_state())),
             // As `FollowLock` would be once, should it get here.
             Request::LockState | Request::FollowLock => Reply::Lock(self.ipc_lock()),
             Request::Placed => Reply::Placed(self.placed()),
@@ -686,16 +725,16 @@ impl Compositor {
     /// configuration, which names the workspaces, is applied by laying the
     /// screens out again, which is counted among the changes.
     fn as_published(&self, published: &Published) -> bool {
-        let state = &published.state;
+        let (state, said) = (&published.state, &published.said);
         let awake = self.presence.awake.map(crate::lock::Awake::said);
         published.changes == self.changes
-            && state.problems == self.problems()
-            && state.advice == self.advice()
-            && self.events().eq(state.events.iter().map(String::as_str))
+            && said.problems == self.problems()
+            && said.advice == self.advice()
+            && self.events().eq(said.events.iter().map(String::as_str))
             && state.locked == self.is_locked_for_certain()
             && state.veiled == self.is_veiled_for_certain()
             && state.awake.map(|awake| awake.until) == awake
-            && state.radios == self.radios
+            && said.radios == self.radios
     }
 
     /// Whether the session is locked, and its locker covered, as the state
@@ -770,6 +809,7 @@ impl Compositor {
                 until: awake.said(),
             }),
             radios: self.radios.clone(),
+            left_out: 0,
         }
     }
 }

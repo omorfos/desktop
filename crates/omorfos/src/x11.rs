@@ -779,7 +779,7 @@ impl Compositor {
                 let said = self
                     .words
                     .say(said, &[("why", omorfos_i18n::Value::Words(&why))]);
-                self.problems.push(said);
+                self.problems.found(said);
                 None
             }
         }
@@ -876,7 +876,7 @@ impl Compositor {
             self.x11.stopped = Some(server);
         } else {
             let said = self.words.say("x11-keeps-stopping", &[]);
-            self.problems.push(said);
+            self.problems.found(said);
         }
     }
 

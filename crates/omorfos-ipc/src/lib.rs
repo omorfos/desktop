@@ -41,8 +41,9 @@ pub mod threads;
 
 pub use client::{Client, socket_path, socket_path_from_env};
 pub use message::{
-    Awake, Captured, Capturing, Drawing, LONGEST_COPY, Lock, MAX_MESSAGE, PROTOCOL, Placed, Radio,
-    Reply, Request, Says, Screen, Standing, State, Window, Workspace, decode, encode,
+    Awake, Captured, Capturing, Drawing, LONGEST_COPY, LONGEST_RADIO_KIND, Lock, MAX_MESSAGE,
+    MOST_RADIOS, PROTOCOL, Placed, Radio, Reply, Request, Says, Screen, Standing, State, Window,
+    Workspace, decode, encode,
 };
 pub use steady::{AGAIN, Steady};
 

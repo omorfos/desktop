@@ -33,6 +33,14 @@ a known gap.
   sleeps, and on waking the lock screen is shown, not the desktop. No
   notice says that something keeps stopping. Without the windows, as
   before.
+- **The panel and the notifications under many windows (#388).** With
+  the same 70 windows open, the panel still shows its clock, workspaces
+  and windows, their titles cut to some 128 characters, and
+  `omorfosctl state` prints the state. Start a program that is not
+  there from a key binding a few times: the notifications show its
+  problem once. With some 400 such windows, the focused one is still in
+  the panel's list, and `omorfosctl state` lists fewer windows than
+  are open.
 
 - **A sleep found on a machine busy as it wakes.** Lock the screen,
   type the password without pressing Enter, and with the machine
@@ -1408,6 +1416,44 @@ what only games and touchpads need last.
       follower whose backlog passes 1 MiB is still dropped, and the
       watcher would then end as if meant to; at some 45 bytes a change,
       read as they come, that is beyond what anything can make.
+- [x] Medium, security (#388): the state had no bound, and some 64
+      windows of long titles made it longer than a message may be, so
+      that the panel, the notifications and scripts could not read it.
+      Done on 11 December 2026, as the maintainer decided (ADR 135): the
+      compositor cuts a state that would be longer, names first, then
+      windows, the focused and those on a workspace shown kept longest,
+      with any workspace made only for them, saying how many in
+      `left_out`; `"radios"` past 16 kinds or 32 bytes a name is
+      refused; each problem is said once and cut to 512 bytes as JSON,
+      what the configuration and the screens say kept until put right
+      and of what goes wrong while running the newest 32. Left: the
+      panel shows nothing of windows left out.
+- [ ] Low, reliability (found by the reviews of #388): the problems
+      the configuration says are kept however many there are; a
+      `keys.yaml` with some 700 bindings to keys that do not exist makes
+      the state leave the problems out whole, and near that size they
+      come and go as the focused window's title changes length. Keep the
+      first of them and say how many more (a new message): to decide.
+- [ ] Low, reliability (found by the reliability review of #388): what
+      is said once and holds on, that the locker or a part keeps
+      stopping, `log-in-again`, `waits-for-x11`, is counted among the 32
+      found while running, and 32 programs that cannot be started push
+      it out for good. Say each as lasting, taken back when its cause
+      ends: to decide.
+- [ ] Low, experience (found by the reliability review of #388): the
+      compositor's own notice compares the whole list of problems with
+      the one dismissed, so a repeat of an older problem, which becomes
+      the newest, brings it back. Show it only for a problem not
+      dismissed, as the notifications do.
+- [ ] Low, security (found by the security review of #388): where the
+      windows are (`"placed"`, about 150 bytes a window that can be
+      seen) has no bound either, so some 430 windows that can be seen
+      make it longer than a message, and the screenshot tool can no
+      longer pick a window. Bound it as the state is (ADR 135).
+- [ ] Low, performance (found by the security review of #388): the
+      state is made with a search through the windows for each window's
+      handle (`handle_of`), so making it again takes time as the square
+      of how many windows there are.
 - [ ] Low, reliability (found by the reliability review of #387): a
       watcher newer than the compositor that started it, as after an
       upgrade, learns the compositor is too old only once its thread
