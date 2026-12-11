@@ -21,7 +21,8 @@ Beside these stands `omorfos-ui`, which draws: the compositor uses it for
 decorations and menus, and each shell component for its own surface. A
 component such as `omorfos-panel` is a client like any other. It depends
 on `omorfos-ipc`, `omorfos-config` and `omorfos-ui`, and never on the
-compositor or the domain.
+compositor; of the domain, only on its signs, as `omorfos-icons` draws
+them for the components that draw a sign, the panel's bell among them.
 
 ## Crates
 
@@ -35,7 +36,7 @@ compositor or the domain.
 | `omorfos-panel` | started | The panel. `Bar` decides what is on one screen's bar from an IPC `State`, where, how it is drawn and what a click asks for. `Panel` is the Wayland client around it: a layer-shell surface per screen, pictures handed over as shared memory, clicks sent back over the socket. |
 | `omorfos-wallpaper` | started | The wallpaper (ADR 49). `Slides` picks the picture of a file or a directory to show and when the next is due; `lay` lays it on a screen as the configuration says; `Wallpaper` is the Wayland client around them: a surface behind everything on each screen with something to show, a picture handed over as shared memory or a plain colour as a single pixel. It reads the configuration itself, PNG through the decoder icons use and JPEG through `zune-jpeg`; that reader, `picture`, also reads the lock screen's face. |
 | `omorfos-lock` | started | The lock screen (ADR 52). `check` is the helper it starts again for each way of unlocking, the one file that asks PAM, through `nonstick`, in the line protocol polkit's helper speaks; `Ways` runs a helper for the password and for each other way the configuration offers, at once, and hears what they say; `Lock` is the Wayland client around them: the session locked, a surface on every screen with the time, and once a key or a button is pressed the user's face and name, the password field and what the ways say, with the power buttons along the bottom, asked of `omorfos-session` (ADR 53); and unlocked when a way says yes. |
-| `omorfos-icons` | done | Finds the icon a program names among those installed, in the size that suits, and reads it, PNG or SVG. For the components that show icons. |
+| `omorfos-icons` | done | Finds the icon a program names among those installed, in the size that suits, and reads it, PNG or SVG; and draws the signs, Lucide's, built in, at any size and colour. For the components that show icons or signs. |
 | `omorfos-entries` | done | Reads the desktop entries programs install, bounded as other people's files are, for the launcher and the session. |
 | `omorfos-sums` | done | Works out a sum as it is typed, by code of its own that runs nothing, for the launcher and the calculator to come (ADR 86). |
 | `omorfos-brand` | done | Draws the mark, the icon at each size and the wallpapers from the rules of the brand, as SVG drawn with resvg, the same every time. Run as omorfos is built, by the Makefile and the packages; not installed. |

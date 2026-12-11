@@ -71,6 +71,73 @@ fn wants_attention(session: &Session, app_id: &str) -> bool {
 }
 
 #[test]
+fn a_panel_following_the_state_is_told_which_windows_want_attention() {
+    use omorfos_ipc::{Reply, Request};
+    let mut session = Session::new();
+    let mut pushy = session.connect();
+    let window = session.open(&mut pushy, "pushy", (200, 100), RED);
+    let mut other = session.connect();
+    session.open(&mut other, "other", (200, 100), BLUE);
+    // A third, opened last and so focused, moved to a workspace of its
+    // own, the other then focused again.
+    let mut away = session.connect();
+    session.open(&mut away, "away", (200, 100), BLUE);
+    session
+        .compositor_mut()
+        .perform(&omorfos_config::Action::MoveToWorkspace(
+            omorfos_config::WorkspaceNumber::clamped(2),
+        ));
+    session.step();
+    let mut peer = omorfos_ipc::Client::connect(&session.listen()).unwrap();
+    let Reply::State(first) = session.ask(&mut peer, &Request::Subscribe) else {
+        unreachable!("the state was asked for");
+    };
+    // Each window says the id of the workspace it is on, by which a panel
+    // knows which workspace's button to put the bell on.
+    let id = |number: u32| {
+        let found = first
+            .workspaces
+            .iter()
+            .find(|workspace| workspace.number == number);
+        found.map(|workspace| workspace.id).unwrap_or_default()
+    };
+    assert!(id(1) != 0 && id(2) != 0 && id(1) != id(2));
+    let on: Vec<u64> = first
+        .windows
+        .iter()
+        .map(|window| window.workspace_id)
+        .collect();
+    assert_eq!(on, [id(1), id(1), id(2)]);
+    // Read without waiting, so that what is not said fails rather than
+    // waits for ever.
+    peer.set_nonblocking(true).unwrap();
+    let mut told = |session: &mut Session| {
+        session.step();
+        let Ok(Some(Reply::State(state))) = peer.try_receive() else {
+            return Vec::new();
+        };
+        let wanting = state.windows.iter();
+        wanting
+            .map(|window| (window.app_id.clone(), window.attention))
+            .collect::<Vec<_>>()
+    };
+    let said = |pushy: bool| {
+        let other = [("other".to_owned(), false), ("away".to_owned(), false)];
+        [vec![("pushy".to_owned(), pushy)], other.to_vec()].concat()
+    };
+
+    let refused = token(&mut session, &mut pushy, false);
+    pushy.activate(&refused, &window.surface);
+    session.roundtrip(&mut pushy);
+    assert_eq!(told(&mut session), said(true));
+    // Given focus, it no longer wants it.
+    session
+        .compositor_mut()
+        .perform(&omorfos_config::Action::FocusNext);
+    assert_eq!(told(&mut session), said(false));
+}
+
+#[test]
 fn a_window_refused_the_keyboard_wants_attention_until_it_has_it() {
     let mut session = Session::new();
     let mut pushy = session.connect();

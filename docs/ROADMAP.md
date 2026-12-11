@@ -53,6 +53,9 @@ a known gap.
   as tabs of one frame, the bell is on xterm's tab while it is hidden,
   until it is shown. A program written for Wayland gets the bell where
   it asks to come forward without your having clicked or typed in it.
+  In the panel, xterm's button has the bell before its title too, and
+  its workspace's button has one; move xterm to another workspace
+  first, and only that workspace's button has it.
 - **A token is good for a minute, where it is used (#397).** With the
   launcher, start a program on a workspace of its own: it comes forward
   as before. Make a fullscreen window, then from a terminal run
@@ -877,7 +880,9 @@ calls for them.
       of its own window that it is private; and the panel lists every
       window by its title, a private one's too, with a title cut short
       whole in its tooltip, all of it in pictures, as the panel is not
-      told which windows are private (ADR 84).
+      told which windows are private (ADR 84); and so a bell on its
+      button when it wants attention, and on its workspace's, though that
+      workspace is not shown (#396).
 - [ ] Sharing the screen in Firefox froze once, on real hardware, just
       after a private window opened, and not again with every picture
       logged: what failed, if anything, is not known. Waits on: its
@@ -3109,11 +3114,10 @@ stage 8, under "Accessibility":
       day: a row of a menu that is on has a tick at its end, in its
       label's colour (#395, ADR 70); and a window that wants attention,
       refused the keyboard or urgent by X11's hints, has a bell before
-      its title on its tab until it has focus (#396, ADR 37). Left, also
-      chosen that day: the bell beside it in the panel's list of
-      windows, and on its workspace's button there while any window on
-      it wants attention; and the bar of how loud or how bright says the
-      number as well.
+      its title on its tab until it has focus, and on its button in the
+      panel, and on its workspace's there while any window on it wants
+      attention (#396, ADR 37). Left, also chosen that day: the bar of
+      how loud or how bright says the number as well.
 - [ ] Low: a window of a program written for Wayland that asks to be
       activated before it is first shown, without the right to move
       focus, opens as one nobody asked for, waiting unseen if a
@@ -3147,8 +3151,26 @@ stage 8, under "Accessibility":
 - [ ] Low: the signs drawn are kept, each for its size and colour, and
       never forgotten: a tab with a bell, changing state over a
       transition, adds one for each colour it passes through, a few
-      hundred at most for a theme (#396), as a menu's signs already do.
+      hundred at most for a theme (#396), as a menu's signs already do;
+      the panel's bell too, drawn again on each step of such a
+      transition, in a theme whose panel text changes colour with state.
       A bound, or forgetting those not drawn for a while, would end it.
+- [ ] Low: a state too large for one message leaves windows out (ADR
+      135), a window that wants attention as soon as any, and its
+      workspace's bell with it: a flood of windows could hide one that
+      wants attention. Leaving those out last would keep it (#396).
+- [ ] Low: in the panel, a workspace made for windows that is shown has
+      the windows of every such workspace of its screen listed beside
+      it, and a click on any of their buttons asks for workspace 0, as
+      they are told apart by number; their bells are told apart by each
+      window's `workspace_id` (#396), which the list and the clicks could
+      go by too.
+- [ ] Low: a state too large for one message leaves out first the
+      windows not on a workspace shown, and a dialog over the windows a
+      shown workspace was made for is counted as not on it, as only
+      those it was made for are; it can be kept while that workspace is
+      left out, and its bell goes with it. Its `workspace_id` would tell
+      (#396).
 - [ ] Low: `_NET_WM_STATE_DEMANDS_ATTENTION`, which some programs
       written for X11 set instead of the urgency hint, is not read, as
       Smithay does not pass it on (#396): a change to go upstream, or

@@ -463,6 +463,11 @@ const fn kept() -> bool {
 
 /// A window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the four say what the window is now, none depending on another; grouped, the \
+              type every peer builds and reads would change shape"
+)]
 pub struct Window {
     /// An identifier that is unique for the life of the session.
     pub id: u64,
@@ -478,12 +483,22 @@ pub struct Window {
     /// from 1. Zero for a window on a workspace made for a fullscreen
     /// window.
     pub workspace: u32,
+    /// The [`Workspace::id`] of the workspace it is on, which tells apart
+    /// those made for windows, each numbered 0. Zero from a compositor too
+    /// old to say.
+    #[serde(default)]
+    pub workspace_id: u64,
     /// Whether it has keyboard focus.
     pub focused: bool,
     /// Whether it is the tab its frame is showing.
     pub shown: bool,
     /// Whether its frame is minimized.
     pub minimized: bool,
+    /// Whether it wants the user's attention, as its program said, and has
+    /// not had focus since (ADR 37). False from a compositor that does not
+    /// say.
+    #[serde(default)]
+    pub attention: bool,
     /// How its frame stands apart from the others. Written as fields of
     /// the window itself.
     #[serde(flatten)]
@@ -732,9 +747,11 @@ mod tests {
                 title: "a \"quoted\"\ntitle".to_owned(),
                 output: "eDP-1".to_owned(),
                 workspace: 1,
+                workspace_id: 0,
                 focused: true,
                 shown: true,
                 minimized: false,
+                attention: false,
                 standing: Standing::default(),
                 handle: "3f2a".to_owned(),
             }],
@@ -862,6 +879,29 @@ mod tests {
         assert_eq!(written["above"], json!(true));
         assert_eq!(written["shaded"], json!(false));
         assert_eq!(written["sticky"], json!(false));
+    }
+
+    #[test]
+    fn a_window_wants_attention_only_where_the_compositor_says_so() {
+        let mut said = json!({
+            "id": 7, "app_id": "notes", "title": "", "workspace": 1,
+            "focused": false, "shown": true, "minimized": false,
+        });
+        let window: Window = serde_json::from_value(said.clone()).unwrap();
+        assert!(!window.attention, "not said");
+        said["attention"] = json!(true);
+        let window: Window = serde_json::from_value(said).unwrap();
+        assert!(window.attention, "said");
+    }
+
+    #[test]
+    fn a_window_is_on_no_workspace_known_by_id_where_the_compositor_does_not_say() {
+        let said = json!({
+            "id": 7, "app_id": "notes", "title": "", "workspace": 1,
+            "focused": false, "shown": true, "minimized": false,
+        });
+        let window: Window = serde_json::from_value(said).unwrap();
+        assert_eq!(window.workspace_id, 0);
     }
 
     #[test]

@@ -760,6 +760,11 @@ impl Compositor {
         let numbers: HashMap<(usize, usize), u32> = places
             .filter_map(|place| Some(((place.output, place.index), number(place.desktop?))))
             .collect();
+        let ids: HashMap<(usize, usize), u64> = self
+            .desktop
+            .workspaces()
+            .map(|place| ((place.output, place.index), place.id.get()))
+            .collect();
         State {
             workspaces: self
                 .desktop
@@ -787,9 +792,14 @@ impl Compositor {
                         .get(&(listed.output, listed.workspace))
                         .copied()
                         .unwrap_or_default(),
+                    workspace_id: ids
+                        .get(&(listed.output, listed.workspace))
+                        .copied()
+                        .unwrap_or_default(),
                     focused: listed.focused,
                     shown: listed.shown,
                     minimized: listed.minimized,
+                    attention: listed.window.wants_attention(),
                     standing: omorfos_ipc::Standing {
                         shaded: listed.standing.shaded,
                         above: listed.standing.above,

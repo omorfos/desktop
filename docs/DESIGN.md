@@ -171,7 +171,9 @@ and must hold for anything added:
   built yet, #180). A window that wants attention has a bell, Lucide's
   `bell`, before its title on its tab, in the title's colour, until it
   has focus; a title alone in its titlebar stands in the middle with its
-  bell, the two together ([ADR 37](adr/0037-who-may-do-what.md)).
+  bell, the two together. The panel has the same bell before the title
+  on its button, and on its workspace's button
+  ([ADR 37](adr/0037-who-may-do-what.md)).
 
 ### Following the sun
 

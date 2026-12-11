@@ -24,9 +24,9 @@ rather, such as Visual Studio Code, are left alone; a rule with
 A program cannot take the keyboard from the window you are in. Unless
 you have just pressed a key or clicked in it, a window it asks to bring
 forward stays where it is, and a bell stands before its title, on its
-tab, until you go to it. A program written for X11 that says its window
-is urgent has the bell as well, until you go to it or the program says
-it no longer is.
+tab and in the [panel](panel.md), until you go to it. A program written
+for X11 that says its window is urgent has the bell as well, until you
+go to it or the program says it no longer is.
 
 ## Switching windows
 

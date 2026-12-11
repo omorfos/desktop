@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use omorfos_config::{Following, Store, Theme};
 use omorfos_i18n::{PANEL, Value, Words};
+use omorfos_icons::Icons;
 use omorfos_ipc::{Client as Ipc, Reply, Request, State, Steady};
 use omorfos_shell::month::{self, Month};
 use omorfos_shell::popover::{Hanging, Popovers, Tip};
@@ -334,6 +335,8 @@ struct Shell {
     words: Words,
     store: Store,
     text: Text,
+    /// What draws the bell on a window that wants attention.
+    icons: Icons,
     /// Where what clicks ask for is sent.
     commands: Steady,
     /// Whether everything asked for so far could be sent.
@@ -443,6 +446,8 @@ struct Tools<'a> {
     now: Duration,
     theme: &'a Theme,
     text: &'a mut Text,
+    /// What the bell is drawn with.
+    icons: &'a mut Icons,
     /// What the keyboard rings, on the bar of which screen.
     ring: Option<(u32, Target)>,
 }
@@ -477,6 +482,7 @@ impl Shell {
             words: Words::of(&PANEL),
             store,
             text: Text::new(),
+            icons: Icons::new(Vec::new()),
             commands,
             sent: Ok(()),
             now: Duration::ZERO,
@@ -863,6 +869,7 @@ impl Shell {
             now: self.now,
             theme: &self.store.current().theme,
             text: &mut self.text,
+            icons: &mut self.icons,
             ring: self.keyboard_on.zip(self.ring),
         };
         let shm = shm.clone();
@@ -1019,7 +1026,8 @@ impl Face {
         }
         let (bar, scale, _) = &wanted;
         self.motion.begin(tools.now);
-        let canvas = bar.paint(tools.text, tools.theme, *scale, &mut self.motion);
+        let drawing = (&mut *tools.text, &mut *tools.icons);
+        let canvas = bar.paint(drawing, tools.theme, *scale, &mut self.motion);
         self.motion.end();
         let size = (self.width, bar.height());
         let put = self.sheet.put(tools.shm, &canvas, size, tools.handle);

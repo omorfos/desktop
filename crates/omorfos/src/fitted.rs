@@ -220,9 +220,11 @@ mod tests {
             title: title.to_owned(),
             output: "eDP-1".to_owned(),
             workspace: 1,
+            workspace_id: 0,
             focused: false,
             shown: false,
             minimized: false,
+            attention: false,
             standing: omorfos_ipc::Standing::default(),
             handle: String::new(),
         }

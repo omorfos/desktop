@@ -330,7 +330,7 @@ urgent is not read. That is finding 11's.
 
 As the maintainer decided on 11 December 2026 (#396, finding 11 of the
 review of 26 November 2026), what the line above means is now built,
-for the titlebar: the panel's part is to follow.
+on the titlebar and in the panel.
 
 - **What wants attention.** A window whose program asked for it to be
   activated without the right to move focus, and a window of a program
@@ -350,7 +350,15 @@ for the titlebar: the panel's part is to follow.
   joins the new desktop; one written for Wayland does not.
 - **What is drawn.** A bell, Lucide's `bell`, before the title on the
   window's tab, in the title's colour: a shape, as DESIGN.md asks of
-  what says a state.
+  what says a state. The panel draws one before the window's title on
+  its button, and on the button of its workspace while any window there
+  wants attention, so that one on a workspace not shown is seen too.
+  The state over IPC says it as each window's `attention`, false from a
+  compositor that does not say, and which workspace a window is on as
+  its `workspace_id`, so that of the workspaces made for windows, each
+  numbered 0, the one rung is the window's own, a dialog over its
+  windows too; it is no more than the panel needs, as a program with the
+  `panel` role already knows each window.
 
 **A token without the right is kept.** Smithay drops a token
 `token_created` refuses, so that its activation never comes to the

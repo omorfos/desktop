@@ -16,6 +16,9 @@ publish.workspace = true
 # What it says, in the user's language (ADR 79).
 omorfos-i18n = { path = "../omorfos-i18n" }
 omorfos-config = { path = "../omorfos-config" }
+# The bell on a window that wants attention, and on its workspace, drawn
+# as the titlebar draws it (ADR 37).
+omorfos-icons = { path = "../omorfos-icons" }
 omorfos-ipc = { path = "../omorfos-ipc" }
 omorfos-shell = { path = "../omorfos-shell" }
 omorfos-ui = { path = "../omorfos-ui" }

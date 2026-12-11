@@ -1,7 +1,8 @@
 //! The bar: what is on it, where, how it is drawn, and what a click on it
 //! asks for.
 
-use omorfos_config::{Part, States, Theme};
+use omorfos_config::{Color, Part, States, Theme};
+use omorfos_icons::{Icons, Sign};
 use omorfos_ipc::{Request, State, Window, Workspace};
 use omorfos_ui::{Area, Canvas, Motion, Scale, Text, inset};
 use serde_json::json;
@@ -47,6 +48,9 @@ struct Item {
     /// The box it is drawn as, which is also where it is clicked.
     area: Area,
     label: String,
+    /// Whether a bell stands before its label: a window that wants the
+    /// user's attention, or a workspace with one on it (ADR 37).
+    bell: bool,
     /// Whether its box is too narrow for all of its label.
     cut: bool,
     part: Part,
@@ -151,13 +155,21 @@ impl Bar {
         for workspace in workspaces.clone() {
             let (part, states) = (Part::Workspace, lit(workspace.active));
             let label = workspace_label(workspace);
-            let needed = row.needed(part, states, &label);
+            // By its id, as those made for windows are each numbered 0. A
+            // compositor too old to say ids says no window wants attention.
+            let bell = state
+                .windows
+                .iter()
+                .any(|window| window.attention && window.workspace_id == workspace.id);
+            let rung = if bell { RUNG } else { 0 };
+            let needed = row.needed(part, states, &label).saturating_add(rung);
             let wide = theme.style(part, states).fit(needed);
             let (area, next) = row.place(part, states, left, wide);
             left = next;
             items.push(Item {
                 area,
                 label,
+                bell,
                 cut: needed > wide,
                 part,
                 states,
@@ -180,6 +192,7 @@ impl Bar {
                 Item {
                     area,
                     label: label.to_owned(),
+                    bell: false,
                     cut: needed > wide,
                     part,
                     states,
@@ -208,10 +221,12 @@ impl Bar {
             let (area, next) = row.place(part, states, left, wide);
             left = next;
             let label = window_label(window);
+            let rung = if window.attention { RUNG } else { 0 };
             items.push(Item {
                 area,
-                cut: row.needed(part, states, &label) > wide,
+                cut: row.needed(part, states, &label).saturating_add(rung) > wide,
                 label,
+                bell: window.attention,
                 part,
                 states,
                 target: Target::Window(window.id),
@@ -357,7 +372,7 @@ impl Bar {
     #[must_use]
     pub fn paint(
         &self,
-        text: &mut Text,
+        (text, icons): (&mut Text, &mut Icons),
         theme: &Theme,
         scale: Scale,
         motion: &mut Motion,
@@ -377,11 +392,38 @@ impl Bar {
             let style = motion.style(theme, item.part, key, item.states);
             canvas.draw_box(item.area, &style);
             let label = inset(item.area, style.inset());
+            let label = if item.bell {
+                rung(&mut canvas, icons, label, style.color, scale)
+            } else {
+                label
+            };
             let font = theme.font(item.part, item.states);
             text.draw(&mut canvas, &item.label, label, style.color, font);
         }
         canvas
     }
+}
+
+/// How large a bell is, in units of layout, as a sign is drawn (DESIGN.md).
+const BELL: u32 = 16;
+/// How far a bell stands from the label after it.
+const BELL_APART: u32 = 6;
+/// The room a bell takes before a label.
+const RUNG: u32 = BELL + BELL_APART;
+
+/// Draws a bell at the start of `room`, upright in the middle of it, in
+/// `ink`, and gives the room left after it for the label. Where there is
+/// no room for it, none, so that it never reaches into the next button.
+fn rung(canvas: &mut Canvas, icons: &mut Icons, room: Area, ink: Color, scale: Scale) -> Area {
+    let (left, top, wide, tall) = room;
+    if wide < RUNG {
+        return room;
+    }
+    let down = top.saturating_add_unsigned(tall.saturating_sub(BELL) / 2);
+    let pixels = scale.pixels(BELL.cast_signed()).unsigned_abs();
+    let drawn = icons.sign(Sign::Bell, pixels, ink).into_iter();
+    drawn.for_each(|image| canvas.draw_image((left, down, BELL, BELL), image));
+    (left.saturating_add_unsigned(RUNG), top, wide - RUNG, tall)
 }
 
 /// What a workspace's button says: its name, or its number if it has none.
@@ -464,9 +506,11 @@ mod tests {
             title: title.to_owned(),
             output: output.to_owned(),
             workspace,
+            workspace_id: 0,
             focused: false,
             shown: true,
             minimized: false,
+            attention: false,
             standing: omorfos_ipc::Standing::default(),
             handle: String::new(),
         }
@@ -475,7 +519,7 @@ mod tests {
     /// Two screens: the first shows its second workspace, which has two
     /// windows on it, the second of them focused.
     fn state() -> State {
-        State {
+        let mut state = State {
             workspaces: vec![
                 workspace("left", 1, "web", false),
                 workspace("left", 2, "code", true),
@@ -501,7 +545,19 @@ mod tests {
             radios: Vec::new(),
             capturing: Vec::new(),
             left_out: 0,
+        };
+        // Each workspace known by an id, and each window by its own's.
+        for (id, workspace) in (1..).zip(&mut state.workspaces) {
+            workspace.id = id;
         }
+        for window in &mut state.windows {
+            let on = |workspace: &&Workspace| {
+                workspace.output == window.output && workspace.number == window.workspace
+            };
+            let found = state.workspaces.iter().find(on);
+            window.workspace_id = found.map_or(0, |workspace| workspace.id);
+        }
+        state
     }
 
     fn bar(state: &State, output: &str) -> Bar {
@@ -682,6 +738,137 @@ mod tests {
         );
     }
 
+    /// The state, with the windows `wanting` wanting attention.
+    fn wanting(wanting: &[u64]) -> State {
+        let mut state = state();
+        for window in &mut state.windows {
+            window.attention = wanting.contains(&window.id);
+        }
+        state
+    }
+
+    fn painted(bar: &Bar) -> Canvas {
+        let tools = (&mut Text::new(), &mut Icons::new(Vec::new()));
+        bar.paint(tools, &Theme::default(), Scale::ONE, &mut Motion::new())
+    }
+
+    /// The pixels of `canvas` in `area`, row by row.
+    fn within(canvas: &Canvas, (left, top, wide, tall): Area) -> Vec<u32> {
+        let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+        let place = (top..top + tall).flat_map(|y| (left..left + wide).map(move |x| (x, y)));
+        place.map(|(x, y)| canvas.at(x, y)).collect()
+    }
+
+    #[test]
+    fn a_window_that_wants_attention_has_a_bell_before_its_title_on_its_button() {
+        // Its title has no ink, so that what is drawn where it begins is
+        // the bell, in any font.
+        let blank = |mut state: State| {
+            state.windows[1].title = " ".to_owned();
+            state
+        };
+        let plain = bar(&blank(state()), "left");
+        let rung = bar(&blank(wanting(&[2])), "left");
+        let (editor, terminal) = (Target::Window(2), Target::Window(3));
+        let area = |bar: &Bar, target| bar.of(target).unwrap().area;
+        assert_eq!(area(&rung, editor).2, area(&plain, editor).2, "as wide");
+        let square = |bar: &Bar| {
+            let (left, top, _, tall) = area(bar, editor);
+            let start = (left + i32::try_from(PADDING).unwrap(), top, BELL, tall);
+            within(&painted(bar), start)
+        };
+        let inked = |pixels: Vec<u32>| pixels.iter().any(|pixel| *pixel != pixels[0]);
+        assert!(inked(square(&rung)), "a bell");
+        assert!(!inked(square(&plain)), "nothing");
+        // Another button, wherever it stands, is as it was.
+        let button = |bar: &Bar, target| within(&painted(bar), area(bar, target));
+        assert_eq!(button(&rung, terminal), button(&plain, terminal), "none");
+    }
+
+    #[test]
+    fn a_workspace_with_a_window_that_wants_attention_has_a_bell_on_its_button() {
+        // The window is on the workspace not shown, and not on the bar.
+        // The workspace's name has no ink, so that what is drawn is the
+        // bell, in any font.
+        let blank = |mut state: State| {
+            state.workspaces[0].name = " ".to_owned();
+            state
+        };
+        let plain = bar(&blank(state()), "left");
+        let rung = bar(&blank(wanting(&[1])), "left");
+        let wide = |bar: &Bar, number| bar.of(Target::Workspace(number)).unwrap().area.2;
+        assert_eq!(wide(&rung, 1), wide(&plain, 1) + BELL + BELL_APART);
+        assert_eq!(wide(&rung, 2), wide(&plain, 2));
+        assert_eq!(requests(&rung), requests(&plain));
+        let square = |bar: &Bar| {
+            let (left, top, _, tall) = bar.of(Target::Workspace(1)).unwrap().area;
+            let start = (left + i32::try_from(PADDING).unwrap(), top, BELL, tall);
+            within(&painted(bar), start)
+        };
+        let inked = |pixels: Vec<u32>| pixels.iter().any(|pixel| *pixel != pixels[0]);
+        assert!(inked(square(&rung)), "a bell");
+        assert!(!inked(square(&plain)), "nothing");
+        // A window on another screen, on a workspace of the same number,
+        // is not on this one's.
+        let elsewhere = bar(&blank(wanting(&[4])), "left");
+        assert_eq!(wide(&elsewhere, 1), wide(&plain, 1));
+    }
+
+    #[test]
+    fn of_workspaces_made_for_windows_only_the_one_with_a_window_wanting_attention_has_a_bell() {
+        // Each is numbered 0, and known by its id. A dialog over a tile is
+        // on one, though not one of the windows it was made for.
+        let made = |id: u64, windows: Vec<u64>| Workspace {
+            id,
+            windows,
+            ..workspace("left", 0, "made", false)
+        };
+        let on = |id: u64, workspace_id: u64, title: &str| Window {
+            workspace_id,
+            ..window("left", 0, id, title)
+        };
+        let mut state = state();
+        state
+            .workspaces
+            .extend([made(10, vec![10]), made(11, vec![11])]);
+        state
+            .windows
+            .extend([on(10, 10, "film"), on(11, 11, "notes"), on(12, 10, "save?")]);
+        let plain = bar(&state, "left");
+        let widths = |bar: &Bar| -> Vec<u32> {
+            let made = bar
+                .items
+                .iter()
+                .filter(|item| item.target == Target::Workspace(0));
+            made.map(|item| item.area.2).collect()
+        };
+        let plain = widths(&plain);
+        let rung = |wanting: usize| {
+            let mut state = state.clone();
+            state.windows[wanting].attention = true;
+            widths(&bar(&state, "left"))
+        };
+        let more = BELL + BELL_APART;
+        assert_eq!(rung(4), [plain[0] + more, plain[1]], "the film's");
+        assert_eq!(rung(5), [plain[0], plain[1] + more], "the notes'");
+        assert_eq!(
+            rung(6),
+            [plain[0] + more, plain[1]],
+            "the dialog over the film"
+        );
+    }
+
+    #[test]
+    fn a_button_too_narrow_for_a_bell_has_none_to_reach_beyond_it() {
+        let mut canvas = Canvas::scaled(40, 20, Scale::ONE);
+        let before = within(&canvas, (0, 0, 40, 20));
+        let mut icons = Icons::new(Vec::new());
+        let room = (0, 0, BELL + BELL_APART - 1, 20);
+        let ink = Color::rgb(255, 255, 255);
+        assert_eq!(rung(&mut canvas, &mut icons, room, ink, Scale::ONE), room);
+        assert_eq!(within(&canvas, (0, 0, 40, 20)), before, "nothing drawn");
+    }
+
     #[test]
     fn a_bar_for_a_screen_nothing_is_known_about_is_empty() {
         let bar = bar(&state(), "gone");
@@ -689,7 +876,12 @@ mod tests {
         // It is still a bar: as tall as the theme says and drawn all over.
         let theme = Theme::default();
         assert_eq!(bar.height(), theme.style(Part::Panel, States::NONE).height);
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let background = palette(&theme).plain;
         let all = usize::try_from(WIDTH * bar.height()).unwrap();
         assert_eq!(count(&canvas, 0..WIDTH, 0..bar.height(), background), all);
@@ -773,7 +965,7 @@ mod tests {
         );
         // Drawing it stays within the bar.
         let canvas = narrow.paint(
-            &mut Text::new(),
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
             &Theme::default(),
             Scale::ONE,
             &mut Motion::new(),
@@ -786,7 +978,12 @@ mod tests {
         let theme = Theme::default();
         let colors = palette(&theme);
         let bar = bar(&state(), "left");
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let stretches = stretches(&bar);
         let starts: Vec<u32> = stretches.iter().map(|(start, _)| *start).collect();
         let end = starts[3] + (starts[3] - starts[2]);
@@ -824,7 +1021,7 @@ mod tests {
     fn a_bar_is_drawn_with_as_many_pixels_as_the_screen_has() {
         let bar = bar(&state(), "left");
         let canvas = bar.paint(
-            &mut Text::new(),
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
             &Theme::default(),
             Scale::new(2.0),
             &mut Motion::new(),
@@ -843,6 +1040,7 @@ mod tests {
         assert_eq!(window_label(&untitled), "app");
         let minimized = Window {
             minimized: true,
+            attention: false,
             standing: omorfos_ipc::Standing::default(),
             ..titled
         };
@@ -854,7 +1052,12 @@ mod tests {
         let theme = Theme::default();
         let background = palette(&theme).plain;
         let bar = timed(&state(), "left", "14:05");
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let height = bar.height();
         let blank = |columns: std::ops::Range<u32>| {
             let all = usize::try_from((columns.end - columns.start) * height).unwrap();
@@ -871,13 +1074,18 @@ mod tests {
         assert!(blank(last.unwrap() + 1..WIDTH - 100));
         // A longer time takes more room.
         let longer = timed(&state(), "left", "14:05:09 on a Saturday");
-        let canvas = longer.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = longer.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let all = usize::try_from(40 * height).unwrap();
         assert!(count(&canvas, WIDTH - 140..WIDTH - 100, 0..height, background) < all);
 
         // A bar with no time has nothing there.
         let canvas = self::bar(&state(), "left").paint(
-            &mut Text::new(),
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
             &theme,
             Scale::ONE,
             &mut Motion::new(),
@@ -919,7 +1127,12 @@ mod tests {
             "and windows keep clear of it"
         );
         // And it is written there.
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let background = palette(&theme).plain;
         let height = bar.height();
         let all = usize::try_from(20 * height).unwrap();
@@ -988,7 +1201,12 @@ mod tests {
         let (bar, theme) = styled("panel { margin: 4px 6px 8px 10px; }");
         assert_eq!(Bar::thickness(&theme), 28 + 4 + 8);
         assert_eq!(bar.height(), 40);
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let background = argb(theme.style(Part::Panel, States::NONE).background);
         // Nothing is drawn in the margin, so the screen shows through.
         for (x, y) in [(400, 3), (400, 32), (9, 20), (WIDTH - 6, 20), (0, 0)] {
@@ -1014,7 +1232,12 @@ mod tests {
         let width = |span: (u32, u32)| span.1 - span.0;
         assert_eq!(width(spaced[0]), width(plain[0]), "the button is as wide");
         // It is drawn shorter, with the bar showing above and below it.
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let lit = argb(
             theme
                 .style(Part::Workspace, States::NONE.with(ACTIVE))
@@ -1057,7 +1280,12 @@ mod tests {
             "panel { border-radius: 12px; border: 2px solid #ff0000; }\n\
              panel > workspace { border-radius: 6px; margin: 2px; }",
         );
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         assert_eq!(canvas.at(0, 0), 0, "the corner is cut away");
         assert_eq!(canvas.at(WIDTH - 1, 27), 0);
         assert_eq!(canvas.at(400, 0), argb(Color::rgb(255, 0, 0)));
@@ -1075,7 +1303,12 @@ mod tests {
     #[test]
     fn the_clock_is_a_box_like_any_other() {
         let (bar, theme) = styled("panel > clock { background: #00ff00; margin: 0 7px 0 0; }");
-        let canvas = bar.paint(&mut Text::new(), &theme, Scale::ONE, &mut Motion::new());
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
         let green = argb(Color::rgb(0, 255, 0));
         assert_eq!(canvas.at(WIDTH - 8, 1), green);
         assert_ne!(canvas.at(WIDTH - 7, 1), green, "its margin is the bar's");

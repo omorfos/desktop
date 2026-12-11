@@ -151,9 +151,11 @@ to know these, which answers with an error, it follows the state.
       "title": "~",
       "output": "eDP-1",
       "workspace": 1,
+      "workspace_id": 1,
       "focused": true,
       "shown": true,
       "minimized": false,
+      "attention": false,
       "shaded": false,
       "above": false,
       "sticky": false,
@@ -268,8 +270,19 @@ asked to end. It is `null`, or absent from an older compositor, otherwise.
 `shaded`, `above` and `sticky` say how a window's frame stands apart, as
 the titlebar's menu, the actions of those names and rules set it: rolled
 up into its titlebar, kept above the windows that are not, and on every
-workspace of its screen. A sticky window's `workspace` is the one it was
-on when it was made so; it shows on whichever is shown.
+workspace of its screen. A sticky window is carried to each desktop as it
+is shown, and its `workspace` is that one; while a workspace made for
+windows is shown, it stays on the desktop shown last.
+
+A window's `workspace_id` is the `id` of the workspace it is on, which
+tells apart those made for windows, each numbered 0: a window over
+those it was made for, as a dialog, is on it though not among its
+`windows`. It is 0, or absent, from an older compositor.
+
+`attention` says a window wants the user's attention, as its program
+said, and has not had focus since: asked to be brought forward without
+the right to, or urgent by the hints of a program written for X11
+(ADR 37). It is false, or absent from an older compositor, otherwise.
 
 A window's `handle` is what it is called in the list of windows that
 `ext-foreign-toplevel-list-v1` gives a program with the `panel` role, so

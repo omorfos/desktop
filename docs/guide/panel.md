@@ -4,7 +4,10 @@
 workspaces, then the windows on the one it is showing, and the time at the
 end. Click a workspace to show it, or a window to bring it up. The
 workspace being shown and the window with focus are underlined; a
-minimized window's title is in brackets. The time is the local time, in
+minimized window's title is in brackets. A window that wants your
+attention, as one that asked to come forward while you were busy in
+another, has a bell before its title, and its workspace's button has one
+too, until you give it focus. The time is the local time, in
 24 hours.
 
 Click the time to open the month above it, today in the accent: six weeks
