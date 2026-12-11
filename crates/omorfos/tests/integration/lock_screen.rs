@@ -1160,24 +1160,39 @@ fn a_security_key_is_shown_only_once_one_is_plugged_in() {
         assert!(!under(&mut session));
     }
     std::fs::write(there.path().join("key"), "").unwrap();
-    // Its helper is started again a second after it last failed, which on
-    // a machine as busy as the whole suite makes it may take a while
-    // longer: waited for by the clock, not counted in turns.
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let shown = loop {
-        lock.turn(Instant::now()).unwrap();
-        session.step();
-        if under(&mut session) {
-            break true;
-        }
-        if Instant::now() > deadline {
-            break false;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    };
+    let shown = by_the_clock(&mut session, &mut lock, |session, unlocked| {
+        !unlocked && under(session)
+    });
     assert!(shown, "the key says to touch it");
     std::fs::write(there.path().join("touched"), "").unwrap();
-    assert!(until(&mut session, &mut lock, |_| false));
+    let unlocked = by_the_clock(&mut session, &mut lock, |_, unlocked| unlocked);
+    assert!(unlocked, "touched, the key unlocks");
+}
+
+/// Lets the lock screen and the compositor talk until `seen` holds of the
+/// session and of whether the lock screen was unlocked, for up to a minute
+/// by the clock, and returns whether it held. What waits on a helper, which
+/// is started again a second after it last failed, waits so: on a machine
+/// as busy as the whole suite makes it, that may take longer than any
+/// count of turns lasts (#385).
+#[track_caller]
+fn by_the_clock(
+    session: &mut Session,
+    lock: &mut Lock,
+    mut seen: impl FnMut(&mut Session, bool) -> bool,
+) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let unlocked = lock.turn(Instant::now()).unwrap();
+        session.step();
+        if seen(session, unlocked) {
+            return true;
+        }
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 #[test]
