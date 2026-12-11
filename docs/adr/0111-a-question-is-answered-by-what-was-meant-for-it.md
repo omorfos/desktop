@@ -245,3 +245,11 @@ The verification and re-audit of the work above found four more ways.
   nothing new in it drops what it took. Now only `presented` counts; told
   its newest request was dropped, the portal draws the question again,
   and asks again, a quarter of a second later at the soonest.
+
+## Addendum, 11 December 2026: Escape waits in a box put up in place of one unanswered
+
+In `omorfos-ask`, a box put up in place of one that went unanswered
+takes no key, Escape included, until the keyboard has been quiet for
+half a second (ADR 48, addendum of 11 December). Escape pressed for the
+box that went would otherwise give up on the one that came. Cancel can
+still be clicked at once.

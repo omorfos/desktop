@@ -1701,16 +1701,115 @@ fn gnupg_waits_its_turn_behind_polkit_and_is_asked_once_polkit_gives_up() {
     );
     reply.unwrap();
     session.eventually(|_| answer.is_finished());
-    // What is typed into polkit's box once it has gone, or into GnuPG's
-    // before it is shown, is not for GnuPG (#348).
-    session.eventually(|session| up(session) && said_above(session) != polkits);
-    wait_up(&mut session);
+    // What is typed into polkit's box once it has gone, into GnuPG's before
+    // it is shown (#348), or into GnuPG's until the keyboard is quiet, the
+    // user still typing for polkit's, is not for GnuPG.
+    typing_across(&mut session, |session| {
+        up(session) && said_above(session) != polkits
+    });
     for code in [key::A, key::T, key::X] {
         tap(&mut session, code);
     }
     tap(&mut session, key::RETURN);
     finished(&mut session, &signed);
     assert!(signed.join().unwrap(), "then it is asked");
+}
+
+/// Types as a user still typing does, a key every 20 milliseconds, until
+/// `put_up` holds of the screen and for 600 milliseconds after, so that
+/// whenever the box put up has the keyboard, a key comes to it within half
+/// a second; then leaves the keyboard quiet for longer than half a second.
+fn typing_across(session: &mut Session, mut put_up: impl FnMut(&mut Session) -> bool) {
+    let mut since = None;
+    while since.is_none_or(|since: std::time::Instant| since.elapsed() < ms(600)) {
+        tap(session, key::Q);
+        session.step();
+        std::thread::sleep(ms(20));
+        if since.is_none() && put_up(session) {
+            since = Some(std::time::Instant::now());
+        }
+    }
+    let quiet = std::time::Instant::now();
+    while quiet.elapsed() < ms(800) {
+        session.step();
+        std::thread::sleep(ms(10));
+    }
+}
+
+#[test]
+fn polkit_asked_once_gnupgs_pinentry_has_gone_takes_nothing_typed_for_it_until_quiet() {
+    let mut session = Session::new();
+    let asker = start(&mut session);
+    let gnupg = Gnupg::new(&asker);
+    let signed = gnupg.sign();
+    wait_up(&mut session);
+    let gnupgs = said_above(&mut session);
+    let me = rustix::process::getuid().as_raw();
+    let cookie = asker.directory.path().join("asked");
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    for _ in 0..50 {
+        session.step();
+        std::thread::sleep(ms(10));
+    }
+    // GnuPG's agent goes as its passphrase is typed.
+    let stopped = Command::new("gpgconf")
+        .env("GNUPGHOME", gnupg.home.path())
+        .args(["--kill", "gpg-agent"])
+        .status()
+        .unwrap();
+    assert!(stopped.success());
+    typing_across(&mut session, |session| {
+        up(session) && said_above(session) != gnupgs
+    });
+    for code in [key::A, key::T, key::X, key::RETURN] {
+        tap(&mut session, code);
+    }
+    session.eventually(|_| answer.is_finished());
+    assert!(answer.join().unwrap().is_ok(), "only `atx` was typed");
+    finished(&mut session, &signed);
+    assert!(!signed.join().unwrap());
+}
+
+#[test]
+fn gnupg_asked_once_polkits_helper_cannot_be_started_takes_nothing_typed_until_quiet() {
+    let mut session = Session::new();
+    let directory = tempfile::TempDir::new().unwrap();
+    let helper = directory.path().join("polkit-agent-helper-1");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/polkit-helper");
+    std::fs::copy(fixture, &helper).unwrap();
+    let asker = start_with(&mut session, helper.clone());
+    let gnupg = Gnupg::new(&asker);
+    let me = rustix::process::getuid().as_raw();
+    let cookie = asker.directory.path().join("asked");
+    let answer = begin(
+        &asker.polkit.connection,
+        &asker.agent,
+        &cookie,
+        (&[me], &[]),
+    );
+    wait_up(&mut session);
+    let polkits = said_above(&mut session);
+    let signed = gnupg.sign();
+    knocked(&mut session, &asker);
+    // The helper cannot be started again to check what is typed.
+    std::fs::remove_file(&helper).unwrap();
+    tap(&mut session, key::A);
+    tap(&mut session, key::RETURN);
+    typing_across(&mut session, |session| {
+        up(session) && said_above(session) != polkits
+    });
+    session.eventually(|_| answer.is_finished());
+    assert!(answer.join().unwrap().is_err());
+    for code in [key::A, key::T, key::X, key::RETURN] {
+        tap(&mut session, code);
+    }
+    finished(&mut session, &signed);
+    assert!(signed.join().unwrap(), "only `atx` was typed");
 }
 
 /// The pinentries the asker has let in at its door and not yet answered,
@@ -2185,10 +2284,10 @@ fn desk_on_its_own(
                     desk.ask(asking(&message), true);
                 }
                 Ok(Told::Next(message)) => {
-                    desk.dismiss();
+                    desk.dismiss(omorfos_ask::Went::Answered);
                     desk.ask(asking(&message), true);
                 }
-                Ok(Told::Dismiss) => desk.dismiss(),
+                Ok(Told::Dismiss) => desk.dismiss(omorfos_ask::Went::Unanswered),
                 Ok(Told::End) | Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
@@ -2272,8 +2371,8 @@ fn the_next_secret_is_asked_in_a_box_of_its_own() {
 enum Step {
     /// Ask this, afresh or not.
     Ask(Box<Asking>, bool),
-    /// Take the box down.
-    Dismiss,
+    /// Take the box down, as it went.
+    Dismiss(omorfos_ask::Went),
     /// Take one turn, the time being so much after the box was made.
     Turn(std::time::Duration),
 }
@@ -2317,8 +2416,8 @@ impl Lockstep {
                         .ask(*asking, afresh)
                         .then_some(None)
                         .ok_or_else(|| "it cannot be asked".to_owned()),
-                    Step::Dismiss => {
-                        desk.dismiss();
+                    Step::Dismiss(went) => {
+                        desk.dismiss(went);
                         Ok(None)
                     }
                     Step::Turn(at) => desk.turn(made + at).map_err(|failure| failure.to_string()),
@@ -2365,9 +2464,13 @@ impl Lockstep {
         assert_eq!(self.told(Step::Ask(Box::new(asking), afresh)), Ok(None));
     }
 
+    /// Takes the box down, as it `went`. A box taken down unanswered has
+    /// the next wait for the keyboard to be quiet, which the tests of
+    /// what else keeps a key from the next box leave out, taking each
+    /// down as answered.
     #[track_caller]
-    fn dismiss(&self) {
-        assert_eq!(self.told(Step::Dismiss), Ok(None));
+    fn dismiss(&self, went: omorfos_ask::Went) {
+        assert_eq!(self.told(Step::Dismiss(went)), Ok(None));
     }
 
     /// One turn of the box: what it takes in of what the compositor sent,
@@ -2478,7 +2581,7 @@ fn keys_sent_to_a_box_gone_or_to_the_next_before_it_is_shown_are_not_typed_into_
     // which the compositor has not yet been told has gone.
     taps(&mut session, &[key::A]);
     // As GnuPG asks a new passphrase again, keeping what is typed.
-    desk.dismiss();
+    desk.dismiss(omorfos_ask::Went::Answered);
     desk.ask(asking("Enter the same passphrase again"), false);
     assert_eq!(desk.turn(), None);
     session.step();
@@ -2524,7 +2627,7 @@ fn a_click_sent_to_a_box_gone_presses_nothing_on_the_next() {
         ),
     );
     session.step();
-    desk.dismiss();
+    desk.dismiss(omorfos_ask::Went::Answered);
     desk.ask(
         among_others("Authentication is needed to change the time"),
         true,
@@ -2551,9 +2654,9 @@ fn a_button_let_go_once_its_box_has_gone_presses_nothing_on_the_next() {
     session.compositor_mut().input(left_button(true), 0);
     session.step();
     assert_eq!(desk.turn(), None);
-    // ... the request is given up on meanwhile, as polkit may, and the
-    // next is asked, its box where the last was ...
-    desk.dismiss();
+    // ... the box goes, and the next is asked, its box where the last
+    // was ...
+    desk.dismiss(omorfos_ask::Went::Answered);
     desk.ask(
         among_others("Authentication is needed to change the time"),
         true,
@@ -2637,7 +2740,7 @@ fn a_key_sent_before_the_compositor_has_the_box_drawn_is_not_typed_into_it() {
     lockstep_up(&mut session, &desk);
     // The box is taken down and the next made in its place, which the
     // compositor says how big it is to be and gives the keyboard.
-    desk.dismiss();
+    desk.dismiss(omorfos_ask::Went::Answered);
     desk.ask(asking("Authentication is needed to change the time"), true);
     assert_eq!(desk.turn(), None);
     session.step();
@@ -3010,7 +3113,7 @@ fn authenticate_waits_its_moment_again_in_each_box_put_up() {
     let first = boxed(&mut session);
     // Long after the first box was put up, it is taken down and the next
     // put up where it was, without anything being asked afresh.
-    desk.dismiss();
+    desk.dismiss(omorfos_ask::Went::Answered);
     desk.at(ms(1000));
     desk.ask(asking("Authentication is needed to change the time"), false);
     shown_by(&mut session, &desk, |session| {
@@ -3679,4 +3782,259 @@ fn a_box_wider_than_its_screen_is_as_wide_as_the_screen_with_authenticate_whole(
     assert_eq!(answer.join().unwrap(), Ok(()));
     let cookie = asker.directory.path().join("asked");
     assert!(helped(&cookie).ends_with("typed atx\n"));
+}
+
+/// Ends the wait of a box put up in place of one unanswered, with nothing
+/// typed, as its loop does when it wakes at its deadline: a turn that asks
+/// the compositor to answer after all it has sent, the compositor's turn
+/// answering, and the box's turn taking the answer in.
+fn found_quiet(session: &mut Session, desk: &Lockstep) {
+    assert_eq!(desk.turn(), None);
+    session.step();
+    assert_eq!(desk.turn(), None);
+}
+
+/// Puts up a box in place of one taken down unanswered, `desk`'s first
+/// being typed into as it goes, and waits until the next is shown.
+fn put_up_in_place_of_one_unanswered(session: &mut Session, desk: &Lockstep) {
+    desk.ask(asking("Authentication is needed to install software"), true);
+    lockstep_up(session, desk);
+    let first = boxed(session);
+    taps(session, &[key::A]);
+    assert_eq!(desk.turn(), None);
+    // Withdrawn as the user types, and the next put up at once.
+    desk.dismiss(omorfos_ask::Went::Unanswered);
+    desk.ask(asking("Authentication is needed to change the time"), true);
+    shown_by(session, desk, |session| {
+        up(session) && boxed(session) != first
+    });
+}
+
+#[test]
+fn a_box_put_up_in_place_of_one_unanswered_takes_no_key_until_the_keyboard_is_quiet() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    // The rest of what was being typed, and Enter: not for this box.
+    taps(&mut session, &[key::T, key::RETURN]);
+    assert_eq!(desk.turn(), None);
+    // Each key puts it off, Escape too, which is taken for no answer.
+    desk.at(ms(400));
+    taps(&mut session, &[key::X]);
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(800));
+    taps(&mut session, &[key::ESCAPE]);
+    assert_eq!(desk.turn(), None);
+    // Half a second after the last, it is typed into.
+    desk.at(ms(1300));
+    found_quiet(&mut session, &desk);
+    taps(&mut session, &[key::A, key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_box_put_up_in_place_of_one_unanswered_waits_for_a_key_held_to_be_let_go_of() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    desk.at(ms(200));
+    let held = Input::Key {
+        code: key::T,
+        pressed: true,
+    };
+    session.compositor_mut().input(held, 0);
+    session.step();
+    assert_eq!(desk.turn(), None);
+    // Long after, with the key still down.
+    desk.at(ms(1200));
+    taps(&mut session, &[key::X, key::RETURN]);
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(1300));
+    let let_go = Input::Key {
+        code: key::T,
+        pressed: false,
+    };
+    session.compositor_mut().input(let_go, 0);
+    session.step();
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(1700));
+    taps(&mut session, &[key::X]);
+    assert_eq!(desk.turn(), None, "half a second from the key let go of");
+    desk.at(ms(2300));
+    found_quiet(&mut session, &desk);
+    taps(&mut session, &[key::A, key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_box_put_up_in_place_of_one_unanswered_can_be_cancelled_with_a_click_at_once() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    let next = asking("Authentication is needed to change the time");
+    click(&mut session, on_box(&next, |laid| laid.cancel));
+    session.step();
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Cancel));
+}
+
+#[test]
+fn the_quiet_is_counted_from_when_the_box_put_up_has_the_keyboard() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    desk.ask(asking("Authentication is needed to install software"), true);
+    lockstep_up(&mut session, &desk);
+    let first = boxed(&mut session);
+    desk.dismiss(omorfos_ask::Went::Unanswered);
+    // The next comes a while later, the user typing meanwhile into what
+    // has the keyboard then, which the box does not see.
+    desk.at(ms(1000));
+    desk.ask(asking("Authentication is needed to change the time"), true);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && boxed(session) != first
+    });
+    taps(&mut session, &[key::T, key::RETURN]);
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(1600));
+    found_quiet(&mut session, &desk);
+    taps(&mut session, &[key::A, key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_box_after_one_answered_takes_keys_at_once_whatever_went_unanswered_before() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    let next = asking("Authentication is needed to change the time");
+    click(&mut session, on_box(&next, |laid| laid.cancel));
+    session.step();
+    assert_eq!(desk.turn(), Some(omorfos_ask::Answer::Cancel));
+    let cancelled = boxed(&mut session);
+    desk.dismiss(omorfos_ask::Went::Answered);
+    desk.ask(asking("Authentication is needed to mount a disk"), true);
+    shown_by(&mut session, &desk, |session| {
+        up(session) && boxed(session) != cancelled
+    });
+    taps(&mut session, &[key::A]);
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(600));
+    taps(&mut session, &[key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_box_put_up_in_place_of_one_unanswered_holds_keys_sent_in_its_first_half_second_however_late_it_reads_them()
+ {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    // Sent at once, read only when the box next turns, 600 ms after it had
+    // the keyboard, as when its loop was stopped meanwhile.
+    taps(&mut session, &[key::T, key::RETURN]);
+    desk.at(ms(600));
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(1200));
+    found_quiet(&mut session, &desk);
+    taps(&mut session, &[key::A, key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_box_put_up_in_place_of_one_unanswered_holds_keys_behind_more_than_one_read_of_motion() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    // The pointer moved over the box, and then keys typed, all within its
+    // first half second, and read late: more than one read's worth of
+    // motion before them does not end the wait before they are seen.
+    let (x, y) = on_box(
+        &asking("Authentication is needed to change the time"),
+        |laid| laid.cancel,
+    );
+    for step in 0..400_u32 {
+        let x = x + f64::from(step % 2);
+        session.compositor_mut().input(Input::Motion { x, y }, 0);
+    }
+    taps(&mut session, &[key::T, key::RETURN]);
+    desk.at(ms(600));
+    for _ in 0..10 {
+        assert_eq!(desk.turn(), None);
+    }
+    desk.at(ms(1200));
+    found_quiet(&mut session, &desk);
+    taps(&mut session, &[key::A, key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_box_put_up_in_place_of_one_unanswered_holds_keys_the_compositor_kept_back_for_it() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    let (x, y) = on_box(
+        &asking("Authentication is needed to change the time"),
+        |laid| laid.cancel,
+    );
+    // Some 280 KB of motion at once, more than the box's connection holds
+    // and less than the compositor keeps for a program (ADR 45), and then
+    // keys, all within the box's first half second: the compositor keeps
+    // the keys back until the box has read what came before them.
+    for step in 0..10_000_u32 {
+        let x = x + f64::from(step % 2);
+        session.compositor_mut().input(Input::Motion { x, y }, 0);
+    }
+    taps(&mut session, &[key::T, key::RETURN]);
+    desk.at(ms(600));
+    for _ in 0..200 {
+        assert_eq!(desk.turn(), None);
+        session.step();
+    }
+    desk.at(ms(1200));
+    found_quiet(&mut session, &desk);
+    taps(&mut session, &[key::A, key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
+}
+
+#[test]
+fn a_key_read_while_the_compositor_is_asked_whether_all_has_come_puts_the_end_off() {
+    let mut session = Session::new();
+    let desk = lockstep(&mut session);
+    put_up_in_place_of_one_unanswered(&mut session, &desk);
+    // Quiet long enough, the box asks the compositor whether all it sent
+    // has come; a key comes ahead of the answer.
+    desk.at(ms(600));
+    assert_eq!(desk.turn(), None);
+    taps(&mut session, &[key::T]);
+    assert_eq!(desk.turn(), None);
+    desk.at(ms(700));
+    taps(&mut session, &[key::X, key::RETURN]);
+    assert_eq!(desk.turn(), None, "half a second from the key");
+    desk.at(ms(1200));
+    found_quiet(&mut session, &desk);
+    taps(&mut session, &[key::A, key::RETURN]);
+    assert_eq!(
+        desk.turn(),
+        Some(omorfos_ask::Answer::Typed("a".to_owned()))
+    );
 }

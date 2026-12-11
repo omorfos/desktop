@@ -33,6 +33,16 @@ a known gap.
   sleeps, and on waking the lock screen is shown, not the desktop. No
   notice says that something keeps stopping. Without the windows, as
   before.
+- **A box put up in place of one unanswered waits for the keyboard
+  (#389).** Run `pkexec true` in one terminal and, while its box is up,
+  `gpg --clearsign` of a file, with a key that has a passphrase, in
+  another: GnuPG's box waits behind polkit's. Start typing into
+  polkit's box and keep typing while, from a third terminal,
+  `pkill pkexec` takes polkit's request away. GnuPG's box comes up and
+  shows no dots while the typing goes on, and Escape pressed in it then
+  does nothing; stop for a moment and type its passphrase: it takes it.
+  Again, but click Cancel as soon as GnuPG's box is up: it gives up at
+  once. After a box answered, the next takes keys at once, as before.
 - **The panel and the notifications under many windows (#388).** With
   the same 70 windows open, the panel still shows its clock, workspaces
   and windows, their titles cut to some 128 characters, and
@@ -4601,18 +4611,44 @@ to be put right before a release of any kind, and the first release
       shown, meant for the one before, is the two items below. Left as
       the compositor decides it: a key typed between an answered box and
       the next goes to the window under them.
-- [ ] **High, security: a box put up in place of one that went
-      unanswered takes what was being typed into the one before.** A box
+- [x] **High, security: a box put up in place of one that went
+      unanswered takes what was being typed into the one before**
+      ([#389](https://github.com/omorfos/desktop/issues/389)). A box
       goes without an answer when polkit withdraws its request, the
       pinentry goes, or the helper that checks cannot be started; the
-      user may still be typing, and the box put up next takes the keys
-      as soon as it is shown. To change: in `omorfos-ask`, a box that
-      replaces one that went unanswered takes no key until the keyboard
-      has been quiet for `HELD_BACK` (every key up, each key seen putting
-      the end off), `Desk` being told how the box before it went; and
-      ADR 48's rule of 3 December amended for `omorfos-ask`'s boxes.
-      Decided by the maintainer on 5 December 2026: in `omorfos-ask`, not
-      the compositor, to follow #348.
+      user may still be typing, and the box put up next took the keys
+      as soon as it was shown. Now `Desk` is told how the box before
+      went, and one put up in place of one unanswered takes no key,
+      Escape included, until every key it has seen is up and half a
+      second has gone by since the last went down or up, counted from
+      when it has the keyboard; a click counts at once (ADR 48, addendum
+      of 11 December, amending the rule of 3 December for `omorfos-ask`'s
+      boxes, as decided on 5 December). Every such box is deaf to the
+      keyboard for its first half second. Keys read late, the box's loop
+      stopped or the compositor keeping them back, are not taken: the
+      wait ends only on the compositor's answer to a `wl_display.sync`
+      with no key read before it (the security review's finding, medium,
+      put right as the maintainer chose).
+- [ ] **Low, security: keys the compositor takes in late can still
+      reach a box put up in place of one unanswered after its wait**
+      (security review of #389, third pass). The round trip shows what
+      the compositor had sent before it answered, not what had been
+      typed: were the compositor itself stalled for most of the half
+      second, it could answer the box before taking in keys typed
+      meanwhile, and send them after. Nobody can bring it about. To
+      decide: count the wait by the time `wl_keyboard.key` carries, or
+      say that a stalled compositor is outside the rule.
+- [ ] **Low, security: a box the compositor closes is told it was
+      answered** (security review of #389). The compositor closes a box
+      without the user when its screen goes, unplugged or turned off by
+      the configuration; `omorfos-ask` takes that as Cancel, and the box
+      put up next takes keys at once, a hold in progress dropped. To
+      change: a box closed by the compositor goes as unanswered. No
+      program brings it about.
+- [ ] **Low, security: a dead key pressed for a box that went can combine
+      with the first key the next takes** (security review of #389).
+      `Typing`'s compose state is not reset as a box goes. To change:
+      reset it in `dismiss`.
 - [x] **High, security: the keyboard given back without the half-second
       hold after two boxes that ask for a secret come and go while a key
       is down** ([#354](https://github.com/omorfos/desktop/issues/354)).

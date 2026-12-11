@@ -43,7 +43,9 @@ pub use omorfos_shell::said::{Said, heard};
 pub use omorfos_shell::shake::{SHAKE, SHAKING, shaken};
 pub use people::{Identity, Person, chosen, named, ordered, users};
 use pinentry::{Again, Step, Wanted};
-pub use prompt::{Account, Answer, Asking, Button, Desk, Labels, eye_says, label, paint, shown};
+pub use prompt::{
+    Account, Answer, Asking, Button, Desk, Labels, Went, eye_says, label, paint, shown,
+};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::pipe::{PipeFlags, pipe_with};
 use zbus::message::Message;
@@ -307,7 +309,7 @@ fn serve(
         if let Some(Current::Key(passing)) = &asked
             && passing.gone()
         {
-            desk.dismiss();
+            desk.dismiss(Went::Unanswered);
             asked = None;
         }
         // One at a time: the next once this is done.
@@ -349,7 +351,7 @@ fn serve(
                     // the pinentry has its answer, is put up in a box that
                     // comes after this one's going on the same connection
                     // (#348).
-                    desk.dismiss();
+                    desk.dismiss(Went::Answered);
                     passing.give(typed);
                     None
                 }
@@ -528,7 +530,7 @@ fn start_helper(
         Some(request)
     } else {
         agent.cancelled(&request.call);
-        desk.dismiss();
+        desk.dismiss(Went::Unanswered);
         None
     }
 }
@@ -609,7 +611,7 @@ fn told(
         }
         Said::Right => {
             agent.done(&request.call);
-            desk.dismiss();
+            desk.dismiss(Went::Answered);
             return None;
         }
         Said::Wrong | Said::Unavailable => {
@@ -673,7 +675,7 @@ fn answered(
         Answer::Cancel => {
             request.helper.take().into_iter().for_each(Helper::stop);
             agent.cancelled(&request.call);
-            desk.dismiss();
+            desk.dismiss(Went::Answered);
             None
         }
     }
@@ -701,7 +703,7 @@ fn withdrawn(
         Some(Current::Polkit(mut request)) if request.cookie == cookie => {
             request.helper.take().into_iter().for_each(Helper::stop);
             agent.cancelled(&request.call);
-            desk.dismiss();
+            desk.dismiss(Went::Unanswered);
             None
         }
         other => other,

@@ -12,7 +12,7 @@ use std::io;
 use std::mem;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use omorfos_config::{Color, KeyNames, Part, State, States, Store, Style, Theme};
 use omorfos_i18n::{Value, Words};
@@ -192,6 +192,102 @@ pub enum Answer {
     Switch,
     /// Gave up.
     Cancel,
+}
+
+/// How a box went: answered, or without an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Went {
+    /// The user answered it.
+    Answered,
+    /// It went without the user answering, as when polkit withdraws what
+    /// it asked, GnuPG's pinentry goes, or the helper that checks cannot be
+    /// started: the user may still be typing into it.
+    Unanswered,
+}
+
+/// How long the keyboard is to have been quiet before a box put up in
+/// place of one that went unanswered takes a key: the half second the
+/// compositor holds the keyboard back for (ADR 48).
+const QUIET: Duration = Duration::from_millis(500);
+
+/// A box put up in place of one that went unanswered, waiting for the
+/// keyboard to be quiet before it takes a key (ADR 48, addendum of 11
+/// December 2026).
+#[derive(Debug, Default)]
+struct Quiet {
+    /// The keys seen down since the box had the keyboard.
+    down: Vec<u32>,
+    /// Since when no key has been seen to go down or up, counted from the
+    /// box having the keyboard; none while it has not.
+    since: Option<Instant>,
+    /// The keyboard's events read when the compositor was last asked,
+    /// once the keyboard had been quiet long enough, to answer after all
+    /// it had sent before; none while it has answered.
+    asked: Option<u64>,
+    /// Whether the compositor answered with no key read meanwhile: every
+    /// key read after was sent after.
+    settled: bool,
+}
+
+impl Quiet {
+    /// Whether the keyboard has been quiet long enough by `now`.
+    fn over(&self, now: Instant) -> bool {
+        self.down.is_empty() && self.since.is_some_and(|since| now >= since + QUIET)
+    }
+
+    /// At the end of a turn at `now`, `heard` of the keyboard's events
+    /// read so far: what to ask the compositor to answer after all it has
+    /// sent, if the keyboard has been quiet long enough and it has not
+    /// been asked already. Keys are counted as seen when read, and may be
+    /// read late, as when the box's loop was stopped, the machine busy, or
+    /// the compositor keeping them back behind what the box had not yet
+    /// read: the wait ends only once all that was sent before it is
+    /// known to have been read.
+    fn asking(&mut self, now: Instant, heard: u64) -> Option<u64> {
+        let ask = !self.settled && self.asked.is_none() && self.over(now);
+        let asking = ask.then_some(heard);
+        self.asked = self.asked.or(asking);
+        asking
+    }
+
+    /// Takes in the compositor answering what was asked with `asked` of
+    /// the keyboard's events read, `heard` read now: the wait is over if
+    /// none came meanwhile, and to be asked again once quiet if any did.
+    /// An answer to what another box asked is not for this one.
+    fn answered(&mut self, asked: u64, heard: u64) {
+        let mine = self.asked == Some(asked);
+        self.asked = self.asked.filter(|_| !mine);
+        self.settled |= mine && asked == heard;
+    }
+
+    /// When a turn would ask the compositor, if no key comes first.
+    fn deadline(&self) -> Option<Instant> {
+        let quiet = !self.settled && self.asked.is_none() && self.down.is_empty();
+        self.since.filter(|_| quiet).map(|since| since + QUIET)
+    }
+
+    /// Takes in `code` going down, or up, at `now`: either puts the end
+    /// off, once the box has the keyboard; until then, what comes is for
+    /// the box before, and the wait has not begun.
+    fn seen(&mut self, code: u32, down: bool, now: Instant) {
+        self.down.retain(|held| *held != code);
+        if down {
+            self.down.push(code);
+        }
+        self.since = self.since.and(Some(now));
+    }
+
+    /// Takes in the box having the keyboard at `now`, with `held` down as
+    /// the compositor says, its keys as `wl_keyboard.enter` writes them:
+    /// what was down before is known only by what it says now. Losing the
+    /// keyboard needs nothing taken in, as no key comes until it is had
+    /// again.
+    fn entered(&mut self, held: &[u8], now: Instant) {
+        let (keys, _) = held.as_chunks::<4>();
+        self.down = keys.iter().map(|key| u32::from_ne_bytes(*key)).collect();
+        self.since = Some(now);
+        self.settled = false;
+    }
 }
 
 /// A button, by what it does.
@@ -748,6 +844,12 @@ struct Shell {
     blink: Blink<Instant>,
     /// Whether what is on the screen may not be what should be.
     stale: bool,
+    /// While a box put up in place of one that went unanswered waits for
+    /// the keyboard to be quiet.
+    quiet: Option<Quiet>,
+    /// How many of the keyboard's events have been read that may put off
+    /// the end of that wait, or begin it: keys, and the keyboard had.
+    heard: u64,
 }
 
 /// Wipes what was typed, so that it is not left in memory.
@@ -833,6 +935,17 @@ impl Shell {
     /// and Shift with it move the keyboard to each button and back to the
     /// field, and Enter on a button presses it.
     fn pressed(&mut self, code: u32) {
+        // In place of a box that went unanswered, no key is taken, Escape
+        // neither, until the compositor has answered after the keyboard was
+        // quiet, no key read meanwhile: each key seen, sent before the box
+        // is shown too, puts that off (ADR 48).
+        if let Some(quiet) = &mut self.quiet {
+            if !quiet.settled {
+                quiet.seen(code, true, self.now);
+                return;
+            }
+            self.quiet = None;
+        }
         // A key is for what is asked only if it went to the box shown for
         // it, and before it was answered: one after Enter in the same turn,
         // to a box gone, or to the next before it is shown, would be kept
@@ -1287,6 +1400,8 @@ impl Desk {
                 typing: Typing::default(),
                 blink: Blink::new(Instant::now(), still),
                 stale: false,
+                quiet: None,
+                heard: 0,
             };
             let mut desk = Self {
                 connection,
@@ -1351,8 +1466,12 @@ impl Desk {
         }
     }
 
-    /// Takes the box down, and forgets what was typed.
-    pub fn dismiss(&mut self) {
+    /// Takes the box down, and forgets what was typed. One put up in
+    /// place of a box that `went` unanswered takes no key until the
+    /// keyboard has been quiet for half a second, as the user may still be
+    /// typing into the one before.
+    pub fn dismiss(&mut self, went: Went) {
+        self.shell.quiet = (went == Went::Unanswered).then(Quiet::default);
         // The box goes at once, and the next request, which may be asked
         // in the same turn, has one of its own: an answer the compositor
         // saw given to this box is not taken for one to the next (ADR 48).
@@ -1393,6 +1512,17 @@ impl Desk {
         // A failure is kept by the connection and comes back from the
         // flush that ends the turn.
         let _ = self.queue.dispatch_pending(&mut self.shell);
+        let heard = self.shell.heard;
+        let asking = self
+            .shell
+            .quiet
+            .as_mut()
+            .and_then(|quiet| quiet.asking(now, heard));
+        if let Some(asked) = asking {
+            self.shell
+                .display
+                .sync(&self.queue.handle(), Quieted(asked));
+        }
         self.shell.take_paste();
         self.shell.repeated(now);
         self.shell.stale |= self.shell.blink.changed(now);
@@ -1405,12 +1535,15 @@ impl Desk {
     }
 
     /// When there will next be something to do without anything having
-    /// happened: a key held down due to be done again, or the cursor due
-    /// to blink.
+    /// happened: a key held down due to be done again, the cursor due to
+    /// blink, or a box put up in place of one unanswered due to ask the
+    /// compositor whether all it sent has come.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         let blinks = self.shell.blink.deadline(self.shell.now);
-        self.shell.repeat.deadline().into_iter().chain(blinks).min()
+        let quiet = self.shell.quiet.as_ref().and_then(Quiet::deadline);
+        let repeat = self.shell.repeat.deadline().into_iter();
+        repeat.chain(blinks).chain(quiet).min()
     }
 
     /// What is being pasted, while it is arriving, to wait on alongside
@@ -1549,11 +1682,29 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Shell {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        // Which surface the keys are for is all an Enter says to it; the
-        // rest of what comes with one is not needed, and it goes on to the
-        // arm for what is not.
+        // Which surface the keys are for is all an Enter says to it but
+        // for a box waiting for the keyboard to be quiet, which takes in
+        // the keys it says are held; the rest of what comes with one is not
+        // needed, and it goes on to the arm for what is not.
         if let wl_keyboard::Event::Enter { surface, .. } = &event {
             shell.keyboard_on = Some(surface.clone());
+        }
+        let keyed = matches!(
+            event,
+            wl_keyboard::Event::Enter { .. } | wl_keyboard::Event::Key { .. }
+        );
+        shell.heard = shell.heard.wrapping_add(u64::from(keyed));
+        let now = shell.now;
+        if let Some(quiet) = &mut shell.quiet {
+            match &event {
+                wl_keyboard::Event::Enter { keys, .. } => quiet.entered(keys, now),
+                wl_keyboard::Event::Key {
+                    key,
+                    state: WEnum::Value(wl_keyboard::KeyState::Released),
+                    ..
+                } => quiet.seen(*key, false, now),
+                _ => {}
+            }
         }
         match event {
             wl_keyboard::Event::Keymap { fd, size, .. } => shell.typing.learn_layout(fd, size),
@@ -1663,6 +1814,28 @@ impl Dispatch<wl_callback::WlCallback, ()> for Shell {
 /// Which question, counted as [`Shell::question`] counts them, a picture
 /// was put up for, as the compositor is asked whether it has taken it in.
 struct Taken(u64);
+
+/// How many of the keyboard's events had been read, counted as
+/// [`Shell::heard`] counts them, as the compositor was asked to answer
+/// after all it had sent, the keyboard having been quiet long enough.
+struct Quieted(u64);
+
+impl Dispatch<wl_callback::WlCallback, Quieted> for Shell {
+    fn event(
+        shell: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        Quieted(asked): &Quieted,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let heard = shell.heard;
+        shell
+            .quiet
+            .iter_mut()
+            .for_each(|quiet| quiet.answered(*asked, heard));
+    }
+}
 
 impl Dispatch<wl_callback::WlCallback, Taken> for Shell {
     fn event(
@@ -2582,5 +2755,79 @@ pub(crate) mod tests {
             polish.labels.switch_user,
             polish_switch.2
         );
+    }
+
+    #[test]
+    fn keys_said_held_as_the_box_has_the_keyboard_keep_it_from_being_quiet_until_up() {
+        let start = Instant::now();
+        let mut quiet = Quiet::default();
+        let held: Vec<u8> = [42_u32, 30]
+            .iter()
+            .flat_map(|key| key.to_ne_bytes())
+            .collect();
+        quiet.entered(&held, start);
+        let later = start + QUIET * 4;
+        assert!(!quiet.over(later), "while they are down");
+        quiet.seen(42, false, start + QUIET);
+        assert!(!quiet.over(later), "while one is");
+        quiet.seen(30, false, start + QUIET * 2);
+        assert!(!quiet.over(start + QUIET * 2 + Duration::from_millis(499)));
+        assert!(
+            quiet.over(start + QUIET * 3),
+            "half a second after the last up"
+        );
+        quiet.entered(&[], later);
+        assert!(
+            !quiet.over(later),
+            "counted again from the keyboard had again"
+        );
+    }
+
+    #[test]
+    fn the_wait_ends_on_the_answer_to_what_it_asked_with_no_key_read_meanwhile() {
+        let start = Instant::now();
+        let mut quiet = Quiet::default();
+        quiet.entered(&[], start);
+        assert_eq!(quiet.deadline(), Some(start + QUIET), "due to ask");
+        let half = start + QUIET;
+        assert_eq!(quiet.asking(start + Duration::from_millis(499), 1), None);
+        assert_eq!(quiet.asking(half, 1), Some(1));
+        assert_eq!(quiet.asking(half, 1), None, "asked once");
+        assert_eq!(quiet.deadline(), None, "nothing due while asked");
+        quiet.answered(0, 1);
+        assert!(!quiet.settled, "an answer to what another box asked");
+        quiet.answered(1, 1);
+        assert!(quiet.settled);
+        assert_eq!(quiet.deadline(), None, "nothing due once over");
+
+        // A key read meanwhile puts it off, and it is asked again.
+        let mut quiet = Quiet::default();
+        quiet.entered(&[], start);
+        assert_eq!(quiet.asking(half, 1), Some(1));
+        quiet.seen(30, true, half);
+        assert_eq!(quiet.deadline(), None, "nothing due while a key is down");
+        quiet.seen(30, false, half);
+        quiet.answered(1, 3);
+        assert!(!quiet.settled);
+        assert_eq!(quiet.deadline(), Some(half + QUIET));
+
+        // Over, it begins again as the keyboard is had again.
+        quiet.answered(3, 3);
+        assert!(!quiet.settled, "what was not asked is no answer");
+        assert_eq!(quiet.asking(half + QUIET, 3), Some(3));
+        quiet.answered(3, 3);
+        assert!(quiet.settled);
+        quiet.entered(&[], half + QUIET);
+        assert!(!quiet.settled, "had again");
+    }
+
+    #[test]
+    fn keys_read_before_the_box_has_the_keyboard_do_not_begin_the_wait() {
+        let start = Instant::now();
+        let mut quiet = Quiet::default();
+        quiet.seen(30, true, start);
+        quiet.seen(30, false, start);
+        assert_eq!(quiet.deadline(), None);
+        assert_eq!(quiet.asking(start + QUIET * 4, 2), None);
     }
 }

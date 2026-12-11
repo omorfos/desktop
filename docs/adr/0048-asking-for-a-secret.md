@@ -455,3 +455,76 @@ had the keyboard goes unanswered, no key going down reaches the session
 until a press of the pointer, half a second after the last change in
 keys down with none down, keys down let go of after five seconds, or a
 box or the lock screen that has had the keyboard since.
+
+## Addendum, 11 December 2026: a box put up in place of one unanswered waits for the keyboard to be quiet
+
+A box goes without an answer when polkit withdraws its request, when
+GnuPG's pinentry goes, or when the helper that checks a password cannot
+be started (#389). The user may still be typing into it as it goes, and
+the box put up next took their keys as soon as it was shown: the rest
+of one secret went into another, and Enter could send it.
+
+The rule of 3 December, that a box put up in place of one withdrawn has
+the keyboard at once, is amended for `omorfos-ask`'s boxes, as the
+maintainer decided on 5 December: the compositor still gives it the
+keyboard at once, but **a box put up in place of one that went
+unanswered takes no key until the keyboard has been quiet for half a
+second**: every key down is up, those the compositor says are held as
+the box has the keyboard and those it sends down after, and half a
+second has gone by since the last went down or up. Each key, pressed or
+let go of, puts the end off, so a user typing on does not have the rest
+of the secret go into the next box. The half second is counted from
+when the box has the keyboard, not from when the one before went, as
+what is typed meanwhile goes elsewhere and is not seen by the box.
+Should the box lose the keyboard and have it back, it is counted again
+from then, with the keys said to be held then.
+
+The keys are counted as the box reads them, which may be late: its
+loop stopped or the machine busy, or the compositor keeping them back
+behind what the box has not yet read, up to the megabyte it keeps for a
+program (ADR 45), as when the pointer moves over a box that is not
+reading. Keys typed within the half second and read after it would then
+be taken, Enter with them (the security review of #389). So the half
+second's passing does not end the wait by itself: once it has passed,
+the box asks the compositor, with `wl_display.sync`, to answer after all
+it has sent, and the wait ends with that answer only if no key was read
+before it. A key read meanwhile puts the end off, and the box asks again
+once the keyboard has been quiet for half a second after it. The
+compositor sends events in order, its own kept-back ones among them, so
+every key read after the answer was sent after it, however the box
+reads. The box wakes to ask as the half second ends.
+
+The compositor tells a prompt of no key held as it has the keyboard,
+nor of its going up (2 December, above), so in omorfos the keys said
+held are none. After a prompt it takes as unanswered, it holds the
+keyboard back until every key is up, and a key held across from the box
+that went is waited for there. Where it took the box as answered, as
+when Enter was pressed and the helper then could not be started, a key
+still held across is hidden from the next box, which cannot wait for
+it; the next key pressed counts once the half second is over. The box
+takes in the keys it is told of all the same, so that the rule holds by
+what it is told and not by what the compositor is known to do.
+
+- **Escape too.** Escape is held back with the rest, though ADR 111
+  has it refuse at once from anywhere: a user typing into the box that
+  went may have pressed it for that one, and it would give up on the
+  next. This is the one place Escape waits.
+- **A click at once.** A press of the pointer is not held back: the
+  user moved the pointer to the box, and saw it. Cancel can be clicked
+  at once, as can Authenticate once its own wait (ADR 111) is over.
+- **Only after one unanswered.** A box put up after one answered, or
+  the first, takes keys as before: what is typed between an answered box
+  and the next goes where the compositor sends it (5 December, above).
+  A request given up before its box was up, as one whose helper cannot
+  be started as it comes to its turn, counts as unanswered too, and the
+  next box waits: the wait errs that way. The portal's questions are not
+  boxes that ask for a secret, and are not changed.
+
+Every box put up in place of one unanswered is deaf to the keyboard for
+at least its first half second, a user who saw it come and typed at once
+among them. That was weighed against a secret typed into the wrong box
+and accepted.
+
+GnuPG's box asking for a new passphrase again, the other case the
+addendum of 5 December left, is not changed by this: that box follows
+one answered.
