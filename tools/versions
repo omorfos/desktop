@@ -2,7 +2,7 @@
 # (#218). `tools/versions.sh check` holds the tools a gate finds to it, and
 # `tools/versions.sh workflows` the workflows' pins: a tool moved to
 # another version is moved here first, and then where the second says.
-typos 1.52.2
+typos 1.53.0
 zizmor 1.32.0
 actionlint 1.7.12
 cargo-llvm-cov 0.9.1

@@ -74,7 +74,7 @@ jobs:
       # one and holds them to committed.toml with the other.
       - uses: taiki-e/install-action@v2.90.13
         with:
-          tool: typos@1.52.2
+          tool: typos@1.53.0
       # Its release, at the version tools/versions names, as install-action
       # knows no version of it: checked against the digest GitHub gives the
       # release's file, to be changed with the version.
@@ -155,7 +155,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: crate-ci/typos@v1.52.2
+      - uses: crate-ci/typos@v1.53.0
 
   workflows:
     permissions:
@@ -238,7 +238,7 @@ jobs:
       # but the bots'.
       - uses: taiki-e/install-action@v2.90.13
         with:
-          tool: typos@1.52.2
+          tool: typos@1.53.0
       # Its release, at the version tools/versions names, as install-action
       # knows no version of it: checked against the digest GitHub gives the
       # release's file, to be changed with the version.
