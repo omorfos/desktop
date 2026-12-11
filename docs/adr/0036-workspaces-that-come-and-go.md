@@ -211,7 +211,15 @@ Some things were settled in building solos that the above leaves open:
   given since; a serial it made up, or kept from before the user went
   to another program, is not enough, as the review of what a client can
   cost found it was; and no more than 32 tokens are kept, none longer
-  than a minute), used to activate the window before it
+  than a minute; added 2026-12-11: a token was forgotten only as another
+  was made, so one kept on a quiet desktop was good long after its
+  minute, as the security review of #396 found. Each is now good for a
+  minute where it is used, by the real clock and by the compositor's,
+  and past it is used as one without the right: it moves no focus and
+  says no window was asked for; a window activated with one before it
+  opens is asked for only if it opens while it is still good. The first
+  window of a process omorfos started is still asked for however late
+  it opens, #397), used to activate the window before it
   opens or after, or named by a program written for X11 in
   `_NET_STARTUP_ID`; and, for the many programs that pass no token on,
   the window being the first of a process omorfos started. Each says so

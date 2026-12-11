@@ -2156,6 +2156,43 @@ fn started_for_x11() -> bool {
 }
 
 #[test]
+fn a_window_of_a_program_written_for_x11_named_by_a_token_a_minute_old_waits_unseen() {
+    let (mut session, program) = session();
+    open(&mut session, &program, "player", (200, 100), 0x00ff_0000);
+    session.compositor_mut().perform(&Action::Fullscreen);
+    session.step();
+    let active = |session: &Session| session.compositor().desktop().active_workspace();
+    assert_eq!(active(&session), 1);
+    // The token omorfos gave a program it started, named by a window of
+    // another a minute later.
+    let token = session.started_saying("$DESKTOP_STARTUP_ID");
+    session.advance(Duration::from_secs(61));
+    let (startup, utf8) = (
+        atom(&mut session, &program, "_NET_STARTUP_ID"),
+        atom(&mut session, &program, "UTF8_STRING"),
+    );
+    let window = create(
+        &mut session,
+        &program,
+        "late",
+        (0, 0, 200, 100),
+        (0x0000_00ff, false),
+    );
+    meanwhile(&mut session, || {
+        program
+            .change_property8(PropMode::REPLACE, window, startup, utf8, token.as_bytes())
+            .unwrap();
+        program.flush().unwrap();
+    });
+    let all = |session: &Session| session.compositor().desktop().windows().count();
+    let before = all(&session);
+    show(&mut session, &program, window, true);
+    session.eventually(|session| all(session) > before);
+    session.step();
+    assert_eq!(active(&session), 1, "left where the user was");
+}
+
+#[test]
 fn a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it() {
     if started_for_x11() {
         return;
@@ -2209,7 +2246,9 @@ fn a_window_of_a_program_written_for_x11_is_shown_if_omorfos_started_it() {
         let all = |session: &Session| session.compositor().desktop().windows().count();
         let before = all(session);
         show(session, &program, window, true);
-        session.eventually(|session| all(session) > before);
+        // The clock still, so that the token named does not age while the
+        // X server is slow to say the window is shown.
+        wait(session, |session| all(session) > before);
         session.step();
         active(session) == 0
     };

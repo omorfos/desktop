@@ -20,12 +20,17 @@
 //! - failing that, a window being the first of a process omorfos started,
 //!   for the many programs that say nothing of tokens.
 //!
-//! A token a program makes without that right is kept too, marked
-//! [`Unrighted`], so that the window it is used for is marked as wanting
-//! the user's attention instead of being given it (ADR 37). It says no
-//! window was asked for, and is kept within a bound of its own, so that a
-//! program making them without end pushes out none that has the right.
+//! A token a program makes without that right is kept too, so that the
+//! window it is used for is marked as wanting the user's attention instead
+//! of being given it (ADR 37). It says no window was asked for, and is kept
+//! within a bound of its own, so that a program making them without end
+//! pushes out none that has the right.
+//!
+//! A token is good for a minute from when it was made, where it is used and
+//! not only as others are made: one kept past it is used as one without
+//! the right (#397).
 
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use smithay::reexports::wayland_server::backend::ClientId;
@@ -46,13 +51,37 @@ use crate::compositor::Compositor;
 /// few. The one made is kept besides, until the next.
 const MOST_TOKENS: usize = 32;
 
-/// What a token a program made without the right to move focus carries.
+/// What omorfos notes of each token as it is made.
 #[derive(Debug)]
-pub(crate) struct Unrighted;
+pub(crate) struct Made {
+    /// The compositor's clock at the end of the turn it was made in. Not
+    /// as it was made: the clock is then the last turn's, which on a quiet
+    /// desktop may be long before, and the token would be old at once.
+    at: OnceLock<Duration>,
+    /// Whether it was made with the right to move focus.
+    righted: bool,
+}
 
-/// Whether a token was made without the right to move focus.
-pub(crate) fn unrighted(data: &XdgActivationTokenData) -> bool {
-    data.user_data.get::<Unrighted>().is_some()
+/// Whether a token was made with the right to move focus, good or not.
+fn righted(data: &XdgActivationTokenData) -> bool {
+    data.user_data
+        .get::<Made>()
+        .is_some_and(|made| made.righted)
+}
+
+/// Whether a token is still good with the compositor's clock at `clock`:
+/// made less than [`TOKEN_LIFE`] before, by the real clock and by the
+/// compositor's. The real clock is what holds in a session, where the
+/// compositor's is the last turn's, which on a quiet desktop may be long
+/// before, and its stamp the end of the turn the token was made in, so
+/// that by it a token is younger than it is, never older; the
+/// compositor's is the one a test can move. One made this turn is not yet
+/// stamped, and is new.
+fn fresh(data: &XdgActivationTokenData, clock: Duration) -> bool {
+    let made = data.user_data.get::<Made>();
+    let young = |at: &Duration| clock.saturating_sub(*at) < TOKEN_LIFE;
+    data.timestamp.elapsed() < TOKEN_LIFE
+        && made.is_some_and(|made| made.at.get().is_none_or(young))
 }
 
 /// How long a token is good for once made: one that was for something the
@@ -66,8 +95,11 @@ pub(crate) struct Asked {
     pub(crate) tokens: XdgActivationState,
     /// The processes omorfos started that have not shown a window yet.
     started: Vec<u32>,
-    /// Windows activated with a token before they were shown.
-    early: Vec<WlSurface>,
+    /// Windows activated with a token before they were shown, each with
+    /// the token, which says so only while it is good.
+    early: Vec<(WlSurface, XdgActivationTokenData)>,
+    /// Whether a token was made this turn, and is to be stamped.
+    unstamped: bool,
     /// The serial of the last key or button pressed, and the program it
     /// went to, if it went to one.
     pressed: Option<(Serial, ClientId)>,
@@ -80,6 +112,7 @@ impl Asked {
             tokens: XdgActivationState::new::<Compositor>(display),
             started: Vec::new(),
             early: Vec::new(),
+            unstamped: false,
             pressed: None,
         }
     }
@@ -89,8 +122,40 @@ impl Compositor {
     /// A token for a program about to be started, for it to hand on to the
     /// window it opens.
     pub(crate) fn ticket(&mut self) -> String {
-        let (token, _) = self.asked.tokens.create_external_token(None);
-        token.to_string()
+        let (token, data) = self.asked.tokens.create_external_token(None);
+        let token = token.to_string();
+        let data = data.clone();
+        self.made(&data, true);
+        token
+    }
+
+    /// Notes of a token being made, `data`, whether it has the `right` to
+    /// move focus, and that it is to be stamped as the turn ends.
+    pub(crate) fn made(&mut self, data: &XdgActivationTokenData, right: bool) {
+        data.user_data.insert_if_missing_threadsafe(|| Made {
+            at: OnceLock::new(),
+            righted: right,
+        });
+        self.asked.unstamped = true;
+    }
+
+    /// Stamps the tokens made this turn with the compositor's clock, as the
+    /// turn ends.
+    pub(crate) fn stamp_tokens(&mut self) {
+        if !std::mem::take(&mut self.asked.unstamped) {
+            return;
+        }
+        let clock = self.clock();
+        let tokens = self.asked.tokens.tokens();
+        for made in tokens.filter_map(|(_, data)| data.user_data.get::<Made>()) {
+            made.at.get_or_init(|| clock);
+        }
+    }
+
+    /// Whether a token may move focus now: it was made with the right, and
+    /// is still good.
+    pub(crate) fn may_activate(&self, data: &XdgActivationTokenData) -> bool {
+        righted(data) && fresh(data, self.clock())
     }
 
     /// A serial for a key `pressed` or let go of; a press is noted as the
@@ -140,21 +205,20 @@ impl Compositor {
     pub(crate) fn forget_old_tokens(&mut self) {
         // Each kind within its own bound: those with the right to move
         // focus are not pushed out by those without.
-        let tokens = &self.asked.tokens;
+        let (tokens, clock) = (&self.asked.tokens, self.clock());
         let oldest = |kind: bool| {
             let mut made: Vec<Instant> = tokens
                 .tokens()
-                .filter(|(_, data)| unrighted(data) == kind)
+                .filter(|(_, data)| righted(data) == kind)
                 .map(|(_, data)| data.timestamp)
                 .collect();
             made.sort_unstable_by(|one, other| other.cmp(one));
             made.get(MOST_TOKENS - 1).copied()
         };
-        let (righted, refused) = (oldest(false), oldest(true));
+        let (with, without) = (oldest(true), oldest(false));
         self.asked.tokens.retain_tokens(|_, data| {
-            let oldest = if unrighted(data) { refused } else { righted };
-            data.timestamp.elapsed() < TOKEN_LIFE
-                && oldest.is_none_or(|oldest| data.timestamp >= oldest)
+            let oldest = if righted(data) { with } else { without };
+            fresh(data, clock) && oldest.is_none_or(|oldest| data.timestamp >= oldest)
         });
     }
 
@@ -178,16 +242,23 @@ impl Compositor {
         self.asked.started.retain(alive);
     }
 
-    /// Notes that a window not yet shown was activated with a good token.
+    /// Notes that a window not yet shown was activated with a good token,
+    /// `data`, which says it was asked for if it is shown while the token
+    /// is still good, in place of any it was activated with before.
     /// Anything else is not a window, and nothing is noted.
-    pub(crate) fn ask_early(&mut self, surface: WlSurface) {
+    pub(crate) fn ask_early(&mut self, surface: WlSurface, data: XdgActivationTokenData) {
         let waiting = self.unmapped.iter();
         if waiting
             .map(ToplevelSurface::wl_surface)
             .any(|waiting| *waiting == surface)
         {
-            self.asked.early.retain(Resource::is_alive);
-            self.asked.early.push(surface);
+            // One for each window, the last it was activated with: what a
+            // program activates again and again is kept once. Each goes
+            // as its window is shown or its surface does.
+            self.asked
+                .early
+                .retain(|(early, _)| early.is_alive() && *early != surface);
+            self.asked.early.push((surface, data));
         }
     }
 
@@ -201,19 +272,50 @@ impl Compositor {
         pid: Option<u32>,
         startup: Option<String>,
     ) -> bool {
-        let early = self.asked.early.iter().position(|early| early == surface);
-        let early = early.map(|at| self.asked.early.remove(at)).is_some();
+        let early = self
+            .asked
+            .early
+            .iter()
+            .position(|(early, _)| early == surface);
+        let early = early.map(|at| self.asked.early.remove(at));
+        let early = early.is_some_and(|(_, data)| fresh(&data, self.clock()));
         let token = startup.map(XdgActivationToken::from);
-        let tokens = &mut self.asked.tokens;
         let ticket = token.is_some_and(|token| {
-            let righted = tokens
+            let tokens = &self.asked.tokens;
+            let good = tokens
                 .data_for_token(&token)
-                .is_some_and(|data| !unrighted(data));
-            tokens.remove_token(&token) && righted
+                .is_some_and(|data| self.may_activate(data));
+            self.asked.tokens.remove_token(&token) && good
         });
         let started = self.asked.started.iter();
         let process = pid.and_then(|pid| started.clone().position(|started| *started == pid));
         let process = process.map(|at| self.asked.started.remove(at)).is_some();
         early || ticket || process
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A token stamped by the compositor's clock at `at`, made by the real
+    /// clock `ago`.
+    fn token(at: Duration, ago: Duration) -> XdgActivationTokenData {
+        let data = XdgActivationTokenData {
+            timestamp: Instant::now().checked_sub(ago).unwrap(),
+            ..XdgActivationTokenData::default()
+        };
+        data.user_data.insert_if_missing_threadsafe(|| Made {
+            at: OnceLock::from(at),
+            righted: true,
+        });
+        data
+    }
+
+    #[test]
+    fn a_token_made_a_minute_ago_by_the_real_clock_is_no_good_whatever_the_compositors_says() {
+        let clock = Duration::from_secs(5);
+        assert!(fresh(&token(clock, Duration::from_secs(1)), clock));
+        assert!(!fresh(&token(clock, Duration::from_secs(61)), clock));
     }
 }

@@ -53,6 +53,13 @@ a known gap.
   as tabs of one frame, the bell is on xterm's tab while it is hidden,
   until it is shown. A program written for Wayland gets the bell where
   it asks to come forward without your having clicked or typed in it.
+- **A token is good for a minute, where it is used (#397).** With the
+  launcher, start a program on a workspace of its own: it comes forward
+  as before. Make a fullscreen window, then from a terminal run
+  `sleep 120; omorfosctl action spawn foot` and touch nothing for the
+  two minutes: foot comes forward over it, as before. That a token is
+  no good after its minute cannot be seen by hand without a program
+  that keeps one; the tests show it.
 - **A tick at the end of a menu row that is on (#395).** Open a
   window's menu and turn "Keep above" on: next time the menu opens, the
   row has a tick at its right end, in the label's colour, besides its
@@ -3114,6 +3121,29 @@ stage 8, under "Accessibility":
       written for X11 that says it is urgent before its window is
       shown has one (#396). The refusal would be kept with the surface
       until the window is shown.
+- [ ] Low: the first window of a process omorfos started is taken as
+      asked for however late it opens (ADR 36), so a program started by
+      a key or at login that opens its first window an hour on, as a
+      chat client on a message, still takes the screen and the keyboard,
+      once. Its ticket is good for a minute (#397); the process is not.
+      To hold it to the same minute is a change to ADR 36's fallback for
+      programs slow to start, for the maintainer.
+- [ ] Low: a window activated before it opens is kept, with its token,
+      until it is shown or its surface goes, not as its role goes: a
+      program can activate a window, take its role away and keep the
+      surface, and so keep one for each such surface it holds, each with
+      a good token it had to have the user's press for (#397). Forgetting
+      those as their window goes, or no longer good, would end it.
+- [ ] Low: a token used before the turn it was made in ends, as one a
+      program is started with over IPC and activates its window with
+      before it opens, is never stamped by the compositor's clock, so
+      only the real clock holds it to its minute; a test moving the
+      compositor's clock would not see it kept past it (#397). Stamping
+      those kept for windows not yet shown too, and stamping as the turn
+      ends, after IPC and what is started again, would close it.
+- [ ] Low: the real clock a token's minute is read by stops while the
+      machine sleeps, so a token made just before keeps the rest of its
+      minute on waking (#397).
 - [ ] Low: the signs drawn are kept, each for its size and colour, and
       never forgotten: a tab with a bell, changing state over a
       transition, adds one for each colour it passes through, a few
@@ -3873,7 +3903,16 @@ Security:
       for having one the compositor gave. Now the last key or button
       pressed has to have gone to the program that made the token, and
       its serial be that press's or one since (ADR 36); and at most 32
-      tokens are kept, none longer than a minute.
+      tokens are kept, none longer than a minute. That last was so only
+      as another token was made: on a quiet desktop, one kept from a
+      click was good for hours, as the security review of #396 found.
+      Now each is good for a minute where it is used, by the real clock
+      and by the compositor's, which the tests move, its stamp by that
+      clock taken as the turn it was made in ends, so that a quiet
+      desktop does not make it old at once; a window activated before it
+      opens is asked for only if it opens while the token is still good,
+      one kept for each window, the last it was activated with (#397). The real clock's check is shown by a unit test on a token
+      made a minute before, as no test of a session can move that clock.
 - [x] Descriptors running out, in the compositor and in the relay
       ([finding 4](reviews/2026-11-15-what-a-client-can-cost.md#4-descriptors-run-out-in-the-compositor-and-in-the-relay)):
       shown worse than written, as a program connecting with none left

@@ -361,7 +361,10 @@ before it opens, by activation or named in `_NET_STARTUP_ID`: such a
 window is shown as any nobody asked for is. Tokens without the right are
 kept within a bound of their own: as each token is made, those of each
 kind beyond the 32 newest, and those made more than a minute before, are
-forgotten, so that 33 of the kind made last stay until the next is made.
+forgotten, so that 33 of the kind made last stay until the next is made;
+and where it is used, one made more than a minute before is used as one
+without the right, with or without it, as is a window activated with one
+before it opens that opens more than a minute after (#397).
 A program making them without end pushes out none that has the right, as
 one the launcher hands a program it starts; those omorfos makes for the
 programs it starts count towards no bound until a program makes one.

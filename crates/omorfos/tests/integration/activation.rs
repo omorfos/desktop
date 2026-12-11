@@ -202,6 +202,59 @@ fn tokens_a_program_has_no_right_to_are_not_kept_without_end_either() {
 }
 
 #[test]
+fn a_token_made_as_a_quiet_desktop_wakes_is_good_at_once() {
+    let mut session = Session::new();
+    let mut documents = session.connect();
+    let report = session.open(&mut documents, "documents", (200, 100), RED);
+    let mut launcher = session.connect();
+    session.open(&mut launcher, "launcher", (200, 100), BLUE);
+    session.compositor_mut().input(
+        Input::Key {
+            code: crate::common::key::A,
+            pressed: true,
+        },
+        0,
+    );
+    session.roundtrip(&mut launcher);
+
+    // Asked for after a minute and more in which nothing happened: the
+    // compositor's clock is the last turn's as the token is made.
+    launcher.state.token = None;
+    launcher.request_token(true);
+    launcher.flush();
+    session.advance(std::time::Duration::from_secs(61));
+    session.roundtrip(&mut launcher);
+    let asked = launcher.state.token.clone().unwrap_or_default();
+    documents.activate(&asked, &report.surface);
+    session.roundtrip(&mut documents);
+    assert_eq!(focused_app(&session).as_deref(), Some("documents"));
+}
+
+#[test]
+fn a_token_from_a_press_is_no_good_a_minute_on_though_no_other_was_made() {
+    let mut session = Session::new();
+    let mut pushy = session.connect();
+    let window = session.open(&mut pushy, "pushy", (200, 100), RED);
+    session.compositor_mut().input(
+        Input::Key {
+            code: crate::common::key::A,
+            pressed: true,
+        },
+        0,
+    );
+    session.roundtrip(&mut pushy);
+    let kept = token(&mut session, &mut pushy, true);
+    let mut other = session.connect();
+    session.open(&mut other, "other", (200, 100), BLUE);
+
+    session.advance(std::time::Duration::from_secs(61));
+    pushy.activate(&kept, &window.surface);
+    session.roundtrip(&mut pushy);
+    assert_eq!(focused_app(&session).as_deref(), Some("other"));
+    assert!(wants_attention(&session, "pushy"), "as one with no right");
+}
+
+#[test]
 fn a_window_cannot_raise_itself_with_a_serial_it_was_given_before_it_lost_the_keyboard() {
     let mut session = Session::new();
     let mut pushy = session.connect();
@@ -399,6 +452,131 @@ fn a_window_activated_before_it_opens_with_no_right_to_waits_unseen() {
     session.roundtrip(&mut program);
     assert_eq!(active(&session), 1, "left where the user was");
     assert_eq!(focused_app(&session).as_deref(), Some("player"));
+}
+
+#[test]
+fn the_token_a_started_program_was_given_is_no_good_a_minute_on() {
+    let (mut session, _player) = fullscreen();
+    let token = session.started_saying("$XDG_ACTIVATION_TOKEN");
+    let mut program = session.connect();
+    let window = session.open(&mut program, "started", (200, 100), BLUE);
+    assert_eq!(active(&session), 1);
+
+    session.advance(std::time::Duration::from_secs(61));
+    program.activate(&token, &window.surface);
+    session.roundtrip(&mut program);
+    assert_eq!(active(&session), 1, "left where the user was");
+    assert_eq!(focused_app(&session).as_deref(), Some("player"));
+}
+
+#[test]
+fn a_window_activated_before_it_opens_with_a_token_a_minute_old_waits_unseen() {
+    let (mut session, _player) = fullscreen();
+    let token = session.started_saying("$XDG_ACTIVATION_TOKEN");
+    let mut program = session.connect();
+    let window = program.toplevel("started", "started");
+    session.roundtrip(&mut program);
+
+    session.advance(std::time::Duration::from_secs(61));
+    program.activate(&token, &window.surface);
+    session.roundtrip(&mut program);
+    program.fill(&window.surface, (200, 100), BLUE);
+    session.roundtrip(&mut program);
+    session.roundtrip(&mut program);
+    let opened = session.compositor().desktop().windows();
+    assert_eq!(
+        opened
+            .filter(|listed| listed.window.app_id == "started")
+            .count(),
+        1,
+        "opened"
+    );
+    assert_eq!(active(&session), 1, "left where the user was");
+    assert_eq!(focused_app(&session).as_deref(), Some("player"));
+}
+
+#[test]
+fn a_window_activated_before_it_opens_and_opened_a_minute_on_waits_unseen() {
+    let (mut session, _player) = fullscreen();
+    let token = session.started_saying("$XDG_ACTIVATION_TOKEN");
+    let mut program = session.connect();
+    let window = program.toplevel("started", "started");
+    session.roundtrip(&mut program);
+    program.activate(&token, &window.surface);
+    session.roundtrip(&mut program);
+
+    session.advance(std::time::Duration::from_secs(61));
+    program.fill(&window.surface, (200, 100), BLUE);
+    session.roundtrip(&mut program);
+    session.roundtrip(&mut program);
+    let opened = session.compositor().desktop().windows();
+    assert_eq!(
+        opened
+            .filter(|listed| listed.window.app_id == "started")
+            .count(),
+        1,
+        "opened"
+    );
+    assert_eq!(active(&session), 1, "left where the user was");
+    assert_eq!(focused_app(&session).as_deref(), Some("player"));
+}
+
+#[test]
+fn a_window_activated_before_it_opens_again_with_a_good_token_is_shown_though_the_first_aged() {
+    let (mut session, mut player) = fullscreen();
+    let ticket = session.started_saying("$XDG_ACTIVATION_TOKEN");
+    let mut program = session.connect();
+    let window = program.toplevel("started", "started");
+    session.roundtrip(&mut program);
+    program.activate(&ticket, &window.surface);
+    session.roundtrip(&mut program);
+    session.advance(std::time::Duration::from_secs(61));
+
+    // Then the program the user presses a key in hands it a good one.
+    session.compositor_mut().input(
+        Input::Key {
+            code: crate::common::key::A,
+            pressed: true,
+        },
+        0,
+    );
+    session.roundtrip(&mut player);
+    let good = token(&mut session, &mut player, true);
+    program.activate(&good, &window.surface);
+    session.roundtrip(&mut program);
+    program.fill(&window.surface, (200, 100), BLUE);
+    session.roundtrip(&mut program);
+    session.roundtrip(&mut program);
+    assert_eq!(focused_app(&session).as_deref(), Some("started"));
+}
+
+#[test]
+fn two_windows_activated_before_they_open_are_each_asked_for() {
+    let (mut session, mut player) = fullscreen();
+    let ticket = session.started_saying("$XDG_ACTIVATION_TOKEN");
+    let mut program = session.connect();
+    let first = program.toplevel("first", "first");
+    let second = program.toplevel("second", "second");
+    session.roundtrip(&mut program);
+    program.activate(&ticket, &first.surface);
+    session.roundtrip(&mut program);
+    session.compositor_mut().input(
+        Input::Key {
+            code: crate::common::key::A,
+            pressed: true,
+        },
+        0,
+    );
+    session.roundtrip(&mut player);
+    let good = token(&mut session, &mut player, true);
+    program.activate(&good, &second.surface);
+    session.roundtrip(&mut program);
+
+    // The second asked for, the first still is.
+    program.fill(&first.surface, (200, 100), BLUE);
+    session.roundtrip(&mut program);
+    session.roundtrip(&mut program);
+    assert_eq!(focused_app(&session).as_deref(), Some("first"));
 }
 
 #[test]

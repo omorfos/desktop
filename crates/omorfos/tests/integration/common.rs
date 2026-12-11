@@ -508,7 +508,9 @@ impl Session {
         let command = omorfos_config::Command::new("sh", ["-c".to_owned(), script]).unwrap();
         self.compositor_mut()
             .perform(&omorfos_config::Action::Spawn(command.into()));
-        self.eventually(|_| marker.exists());
+        // The clock still, so that the token it is handed, good for a
+        // minute, does not age while a busy machine starts it.
+        wait(self, |_| marker.exists());
         std::fs::read_to_string(&marker).unwrap()
     }
 

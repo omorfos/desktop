@@ -1454,6 +1454,7 @@ impl Compositor {
         }
         let epoch = *self.animation.epoch.get_or_insert(now);
         self.animation.clock = now.saturating_duration_since(epoch);
+        self.stamp_tokens();
         let looking = self.following.longest().map(|wait| self.looked + wait);
         if looking.is_some_and(|due| now >= due) {
             self.look(now);
