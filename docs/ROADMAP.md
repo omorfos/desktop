@@ -1371,6 +1371,23 @@ what only games and touchpads need last.
       logind's whole delay. To change: a state for the watcher without
       the windows, or the state the compositor says kept within the
       bound; a test first through a client with that many windows.
+      Tried on 11 December 2026 and not merged, as its reviews found it
+      trades one fault for another: the watcher failing, so that it is
+      started again, where what the compositor says cannot be read. With
+      the windows still there it fails three times in a second and is
+      given up on, and the compositor takes the machine to be awake (ADR
+      127, addendum of 9 December 2026): timed while a locked sleep is
+      held, that lifts the fence on an unlock sent before the wake. The
+      "keeps stopping" it would be told by reaches the user only in the
+      same state, too long to read, so is likely never seen; without
+      logind, where the watcher needs nothing of the state, it would fail
+      for nothing. An end of the connection is not proof the compositor
+      ended, either: it drops a follower whose backlog passes 1 MiB, and
+      the watcher then ends as if meant to, and is not started again.
+      The state kept within the bound, for the watcher and for the
+      notifications, which follow problems in it, is the fix; what to
+      bound, and whether a watcher given up on while a locked sleep is
+      held should take the machine to be awake, are the maintainer's.
 - [ ] Low, security (seen by the security review of #353, older than
       it): with the session held by a locker the configuration does not
       name and no `locker` set, a sleep heard before the watcher knows
