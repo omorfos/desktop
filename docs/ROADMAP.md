@@ -4427,10 +4427,19 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       next said something, so it kept its number and none was started in
       its place, and a session ended meanwhile cut it again and aborted
       in Smithay. The session now lets go of it by name in the turn it is
-      cut (`docs/UPSTREAM.md`, under wayland-rs). The test that shows it,
-      holding the X server stopped, comes with the runner it needs
-      (`common::apart`, from #321): where the fault is, it would wait for
-      good or end the whole run, and it is to be one failed test.
+      cut (`docs/UPSTREAM.md`, under wayland-rs). The test that would show
+      it, holding the X server stopped, needs a runner that runs a test
+      as a process of its own, as where the fault is it would wait for
+      good or end the whole run; that runner was planned with #321 and
+      not built, as no wait for good has been seen since 4 December.
+- [x] The tests of programs written for X11 failed, with no X server,
+      where several runs shared a machine (#321): an X server told no
+      number takes one of 33, and runs side by side used them up. Each
+      test now gives its X server a number of its own, from 1000, held by
+      a lock on a file in `/tmp`, and one with no X server fails saying
+      so. The hang that once held a run for hours was WSL's driver, kept
+      off since 4 December; bounding every wait on an X server that stops
+      answering, which no run has shown since, was weighed and left.
 - [ ] Low, from before #347, seen by its security review: an X server
       that does not read is cut by wayland-backend itself once 1 MiB is
       kept for it (`KEPT_FOR_A_PROGRAM`), and that cut is let go of only

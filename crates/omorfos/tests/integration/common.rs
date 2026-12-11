@@ -204,6 +204,9 @@ pub(crate) struct Session {
     /// tests take three times as long, to look at what few of them look
     /// at; those that do ask for [`Session::blurring`].
     pub(crate) frosting: Option<Box<dyn Frosting<PixmanRenderer, Drawn>>>,
+    /// What the test holds for as long as the session lasts, such as the
+    /// lock by which the number of its X server is its own.
+    pub(crate) held: Vec<Box<dyn std::any::Any>>,
 }
 
 /// What the software renderer draws into.
@@ -320,6 +323,7 @@ impl Session {
             now: Instant::now(),
             stepped: Vec::new(),
             frosting: None,
+            held: Vec::new(),
         };
         session.add_output((WIDTH, HEIGHT));
         session

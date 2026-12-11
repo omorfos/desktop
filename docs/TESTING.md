@@ -299,11 +299,26 @@ notices it has not ended.
 
 `x11.rs` starts a real `Xwayland` and talks to it with `x11rb`.
 
-- X servers take the first free number, so tests that start one hold
-  a lock on a file shared (`start`, `session`), and a test in which one
-  is started again holds it alone (`session_alone`). It is a file in the
-  temporary directory, so that two runs of the tests at once, as a tier
-  beside another, wait for each other too.
+- Each test gives its X server a number of its own, from 1000 (`start`,
+  `session`), far from the 33 from 0 that an X server told no number
+  takes the first free of, which runs side by side used up (#321). A
+  number is a test's by a lock on a file in `/tmp`, taken as the file
+  is opened and let go of as the test's process ends however it ends,
+  in `/tmp` so that runs told of other temporary directories see each
+  other's. A number whose socket the kernel still lists is passed over;
+  one whose X server left only its lock, Smithay takes over. A number
+  is let go of only
+  once its X server's socket is gone: a program another test starts is
+  a copy of the test process, every descriptor and all, until it runs,
+  a moment that is long in a process this large, so a socket can outlast
+  its X server; and whether a number is free is read from
+  `/proc/net/unix`, never found out by binding its socket, which such a
+  copy would then hold in the way of the X server started there. A
+  test whose session has no X server fails saying why (`connect`).
+- The few tests of the first free number itself start their X server
+  with none, holding a lock on a file in `/tmp` shared, or alone where
+  one is started again (`shared`, `alone`), so that they keep from each
+  other, here and in another run.
 - The tests' X servers draw in software, and open no graphics card
   through Mesa (`XWAYLAND_NO_GLAMOR` and `LIBGL_ALWAYS_SOFTWARE`, given
   by `Session` through `Compositor::x11_environment`): WSL's driver,

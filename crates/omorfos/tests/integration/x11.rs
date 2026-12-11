@@ -80,7 +80,11 @@ fn display(session: &Session) -> Option<String> {
 /// sharing the network of Windows, that connect never returned (#296),
 /// and the test waited until the run was stopped instead of failing.
 fn connect(session: &mut Session) -> RustConnection {
-    let display = format!("unix/{}", display(session).unwrap());
+    let Some(display) = display(session) else {
+        let problems = session.compositor().problems().join("\n");
+        unreachable!("the session has no X server: {problems}");
+    };
+    let display = format!("unix/{display}");
     meanwhile(session, || {
         RustConnection::connect(Some(&display)).unwrap().0
     })
@@ -97,9 +101,11 @@ fn connect(session: &mut Session) -> RustConnection {
 /// numbers are the machine's, and two runs of the tests at once, as a tier
 /// run beside another, start X servers side by side as the tests of one
 /// do: a lock in a file is seen by both, where one in memory was not
-/// (#294, #295). On a machine in use nothing else is starting X servers.
+/// (#294, #295). It is in `/tmp`, as the X servers' locks are, so that
+/// runs told of other temporary directories see it too. On a machine in
+/// use nothing else is starting X servers.
 fn starting() -> File {
-    let path = std::env::temp_dir().join("omorfos-tests-starting-x-servers.lock");
+    let path = "/tmp/omorfos-tests-starting-x-servers.lock";
     let mut options = File::options();
     options.create(true).truncate(false).write(true);
     options.open(path).unwrap()
@@ -112,10 +118,94 @@ fn shared() -> File {
     starting
 }
 
-/// Starts the session's X server, with whatever number is free.
+/// Starts the session's X server, with a number of its own for as long
+/// as the session lasts.
 fn start(session: &mut Session) {
-    let _starting = shared();
-    session.compositor_mut().start_xwayland(None);
+    let (number, claim) = number_of_its_own();
+    session.held.push(Box::new(Claim(number, claim)));
+    session.compositor_mut().start_xwayland(Some(number));
+}
+
+/// A number among [`NUMBERS`] that no other test has, here or in another
+/// run, with the lock that keeps it this test's until it is let go of.
+///
+/// The lock is on a file in `/tmp`, as the X servers' are, so that runs
+/// told of other temporary directories see each other's; it is taken as
+/// the file is opened, which is never handed to a program, and so goes
+/// with this process however it ends. A number whose socket is there
+/// ([`heard`]), as an X server's from elsewhere or one gone a moment ago,
+/// is passed over; one whose X server left only its lock, as one stopped
+/// does, Smithay takes over. Nothing but a test that has the number binds
+/// it, so a number found free here stays so for this test.
+fn number_of_its_own() -> (u32, File) {
+    number_among(NUMBERS)
+}
+
+/// A number among `numbers` that no other test has, as
+/// [`number_of_its_own`] comes by one.
+fn number_among(numbers: std::ops::Range<u32>) -> (u32, File) {
+    for number in numbers.clone() {
+        let path = format!("/tmp/omorfos-tests-x-server-{number}.lock");
+        let mut options = File::options();
+        options.create(true).truncate(false).write(true);
+        let claim = options.open(&path).unwrap();
+        match claim.try_lock() {
+            Ok(()) if heard(number) => {}
+            Ok(()) => return (number, claim),
+            Err(std::fs::TryLockError::WouldBlock) => {}
+            Err(std::fs::TryLockError::Error(error)) => unreachable!("{path}: {error}"),
+        }
+    }
+    unreachable!(
+        "every number from {} to {} is taken",
+        numbers.start, numbers.end
+    );
+}
+
+/// A number that is a test's own, let go of once its X server's socket
+/// has gone: as it is dropped after the compositor, whose X server then
+/// ends. The socket can outlast it a moment, held by a copy of this
+/// process another test is starting a program from ([`heard`]), and an X
+/// server started on the number meanwhile could not have it.
+struct Claim(
+    u32,
+    #[expect(
+        dead_code,
+        reason = "held for its lock alone, let go of as it is dropped"
+    )]
+    File,
+);
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        // Some seconds at most: one held longer is no moment's copy, and the
+        // test fails, saying so.
+        // Nor waited on by a test that has failed already, which is to end.
+        if std::thread::panicking() {
+            return;
+        }
+        for _ in 0..1000 {
+            if !heard(self.0) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        unreachable!("the socket of X server {} outlived its compositor", self.0);
+    }
+}
+
+/// Whether the socket of the X server numbered `number` is there, as the
+/// kernel lists it.
+///
+/// Read, and never found out by binding it: a program another test starts
+/// is a copy of this process until it runs, with every descriptor of it,
+/// for a moment that is long in a process this large; a socket bound only
+/// to see whether it can be is held by such a copy past its closing, and
+/// in the way of the X server about to be started there.
+fn heard(number: u32) -> bool {
+    let name = format!(" @/tmp/.X11-unix/X{number}");
+    let sockets = std::fs::read_to_string("/proc/net/unix").unwrap();
+    sockets.lines().any(|line| line.ends_with(&name))
 }
 
 /// Keeps others from starting X servers until it is let go of.
@@ -131,6 +221,73 @@ fn session() -> (Session, RustConnection) {
     start(&mut session);
     let program = connect(&mut session);
     (session, program)
+}
+
+/// The numbers the tests give their X servers, each a test's own, far
+/// from the 33 from 0 that an X server told no number takes one of (#321).
+const NUMBERS: std::ops::Range<u32> = 1000..1500;
+
+/// The number of the session's X server.
+fn numbered(session: &Session) -> u32 {
+    let display = display(session).unwrap();
+    display.trim_start_matches(':').parse().unwrap()
+}
+
+#[test]
+fn each_test_gives_its_x_server_a_number_of_its_own_past_those_taken_first() {
+    let (first, _program) = session();
+    let (second, _other) = session();
+    let numbers = [numbered(&first), numbered(&second)];
+    assert!(
+        numbers.iter().all(|number| NUMBERS.contains(number)),
+        "{numbers:?}"
+    );
+    assert_ne!(numbers[0], numbers[1]);
+}
+
+#[test]
+fn a_number_whose_x_server_is_still_going_is_passed_over() {
+    // Its lock gone, as Smithay takes it away before the X server has gone,
+    // and its socket still listened on. The numbers are none other test's,
+    // but this one's in another run, which may hold the socket already.
+    let spare = 2000..2100;
+    let name = format!("/tmp/.X11-unix/X{}", spare.start);
+    let name = SocketAddr::from_abstract_name(name).unwrap();
+    let _going = match UnixListener::bind_addr(&name) {
+        Ok(listener) => Some(listener),
+        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => None,
+        Err(error) => unreachable!("{error}"),
+    };
+    let (number, _claim) = number_among(spare.clone());
+    assert!(spare.contains(&number) && number != spare.start, "{number}");
+}
+
+#[test]
+fn a_test_has_an_x_server_while_every_number_taken_first_is_held() {
+    // As many runs of the tests at once held them (#321). No other test
+    // starts an X server on the first free meanwhile, here or in another
+    // run, as it would find none.
+    let alone = alone();
+    let held: Vec<UnixListener> = (0..33)
+        .filter_map(|number| {
+            let name = format!("/tmp/.X11-unix/X{number}");
+            let name = SocketAddr::from_abstract_name(name).unwrap();
+            UnixListener::bind_addr(&name).ok()
+        })
+        .collect();
+    let (mut session, program) = session();
+    drop(held);
+    // Let go of only once the sockets have gone, which a program another
+    // test is starting can hold a moment past their closing ([`heard`]): a
+    // test that starts an X server on the first free comes next.
+    for _ in 0..1000 {
+        if !(0..33).any(heard) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(alone);
+    open(&mut session, &program, "xapp", (200, 100), 0x00ff_0000);
 }
 
 /// Has the program make a window of `size` filled with `color`, called
