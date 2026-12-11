@@ -38,6 +38,13 @@ const GAP: u32 = 12;
 /// How thick the bar is that shows how full something is.
 const LEVEL: u32 = 6;
 
+/// The most a level says after its bar, for which room is kept there so
+/// that the bar is as long at any level.
+const WHOLE: &str = "100%";
+
+/// The room between a level's bar and its number.
+const LEVEL_GAP: u32 = 8;
+
 /// The narrowest a notification is made, whatever the theme says.
 const NARROWEST: u32 = 120;
 
@@ -722,15 +729,28 @@ impl Stack {
             }
             if let Some(level) = shown.level {
                 let style = motion.style(theme, Part::NotificationLevel, key, states);
-                let track = (
-                    room.0,
-                    top.saturating_add_unsigned(style.margin.top),
-                    room.2,
-                    LEVEL,
-                );
+                let top = top.saturating_add_unsigned(style.margin.top);
+                let line = level_line(theme, states);
+                // Its number after it, in the body's font and the title's
+                // colour, where there is room for the most it says;
+                // otherwise the bar alone.
+                let font = theme.font(Part::NotificationBody, states);
+                let kept = text.measure(WHOLE, font).saturating_add(LEVEL_GAP);
+                let wide = room.2.checked_sub(kept);
+                if wide.is_some() {
+                    let number = format!("{level}%");
+                    let across = text.measure(&number, font);
+                    let right = room.0.saturating_add_unsigned(room.2);
+                    let left = right.saturating_sub_unsigned(across);
+                    let area = (left, top, across, font.line());
+                    text.draw(&mut canvas, &number, area, title.color, font);
+                }
+                let wide = wide.unwrap_or(room.2);
+                let down = top.saturating_add_unsigned(line.saturating_sub(LEVEL) / 2);
+                let track = (room.0, down, wide, LEVEL);
                 canvas.draw_box(track, &style);
                 // How full it is, in the part's colour over its background.
-                let full = room.2.saturating_mul(u32::from(level)) / 100;
+                let full = wide.saturating_mul(u32::from(level)) / 100;
                 let filled = Style {
                     background: style.color,
                     ..style
@@ -779,7 +799,7 @@ impl Stack {
             let lines = u32::try_from(shown.lines.len()).unwrap_or(0);
             let words = title.saturating_add(body.saturating_mul(lines));
             let level = theme.style(Part::NotificationLevel, states);
-            let level = LEVEL.saturating_add(level.margin.down());
+            let level = level_line(theme, states).saturating_add(level.margin.down());
             let words = words.saturating_add(if shown.level.is_some() { level } else { 0 });
             let pictured = shown.picture != Picture::None;
             let content = words.max(if pictured { PICTURE } else { 0 });
@@ -826,6 +846,12 @@ fn row(theme: &Theme, room: Area, count: usize) -> Vec<Area> {
         (room.0.saturating_add_unsigned(step), top, wide, tall)
     });
     across.collect()
+}
+
+/// How tall a level's line is: its bar in the middle of it, its number
+/// in the body's font beside it.
+fn level_line(theme: &Theme, states: States) -> u32 {
+    theme.font(Part::NotificationBody, states).line().max(LEVEL)
 }
 
 /// How wide a notification's box is.
@@ -1556,12 +1582,16 @@ mod tests {
         let theme = Theme::default();
         let mut stack = Stack::new(5);
         stack.show(level(1, Some("volume"), 50), START);
-        // A line of title, and the bar under it with its room above.
-        let height = 1 + 12 + 18 + 8 + 6 + 12 + 1;
+        // A line of title, and under it, with its room above, a line as
+        // tall as the body's with the bar in its middle and the number
+        // after it.
+        let line = theme.font(Part::NotificationBody, States::NONE).line();
+        let height = 1 + 12 + 18 + 8 + line + 12 + 1;
         assert_eq!(tall(&stack, &theme, 0), height);
         let style = theme.style(Part::NotificationLevel, States::NONE);
         let canvas = painted(&stack, &theme, 0);
-        let (left, width, middle) = (1 + 12, 340 - 2 - 24, 1 + 12 + 18 + 8 + 3);
+        let (left, width) = (1 + 12, 340 - 2 - 24 - said(&theme));
+        let middle = 1 + 12 + 18 + 8 + line / 2;
         assert_eq!(
             canvas.at(left + width / 4, middle),
             argb(style.color),
@@ -1590,6 +1620,95 @@ mod tests {
         assert_eq!(canvas.at(left + width / 4, middle), argb(style.background));
     }
 
+    /// The room a level's number is kept after its bar, with the gap
+    /// before it: as wide as the most it says, in the body's font.
+    fn said(theme: &Theme) -> u32 {
+        let font = theme.font(Part::NotificationBody, States::NONE);
+        Text::new().measure("100%", font) + 8
+    }
+
+    #[test]
+    fn a_level_says_its_number_after_its_bar_which_is_as_long_at_any_level() {
+        // Said in words as well as by the bar's length, which not everyone
+        // can tell (finding 11 of the review of 26 November 2026).
+        let theme = Theme::default();
+        let line = theme.font(Part::NotificationBody, States::NONE).line();
+        let (left, width) = (1 + 12, 340 - 2 - 24 - said(&theme));
+        let (top, middle) = (1 + 12 + 18 + 8, 1 + 12 + 18 + 8 + line / 2);
+        let at = |value: u8| {
+            let mut stack = Stack::new(5);
+            stack.show(level(1, Some("volume"), value), START);
+            painted(&stack, &theme, 0)
+        };
+        // The bar ends as far along, whatever it says: the glass begins
+        // just after it.
+        for value in [5, 100] {
+            let canvas = at(value);
+            let glass = canvas.at(left - 2, middle);
+            let end = canvas.at(left + width - 1, middle);
+            assert_ne!(end, glass, "its end at {value}");
+            let past = canvas.at(left + width, middle);
+            assert_eq!(past, glass, "past it at {value}");
+        }
+        // After it, the number: ink, and other ink for another number.
+        let number = |canvas: &Canvas| -> Vec<u32> {
+            let across = (left + width + 1)..(340 - 1 - 12);
+            let down = top..(top + line);
+            down.flat_map(|y| across.clone().map(move |x| canvas.at(x, y)))
+                .collect()
+        };
+        let (five, all) = (number(&at(5)), number(&at(100)));
+        assert!(five.iter().any(|pixel| *pixel != five[0]), "a number");
+        assert_ne!(five, all, "the number it is");
+        // At the right: before a short one, the room kept is glass.
+        let font = theme.font(Part::NotificationBody, States::NONE);
+        let short = Text::new().measure("5%", font);
+        let canvas = at(5);
+        let glass = canvas.at(left - 2, middle);
+        let before = (left + width + 1)..(340 - 1 - 12 - short);
+        let down = top..(top + line);
+        let bare = down.flat_map(|y| before.clone().map(move |x| (x, y)));
+        assert!(
+            bare.into_iter().all(|(x, y)| canvas.at(x, y) == glass),
+            "glass"
+        );
+        // In the title's colour.
+        let theme = Theme::parse("notification > title { color: #ff0000; }").unwrap();
+        let mut stack = Stack::new(5);
+        stack.show(level(1, Some("volume"), 100), START);
+        let canvas = painted(&stack, &theme, 0);
+        let red = |pixel: u32| pixel >> 16 & 0xff > 150 && pixel >> 8 & 0xff < 80;
+        let inked = number(&canvas)
+            .into_iter()
+            .filter(|pixel| red(*pixel))
+            .count();
+        assert!(inked > 5, "red");
+    }
+
+    #[test]
+    fn a_notification_too_narrow_for_a_levels_number_has_the_bar_alone() {
+        // Its room is 18 across, less than the number and its gap in any
+        // font.
+        let theme = Theme::parse("notification { min-width: 120px; padding: 50px; }").unwrap();
+        assert!(18 < said(&theme));
+        let mut stack = Stack::new(5);
+        stack.show(level(1, Some("volume"), 50), START);
+        let canvas = painted(&stack, &theme, 0);
+        let line = theme.font(Part::NotificationBody, States::NONE).line();
+        let (left, top) = (1 + 50, 1 + 50 + 18 + 8);
+        let middle = top + line / 2;
+        let glass = canvas.at(left - 2, middle);
+        assert_ne!(canvas.at(left + 18 - 1, middle), glass, "across the room");
+        // And nothing over it, where a number would reach.
+        let above = top..(top + (line - 6) / 2);
+        let across = left..(left + 18);
+        let bare = above.flat_map(|y| across.clone().map(move |x| (x, y)));
+        assert!(
+            bare.into_iter().all(|(x, y)| canvas.at(x, y) == glass),
+            "alone"
+        );
+    }
+
     #[test]
     fn what_is_in_a_notification_is_drawn_in_its_states() {
         let theme = Theme::parse(
@@ -1607,7 +1726,8 @@ mod tests {
         // The newest first: the plain one, then the critical one.
         let red = |index: usize| {
             let canvas = painted(&stack, &theme, index);
-            let middle = 1 + 12 + 18 + 8 + 3;
+            let line = theme.font(Part::NotificationBody, States::NONE).line();
+            let middle = 1 + 12 + 18 + 8 + line / 2;
             let red = |pixel: u32| pixel >> 16 & 0xff > 150 && pixel >> 8 & 0xff < 80;
             let title = (13..300).flat_map(|x| (13..31).map(move |y| (x, y)));
             let title = title.filter(|(x, y)| red(canvas.at(*x, *y))).count();

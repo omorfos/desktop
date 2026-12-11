@@ -208,7 +208,9 @@ pub enum Part {
     NotificationBody,
     /// How full something is that a notification tells of, such as the
     /// volume: a thin bar under what it says, whose background is the
-    /// whole and whose colour is how much of it is full.
+    /// whole and whose colour is how much of it is full. The number after
+    /// it is in [`Part::NotificationBody`]'s font and
+    /// [`Part::NotificationTitle`]'s colour.
     NotificationLevel,
     /// A button of a notification, which does what its sender offers:
     /// [`State::Hovered`] under the pointer, [`State::Pressed`] held and

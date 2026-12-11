@@ -59,7 +59,9 @@ critical one is `notification:state(urgent)`. Their width is `min-width`, and
 
 A notification can say how full something is, out of 100, by the usual
 `value` hint, as the volume and brightness keys do: it is drawn as a bar
-of `notification > meter` under what it says. One sent with the hint
+of `notification > meter` under what it says, with the number after it,
+as `40%`, in the font of `notification > body` and the colour of
+`notification > title`. One sent with the hint
 `synchronous` (or `x-canonical-private-synchronous`, or
 `x-dunst-stack-tag`) takes the place of the one showing with the same
 tag, so that holding a key down shows one notification that changes

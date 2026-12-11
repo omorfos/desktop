@@ -360,6 +360,10 @@ a known gap.
   change to `config.yaml` (a workspace added) still takes effect within
   a second or so. Set it back afterwards.
 
+- **The number of how loud or bright (#398).** Press the keys for the
+  volume and the brightness: after the bar, at the right, its number, as
+  `40%`, in the colour of a notification's title; the bar is as long at
+  `5%` as at `100%`, and ends just short of the number.
 - **The volume's bar outlined (#180, finding 11).** Press the keys for
   the volume and the brightness, in the dark scheme and the light, over
   a white window and a black one: the bar under the words has a line of
@@ -3116,8 +3120,14 @@ stage 8, under "Accessibility":
       refused the keyboard or urgent by X11's hints, has a bell before
       its title on its tab until it has focus, and on its button in the
       panel, and on its workspace's there while any window on it wants
-      attention (#396, ADR 37). Left, also chosen that day: the bar of
-      how loud or how bright says the number as well.
+      attention (#396, ADR 37); and the bar of how loud or how bright
+      says the number after it, as `40%`, in the body's font and the
+      title's colour, as the maintainer chose that day, the bar as
+      long at any level, and alone where a theme leaves no room for the
+      number (#398).
+- [ ] Low: the number after a level's bar is written `40%` in every
+      language, as the notifications are not yet translated (ADR 79);
+      some write `40 %` or `%40` (#398).
 - [ ] Low: a window of a program written for Wayland that asks to be
       activated before it is first shown, without the right to move
       focus, opens as one nobody asked for, waiting unseen if a
