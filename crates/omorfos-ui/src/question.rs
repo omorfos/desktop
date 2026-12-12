@@ -249,6 +249,17 @@ mod tests {
         assert_eq!(rows[0].1, last.1 + 60);
         assert_eq!((rows[0].3, rows[1].1 - rows[0].1), (50, 50));
         assert_eq!(laid.buttons[0].1, rows[1].1 + 50 + ABOVE.cast_signed());
+        // The buttons, written in the box's font, are as tall as their words
+        // too, and the box holds them (ADR 136).
+        let words = theme.font(Part::QuestionButton, States::NONE).line();
+        assert_eq!(words, 60, "the buttons' words are the box's");
+        assert!(
+            laid.buttons.iter().all(|button| button.3 == 60),
+            "{:?}",
+            laid.buttons
+        );
+        let foot = laid.buttons[0].1.unsigned_abs() + 60;
+        assert!(laid.size.1 >= foot, "{} under {foot}", laid.size.1);
         // Small text keeps the rows as built in.
         let css = "dialog.question { font-size: 6pt; }\n\
                    dialog.question > detail { font-size: 6pt; }\n";
@@ -258,6 +269,71 @@ mod tests {
             (laid.question[0].area.3, laid.lines[0].area.3),
             (ASKED, LINE)
         );
+    }
+
+    #[test]
+    fn a_buttons_words_at_40pt_are_drawn_whole_within_it_and_clear_of_its_edges() {
+        // At 40pt a line is 66 units, and words that rise and fall, as "Jog",
+        // are inked over more than the 36 the built-in theme makes a button:
+        // they are drawn whole, as tall as they are drawn alone, and touch
+        // neither its top nor its foot (ADR 136). The buttons are red, to be
+        // told from their words.
+        let css = "dialog.question > button { font-size: 40pt; background: #ff0000; \
+                   border-radius: 0; color: #00ff00 }";
+        let theme = Theme::parse(css).unwrap();
+        let mut text = Text::new();
+        let lines = [Line::Whole("One"), Line::One("Two")];
+        let asked = Asked {
+            buttons: ["Jog", "Quit by"],
+            ..asked(&lines, 0)
+        };
+        // Wide enough for both side by side at that size.
+        let laid = lay_out(&mut text, &theme, 760, &asked);
+        assert!(laid.buttons[0].0 > 0, "{:?}", laid.buttons);
+        let states = [States::NONE, States::NONE];
+        let canvas = paint_question(&mut text, &theme, (&asked, &laid), states, Scale::ONE);
+        let font = theme.font(Part::QuestionButton, States::NONE);
+        for (area, said) in laid.buttons.into_iter().zip(asked.buttons) {
+            drawn_whole(&mut text, &canvas, (area, 0xffff_0000), (said, font));
+        }
+    }
+
+    /// Asserts that `said`, in `font`, is drawn in `area` of `canvas`, whose
+    /// ground is `ground`, whole: on as many rows as it is drawn alone, none
+    /// of them the area's first or last.
+    pub(crate) fn drawn_whole(
+        text: &mut Text,
+        canvas: &Canvas,
+        (area, ground): (Area, u32),
+        (said, font): (&str, &omorfos_config::Font),
+    ) {
+        let (left, top, wide, tall) = area;
+        let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+        let inked = |canvas: &Canvas, y: u32, ground: u32| {
+            (left..left + wide).any(|x| canvas.at(x, y) != ground)
+        };
+        let rows: Vec<u32> = (top..top + tall)
+            .filter(|y| inked(canvas, *y, ground))
+            .collect();
+        assert!(!rows.is_empty(), "{said}: no ink in {area:?}");
+        assert!(rows[0] > top, "{said}: ink on the top row of {area:?}");
+        assert!(
+            rows[rows.len() - 1] < top + tall - 1,
+            "{said}: ink on the foot of {area:?}"
+        );
+        let line = font.line();
+        let mut alone = Canvas::scaled(left + wide, line * 3, Scale::ONE);
+        let white = omorfos_config::Color::rgb(255, 255, 255);
+        text.draw(
+            &mut alone,
+            said,
+            (left.cast_signed(), line.cast_signed(), wide, line),
+            white,
+            font,
+        );
+        let whole: Vec<u32> = (0..line * 3).filter(|y| inked(&alone, *y, 0)).collect();
+        let whole = whole[whole.len() - 1] - whole[0] + 1;
+        assert_eq!(rows[rows.len() - 1] - rows[0] + 1, whole, "{said}: cut");
     }
 
     #[test]

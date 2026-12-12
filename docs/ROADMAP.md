@@ -25,6 +25,16 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **Buttons as tall as their words (ADR 136, first step).** In
+  `~/.config/omorfos/theme.css` write `* { font-size: 30pt; }`. Lock the
+  session: the power buttons at the foot are taller, their words whole,
+  and the field and what is said under it stand clear above them. Send
+  a notification with buttons (`notify-send -A Jog -A Quit Mail Hello`):
+  its buttons are as tall as their words, under its body. Choose
+  Restart from the menu, and cancel: the box's buttons are as tall as
+  their words too, though at this size they run past the box's left
+  edge, which is known (item 10's "Left"). Without the line, all three
+  are as before.
 - **The session locked before a sleep, however many windows (#387).**
   Log in anew after installing, so that the watcher and the compositor
   are both new. Open some 70 windows with titles of 1024 characters
@@ -5174,13 +5184,20 @@ to be put right before a release of any kind, and the first release
       many across as fit, the welcome card moves to keep what the
       keyboard is on in sight and scrolls by the wheel, and "About"'s rows
       grow with its text, so the review's table of the scale is as things
-      were on 26 November. Left: a menu's row, the bar and every button
-      are as tall as the theme says, so that text larger than about 19pt,
-      17pt and 22pt is clipped in them (the theme's `height` a floor
-      rather than a size, as the launcher's rows have it already:
-      [ADR 136](adr/0136-every-row-as-tall-as-its-text.md), accepted on
-      12 December 2026, in five steps, the buttons, a menu's row, the
-      panel, the days of the calendar and the titlebar); a box that asks is not held to the screen's height, so
+      were on 26 November.
+      Done, the buttons ([ADR 136](adr/0136-every-row-as-tall-as-its-text.md)'s
+      first step, 12 December 2026): a question's, the lock screen's and
+      a notification's are as tall as their words in whichever state, of
+      theirs or of the notification they are on, writes them largest, and
+      no less than the theme says, the box and the notification growing
+      to hold them. Left: a menu's row, the bar, a day of the calendar
+      and the titlebar are as tall as the theme says, so that text larger
+      than about 19pt, 17pt, 18pt and 29pt is clipped in them (the rest
+      of ADR 136's steps); a box that asks is as wide as its caller says,
+      380 for the compositor's, whatever its buttons, so that at 30pt
+      Cancel and Shut down run past its left edge, Cancel first, and a
+      button's width is measured in no state, so that a theme writing it
+      larger with the keyboard on it cuts its words across; a box that asks is not held to the screen's height, so
       that the longest identifier runs the portal's box, its buttons
       with it, off the foot of a screen 384 units tall, where the
       keyboard still refuses, and says yes only by a move and Enter

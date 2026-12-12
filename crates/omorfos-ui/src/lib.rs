@@ -28,7 +28,7 @@ mod tooltip;
 pub use answering::{Answering, Held};
 pub use blink::{Blink, Moment};
 pub use blur::Blur;
-pub use button::{button, button_look, button_size};
+pub use button::{button, button_look, button_size, button_tall};
 pub use canvas::{Area, Canvas, Image, Text, inset};
 pub use field::{Edit, Field};
 pub use glide::Glide;

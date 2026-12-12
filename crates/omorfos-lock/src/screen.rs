@@ -1713,7 +1713,7 @@ fn power_row(
     (height, rows): (u32, Rows),
     under: u32,
 ) -> (Option<Vec<String>>, u32) {
-    let tall = theme.style(Part::LockButton, States::NONE).height;
+    let tall = omorfos_ui::button_tall(theme, Part::LockButton);
     let left_over = height.saturating_sub(tall + BOTTOM + 8 + 8 + rows.field + under);
     // With nothing offered and nothing to say, nothing is drawn there,
     // nor any room kept.
@@ -1764,7 +1764,7 @@ fn paint_power(
     let faint = |color: Color| Color::rgba(0, 0, 0, 0).toward(color, share);
     let said = faint(theme.style(Part::LockDialog, States::NONE).color);
     let font = theme.font(Part::LockDialog, States::NONE);
-    let tall = theme.style(Part::LockButton, States::NONE).height;
+    let tall = omorfos_ui::button_tall(theme, Part::LockButton);
     let row = height.saturating_sub(BOTTOM + tall).cast_signed();
     let mut top = row - 8 - (line_tall * u32::try_from(lines.len()).unwrap_or(0)).cast_signed();
     let (left, across) = (MARGIN.cast_signed(), width.saturating_sub(MARGIN * 2));
@@ -2212,6 +2212,104 @@ mod tests {
             power: (None, (None, None), None),
         };
         paint(theme, &mut Text::new(), &shown, size, Scale::ONE).0
+    }
+
+    #[test]
+    fn the_power_buttons_are_as_tall_as_their_words_drawn_whole_and_the_field_keeps_clear() {
+        // At 40pt a button's words are a line of 66, and inked over more
+        // than the 36 the built-in theme makes it: the buttons grow to
+        // their words, drawn whole, and stay as far from the screen's foot;
+        // and on a screen too short to centre it, the field stands as far
+        // above them as it does from buttons of the built-in size, the room
+        // kept for them as large as they are drawn (ADR 136). The buttons
+        // are red, to be told from their words.
+        let css = "lock > dialog > button { font-size: 40pt; background: #ff0000; \
+                   border-radius: 0; }\n";
+        let large = Theme::parse(css).unwrap();
+        let mut power = Power::new(
+            (PathBuf::new(), Vec::new()),
+            Words::in_languages(&LOCK, &[]),
+        );
+        let acts = vec![Act::ShutDown, Act::Restart];
+        power.told(Told::Offered(crate::power::Offered {
+            acts,
+            held: Vec::new(),
+        }));
+        let words = Words::in_languages(&LOCK, &[]);
+        let ways = Ways::new(&[Way::Password], PathBuf::new(), String::new(), words);
+        let shown = Shown {
+            time: "12:00",
+            who: ("Someone", None),
+            typed: ("", false),
+            eye: (false, None),
+            cursor: false,
+            ways: &ways,
+            shift: 0,
+            share: 1.0,
+            placed: 1.0,
+            caps: None,
+            layout: None,
+            power: (Some(&power), (None, None), None),
+        };
+        let (width, height) = (640, 360);
+        let mut text = Text::new();
+        let laid = |theme: &Theme, text: &mut Text| {
+            let (canvas, placed) = paint(theme, text, &shown, (width, height), Scale::ONE);
+            let of = |power: bool| {
+                placed
+                    .iter()
+                    .filter(move |(control, _)| matches!(control, Control::Power(_)) == power)
+                    .map(|(_, area)| *area)
+            };
+            let buttons: Vec<Area> = of(true).collect();
+            let eye = of(false).next().unwrap();
+            (canvas, buttons, eye)
+        };
+        let (canvas, buttons, eye) = laid(&large, &mut text);
+        assert_eq!(buttons.len(), 2, "{buttons:?}");
+        let font = large.font(Part::LockButton, States::NONE);
+        for (area, said) in buttons.iter().zip(["Shut down", "Restart"]) {
+            let (_, top, _, tall) = *area;
+            assert_eq!(tall, 66);
+            assert_eq!(top.unsigned_abs() + tall + BOTTOM, height);
+            drawn_whole(&mut text, &canvas, (*area, 0xffff_0000), (said, font));
+        }
+        let gap = |buttons: &[Area], eye: Area| buttons[0].1 - (eye.1 + eye.3.cast_signed());
+        let (_, built_in, built_in_eye) = laid(&Theme::default(), &mut text);
+        assert_eq!(gap(&buttons, eye), gap(&built_in, built_in_eye));
+    }
+
+    /// Asserts that `said`, in `font`, is drawn in `area` of `canvas`, whose
+    /// ground is `ground`, whole: on as many rows as it is drawn alone, none
+    /// of them the area's first or last.
+    fn drawn_whole(
+        text: &mut Text,
+        canvas: &Canvas,
+        (area, ground): (Area, u32),
+        (said, font): (&str, &Font),
+    ) {
+        let (left, top, wide, tall) = area;
+        let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+        let inked = |canvas: &Canvas, y: u32, ground: u32| {
+            (left..left + wide).any(|x| canvas.at(x, y) != ground)
+        };
+        let rows: Vec<u32> = (top..top + tall)
+            .filter(|y| inked(canvas, *y, ground))
+            .collect();
+        assert!(!rows.is_empty(), "{said}: no ink in {area:?}");
+        assert!(rows[0] > top, "{said}: ink on the top row of {area:?}");
+        assert!(
+            rows[rows.len() - 1] < top + tall - 1,
+            "{said}: ink on the foot of {area:?}"
+        );
+        let line = font.line();
+        let mut alone = Canvas::new(left + wide, line * 3);
+        let white = Color::rgb(255, 255, 255);
+        let row = (left.cast_signed(), line.cast_signed(), wide, line);
+        text.draw(&mut alone, said, row, white, font);
+        let whole: Vec<u32> = (0..line * 3).filter(|y| inked(&alone, *y, 0)).collect();
+        let whole = whole[whole.len() - 1] - whole[0] + 1;
+        assert_eq!(rows[rows.len() - 1] - rows[0] + 1, whole, "{said}: cut");
     }
 
     #[test]

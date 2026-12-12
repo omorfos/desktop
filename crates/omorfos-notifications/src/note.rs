@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use omorfos_config::{Edges, Part, State, States, Style, Theme};
 use omorfos_icons::Icons;
-use omorfos_ui::{Area, Canvas, Image, Motion, Pressing, Scale, Text, button, button_look, inset};
+use omorfos_ui::{Area, Canvas, Image, Motion, Pressing, Scale, Text, button, button_tall, inset};
 
 /// The most notifications kept at once. When there are more, the oldest
 /// of the others goes to make room for the one that has just come.
@@ -806,11 +806,7 @@ impl Stack {
             let buttons = if shown.offers.buttons.is_empty() {
                 0
             } else {
-                BUTTON_GAP.saturating_add(
-                    button_look(theme, Part::NotificationButton, States::NONE)
-                        .0
-                        .height,
-                )
+                BUTTON_GAP.saturating_add(button_tall(theme, Part::NotificationButton))
             };
             let content = content.saturating_add(buttons);
             let height = content.saturating_add(style.inset().down());
@@ -831,9 +827,7 @@ impl Stack {
 /// Where `count` buttons go in `room`, the inside of a notification: across
 /// the bottom of it, as wide as each other, with room between them.
 fn row(theme: &Theme, room: Area, count: usize) -> Vec<Area> {
-    let tall = button_look(theme, Part::NotificationButton, States::NONE)
-        .0
-        .height;
+    let tall = button_tall(theme, Part::NotificationButton);
     let count = u32::try_from(count).unwrap_or(0);
     let gaps = BUTTON_GAP.saturating_mul(count.saturating_sub(1));
     let wide = room.2.saturating_sub(gaps).checked_div(count).unwrap_or(0);
@@ -1122,6 +1116,73 @@ mod tests {
         let plain = inked(&stack);
         stack.point(Some(key), START);
         assert!(inked(&stack) > plain, "larger: {plain}");
+    }
+
+    #[test]
+    fn a_notifications_buttons_are_as_tall_as_their_words_and_it_grows_to_hold_them() {
+        // At 30pt a button's words are a line of 50, over the 36 the
+        // built-in theme makes it: the buttons grow to their words, and the
+        // notification by as much, so that they begin where they did, under
+        // its words (ADR 136).
+        let mut stack = Stack::new(5);
+        stack.show(mail(1), START);
+        let built_in = Theme::default();
+        let large = Theme::parse("notification > button { font-size: 30pt }").unwrap();
+        let key = stack.layout(&built_in)[0].key;
+        let (plain, grown) = (stack.buttons(&built_in, key), stack.buttons(&large, key));
+        assert_eq!((plain[0].3, grown[0].3), (36, 50));
+        assert_eq!(grown[0].1, plain[0].1, "under its words as before");
+        let tall = |theme: &Theme| stack.layout(theme)[0].size.1;
+        assert_eq!(tall(&large), tall(&built_in) + 50 - 36);
+    }
+
+    #[test]
+    fn a_notifications_buttons_words_at_40pt_are_drawn_whole_within_it() {
+        // At 40pt words that rise and fall, as "Jog", are inked over more
+        // than the 36 the built-in theme makes a button: they are drawn
+        // whole, as tall as they are drawn alone, and touch neither its top
+        // nor its foot (ADR 136). The button is red, to be told from them.
+        let css = "notification > button { font-size: 40pt; background: #ff0000; \
+                   border-radius: 0 }";
+        let theme = Theme::parse(css).unwrap();
+        let mut stack = Stack::new(5);
+        let jog = Act {
+            key: "jog".to_owned(),
+            label: "Jog".to_owned(),
+        };
+        stack.show(
+            Note {
+                acts: true,
+                actions: vec![jog],
+                ..note(1, "Mail", "From someone")
+            },
+            START,
+        );
+        let key = stack.layout(&theme)[0].key;
+        let button = stack.buttons(&theme, key)[0];
+        let canvas = painted(&stack, &theme, 0);
+        let font = theme.font(Part::NotificationButton, States::NONE);
+        let (left, top, wide, tall) = button;
+        let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+        let inked = |canvas: &Canvas, y: u32, ground: u32| {
+            (left..left + wide).any(|x| canvas.at(x, y) != ground)
+        };
+        let rows: Vec<u32> = (top..top + tall)
+            .filter(|y| inked(&canvas, *y, 0xffff_0000))
+            .collect();
+        assert!(!rows.is_empty(), "no ink in {button:?}");
+        assert!(rows[0] > top, "ink on the top row of {button:?}");
+        assert!(
+            rows[rows.len() - 1] < top + tall - 1,
+            "ink on the foot of {button:?}"
+        );
+        let line = font.line();
+        let mut alone = Canvas::new(left + wide, line * 3);
+        let row = (left.cast_signed(), line.cast_signed(), wide, line);
+        Text::new().draw(&mut alone, "Jog", row, Color::rgb(255, 255, 255), font);
+        let whole: Vec<u32> = (0..line * 3).filter(|y| inked(&alone, *y, 0)).collect();
+        let whole = whole[whole.len() - 1] - whole[0] + 1;
+        assert_eq!(rows[rows.len() - 1] - rows[0] + 1, whole, "cut");
     }
 
     #[test]
