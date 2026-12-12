@@ -2106,18 +2106,21 @@ fn after_an_earlier_question_one_asked_under_a_prompt_takes_no_press_as_it_is_wi
 
 #[test]
 fn after_an_earlier_question_one_asked_under_a_prompt_waits_again_once_it_has_the_keyboard() {
-    let (mut session, _kept, _running, asking, (mut asker, surface, role)) =
+    let (mut session, _kept, _running, asking, (asker, surface, role)) =
         asked_after_another_under_a_prompt();
     // The prompt is answered, with Enter, and goes: the question under it
-    // has the keyboard for the first time, and the pointer is pressed at once.
+    // has the keyboard for the first time, and the pointer, already on the
+    // button that gives, is pressed at once: in the turn the question has
+    // the keyboard in, so that the press reaches the portal with its having
+    // it, however long the test takes to come to it (#361).
     press(&mut session, key::A);
     press(&mut session, key::RETURN);
     session.step();
+    over_take_picture(&mut session);
     role.destroy();
     surface.destroy();
-    session.roundtrip(&mut asker);
-    session.step();
-    pressed_on_give(&mut session);
+    asker.flush();
+    session.step_then(clicked);
     assert!(
         !given(&mut session, asking),
         "a press in the instant the question first had the keyboard, the prompt over it \
