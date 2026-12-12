@@ -1153,6 +1153,51 @@ impl Text {
         lines
     }
 
+    /// Breaks `said` into lines no wider than `room` units of layout when
+    /// set in `font`, at the spaces between its words where it can, and
+    /// across the characters of any word wider than `room`, so that nothing
+    /// of it is ever cut (ADR 119).
+    pub fn wrap_whole(&mut self, said: &str, room: u32, font: &Font) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut line = String::new();
+        for word in said.split_whitespace() {
+            if !line.is_empty() {
+                let longer = format!("{line} {word}");
+                if self.measure(&longer, font) <= room {
+                    line = longer;
+                    continue;
+                }
+                lines.push(std::mem::take(&mut line));
+            }
+            // A word wider than the room goes on as many lines as it takes,
+            // the last of them going on with the words after it.
+            let mut broken = self.break_across(word, room, font);
+            line = broken.pop().unwrap_or_default();
+            lines.extend(broken);
+        }
+        lines.extend((!line.is_empty()).then_some(line));
+        lines
+    }
+
+    /// Breaks `token` across its characters so that every line fits in
+    /// `room` when set in `font`, taking at least one character on each
+    /// line, so that nothing is ever cut.
+    pub fn break_across(&mut self, token: &str, room: u32, font: &Font) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut line = String::new();
+        for ch in token.chars() {
+            let mut next = line.clone();
+            next.push(ch);
+            if !line.is_empty() && self.measure(&next, font) > room {
+                lines.push(std::mem::replace(&mut line, ch.to_string()));
+            } else {
+                line = next;
+            }
+        }
+        lines.extend((!line.is_empty()).then_some(line));
+        lines
+    }
+
     /// Draws one line of `text` in `area`, vertically centred and cut short
     /// with an ellipsis if it does not fit.
     pub fn draw(&mut self, canvas: &mut Canvas, text: &str, area: Area, color: Color, font: &Font) {
@@ -2610,6 +2655,24 @@ mod tests {
                 assert_eq!(inked(&canvas, 0..wide, 0), 0, "{area:?} at {scale:?}");
             }
         }
+    }
+
+    #[test]
+    fn text_wrapped_whole_keeps_every_character_breaking_a_word_wider_than_a_line_across_lines() {
+        // A word wider than the room goes on as many lines as it takes, and
+        // the words after it go on from its last.
+        let mut text = Text::new();
+        let font = font("sans-serif");
+        let long = "w".repeat(120);
+        let lines = text.wrap_whole(&format!("see {long} run"), 300, &font);
+        assert!(lines.len() > 2, "{lines:?}");
+        assert_eq!(lines[0], "see");
+        assert!(lines.iter().all(|line| text.measure(line, &font) <= 300));
+        assert_eq!(lines.join("").replace(' ', ""), format!("see{long}run"));
+        assert!(lines[lines.len() - 1].ends_with(" run"), "{lines:?}");
+        // Words that fit go on one line, and nothing gives no line.
+        assert_eq!(text.wrap_whole("see it run", 300, &font), ["see it run"]);
+        assert_eq!(text.wrap_whole(" ", 300, &font), Vec::<String>::new());
     }
 
     #[test]

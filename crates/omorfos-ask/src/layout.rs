@@ -6,8 +6,6 @@
 //! says how it is told from a fake goes first; if it is still too tall,
 //! as much of it as there is room for is shown, and it scrolls as one.
 
-use std::mem;
-
 use omorfos_config::{Font, KeyNames, Part, State, States, Theme};
 use omorfos_shell::shake::SHAKE;
 use omorfos_ui::legend::{self, Said};
@@ -107,49 +105,6 @@ pub struct Layout {
     pub window: u32,
     /// How far down the surface the box begins.
     pub down: i32,
-}
-
-/// Breaks `token` across characters so that every line fits in `room`,
-/// taking at least one character on each line so nothing is ever cut.
-fn break_word(text: &mut Text, token: &str, room: u32, font: &Font) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for ch in token.chars() {
-        let mut next = line.clone();
-        next.push(ch);
-        if !line.is_empty() && text.measure(&next, font) > room {
-            lines.push(mem::replace(&mut line, ch.to_string()));
-        } else {
-            line = next;
-        }
-    }
-    lines.extend((!line.is_empty()).then_some(line));
-    lines
-}
-
-/// Wraps `said` in `font` to fit within `room`, breaking on whitespace
-/// where possible and across characters for any token wider than `room`,
-/// so nothing is ever cut (ADR 119).
-fn wrap_full(text: &mut Text, said: &str, room: u32, font: &Font) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in said.split_whitespace() {
-        if !line.is_empty() {
-            let longer = format!("{line} {word}");
-            if text.measure(&longer, font) <= room {
-                line = longer;
-                continue;
-            }
-            lines.push(mem::take(&mut line));
-        }
-        // A word wider than the room goes on as many lines as it takes,
-        // the last of them going on with the words after it.
-        let mut broken = break_word(text, word, room, font);
-        line = broken.pop().unwrap_or_default();
-        lines.extend(broken);
-    }
-    lines.extend((!line.is_empty()).then_some(line));
-    lines
 }
 
 /// What the hint at the foot says: Escape drawn as a key, or named, as
@@ -318,16 +273,11 @@ fn laid(
     };
     let command = asking.command.as_deref().unwrap_or_default();
     let lines = Lines {
-        heading: wrap_full(text, &asking.heading, room, head),
-        message: wrap_full(text, &asking.message, room, detail),
-        command: break_word(text, command, room, &mono),
-        note: wrap_full(text, note, room, detail),
-        label: wrap_full(
-            text,
-            &label(&asking.question, &asking.labels),
-            label_room,
-            detail,
-        ),
+        heading: text.wrap_whole(&asking.heading, room, head),
+        message: text.wrap_whole(&asking.message, room, detail),
+        command: text.break_across(command, room, &mono),
+        note: text.wrap_whole(note, room, detail),
+        label: text.wrap_whole(&label(&asking.question, &asking.labels), label_room, detail),
     };
 
     let mut top = inset.top.cast_signed();
@@ -1013,7 +963,7 @@ mod tests {
         let mut text = Text::new();
         let font = theme.font(Part::PasswordDetail, States::NONE);
         let long = "w".repeat(120);
-        let lines = wrap_full(&mut text, &format!("see {long} run"), 300, font);
+        let lines = text.wrap_whole(&format!("see {long} run"), 300, font);
         assert!(lines.len() > 2, "{lines:?}");
         assert_eq!(lines[0], "see");
         assert!(lines.iter().all(|line| text.measure(line, font) <= 300));
