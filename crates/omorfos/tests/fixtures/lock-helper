@@ -5,7 +5,9 @@
 # finger is shown once there is a file `finger`; a key asks for its PIN if
 # there is a file `pin`, logging a line to `key-starts` each time it is
 # started, is plugged in if there is a file `key` and touched
-# once there is a file `touched`, and else is not there; there is no
+# once there is a file `touched`, and else is not there; started without
+# a PIN, it logs `plugged` or `absent` to `key-tries`, as it found the
+# key; there is no
 # reader for a finger if there is a file `no-reader`. With a file
 # `locked`, a wrong password is told about, as pam_faillock does. With a
 # file `faillock`, the account is locked as pam_faillock has it: it tells
@@ -98,11 +100,13 @@ case "$service" in
             read -r typed
             printf 'UNAVAILABLE\n'
         elif [ -e "$there/key" ]; then
+            printf 'plugged\n' >> "$there/key-tries"
             # As pam_u2f says with `cue`, once it has found a key.
             printf 'PAM_TEXT_INFO Please touch the device.\n'
             while [ ! -e "$there/touched" ]; do sleep 0.01; done
             printf 'SUCCESS\n'
         else
+            printf 'absent\n' >> "$there/key-tries"
             # As pam_u2f fails, saying nothing, with no key plugged in.
             printf 'FAILURE\n'
         fi

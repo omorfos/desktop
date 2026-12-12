@@ -1153,17 +1153,40 @@ fn a_security_key_is_shown_only_once_one_is_plugged_in() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();
     let mut lock = awake(&mut session, there.path(), &[Way::Password, Way::Key]);
+    let woken = Instant::now();
     let under = under_the_first_line;
+    let awake_then = inked(&mut session, FIELD_ROW);
     // Tried, and failing, for a while.
     for _ in 0..3 {
         settle(&mut session, &mut lock);
         assert!(!under(&mut session));
     }
+    // What the key's helper found each time it was started: `plugged` or
+    // `absent`, none until the first.
+    let tries = || match std::fs::read_to_string(there.path().join("key-tries")) {
+        Ok(log) => log.lines().map(str::to_owned).collect::<Vec<_>>(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => unreachable!("{error}"),
+    };
+    let before = tries().len();
+    let plugged = woken.elapsed();
+    let awake_at_plug = inked(&mut session, FIELD_ROW);
     std::fs::write(there.path().join("key"), "").unwrap();
     let shown = by_the_clock(&mut session, &mut lock, |session, unlocked| {
         !unlocked && under(session)
     });
-    assert!(shown, "the key says to touch it");
+    // Which way it failed, if it did (#385): the screen showing only the
+    // time, which shows nothing a key tells, before the key was plugged in
+    // (its field is not shown); or its helper not started again, or what
+    // it told not drawn. Read before the half minute after which the
+    // screen shows only the time however it failed.
+    let since = tries().split_off(before);
+    assert!(
+        shown,
+        "the key says to touch it; the field shown as the lock screen was woken: {awake_then}, \
+         and as the key was plugged in {plugged:?} after: {awake_at_plug}; its helper found, \
+         each time it was started since: {since:?}"
+    );
     std::fs::write(there.path().join("touched"), "").unwrap();
     let unlocked = by_the_clock(&mut session, &mut lock, |_, unlocked| unlocked);
     assert!(unlocked, "touched, the key unlocks");
