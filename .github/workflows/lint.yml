@@ -64,15 +64,15 @@ jobs:
       - name: Install each awk
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gawk mawk
       # At the versions tools/versions names, as the gates run them.
-      - uses: taiki-e/install-action@v2.90.13
+      - uses: taiki-e/install-action@v2.90.14
         with:
           tool: shellcheck@0.11.0
-      - uses: taiki-e/install-action@v2.90.13
+      - uses: taiki-e/install-action@v2.90.14
         with:
           tool: shfmt@3.14.1
       # For the test of tools/message.sh, which spells messages with the
       # one and holds them to committed.toml with the other.
-      - uses: taiki-e/install-action@v2.90.13
+      - uses: taiki-e/install-action@v2.90.14
         with:
           tool: typos@1.53.0
       # Its release, at the version tools/versions names, as install-action
@@ -140,7 +140,7 @@ jobs:
           persist-credentials: false
       # As a person runs it, at the version tools/versions names, rather
       # than an action's own.
-      - uses: taiki-e/install-action@v2.90.13
+      - uses: taiki-e/install-action@v2.90.14
         with:
           tool: cargo-deny@0.20.2
       - run: cargo deny check
@@ -236,7 +236,7 @@ jobs:
       # A body and no word misspelt, as AGENTS.md asks of every message,
       # which committed does not check: each commit of the pull request
       # but the bots'.
-      - uses: taiki-e/install-action@v2.90.13
+      - uses: taiki-e/install-action@v2.90.14
         with:
           tool: typos@1.53.0
       # Its release, at the version tools/versions names, as install-action
