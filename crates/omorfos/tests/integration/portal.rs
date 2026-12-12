@@ -166,12 +166,22 @@ fn ask(daemon: &Daemon, request: &str) -> JoinHandle<Answered> {
 /// The same, by `method` of the Screenshot portal: `PickColor` for a
 /// colour on the screen.
 fn ask_by(daemon: &Daemon, request: &str, method: &'static str) -> JoinHandle<Answered> {
+    ask_as(daemon, (request, method), "org.example.App")
+}
+
+/// The same, for the application whose identifier is `app`.
+fn ask_as(
+    daemon: &Daemon,
+    (request, method): (&str, &'static str),
+    app: &str,
+) -> JoinHandle<Answered> {
     let peer = daemon.peer();
+    let app = app.to_owned();
     let request = format!("/org/freedesktop/portal/desktop/request/1_1/{request}");
     std::thread::spawn(move || {
         let path = ObjectPath::try_from(request.as_str()).unwrap();
         let options: HashMap<&str, Value<'_>> = HashMap::new();
-        let body = (path, "org.example.App", "", options);
+        let body = (path, app.as_str(), "", options);
         let reply = peer.call_method(Some(NAME), PATH, Some(SCREENSHOT), method, &body);
         reply.unwrap().body().deserialize().unwrap()
     })
@@ -551,6 +561,43 @@ fn the_buttons_say_yes_and_no_and_the_rest_of_the_box_nothing() {
         press(session, key::RETURN);
     });
     assert_eq!(picked.0, 0, "taken");
+}
+
+#[test]
+fn a_question_taller_than_the_screen_runs_off_its_foot_whole_and_is_still_refused_by_escape() {
+    // A sandboxed application's identifier, as long as one may be, said
+    // whole, makes the box taller than a short screen: it is drawn as it is
+    // laid out, its buttons below the screen, and never squashed into the
+    // screen's height, where a press would be taken as on the buttons where
+    // they were laid out, not where they were drawn (#400).
+    let daemon = Daemon::start();
+    let mut session = Session::new();
+    let tall = 300;
+    session.resize_screen((WIDTH, tall));
+    let _running = start(&mut session, &daemon, ITS_OWN);
+    let app = format!("org.example.{}", "W".repeat(243));
+    let asking = ask_as(&daemon, ("e", "Screenshot"), &app);
+    let looks = |part, states| {
+        let looks = Theme::default().style(part, states).background;
+        u32::from_be_bytes([looks.alpha, looks.red, looks.green, looks.blue])
+    };
+    let box_looks = looks(Part::Question, States::NONE);
+    let give_looks = looks(Part::QuestionButton, States::NONE.with(State::Active));
+    // Its padding on the left, near the top of the screen and near its
+    // foot, clear of its rounded corners.
+    let left = (WIDTH - 440) / 2 + 6;
+    session.eventually(|session| {
+        let picture = shown_frame(session);
+        picture.at(left, 20) == box_looks && picture.at(left, tall - 21) == box_looks
+    });
+    let picture = shown_frame(&mut session);
+    let all = (0..tall).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
+    let given = all.filter(|&(x, y)| picture.at(x, y) == give_looks).count();
+    assert_eq!(given, 0, "the button that gives is below the screen");
+    let refused = acted_until_answered(&mut session, asking, |session: &mut Session| {
+        press(session, key::ESCAPE);
+    });
+    assert_eq!(refused.0, 1, "refused");
 }
 
 #[test]

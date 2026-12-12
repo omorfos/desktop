@@ -26,7 +26,7 @@ use omorfos_config::{Color, Config, Part, State, States, Store, Theme};
 use omorfos_i18n::{Value, Words};
 use omorfos_shell::sheet::Sheet;
 use omorfos_shell::{picture, whole};
-use omorfos_ui::question::{self, Asked, Laid};
+use omorfos_ui::question::{self, Asked, Laid, Line};
 use omorfos_ui::{Answering, Canvas, Held, Scale, Text};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use wayland_client::backend::ReadEventsGuard;
@@ -273,9 +273,9 @@ fn asked(words: &Words, app: &str, question: Question) -> (String, [String; 2]) 
     (asking(words, app, question), buttons)
 }
 
-/// The lines under what is asked, in `words`: the warning.
-fn lines(words: &Words, question: Question) -> Vec<String> {
-    vec![words.say(question.messages().1, &[])]
+/// The line under what is asked, in `words`: the warning.
+fn warning(words: &Words, question: Question) -> String {
+    words.say(question.messages().1, &[])
 }
 
 /// How the box asking `question` of `app` is laid out under `theme`, in
@@ -286,11 +286,11 @@ pub(crate) fn laid(
     (text, words): (&mut Text, &Words),
     (app, question): (&str, Question),
 ) -> Laid<2> {
-    let lines = lines(words, question);
+    let warning = warning(words, question);
     let (said, buttons) = asked(words, app, question);
     let asked = Asked {
         question: &said,
-        lines: &lines,
+        lines: &[Line::Whole(&warning)],
         room: 0,
         buttons: buttons.each_ref().map(String::as_str),
     };
@@ -326,11 +326,11 @@ pub fn paint(
     (scale, focus, hovered): (Scale, usize, Option<usize>),
     (app, question): (&str, Question),
 ) -> Canvas {
-    let lines = lines(words, question);
+    let warning = warning(words, question);
     let (said, buttons) = asked(words, app, question);
     let asked = Asked {
         question: &said,
-        lines: &lines,
+        lines: &[Line::Whole(&warning)],
         room: 0,
         buttons: buttons.each_ref().map(String::as_str),
     };
@@ -777,15 +777,22 @@ impl Shell {
             .iter_mut()
             .filter_map(|face| face.ready.map(|shown| (face, shown)));
         let painted = ready.map(|(face, shown)| {
-            let canvas = match asking {
+            // A box is shown as large as it is laid out, whatever room the
+            // compositor made for it: on a screen shorter than it, it runs off
+            // the foot, rather than being squashed into the room, where its
+            // buttons would be drawn elsewhere than a press is taken on
+            // them (#400). A picture covers the screen it is of.
+            let (canvas, shown) = match asking {
                 Asking::Question(app, question) => {
                     let drawn = (face.scale, focus, hovered);
-                    paint(theme, (text, words), drawn, (app, *question))
+                    let canvas = paint(theme, (text, words), drawn, (app, *question));
+                    let laid = canvas.units();
+                    (canvas, laid)
                 }
                 Asking::Pick(stills) => {
                     // Each picture's face is made with it, so there is one.
                     let still = face.still.and_then(|still| stills.get(still));
-                    still.map_or(Canvas::new(1, 1), Still::canvas)
+                    (still.map_or(Canvas::new(1, 1), Still::canvas), shown)
                 }
             };
             let first = face.sheet.blank();
@@ -1110,8 +1117,9 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for Shell {
         {
             layer.ack_configure(serial);
             note("the compositor has made room for the question");
-            // A box is as large as it asked to be; a picture, as the
-            // screen it is on.
+            // A box asked to be as large as it is laid out, and is shown so
+            // whatever room is made; a picture, as the screen it is on. Either
+            // waits for the room before it is drawn.
             let size = (width, height);
             let faces = shell.faces.iter_mut();
             for face in faces.filter(|face| face.layer == *layer) {
@@ -1374,8 +1382,8 @@ mod tests {
         let (_, buttons) = asked(&english, "", Question::Share);
         assert_eq!(buttons, ["Cancel", "Share"]);
         assert_eq!(
-            lines(&english, Question::Picture),
-            ["It would see everything on every screen."]
+            warning(&english, Question::Picture),
+            "It would see everything on every screen."
         );
     }
 
@@ -1393,8 +1401,8 @@ mod tests {
         let (_, buttons) = asked(&polish, "", Question::Picture);
         assert_eq!(buttons, ["Anuluj", "Zrób zdjęcie"]);
         assert_eq!(
-            lines(&polish, Question::Share),
-            ["Będzie widzieć wszystko na nim, dopóki nie przestaniesz."]
+            warning(&polish, Question::Share),
+            "Będzie widzieć wszystko na nim, dopóki nie przestaniesz."
         );
     }
 
@@ -1481,6 +1489,34 @@ mod tests {
     fn laid_out(theme: &Theme) -> Laid<2> {
         let asked = ("org.example.App", Question::Picture);
         laid(theme, (&mut Text::new(), &words("en")), asked)
+    }
+
+    #[test]
+    fn an_application_with_the_longest_identifier_is_named_whole_and_its_buttons_go_under_it() {
+        // An identifier may be as long as a name on D-Bus, one word with no
+        // space, and is what the user says yes to: it is shown whole, not
+        // cut short with an ellipsis after a name the user trusts (#400).
+        let theme = Theme::default();
+        let app = format!("org.mozilla.firefox.{}", "x".repeat(235));
+        assert_eq!(
+            crate::bus::identified(app.clone()),
+            app,
+            "an identifier the portal takes"
+        );
+        let words = words("en");
+        let laid = laid(&theme, (&mut Text::new(), &words), (&app, Question::Share));
+        let said: String = laid.question.iter().map(|row| row.said.as_str()).collect();
+        let asked = asking(&words, &app, Question::Share);
+        assert_eq!(said.replace(' ', ""), asked.replace(' ', ""));
+        assert!(laid.question.len() > 2, "{:?}", laid.question);
+        let short = laid_out(&theme);
+        let grown = laid.size.1 - short.size.1;
+        assert!(grown > 0, "the box grows to say it");
+        assert_eq!(
+            laid.buttons.map(|button| button.1),
+            short.buttons.map(|button| button.1 + grown.cast_signed()),
+            "its buttons go down with it"
+        );
     }
 
     #[test]

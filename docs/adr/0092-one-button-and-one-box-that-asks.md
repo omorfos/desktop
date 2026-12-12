@@ -68,3 +68,52 @@ take them up.**
   question's is.
 - A theme sizes every question's button, and the room in every box that
   asks, in one place each.
+
+## Addendum, 12 December 2026: what a box asks is wrapped whole
+
+What is asked was laid on one row, and the lines under it each wrapped
+by the program that asked, to two or three rows, the rest cut short with
+an ellipsis (#180, finding 10 of the review of 26 November 2026). In the
+portal's question what is asked names the application, by its
+identifier where it is in a sandbox: one word with no space in it, as
+long as a name on D-Bus may be, 255 characters. Cut short, a long one
+showed only as much of itself as fitted, which may be a name the user
+trusts, followed by an ellipsis, and that is what the user said yes to.
+
+**`question::lay_out` wraps what is asked, and each line under it, whole,
+at the spaces between words, and across the characters of a word wider
+than the box, and the box is as tall as they make it; the layout holds
+the rows, and the box is painted from them, so that what is drawn, where
+a click lands and how large the surface is all come from the one
+layout.** It wraps as the box that asks for a password does (ADR 119),
+by the same function, moved to `omorfos_ui` for both.
+
+- **A line that changes while the box is up keeps to one row**, cut
+  short where it is wider than the box: the count of seconds before
+  leaving, or before the screens go back. Wrapped, it could take a row
+  more at one count than at the next, and the box would change its
+  height, and its buttons their places, under a pointer about to press.
+- **Nothing holds the box to the screen's height.** What goes in it is
+  bounded: an identifier is at most 255 characters of letters, digits
+  and `._-`, or the application is called "A program"; the rest is the
+  box's own words, and in the screens' question the names of screens.
+  The longest identifier takes about ten rows in the built-in theme, so
+  that on a screen 384 units tall, with a panel, it is already taller
+  than the room the compositor makes, which is held to the screen. The
+  portal shows the box as large as it is laid out whatever room is made:
+  it runs off the foot of the screen, its buttons with it, and is never
+  squashed into the room, where its buttons would be drawn elsewhere
+  than a press is taken on them, as the security review of this change
+  found. The same holds across: on a screen narrower than the box, 440
+  units, as 1366 pixels at a scale of four, the box stands at the left
+  and runs off the right edge, the button that gives first, the buttons
+  being laid from the right. A screen draws only what is on its own
+  layers, so what runs off one is not drawn on another beside or below
+  it. The keyboard starts on what
+  refuses, so that Enter and Escape refuse there; saying yes takes the
+  keyboard, a move and Enter after the half second, as no button that
+  gives is on the screen to press. At the largest text a theme may set,
+  72pt, the box is some thousands of units tall, a picture of tens of
+  megabytes, still under the most a canvas may be. Fitting the box to
+  the height the compositor gives it, and scrolling it, as the box that
+  asks for a password does, is left until a box is found to need it.

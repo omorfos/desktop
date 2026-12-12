@@ -13,10 +13,10 @@
 //! as GNOME's does: whoever walked away from a machine being turned off
 //! did not mean it to stay on.
 
-use omorfos_config::{Part, State, States, Theme};
+use omorfos_config::{State, States, Theme};
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
 use omorfos_i18n::{Value, Words};
-use omorfos_ui::question::Asked;
+use omorfos_ui::question::{Asked, Line};
 use omorfos_ui::{Answering, Area, Canvas, Held};
 use smithay::input::keyboard::Keysym;
 use smithay::output::Output;
@@ -393,15 +393,8 @@ fn paint(
         words.say(counting, &[("left", Value::Number(left))])
     });
     let (unsaved, cancel) = (words.say("leave-unsaved", &[]), words.say("cancel", &[]));
-    let detail_font = theme.font(Part::QuestionDetail, States::NONE);
-    let inset = theme.style(Part::Question, States::NONE).inset();
-    let mut lines: Vec<String> = counting.into_iter().collect();
-    lines.extend(text.wrap(
-        &unsaved,
-        WIDTH.saturating_sub(inset.across()),
-        detail_font,
-        3,
-    ));
+    let mut lines: Vec<Line<'_>> = counting.as_deref().map(Line::One).into_iter().collect();
+    lines.push(Line::Whole(&unsaved));
     let asked = Asked {
         question: &question,
         lines: &lines,

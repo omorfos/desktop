@@ -5162,6 +5162,36 @@ to be put right before a release of any kind, and the first release
       and a password that was not right, show the field with the line
       under it; a place past the window of a scrolled box is on no
       button; and the bar is held to the box's padding.
+      Done, the boxes that ask (#400, ADR 92's addendum of 12 December
+      2026): what is asked and the lines under it wrapped whole, a word
+      wider than the box across its characters, the box as tall as they
+      make it, as in the portal's question, which names a sandboxed
+      application by an identifier as long as 255 characters, shown whole
+      rather than cut after a name the user may trust; a count of seconds
+      keeps to one row, so that the box keeps its height as it counts.
+      Gone through again on 12 December 2026 (#400): the root menu
+      scrolls to the row the keyboard is on, the grid of programs is as
+      many across as fit, the welcome card moves to keep what the
+      keyboard is on in sight and scrolls by the wheel, and "About"'s rows
+      grow with its text, so the review's table of the scale is as things
+      were on 26 November. Left: a menu's row, the bar and every button
+      are as tall as the theme says, so that text larger than about 19pt,
+      17pt and 22pt is clipped in them (the theme's `height` a floor
+      rather than a size, as the launcher's rows have it already, to be
+      an ADR); a box that asks is not held to the screen's height, so
+      that the longest identifier runs the portal's box, its buttons
+      with it, off the foot of a screen 384 units tall, where the
+      keyboard still refuses, and says yes only by a move and Enter
+      (ADR 92's addendum of 12 December), and on a screen narrower than
+      440 units, as 1366 pixels at a scale of four, any question of the
+      portal's runs off the right edge, the button that gives first; to
+      fit it to the room it is given, wrapped to the width and scrolled
+      in the height, as the box that asks for a password does;
+      notifications stack downwards with no regard to the screen's
+      height, so that on a short screen the oldest, a critical one among
+      them, are below it until those above go; and a notification's body
+      past three lines, its title, a menu's row and an arrangement's
+      caption are cut short with no way to read them whole.
       Done, the lock screen (#379, ADR 52's addendum of 9 December
       2026): laid out in the height it is given, what is said under the
       field never drawn over the power buttons nor under what they ask:
@@ -5169,8 +5199,7 @@ to be put right before a release of any kind, and the first release
       up, then the face, half the time and then the time and the name
       left out as there is less room, and on a screen too short even for
       the field's lines, those that do not fit left out, the last first.
-      Left of the lock screen: its rows are 28 units whatever size the
-      theme's font is, and the time and the name are drawn at 64pt and
+      Left of the lock screen: the time and the name are drawn at 64pt and
       20pt whatever the theme says (the theme's `lock > clock` and the
       name's size, a change to what the theme promises); a way's line
       that comes under the field, as a key's once it is plugged in,
@@ -5202,8 +5231,8 @@ to be put right before a release of any kind, and the first release
       for a command's sake. Low, seen in that review and from before this
       change: letters written right to left reorder a row of the command,
       by the shaper's own ordering; a command of characters with no width
-      has `break_word` measure ever longer lines; and Page Up and Page
-      Down are taken by their numbers before the keymap, so a layout that
+      has `Text::break_across` measure ever longer lines; and Page Up and
+      Page Down are taken by their numbers before the keymap, so a layout that
       moves them does not move them here. Low, of this change: the shades
       of a scrolled box are made anew for every drawing of it, where
       "About" keeps its own. Low, security, found by the review of the

@@ -13,9 +13,9 @@ use omorfos_i18n::{Value, Words};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use omorfos_config::{Part, State, States};
+use omorfos_config::{State, States};
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
-use omorfos_ui::question::Asked;
+use omorfos_ui::question::{Asked, Line};
 use omorfos_ui::{Answering, Area, Canvas, Held};
 use smithay::input::keyboard::Keysym;
 
@@ -511,14 +511,11 @@ fn paint_keep(
 ) -> (Canvas, (Area, Area)) {
     let question = words.say("keep-screens", &[]);
     let left = i64::try_from(left).unwrap_or(i64::MAX);
-    let detail_font = theme.font(Part::QuestionDetail, States::NONE);
-    let inset = theme.style(Part::Question, States::NONE).inset();
-    let mut lines = text.wrap(what, WIDTH.saturating_sub(inset.across()), detail_font, 2);
-    lines.push(words.say("screens-back-in", &[("left", Value::Number(left))]));
+    let back_in = words.say("screens-back-in", &[("left", Value::Number(left))]);
     let (put_back, keep) = (words.say("put-back", &[]), words.say("keep", &[]));
     let asked = Asked {
         question: &question,
-        lines: &lines,
+        lines: &[Line::Whole(what), Line::One(&back_in)],
         room: 0,
         buttons: [put_back.as_str(), keep.as_str()],
     };

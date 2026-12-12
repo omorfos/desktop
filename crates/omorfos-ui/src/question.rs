@@ -3,7 +3,9 @@
 //! bottom at the right, the one that goes on last. Drawn as the theme's
 //! `question`, `question-detail` and `question-button` say, and laid out
 //! from the theme's padding and the buttons' own sizes, so that every box
-//! that asks is alike.
+//! that asks is alike. What is asked, and its lines but one that changes
+//! while the box is up, are wrapped whole, the box as tall as they make
+//! it, so that nothing of what is asked is cut (#400).
 
 use omorfos_config::{Part, States, Theme};
 
@@ -17,13 +19,33 @@ const LINE: u32 = 20;
 const ABOVE: u32 = 16;
 const BETWEEN: u32 = 8;
 
+/// A line under what is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Line<'a> {
+    /// Words wrapped onto as many rows as they take, nothing of them cut.
+    Whole(&'a str),
+    /// Words on one row, cut short where they are wider than the box: for
+    /// what changes while the box is up, as a count of seconds, so that the
+    /// box keeps its height, and its buttons their places, as it changes.
+    One(&'a str),
+}
+
+/// A row of words in a box, and where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// Where it is.
+    pub area: Area,
+    /// What it says.
+    pub said: String,
+}
+
 /// What a box asks, `N` buttons to answer it with.
 #[derive(Debug, Clone, Copy)]
 pub struct Asked<'a, const N: usize> {
-    /// What is asked, on a line of its own.
+    /// What is asked, wrapped whole.
     pub question: &'a str,
-    /// The lines under it, as they are to be shown.
-    pub lines: &'a [String],
+    /// The lines under it.
+    pub lines: &'a [Line<'a>],
     /// How tall the room for what the asker puts there is: none for a box
     /// with only words.
     pub room: u32,
@@ -36,10 +58,10 @@ pub struct Asked<'a, const N: usize> {
 pub struct Laid<const N: usize> {
     /// How large it is.
     pub size: (u32, u32),
-    /// Where what is asked is.
-    pub question: Area,
-    /// Where each line is.
-    pub lines: Vec<Area>,
+    /// The rows of what is asked.
+    pub question: Vec<Row>,
+    /// The rows of the lines under it.
+    pub lines: Vec<Row>,
     /// The room for what the asker puts there.
     pub room: Area,
     /// Where each button is.
@@ -47,9 +69,10 @@ pub struct Laid<const N: usize> {
 }
 
 /// Lays out a box `width` wide asking what `asked` says: within the
-/// `question` part's padding, what is asked, then the lines, the room
-/// asked for, and the buttons at the bottom, each as large as its words
-/// make it, at the right.
+/// `question` part's padding, what is asked, then the lines, each wrapped
+/// to the room across unless it is to keep to one row, the room asked for,
+/// and the buttons at the bottom, each as large as its words make it, at
+/// the right.
 #[must_use]
 pub fn lay_out<const N: usize>(
     text: &mut Text,
@@ -61,22 +84,31 @@ pub fn lay_out<const N: usize>(
     let room = width.saturating_sub(inset.across());
     let left = inset.left.cast_signed();
     let mut top = inset.top.cast_signed();
-    let asked_tall = theme.font(Part::Question, States::NONE).line().max(ASKED);
-    let line_tall = theme
-        .font(Part::QuestionDetail, States::NONE)
-        .line()
-        .max(LINE);
-    let question = (left, top, room, asked_tall);
-    top += asked_tall.cast_signed();
-    let lines = asked
-        .lines
-        .iter()
-        .map(|_| {
-            let line = (left, top, room, line_tall);
-            top += line_tall.cast_signed();
-            line
-        })
-        .collect();
+    let asked_font = theme.font(Part::Question, States::NONE);
+    let detail_font = theme.font(Part::QuestionDetail, States::NONE);
+    let asked_tall = asked_font.line().max(ASKED);
+    let line_tall = detail_font.line().max(LINE);
+    let mut rows = |said: Vec<String>, tall: u32| -> Vec<Row> {
+        said.into_iter()
+            .map(|said| {
+                let area = (left, top, room, tall);
+                top += tall.cast_signed();
+                Row { area, said }
+            })
+            .collect()
+    };
+    let question = rows(
+        text.wrap_whole(asked.question, room, asked_font),
+        asked_tall,
+    );
+    let mut lines = Vec::new();
+    for line in asked.lines {
+        let said = match *line {
+            Line::Whole(said) => text.wrap_whole(said, room, detail_font),
+            Line::One(said) => vec![said.to_owned()],
+        };
+        lines.extend(rows(said, line_tall));
+    }
     let given = (left, top, room, asked.room);
     top += (asked.room + ABOVE).cast_signed();
     // From the right, the last first.
@@ -120,17 +152,13 @@ pub fn paint_question<const N: usize>(
     let style = theme.style(Part::Question, States::NONE);
     canvas.draw_box((0, 0, width, height), &style);
     let font = theme.font(Part::Question, States::NONE);
-    text.draw(
-        &mut canvas,
-        asked.question,
-        laid.question,
-        style.color,
-        font,
-    );
+    for row in &laid.question {
+        text.draw(&mut canvas, &row.said, row.area, style.color, font);
+    }
     let detail = theme.style(Part::QuestionDetail, States::NONE);
     let detail_font = theme.font(Part::QuestionDetail, States::NONE);
-    for (line, area) in asked.lines.iter().zip(&laid.lines) {
-        text.draw(&mut canvas, line, *area, detail.color, detail_font);
+    for row in &laid.lines {
+        text.draw(&mut canvas, &row.said, row.area, detail.color, detail_font);
     }
     let buttons = asked.buttons.iter().zip(laid.buttons).zip(states);
     for ((said, area), states) in buttons {
@@ -156,7 +184,7 @@ mod tests {
 
     use super::*;
 
-    fn asked(lines: &[String], room: u32) -> Asked<'_, 2> {
+    fn asked<'a>(lines: &'a [Line<'a>], room: u32) -> Asked<'a, 2> {
         Asked {
             question: "Shut down now?",
             lines,
@@ -170,12 +198,16 @@ mod tests {
         let theme = Theme::default();
         let mut text = Text::new();
         let inset = theme.style(Part::Question, States::NONE).inset();
-        let lines = vec!["One".to_owned(), "Two".to_owned()];
+        let lines = [Line::Whole("One"), Line::One("Two")];
         let laid = lay_out(&mut text, &theme, 380, &asked(&lines, 0));
         let (left, top) = (inset.left.cast_signed(), inset.top.cast_signed());
-        assert_eq!(laid.question, (left, top, 380 - inset.across(), ASKED));
+        let question = Row {
+            area: (left, top, 380 - inset.across(), ASKED),
+            said: "Shut down now?".to_owned(),
+        };
+        assert_eq!(laid.question, [question]);
         assert_eq!(laid.lines.len(), 2);
-        assert_eq!(laid.lines[1].1, top + (ASKED + LINE).cast_signed());
+        assert_eq!(laid.lines[1].area.1, top + (ASKED + LINE).cast_signed());
         let [cancel, go_on] = laid.buttons;
         let (go_wide, tall) = button_size(&mut text, (&theme, Part::QuestionButton), "Shut down");
         assert_eq!(
@@ -193,7 +225,7 @@ mod tests {
 
         // Room asked for comes under the lines, and moves the buttons down.
         let roomy = lay_out(&mut text, &theme, 380, &asked(&lines, 50));
-        assert_eq!(roomy.room.1, laid.lines[1].1 + LINE.cast_signed());
+        assert_eq!(roomy.room.1, laid.lines[1].area.1 + LINE.cast_signed());
         assert_eq!(roomy.room.3, 50);
         assert_eq!(roomy.buttons[0].1, laid.buttons[0].1 + 50);
         assert_eq!(roomy.size.1, laid.size.1 + 50);
@@ -205,32 +237,121 @@ mod tests {
                    dialog.question > detail { font-size: 30pt; }\n";
         let theme = Theme::parse(css).unwrap();
         let mut text = Text::new();
-        let lines = vec!["One".to_owned(), "Two".to_owned()];
+        let lines = [Line::Whole("One"), Line::One("Two")];
         let laid = lay_out(&mut text, &theme, 380, &asked(&lines, 0));
         // Five thirds of the points: 60 and 50.
-        assert_eq!(laid.question.3, 60);
-        assert_eq!(laid.lines[0].1, laid.question.1 + 60);
-        assert_eq!(
-            (laid.lines[0].3, laid.lines[1].1 - laid.lines[0].1),
-            (50, 50)
-        );
-        assert_eq!(
-            laid.buttons[0].1,
-            laid.lines[1].1 + 50 + ABOVE.cast_signed()
-        );
+        // What is asked takes as many rows as the font makes it at that
+        // size, each as tall as its text, and the lines go under the last.
+        let question: Vec<Area> = laid.question.iter().map(|row| row.area).collect();
+        let rows = [laid.lines[0].area, laid.lines[1].area];
+        assert!(question.iter().all(|area| area.3 == 60), "{question:?}");
+        let last = question[question.len() - 1];
+        assert_eq!(rows[0].1, last.1 + 60);
+        assert_eq!((rows[0].3, rows[1].1 - rows[0].1), (50, 50));
+        assert_eq!(laid.buttons[0].1, rows[1].1 + 50 + ABOVE.cast_signed());
         // Small text keeps the rows as built in.
         let css = "dialog.question { font-size: 6pt; }\n\
                    dialog.question > detail { font-size: 6pt; }\n";
         let theme = Theme::parse(css).unwrap();
         let laid = lay_out(&mut text, &theme, 380, &asked(&lines, 0));
-        assert_eq!((laid.question.3, laid.lines[0].3), (ASKED, LINE));
+        assert_eq!(
+            (laid.question[0].area.3, laid.lines[0].area.3),
+            (ASKED, LINE)
+        );
+    }
+
+    #[test]
+    fn what_is_asked_and_a_whole_line_wider_than_the_box_are_wrapped_with_nothing_cut() {
+        // A program's name in a sandbox is its identifier, one word as long
+        // as D-Bus lets a name be: it is said whole, over as many rows as
+        // it takes, and the box grows to hold it (#400).
+        let theme = Theme::default();
+        let mut text = Text::new();
+        let name = format!("org.example.{}", "a".repeat(240));
+        let question = format!("{name} wants to share your screen");
+        let warning = "It would see everything on it until you stop, every window \
+                       and every notification that comes while it is shared.";
+        let count = format!("Stopping in 10 seconds{}", " and more".repeat(20));
+        let lines = [Line::Whole(warning), Line::One(&count)];
+        let asked = Asked {
+            question: &question,
+            lines: &lines,
+            room: 0,
+            buttons: ["Cancel", "Share"],
+        };
+        let laid = lay_out(&mut text, &theme, 440, &asked);
+        let inset = theme.style(Part::Question, States::NONE).inset();
+        let room = 440 - inset.across();
+        let font = theme.font(Part::Question, States::NONE);
+        assert!(laid.question.len() > 2, "{:?}", laid.question);
+        let said: Vec<&str> = laid.question.iter().map(|row| row.said.as_str()).collect();
+        assert_eq!(said.concat().replace(' ', ""), question.replace(' ', ""));
+        for (row, below) in laid.question.iter().zip(&laid.question[1..]) {
+            assert_eq!(
+                below.area.1,
+                row.area.1 + row.area.3.cast_signed(),
+                "row under row"
+            );
+        }
+        assert!(
+            laid.question
+                .iter()
+                .all(|row| text.measure(&row.said, font) <= room)
+        );
+        // The warning is wrapped whole too; the count, which changes while
+        // the box is up, keeps to one row, so that the box keeps its height.
+        let detail = theme.font(Part::QuestionDetail, States::NONE);
+        let (warned, counted) = laid.lines.split_at(laid.lines.len() - 1);
+        assert!(warned.len() > 1, "{warned:?}");
+        assert_eq!(
+            warned
+                .iter()
+                .map(|row| row.said.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+            warning.split_whitespace().collect::<Vec<_>>().join(" ")
+        );
+        assert!(
+            warned
+                .iter()
+                .all(|row| text.measure(&row.said, detail) <= room)
+        );
+        assert_eq!(counted[0].said, count);
+        // The buttons come under it all, and the box holds them.
+        let last = &counted[0].area;
+        assert_eq!(
+            laid.buttons[0].1,
+            last.1 + last.3.cast_signed() + ABOVE.cast_signed()
+        );
+        assert_eq!(
+            laid.size.1,
+            laid.buttons[0].1.unsigned_abs() + laid.buttons[0].3 + inset.bottom
+        );
+        // And it is painted as it is laid out: ink on each of its rows.
+        let states = [States::NONE, States::NONE];
+        let canvas = paint_question(&mut text, &theme, (&asked, &laid), states, Scale::ONE);
+        let background = theme.style(Part::Question, States::NONE).background;
+        let background = u32::from_be_bytes([
+            background.alpha,
+            background.red,
+            background.green,
+            background.blue,
+        ]);
+        for row in laid.question.iter().chain(&laid.lines) {
+            let (left, top, wide, tall) = row.area;
+            let inked = (top.unsigned_abs()..top.unsigned_abs() + tall).any(|y| {
+                (left.unsigned_abs()..left.unsigned_abs() + wide)
+                    .any(|x| canvas.at(x, y) != background)
+            });
+            assert!(inked, "{row:?} drawn");
+        }
     }
 
     #[test]
     fn a_box_is_painted_with_its_words_and_its_buttons_and_says_which_is_where() {
         let theme = Theme::default();
         let mut text = Text::new();
-        let lines = vec!["Whatever is not saved will be lost.".to_owned()];
+        let lines = [Line::Whole("Whatever is not saved will be lost.")];
         let asked = asked(&lines, 0);
         let laid = lay_out(&mut text, &theme, 380, &asked);
         let states = [States::NONE, States::NONE.with(State::Active)];
