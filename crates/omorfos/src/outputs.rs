@@ -189,6 +189,28 @@ pub(crate) struct Mirror {
     pub(crate) bars: [SolidColorBuffer; 4],
 }
 
+/// What the panels on `output`, a screen of `size`, leave of it, in its
+/// own coordinates, or nothing if they leave none of it. Smithay's own
+/// answer is not bounded: panels keeping more than the screen leave it a
+/// size below nothing, and one on the screen's edge past it or a little
+/// way in, which would be room under them or off the screen; and it cannot
+/// be held to the screen by Smithay's [`Rectangle::intersection`], which
+/// asserts that no size is below nothing while debugging, as a program
+/// with two panels can make it.
+pub(crate) fn left_free(
+    output: &Output,
+    size: Size<i32, Logical>,
+) -> Option<Rectangle<i32, Logical>> {
+    let zone = layer_map_for_output(output).non_exclusive_zone();
+    let (wide, tall) = (size.w.max(0), size.h.max(0));
+    let left = zone.loc.x.clamp(0, wide);
+    let top = zone.loc.y.clamp(0, tall);
+    let right = zone.loc.x.saturating_add(zone.size.w).clamp(left, wide);
+    let foot = zone.loc.y.saturating_add(zone.size.h).clamp(top, tall);
+    let free = Rectangle::new((left, top).into(), (right - left, foot - top).into());
+    (!free.is_empty()).then_some(free)
+}
+
 /// A rectangle of the space, as the window-management model has it.
 pub(crate) fn domain(rectangle: Rectangle<i32, Logical>) -> Rect {
     Rect::new(
@@ -793,15 +815,12 @@ impl Compositor {
     pub(crate) fn update_screens(&mut self) {
         let screen = |head: &Head| {
             let area = head.area();
-            let mut usable = layer_map_for_output(&head.output).non_exclusive_zone();
-            usable.loc += area.loc;
             // Panels keeping as much as the screen or more leave windows
-            // none of it, at its corner: Smithay leaves what they overshoot
-            // by as a size below nothing, which would be room under them, or
-            // past the screen where they stand at its top or left (ADR 136,
-            // the maintainer's decision of 12 December 2026).
-            let none = Rectangle::new(area.loc, (0, 0).into());
-            let usable = usable.intersection(area).unwrap_or(none);
+            // none of it, at its corner (ADR 136, the maintainer's decision
+            // of 12 December 2026).
+            let none = Rectangle::new((0, 0).into(), (0, 0).into());
+            let mut usable = left_free(&head.output, area.size).unwrap_or(none);
+            usable.loc += area.loc;
             Screen {
                 area: domain(area),
                 usable: domain(usable),

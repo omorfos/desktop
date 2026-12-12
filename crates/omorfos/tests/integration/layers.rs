@@ -193,6 +193,43 @@ fn panels_keeping_more_than_the_screen_leave_windows_no_room_rather_than_room_un
 }
 
 #[test]
+fn panels_at_both_ends_keeping_more_than_the_screen_between_them_leave_windows_no_room() {
+    // One panel keeping 100 along the left and another all but 10 along
+    // the right leave Smithay an area 90 less than nothing wide, though
+    // it begins on the screen: windows are given none of it, not 90.
+    for (first, second) in [(Anchor::Left, Anchor::Right), (Anchor::Top, Anchor::Bottom)] {
+        let mut session = Session::new();
+        let mut client = session.connect();
+        let along = |edge: Anchor, zone: i32| {
+            let across = if edge == Anchor::Left || edge == Anchor::Right {
+                Anchor::Top | Anchor::Bottom
+            } else {
+                Anchor::Left | Anchor::Right
+            };
+            LayerShape {
+                anchor: edge | across,
+                size: (30, 30),
+                exclusive_zone: zone,
+                ..panel()
+            }
+        };
+        let far = if first == Anchor::Left { WIDTH } else { HEIGHT };
+        session.open_layer(&mut client, &along(first, 100), (30, 30), YELLOW);
+        session.open_layer(&mut client, &along(second, far - 10), (30, 30), YELLOW);
+        let window = session.open(&mut client, "app", (200, 100), RED);
+        client.take_events();
+        window.role.set_maximized();
+        session.roundtrip(&mut client);
+        session.roundtrip(&mut client);
+        assert_eq!(
+            client.last_configure().0,
+            (0, 0),
+            "{first:?} and {second:?}"
+        );
+    }
+}
+
+#[test]
 fn the_space_is_given_back_when_the_panel_goes_away() {
     let mut session = Session::new();
     let mut client = session.connect();
