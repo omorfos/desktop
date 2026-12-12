@@ -331,12 +331,14 @@ push() {
 # without the coverage gate, which runs as CI has it: what only the card
 # reaches is left out of it (ADR 2), so the gate would be the same with
 # them, and a second run of it would cost minutes. Where there is no card,
-# it is said, so that it is not taken for their having passed.
+# it is said, so that it is not taken for their having passed. What each
+# says is not held until it ends, so that one whose card's driver crashes
+# as what it held is let go has said why it failed first (#372).
 card() {
     local node=${OMORFOS_TEST_CARD:-/dev/dri/renderD128}
     if [ -r "$node" ] && [ -w "$node" ]; then
         step tested cargo test -p omorfos --all-features --locked --test integration \
-            -- --ignored gpu:: sharing:: relayed::
+            -- --ignored --nocapture gpu:: sharing:: relayed::
     else
         echo "=== No graphics card this user may use: the tests that need one are not run." | tee -a "$log"
     fi

@@ -364,11 +364,14 @@ a change touches buffers of the card, pictures of the screen, or sharing
 it:
 
 ```sh
-cargo test -p omorfos --all-features --locked --test integration -- --include-ignored gpu:: sharing::
+cargo test -p omorfos --all-features --locked --test integration -- --include-ignored --nocapture gpu:: sharing::
 ```
 
 `handover` and `push` run them where there is one, without the coverage
 gate ([ADR 96](adr/0096-the-coverage-gate-is-the-last-commits.md)).
+They are run with `--nocapture`: what a test says is otherwise held until
+it ends, and a test that fails and whose card's driver then crashes, as
+what it held of the card is let go, would die without saying why (#372).
 
 Where there is no card, a virtual one does for all but the screens: the
 kernel's vgem, drawn on in software by Mesa's llvmpipe (`kms_swrast`). It
@@ -380,7 +383,7 @@ elsewhere `modprobe vgem` makes one:
 
 ```sh
 OMORFOS_TEST_CARD=/dev/dri/card0 \
-  cargo test -p omorfos --all-features --locked --test integration -- --include-ignored gpu:: sharing::
+  cargo test -p omorfos --all-features --locked --test integration -- --include-ignored --nocapture gpu:: sharing::
 ```
 
 A card's driver may set each row of a picture further from the last than
