@@ -1271,11 +1271,11 @@ fn an_unlock_handled_once_the_machine_has_slept_stays_refused_until_it_is_said_t
     );
 }
 
-/// Whether the session unlocks as the machine goes to sleep, once what
-/// says the machine woke, written as `script`, has stopped for good, and
-/// the user been told `told`.
+/// Unlocks the session as the machine goes to sleep, once what says the
+/// machine woke, written as `script`, has stopped for good, and the user
+/// been told `told`; and returns what is then shown where the window is.
 #[expect(clippy::unwrap_used, reason = "a setup that fails fails the test")]
-fn unlocks_once_the_session_is_gone(script: &str, told: &str) -> bool {
+fn unlocks_once_the_session_is_gone(script: &str, told: &str) -> u32 {
     let directory = tempfile::TempDir::new().unwrap();
     let (mut session, _app, _started) = busy_with_locker(&directory);
     let (mut locker, lock, _surface) = lock(&mut session);
@@ -1310,24 +1310,23 @@ fn unlocks_once_the_session_is_gone(script: &str, told: &str) -> bool {
     // Its unlock, once it has heard, is let through (#375).
     unlocked(&mut session, (locker, lock));
     assert!(!session.compositor().is_locked(), "still locked");
-    session.draw().at(50, 50) == RED
+    session.draw().at(50, 50)
 }
 
 #[test]
 fn with_what_says_the_machine_woke_given_up_on_the_session_unlocks_again() {
     // It keeps stopping: nothing is left to say the machine woke, and
     // every unlock would be refused for good.
-    assert!(unlocks_once_the_session_is_gone(
-        "#!/bin/sh\nexit 1\n",
-        "keeps stopping"
-    ));
+    let shown = unlocks_once_the_session_is_gone("#!/bin/sh\nexit 1\n", "keeps stopping");
+    assert_eq!(shown, RED, "the window is shown");
 }
 
 #[test]
 fn with_what_says_the_machine_woke_not_found_again_the_session_unlocks_again() {
     // Gone from where it was, as an update may move it.
     let script = "#!/bin/sh\nrm \"$0\"\nexit 1\n";
-    assert!(unlocks_once_the_session_is_gone(script, "omorfos-session"));
+    let shown = unlocks_once_the_session_is_gone(script, "omorfos-session");
+    assert_eq!(shown, RED, "the window is shown");
 }
 
 /// Asks the compositor to lock the session, as a key bound to it does.
