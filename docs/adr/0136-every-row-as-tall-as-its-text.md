@@ -122,3 +122,22 @@ ink within the part and clear of its edges.
 3. The panel, and how much of the screen it keeps.
 4. The days of the calendar.
 5. The titlebar.
+
+## Addendum, 12 December 2026: how tall a part can be made
+
+The figure the maintainer was asked about, a bar of 72pt text 120 units
+tall, counted the text alone. A part is as tall as its text with its
+padding, border and margin, and the bar holds what stands on it with
+theirs: at every limit a theme has, 72pt, padding and margin of 64 and a
+border of 16 on each side, on the bar and on its clock, the bar is 696
+units tall, as a test of `Bar::thickness` shows, where the most a theme
+could make it before was 192. A button or a menu's row can be 280, where
+it could be 64. A bar of 696 keeps more than the whole of a screen 540
+units tall from windows, as 1920 by 1080 pixels at a scale of two; the
+windows are then given an area whose height Smithay leaves negative,
+which omorfos takes as its size without the sign, a band under the bar.
+
+"The bar has no bound but its text" was settled on 120, and is for the
+maintainer to confirm on 696: kept as it is; kept, the area given windows
+held to none where the panels keep more than the screen; or what the bar
+keeps from windows bounded, the bar drawn whole over them.

@@ -110,11 +110,25 @@ impl Row<'_> {
 
 impl Bar {
     /// How tall a bar is under `theme`, with the room its margin keeps
-    /// clear above and below it.
+    /// clear above and below it: as tall as the theme says, or as what
+    /// stands on it needs where that is taller, a line of its words with
+    /// its padding, border and margin in whichever of its states writes
+    /// them largest, so that larger text makes the bar taller rather than
+    /// being cut (ADR 136).
     #[must_use]
     pub fn thickness(theme: &Theme) -> u32 {
         let panel = theme.style(Part::Panel, States::NONE);
-        panel.height.saturating_add(panel.margin.down())
+        let standing = [Part::Workspace, Part::Task, Part::Clock].map(|part| {
+            theme.most(|states| {
+                let style = theme.style(part, states);
+                let line = theme.font(part, states).line();
+                let around = style.inset().down().saturating_add(style.margin.down());
+                line.saturating_add(around)
+            })
+        });
+        let needed = standing.into_iter().fold(0, u32::max);
+        let tall = theme.tall(Part::Panel, States::NONE, needed);
+        tall.saturating_add(panel.margin.down())
     }
 
     /// The bar for the output called `output`, `width` units of layout
@@ -1197,6 +1211,65 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_is_as_tall_as_its_words_drawn_whole_and_no_less_than_the_theme_says() {
+        // At 40pt a line is 66 units, and the time inked over more than the
+        // 28 the built-in theme makes the bar: the bar is as tall as its
+        // words and the ring the keyboard puts round them, 2 above and
+        // below, which are drawn whole, clear of its top and its foot, and
+        // keeps that much of the screen from windows (ADR 136). The clock
+        // is red, to be told from them.
+        let css = "panel { font-size: 40pt; }\n\
+                   panel > clock { background: #ff0000; border-radius: 0; }";
+        let (bar, theme) = styled(css);
+        assert_eq!((Bar::thickness(&theme), bar.height()), (70, 70));
+        let clock = bar.clock().unwrap();
+        assert_eq!((clock.1, clock.3), (0, 70));
+        let canvas = bar.paint(
+            (&mut Text::new(), &mut Icons::new(Vec::new())),
+            &theme,
+            Scale::ONE,
+            &mut Motion::new(),
+        );
+        let (left, top, wide, tall) = clock;
+        let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+        let inked: Vec<u32> = (top..top + tall)
+            .filter(|y| (left..left + wide).any(|x| canvas.at(x, *y) != 0xffff_0000))
+            .collect();
+        assert!(!inked.is_empty(), "the time");
+        let (first, last) = (inked[0], inked[inked.len() - 1]);
+        assert!(
+            first > top && last < top + tall - 1,
+            "{first}..={last}, cut"
+        );
+        // Its own padding and margin, and those of what stands on it, are
+        // kept round the words, with the keyboard's ring inside the clock's
+        // padding.
+        let css = "panel { font-size: 40pt; margin: 4px 0 8px; padding: 2px 0 3px; }\n\
+                   panel > clock { padding: 5px 12px 1px; margin: 0 0 4px; }";
+        let (_, theme) = styled(css);
+        let clock = 2 + 5 + 66 + 1 + 2 + 4;
+        assert_eq!(Bar::thickness(&theme), 4 + 2 + clock + 3 + 8);
+        // Small text keeps the theme's 28.
+        let (bar, _) = styled("panel { font-size: 6pt; }");
+        assert_eq!(bar.height(), 28);
+    }
+
+    #[test]
+    fn the_tallest_bar_a_theme_can_make_is_its_largest_text_in_all_the_room_it_can_put_round_it() {
+        // At every limit a theme has, 72pt text with the most padding,
+        // border and margin round it and round the bar: 696 units, taller
+        // than many a screen, which ADR 136's addendum of 12 December 2026
+        // leaves to the maintainer.
+        let most = "padding: 64px 0; border: 16px solid #000000; margin: 64px 0;";
+        let css = format!("panel {{ font-size: 72pt; {most} }}\npanel > clock {{ {most} }}");
+        let (_, theme) = styled(&css);
+        let round = 64 + 16 + 64;
+        let clock = round + 120 + round;
+        assert_eq!(Bar::thickness(&theme), round + clock + round);
+        assert_eq!(Bar::thickness(&theme), 696);
+    }
+
+    #[test]
     fn a_margin_moves_the_bar_in_from_the_edges_of_the_screen() {
         let (bar, theme) = styled("panel { margin: 4px 6px 8px 10px; }");
         assert_eq!(Bar::thickness(&theme), 28 + 4 + 8);
@@ -1276,10 +1349,13 @@ mod tests {
 
     #[test]
     fn a_bar_and_its_buttons_can_have_rounded_corners_and_borders() {
+        // The bar's border and a workspace's margin leave its words, and
+        // the ring round them, 2 too few of the theme's 28: it is 30.
         let (bar, theme) = styled(
             "panel { border-radius: 12px; border: 2px solid #ff0000; }\n\
              panel > workspace { border-radius: 6px; margin: 2px; }",
         );
+        assert_eq!(bar.height(), 30);
         let canvas = bar.paint(
             (&mut Text::new(), &mut Icons::new(Vec::new())),
             &theme,
@@ -1287,9 +1363,9 @@ mod tests {
             &mut Motion::new(),
         );
         assert_eq!(canvas.at(0, 0), 0, "the corner is cut away");
-        assert_eq!(canvas.at(WIDTH - 1, 27), 0);
+        assert_eq!(canvas.at(WIDTH - 1, 29), 0);
         assert_eq!(canvas.at(400, 0), argb(Color::rgb(255, 0, 0)));
-        assert_eq!(canvas.at(400, 27), argb(Color::rgb(255, 0, 0)));
+        assert_eq!(canvas.at(400, 29), argb(Color::rgb(255, 0, 0)));
         let panel = argb(theme.style(Part::Panel, States::NONE).background);
         assert_eq!(
             canvas.at(WIDTH - 150, 14),
