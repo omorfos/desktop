@@ -253,3 +253,23 @@ takes no key, Escape included, until the keyboard has been quiet for
 half a second (ADR 48, addendum of 11 December). Escape pressed for the
 box that went would otherwise give up on the one that came. Cancel can
 still be clicked at once.
+
+## Addendum, 12 December 2026: the lock screen's question before leaving
+
+Going through every box that asks against the rest of finding 14 (#399)
+found them all answering alike but one, which this ADR did not name: the
+lock screen asks before restarting, turning off or logging out, as the
+session does. It starts on Cancel, shown, and Enter there refuses; Tab and
+Shift+Tab move among its buttons; Escape refuses; a press counts as it is
+let go on what it went down on; and left alone it is forgotten, as the
+lock screen goes back to showing only the time, with nothing done. So
+"Restart?" is answered no by Enter in the session and on the lock screen
+alike, as the review found it was not.
+
+**It keeps its own keys, without the half second: once the keyboard is on
+the button that gives, Enter there gives at once.** The half second is
+against what was meant for something else, and on a locked screen there is
+nothing else: the lock screen has the keyboard and the pointer to itself,
+no program can put a question up over it, and the question comes only as
+the user presses Restart, Turn off or Log out on it. Taking up
+`Answering` there would make the user wait, and guard against nothing.

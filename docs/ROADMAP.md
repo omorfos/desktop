@@ -4966,11 +4966,18 @@ to be put right before a release of any kind, and the first release
       before taking the buffer in, a click straight after `Taken` is
       accepted without waiting. To change: call `answering.shown` in
       `Taken` when `face.is_some() && *question >= shell.question`.
-- [ ] Medium: the boxes that ask not answering alike
+- [x] Medium: the boxes that ask not answering alike
       ([finding 14](reviews/2026-11-26-accessibility-design-wcag.md#14-the-boxes-that-ask-do-not-answer-alike)).
-      The portal's question, the one before leaving, the screens' and
-      the password box's buttons answer alike since ADR 111; what is
-      left is the rest of the finding.
+      Every box that asks starts on what refuses, shown, takes Tab and
+      Shift+Tab, has buttons a pointer presses as it is let go, and says
+      what it will do and when if it acts when left alone: the portal's
+      question, the one before leaving, the screens' and the password
+      box's since ADR 111, which keeps a password box's keyboard in its
+      field. The lock screen's question before leaving, gone through on
+      12 December 2026 (#399), answered alike already, but for the half
+      second, which it does without, as nothing but the user can type on
+      a locked screen (ADR 111, addendum of that day). The review's table
+      is as things were on 26 November.
 - [x] Medium: nearly everything acting as the button goes down
       ([finding 5](reviews/2026-11-26-accessibility-design-wcag.md#5-nearly-everything-acts-as-the-button-goes-down)).
       ADR 113: menus, with pressing, dragging and letting go, the
