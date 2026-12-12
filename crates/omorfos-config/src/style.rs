@@ -117,13 +117,15 @@ pub enum Part {
     PopoverItem,
     /// A day of the month a popover shows: [`State::Hovered`] under the
     /// pointer, [`State::Focused`] in the week or the weekday of the day
-    /// that is, and [`State::Active`] today. Its height, or its
-    /// `min-width` if that is more, is how large a day is, and its margin
-    /// the room between days.
+    /// that is, and [`State::Active`] today. Its height, its `min-width`,
+    /// or how tall a line of what is written in a day, an arrow, the month
+    /// or a day of the week is with what is drawn round it, whichever is
+    /// most, is how large a day is (ADR 136), and its margin the room
+    /// between days.
     PopoverDay,
     /// A day of the month before or after, filling the weeks the month
     /// shown begins and ends in: in the same states as a
-    /// [`Part::PopoverDay`], and as large.
+    /// [`Part::PopoverDay`], and as large, its own words counted too.
     PopoverDayOutside,
     /// The launcher: the box that programs are picked from.
     Launcher,

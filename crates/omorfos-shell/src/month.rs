@@ -102,7 +102,13 @@ impl Layout {
     fn new(theme: &Theme) -> Self {
         let room = theme.style(Part::Popover, States::NONE).inset();
         let day = theme.style(Part::PopoverDay, States::NONE);
-        let side = day.height.max(day.min_width);
+        // As large as the theme says, or as tall as a line of the words
+        // written in a day, an arrow, the month or a day of the week, with
+        // what is drawn round them, in whichever state writes them largest
+        // (ADR 136). How wide they are is not measured: a day is square.
+        let written = [Part::PopoverDay, Part::PopoverDayOutside, Part::PopoverItem]
+            .map(|part| theme.tallest(part, |states| theme.font(part, states).line()));
+        let side = written.into_iter().fold(day.min_width, u32::max);
         let pitch = (
             side.saturating_add(day.margin.across()),
             side.saturating_add(day.margin.down()),
@@ -421,6 +427,51 @@ mod tests {
         assert_eq!(Month::arrow_at(-1, -1, &theme), None);
         month.turn(true);
         assert_eq!(month.shown(), date(2026, 12, 1));
+    }
+
+    #[test]
+    fn a_day_is_as_tall_as_its_words_its_number_inked_clear_of_its_top_and_foot() {
+        // At 40pt a line is 66 units, over the 32 the built-in theme makes a
+        // day: each day, and each arrow and day of the week, is as tall as a
+        // line of its words and the ring the pointer puts round a day, 2 on
+        // each side, and a day's number is inked clear of its top and its
+        // foot (ADR 136). How wide words are is not measured: a day is as
+        // wide as it is tall, and at this size its number may be cut short.
+        let large = Theme::parse("popover { font-size: 40pt; }").unwrap();
+        assert_eq!(Layout::new(&large).side, 66 + 2 + 2);
+        // Red, with no ring, to be told from their numbers.
+        let css = "popover { font-size: 40pt; }\n\
+                   popover > calendar > day { background: #ff0000; border: 0; border-radius: 0; }";
+        let theme = Theme::parse(css).unwrap();
+        let layout = Layout::new(&theme);
+        assert_eq!(layout.side, 66);
+        let month = Month::new(said(), date(2026, 11, 14), Weekday::Monday);
+        let canvas = month.paint(&mut Text::new(), &theme, Scale::ONE);
+        // The twelfth, a Thursday in the third week.
+        let (left, top, side, _) = layout.cell(3, 4);
+        let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+        let inked: Vec<u32> = (top..top + side)
+            .filter(|y| (left..left + side).any(|x| canvas.at(x, *y) != 0xffff_0000))
+            .collect();
+        assert!(!inked.is_empty(), "its number");
+        let (first, last) = (inked[0], inked[inked.len() - 1]);
+        assert!(
+            first > top && last < top + side - 1,
+            "{first}..={last}, cut"
+        );
+        // The month and the days of the week, in the same rows, are as large
+        // as theirs.
+        let css = "popover > item { font-size: 40pt; }";
+        let headed = Layout::new(&Theme::parse(css).unwrap()).side;
+        assert_eq!(headed, 66);
+        // And a day of a month beside it, as large as its own.
+        let css = "popover > calendar > day.outside { font-size: 40pt; border: 0; }";
+        assert_eq!(Layout::new(&Theme::parse(css).unwrap()).side, 66);
+        // Small text keeps the theme's 32, and a `min-width` still holds.
+        let small = Theme::parse("popover { font-size: 6pt; }").unwrap();
+        assert_eq!(Layout::new(&small).side, 32);
+        let wide = Theme::parse("popover > calendar > day { min-width: 48px; }").unwrap();
+        assert_eq!(Layout::new(&wide).side, 48);
     }
 
     #[test]

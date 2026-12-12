@@ -141,3 +141,17 @@ which omorfos takes as its size without the sign, a band under the bar.
 maintainer to confirm on 696: kept as it is; kept, the area given windows
 held to none where the panels keep more than the screen; or what the bar
 keeps from windows bounded, the bar drawn whole over them.
+
+## Addendum, 12 December 2026: a day of the calendar, as tall as its text
+
+A day of the calendar is square, and its fourth step makes it as tall as
+a line of what is written in a day, an arrow, the month or a day of the
+week, with what is drawn round it, and no less than its `height` and
+`min-width`: how wide the words are is not measured, as it is not for a
+menu or a box that asks. So from about 22pt, by the font, the days of the
+week and the month's name are cut short across, and at 40pt a day's
+number may be. The step's test holds the words to the part's height, its
+ink clear of its top and its foot, at 40pt, where words that rise and
+fall are inked over more than the 32 a day is built in; not to its width.
+How wide a day is to be, square or as wide as its words, is for the
+maintainer to decide, with the width of the menu and of a box that asks.
