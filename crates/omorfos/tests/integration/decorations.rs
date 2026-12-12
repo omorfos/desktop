@@ -390,6 +390,84 @@ fn the_title_is_written_on_the_titlebar() {
     );
 }
 
+#[test]
+fn a_titlebar_is_as_tall_as_its_title_drawn_whole_and_no_less_than_the_theme_says() {
+    let solid = "* { transition: none; }\n\
+                 window > titlebar { background: #000000; backdrop-filter: none; \
+                 box-shadow: none; }\n";
+    // At 40pt a line is 66 tall, and the tab shown has a line of 2 under
+    // it, so that with the border of 1 above them the titlebar is 69, not
+    // the theme's 48 in which the title was cut across (ADR 136).
+    let large = format!(
+        "{solid}window > titlebar > tab {{ font-size: 40pt; color: #ffffff; }}\n\
+         window > titlebar > controls > button.close {{ background: #00ff00; }}\n"
+    );
+    let mut session = Session::with_config(&[("theme.css", large.as_str())]);
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "foot", (300, 100), RED);
+    window.role.set_title("Jog".to_owned());
+    session.roundtrip(&mut client);
+    let tall = 69;
+    let picture = session.draw();
+    // White ink, where neither the titlebar nor the window has any green.
+    let ink = |y: i32| (100..202).any(|x| (picture.at(x, y) >> 8) & 0xff > 0x40);
+    assert_eq!(
+        picture.at(110, tall - 1),
+        0xff00_0000,
+        "the titlebar reaches 69"
+    );
+    assert!((1..tall).any(ink), "the title is written");
+    assert!(!ink(1) && !ink(2), "clear of the titlebar's top");
+    assert!(!ink(tall - 2) && !ink(tall - 1), "clear of its foot");
+    assert_eq!(picture.at(150, tall + 5), RED, "the window under it");
+    let large_close = close_rows(&picture, tall);
+    client.take_events();
+    window.role.set_maximized();
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    let inside = (WIDTH - 2 * BORDER, HEIGHT - tall - BORDER);
+    assert_eq!(client.last_configure().0, inside, "40pt");
+
+    // Text smaller than the theme's height leaves the titlebar as tall as
+    // that.
+    let small = format!(
+        "{solid}window > titlebar > tab {{ font-size: 6pt; }}\n\
+         window > titlebar > controls > button.close {{ background: #00ff00; }}\n"
+    );
+    let mut session = Session::with_config(&[("theme.css", small.as_str())]);
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "foot", (300, 100), RED);
+    // The close button keeps the size the theme gives it in its titlebar
+    // of 48, in the middle of the taller one, rather than stretched down
+    // it.
+    let small_close = close_rows(&session.draw(), TITLEBAR);
+    assert_eq!(
+        large_close.len(),
+        small_close.len(),
+        "{large_close:?} {small_close:?}"
+    );
+    let middle = |rows: &[i32]| rows[0] + rows[rows.len() - 1];
+    assert!(
+        (tall - 2..=tall + 2).contains(&middle(&large_close)),
+        "in the middle: {large_close:?}"
+    );
+    client.take_events();
+    window.role.set_maximized();
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    let inside = (WIDTH - 2 * BORDER, HEIGHT - TITLEBAR - BORDER);
+    assert_eq!(client.last_configure().0, inside, "6pt");
+}
+
+/// The rows of a titlebar `tall` at the top left of the screen that its
+/// close button, filled with green by the theme, is drawn in.
+fn close_rows(picture: &crate::common::Picture, tall: i32) -> Vec<i32> {
+    let green = |pixel: u32| (pixel >> 8) & 0xff > 0xc0 && (pixel >> 16) & 0xff < 0x40;
+    (1..tall)
+        .filter(|y| (1..100).any(|x| green(picture.at(x, *y))))
+        .collect()
+}
+
 /// The titlebar of a window at the top left of the screen, as far as 300
 /// pixels across, as `title` is drawn on it once its program has named the
 /// window so.

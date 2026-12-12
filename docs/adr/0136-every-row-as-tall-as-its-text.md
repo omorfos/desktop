@@ -165,3 +165,25 @@ nothing at its corner, where Smithay leaves a size below nothing, which
 was a band under the bar at the foot and past the screen at the top; a
 window made to fill the screen is left to choose its own size. This is
 the compositor's for every panel, not only omorfos's own.
+
+## Addendum, 12 December 2026: the titlebar, the last step
+
+A titlebar is now as tall as the theme says, or as a line of a title with
+its tab's padding and border and the window's border above it, in
+whichever state writes it largest, if that is more: one function, which
+every window's frame is laid out by, and by which what is brought back at
+the top of a screen a window fills reaches down. A title alone is drawn
+without its tab's border, so it may have the room of that border to
+spare, as the tab shown has a line of 2 under it in the built-in theme.
+Its buttons are as tall as the theme's `height` makes them, in the middle
+of a titlebar a title makes taller, so that they keep their shape rather
+than being drawn down it; each is still pressed anywhere in its share,
+from the top of the titlebar to its foot. The window's border counted is
+the one it has in no state: one a theme makes wider with focus takes as
+much from the title's room, as it took before.
+By reading, and not tested, the most a theme can make it is the window's
+border of 16, and a title of 72pt, 120, in a padding of 64 and a border
+of 16 above and below: 296. A titlebar taller than the tile a window is
+given leaves the window none of it, as the sums in the domain stop at
+nothing, as they did for a theme's `height` of 64 in a tile shorter than
+that.

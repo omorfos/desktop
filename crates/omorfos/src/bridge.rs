@@ -8,7 +8,7 @@ use std::path::Path;
 
 use omorfos_config::{
     Action, Application, Config, Diagnostic, FocusModel, KeyNames, Keys, Modifiers, OutputScale,
-    Part, Rules, Severity, States,
+    Part, Rules, Severity, States, Theme,
 };
 use omorfos_core::{
     Button, Effects, Item, KeyChains, Keycap, Mark, Metrics, Pattern, Placement, Private, Rule,
@@ -54,7 +54,7 @@ pub fn settings(config: &Config) -> Settings {
                 omorfos_config::ButtonSide::Right => omorfos_core::Side::Right,
             },
             border: theme.style(Part::Window, States::NONE).border.top.width,
-            titlebar: theme.style(Part::Titlebar, States::NONE).height,
+            titlebar: titlebar(theme),
             buttons: Button::ALL.map(|button| {
                 // A button is as wide as it says, with its margin around
                 // it. One with no width is not there, margin and all.
@@ -64,6 +64,19 @@ pub fn settings(config: &Config) -> Settings {
             }),
         },
     }
+}
+
+/// How tall a frame's titlebar is, the window's border along its top
+/// counted: as the theme says, or as a line of a title in it with the
+/// tab's padding and border, in whichever of the tab's states writes it
+/// largest, and the window's border above as it is in no state, if that
+/// is more (ADR 136). A title alone is drawn with no border of its tab's,
+/// so it may have a little room to spare.
+pub(crate) fn titlebar(theme: &Theme) -> u32 {
+    let border = theme.style(Part::Window, States::NONE).border.top.width;
+    let title = theme.tallest(Part::Tab, |states| theme.font(Part::Tab, states).line());
+    let height = theme.style(Part::Titlebar, States::NONE).height;
+    height.max(border.saturating_add(title))
 }
 
 /// The part of the theme that says how `button` looks. The buttons are

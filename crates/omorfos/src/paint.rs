@@ -175,7 +175,12 @@ pub(crate) fn titlebar(
         if decoration.side() == Side::Right {
             (margin.left, margin.right) = (margin.right, margin.left);
         }
-        let area = inset((left, 0, share.size.width, share.size.height), margin);
+        // As tall as the theme's titlebar makes it, in the middle of one
+        // a title makes taller (ADR 136), so that it keeps its shape.
+        let theirs = theme.style(Part::Titlebar, States::NONE).height;
+        let band = theirs.min(share.size.height);
+        let top = (share.size.height - band) / 2;
+        let area = inset((left, top.cast_signed(), share.size.width, band), margin);
         canvas.draw_box(area, style);
         sign(&mut canvas, button, area, style.color);
     }

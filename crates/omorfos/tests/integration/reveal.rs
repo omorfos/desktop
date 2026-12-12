@@ -150,6 +150,28 @@ fn resting_the_pointer_against_the_top_brings_back_the_panel_and_the_titlebar() 
 }
 
 #[test]
+fn what_was_brought_back_stays_while_the_pointer_is_on_a_titlebar_as_tall_as_its_title() {
+    // At 40pt the titlebar is 69 tall (ADR 136), so that with the panel of
+    // 20 above it, what was brought back reaches 89 down, not the 68 of
+    // the theme's 48.
+    let theme = "window > titlebar > tab { font-size: 40pt; }\n";
+    let (mut session, _client) = fullscreen_with(&[("theme.css", theme)]);
+    point(&mut session, 600, 0);
+    session.advance(REST);
+    assert_eq!(session.draw().at(400, 10), GREEN, "brought back");
+    point(&mut session, 600, 85);
+    session.advance(Duration::from_secs(5));
+    assert_eq!(
+        session.draw().at(400, 10),
+        GREEN,
+        "kept on the titlebar's foot"
+    );
+    point(&mut session, 600, 95);
+    session.advance(Duration::from_secs(1));
+    assert_eq!(session.draw().at(400, 10), BACKGROUND, "gone once off it");
+}
+
+#[test]
 fn a_press_in_the_window_sends_away_what_was_brought_back() {
     let (mut session, _client) = fullscreen();
     point(&mut session, 600, 0);

@@ -380,9 +380,8 @@ impl Compositor {
     /// the panels along it, and at the top the titlebar under them. At
     /// least the edge itself.
     fn reach(&self, output: usize, side: Side) -> f64 {
-        let titlebar = self.config().theme.style(Part::Titlebar, States::NONE);
         let titlebar = if side == Side::Top {
-            titlebar.height
+            crate::bridge::titlebar(&self.config().theme)
         } else {
             0
         };

@@ -25,8 +25,8 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
-- **Buttons, a menu's rows, the bar and the calendar as tall as their
-  words (ADR 136, first to fourth steps).** In
+- **Buttons, a menu's rows, the bar, the calendar and the titlebar as
+  tall as their words (ADR 136).** In
   `~/.config/omorfos/theme.css` write `* { font-size: 30pt; }`. Lock the
   session: the power buttons at the foot are taller, their words whole,
   and the field and what is said under it stand clear above them. Send
@@ -40,8 +40,14 @@ a known gap.
   whole, and a window made to fill the screen stops at the bar's top.
   Click the clock: the month's days are as tall as their numbers, and
   the arrows turn it; the days of the week and the month's name may be
-  cut short across, which is known (item 10's "Left"). Without the
-  line, all six are as before.
+  cut short across, which is known (item 10's "Left"). Open a window:
+  its titlebar is as tall as its title, which is whole, its buttons
+  round and as large as before, in its middle, and the window under
+  it; maximized, it fills what the bar leaves, its foot on the screen;
+  and with a game or a video shown on the whole screen, resting the
+  pointer against the top brings back the bar and the titlebar, which
+  stay while the pointer is anywhere on them. Without the line, all
+  seven are as before.
 - **The session locked before a sleep, however many windows (#387).**
   Log in anew after installing, so that the watcher and the compositor
   are both new. Open some 70 windows with titles of 1024 characters
@@ -5212,10 +5218,11 @@ to be put right before a release of any kind, and the first release
       than the screen, windows are given none of it rather than a band
       under them or past the screen. And the days of the calendar (its
       fourth step): each day, arrow and day of the week as tall as a line
-      of the words written in them, a day's ring round them. Left: the
-      titlebar
-      is as tall as the theme says, so that text larger than about 29pt
-      is clipped in it (the last of ADR 136's steps); a box that asks is as wide as its caller says,
+      of the words written in them, a day's ring round them. And the
+      titlebar (its fifth and last step): as tall as a line of a title
+      with its tab's padding and border and the window's border above, in
+      whichever state writes it largest, every window's frame laid out by
+      that. Left: a box that asks is as wide as its caller says,
       380 for the compositor's, whatever its buttons, so that at 30pt
       Cancel and Shut down run past its left edge, Cancel first; a menu
       is 264 wide whatever its text, so that at 40pt a row's label is cut
