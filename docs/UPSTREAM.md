@@ -575,6 +575,53 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   and `grep -n -A25 'fn finish_internal' "$S"/src/backend/renderer/gles/mod.rs | grep -n EGLFence`.
   If either is gone, measure a blur's passes again as ADR 33 did.
 
+### A layer surface's size is cast to a number that may be below nothing
+
+- **Wrong:** `set_size` on a `zwlr_layer_surface_v1`
+  (`src/wayland/shell/wlr_layer/handlers.rs`) takes the program's two
+  `u32`s `as i32` into a `Size`, whose making asserts while debugging
+  that neither is below nothing: `set_size(2147483648, 1)` stops the
+  compositor in a build with debug assertions. It is handled for a layer
+  surface that was refused, too, as omorfos refuses one with `closed`
+  and leaves the object, so any program that is not in a sandbox, with
+  no role, reaches it (a security review of 12 December 2026). In a
+  release the size is kept below nothing, which only a program with a
+  role carries further. Taken with a bound, or refused with the
+  protocol's `invalid_size`, it would be neither.
+- **Meanwhile:** nothing. omorfos's releases and nightly builds have no
+  debug assertions, so they do not stop; its tests do, as does a build
+  for debugging.
+- **Check:** `grep -n -A3 'Request::SetSize' "$S"/src/wayland/shell/wlr_layer/handlers.rs`
+  shows whether the size is still cast with `as i32`.
+
+### Panels are laid out in sums that can overflow
+
+- **Wrong:** `LayerMap::arrange` (`src/desktop/wayland/layer.rs`) lays
+  layer surfaces out in plain `i32` sums of what their programs choose:
+  each margin, any `i32`, taken from the screen's size, and each
+  exclusive zone, a `u32` taken `as i32`, added to its margin and to the
+  area left for windows. A panel keeping the most an `i32` holds with a
+  margin of 1, two keeping that much along one edge, or a margin of the
+  least an `i32` holds overflow them: in a build with overflow checks the
+  compositor stops, and in a release they wrap, so that the panels may
+  be laid out as keeping nothing. Only a program with the role of a
+  panel, an overlay or a box that asks reaches it. And what is left for
+  windows is not held to the screen: panels keeping more than it leave
+  a size below nothing, which Smithay's own `Rectangle::intersection`
+  asserts against while debugging. Sums that stop at the ends of their
+  numbers, and an area held to the screen, would mend both.
+- **Meanwhile:** omorfos holds what the panels leave to the screen
+  itself, without `intersection` (`outputs::left_free`), for the area
+  given windows and for the mark that says the screen is captured; the
+  sums inside `arrange` are as Smithay makes them. omorfos's releases
+  and nightly builds have no overflow checks, so they wrap rather than
+  stop; its tests stop, as does a build for debugging.
+- **Check:** `grep -n 'amount as i32\|-= data.margin' "$S"/src/desktop/wayland/layer.rs`
+  shows whether the sums are still plain, and
+  `grep -n -B3 'self.zone = zone' "$S"/src/desktop/wayland/layer.rs`
+  whether the zone is held to the screen before it is kept; if the sums
+  saturate and it is held, `left_free` can go.
+
 ## wayland-rs (`wayland-backend`)
 
 The checks read the source of the version in `Cargo.lock`:
