@@ -3970,17 +3970,26 @@ impl Compositor {
 
     /// Where the mark that says the screen is captured is on `output`: in
     /// the corner of what the panels leave, so as not to cover the end of
-    /// one along the top.
+    /// one along the top, as near it as the mark fits on the screen, and
+    /// in the screen's own corner where they leave none of it: a program
+    /// with the role of a panel keeping all of the screen, or nearly, does
+    /// not put the mark off it (ADR 37). It is as far from the screen's
+    /// edges as from those of what the panels leave.
     fn mark_area(&self, output: &Output) -> Rectangle<i32, Logical> {
         let area = self.area_of(output);
-        let free = layer_map_for_output(output).non_exclusive_zone();
-        let right = area.loc.x + free.loc.x + free.size.w;
+        let whole = Rectangle::from_size(area.size);
+        let free = crate::outputs::left_free(output, area.size).unwrap_or(whole);
         let (width, height) = paint::capture_mark_size(self.signs(output));
-        let left = right - capture::MARGIN - width.cast_signed();
-        let top = area.loc.y + free.loc.y + capture::MARGIN;
+        let (width, height) = (width.cast_signed(), height.cast_signed());
+        let margin = capture::MARGIN;
+        let right = free.loc.x + free.size.w;
+        let left = (right - margin - width).max(margin);
+        let top = (free.loc.y + margin)
+            .min(area.size.h - margin - height)
+            .max(margin);
         Rectangle::new(
-            (left, top).into(),
-            (width.cast_signed(), height.cast_signed()).into(),
+            (area.loc.x + left, area.loc.y + top).into(),
+            (width, height).into(),
         )
     }
 

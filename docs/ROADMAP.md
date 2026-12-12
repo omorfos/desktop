@@ -916,6 +916,12 @@ calls for them.
       pointer looks as it ordinarily does until it says otherwise.
 - [x] The mark that says the screen is captured under a panel along the
       top, in the corner the panels leave, and not over its end.
+- [x] The mark on the screen whatever the panels keep: a program with the
+      role of a panel keeping all of the screen, or all but a line, had
+      put the mark below the screen or past its left, so that pictures
+      were taken with none showing (security review, 12 December 2026;
+      ADR 37). It is as near the corner the panels leave as it fits, and
+      in the screen's own corner where they leave none.
 - [x] Resting the pointer on the mark says which programs take pictures,
       of the screen or of a window on it (`tooltip` in the theme).
 - [x] The program a screen is shared with named, not the portal that

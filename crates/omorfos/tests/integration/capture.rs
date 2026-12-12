@@ -1901,6 +1901,56 @@ fn the_mark_is_under_a_panel_along_the_top_and_not_over_its_end() {
 }
 
 #[test]
+fn panels_keeping_the_whole_screen_or_nearly_do_not_take_the_mark_off_it() {
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+        Anchor, KeyboardInteractivity,
+    };
+    /// Panels, each by its edges and what it keeps.
+    type Panels<'a> = &'a [(Anchor, i32)];
+
+    // Programs with the role of a panel keeping all of the screen, more,
+    // or all but a line, along its top or its right, or between two of
+    // them, would put the mark below it or past its left: the mark, the
+    // compositor's own, is on the screen whatever panels keep (ADR 37),
+    // as near the corner they leave as it fits, and as far from the
+    // screen's edges as ever.
+    let top = Anchor::Top | Anchor::Left | Anchor::Right;
+    let right = Anchor::Right | Anchor::Top | Anchor::Bottom;
+    let left = Anchor::Left | Anchor::Top | Anchor::Bottom;
+    let foot = (MARK.0, HEIGHT - 8 - 8);
+    let leftmost = (8 + 12, MARK.1);
+    let cases: [(Panels, (i32, i32)); 8] = [
+        (&[(top, HEIGHT)], MARK),
+        (&[(top, HEIGHT + 100)], MARK),
+        (&[(top, i32::MAX)], MARK),
+        (&[(top, HEIGHT - 1)], foot),
+        (&[(right, WIDTH)], MARK),
+        (&[(right, WIDTH + 100)], MARK),
+        (&[(right, WIDTH - 1)], leftmost),
+        (&[(left, 100), (right, WIDTH - 10)], MARK),
+    ];
+    for (panels, (x, y)) in cases {
+        let mut session = Session::new();
+        let mut client = session.connect();
+        for (anchor, zone) in panels {
+            let panel = crate::common::LayerShape {
+                layer: Layer::Top,
+                anchor: *anchor,
+                size: (30, 30),
+                exclusive_zone: *zone,
+                keyboard: KeyboardInteractivity::None,
+            };
+            session.open_layer(&mut client, &panel, (30, 30), BLUE);
+        }
+        let mut camera = camera(&mut session);
+        let _taking = camera.capture(0, false);
+        session.roundtrip(&mut camera);
+        assert_eq!(session.draw().at(x, y), DOT, "{panels:?}");
+    }
+}
+
+#[test]
 fn resting_on_the_mark_says_which_program_takes_pictures_of_what() {
     let mut session = Session::new();
     let mut app = session.connect();
