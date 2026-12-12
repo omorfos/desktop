@@ -164,6 +164,35 @@ fn windows_keep_clear_of_a_panel() {
 }
 
 #[test]
+fn panels_keeping_more_than_the_screen_leave_windows_no_room_rather_than_room_under_them() {
+    // A bar keeping 600 of a screen 480 tall, as a theme with the largest
+    // text and the most room round it can make omorfos's own (ADR 136):
+    // windows are given none of the screen, not the 120 the panel
+    // overshoots by, which would lie under it at the foot, or past the
+    // screen at the top. A window made to fill it is left to choose its
+    // own size.
+    for edge in [Anchor::Bottom, Anchor::Top] {
+        let mut session = Session::new();
+        let mut client = session.connect();
+        let tall = LayerShape {
+            anchor: edge | Anchor::Left | Anchor::Right,
+            size: (0, 600),
+            exclusive_zone: 600,
+            ..panel()
+        };
+        session.open_layer(&mut client, &tall, (WIDTH, HEIGHT), YELLOW);
+        let window = session.open(&mut client, "app", (200, 100), RED);
+        client.take_events();
+        window.role.set_maximized();
+        session.roundtrip(&mut client);
+        session.roundtrip(&mut client);
+        let (size, states) = client.last_configure();
+        assert_eq!(size, (0, 0), "{edge:?}: no room, not 600 - 480");
+        assert_eq!(states, vec![State::Maximized, State::Activated]);
+    }
+}
+
+#[test]
 fn the_space_is_given_back_when_the_panel_goes_away() {
     let mut session = Session::new();
     let mut client = session.connect();

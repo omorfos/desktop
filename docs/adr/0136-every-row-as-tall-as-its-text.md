@@ -134,8 +134,9 @@ units tall, as a test of `Bar::thickness` shows, where the most a theme
 could make it before was 192. A button or a menu's row can be 280, where
 it could be 64. A bar of 696 keeps more than the whole of a screen 540
 units tall from windows, as 1920 by 1080 pixels at a scale of two; the
-windows are then given an area whose height Smithay leaves negative,
-which omorfos takes as its size without the sign, a band under the bar.
+windows were then given an area whose height Smithay leaves negative,
+which omorfos took as its size without the sign, a band under the bar
+(settled below).
 
 "The bar has no bound but its text" was settled on 120, and is for the
 maintainer to confirm on 696: kept as it is; kept, the area given windows
@@ -155,3 +156,12 @@ ink clear of its top and its foot, at 40pt, where words that rise and
 fall are inked over more than the 32 a day is built in; not to its width.
 How wide a day is to be, square or as wide as its words, is for the
 maintainer to decide, with the width of the menu and of a box that asks.
+
+## Settled with the maintainer on 12 December 2026: the bar's bound
+
+The bar keeps no bound but its text. Where the panels keep as much of a
+screen as there is or more, windows are given none of it, an area of
+nothing at its corner, where Smithay leaves a size below nothing, which
+was a band under the bar at the foot and past the screen at the top; a
+window made to fill the screen is left to choose its own size. This is
+the compositor's for every panel, not only omorfos's own.

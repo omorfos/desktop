@@ -5202,7 +5202,9 @@ to be put right before a release of any kind, and the first release
       laid out, scrolled and pressed by that. And the bar (its third
       step): as tall as what stands on it needs, a line of its words with
       their padding, border and margin in whichever state, keeping as
-      much of the screen from windows. And the days of the calendar (its
+      much of the screen from windows, and where the panels keep more
+      than the screen, windows are given none of it rather than a band
+      under them or past the screen. And the days of the calendar (its
       fourth step): each day, arrow and day of the week as tall as a line
       of the words written in them, a day's ring round them. Left: the
       titlebar

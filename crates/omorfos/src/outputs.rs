@@ -795,6 +795,13 @@ impl Compositor {
             let area = head.area();
             let mut usable = layer_map_for_output(&head.output).non_exclusive_zone();
             usable.loc += area.loc;
+            // Panels keeping as much as the screen or more leave windows
+            // none of it, at its corner: Smithay leaves what they overshoot
+            // by as a size below nothing, which would be room under them, or
+            // past the screen where they stand at its top or left (ADR 136,
+            // the maintainer's decision of 12 December 2026).
+            let none = Rectangle::new(area.loc, (0, 0).into());
+            let usable = usable.intersection(area).unwrap_or(none);
             Screen {
                 area: domain(area),
                 usable: domain(usable),
