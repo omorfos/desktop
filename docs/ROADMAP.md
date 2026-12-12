@@ -5177,8 +5177,10 @@ to be put right before a release of any kind, and the first release
       were on 26 November. Left: a menu's row, the bar and every button
       are as tall as the theme says, so that text larger than about 19pt,
       17pt and 22pt is clipped in them (the theme's `height` a floor
-      rather than a size, as the launcher's rows have it already, to be
-      an ADR); a box that asks is not held to the screen's height, so
+      rather than a size, as the launcher's rows have it already:
+      [ADR 136](adr/0136-every-row-as-tall-as-its-text.md), accepted on
+      12 December 2026, in five steps, the buttons, a menu's row, the
+      panel, the days of the calendar and the titlebar); a box that asks is not held to the screen's height, so
       that the longest identifier runs the portal's box, its buttons
       with it, off the foot of a screen 384 units tall, where the
       keyboard still refuses, and says yes only by a move and Enter

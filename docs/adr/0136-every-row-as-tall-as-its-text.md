@@ -1,0 +1,124 @@
+# 136. Every row as tall as its text
+
+- Status: accepted
+- Date: 2026-12-12
+- Takes up: [ADR 123](0123-the-launcher-and-the-cards-drawn-anew.md)'s
+  "a row, a field and a button are as tall as their text needs, and no
+  less than the theme says", for the parts it left out; and
+  [ADR 92](0092-one-button-and-one-box-that-asks.md)'s "a button is ...
+  as tall as its `height`"
+
+## Context
+
+The review of accessibility of 26 November 2026 found that larger text is
+cut (#180, finding 10; #400). ADR 123 made the launcher's rows, its
+field and the welcome card's buttons as tall as their text needs, and
+no less than the theme says (`Theme::tall`), and since then "About"'s
+rows, a box that asks for a password, the lock screen's lines, a
+question's lines, a tooltip and the notices grow with their text too.
+What is left is every part whose `height` the theme sets and the code
+takes as it is, the text drawn in it and clipped where it is taller.
+ADR 123 is itself still proposed, though built; this takes up its rule
+as it stands.
+
+Traced on 12 December 2026, in the built-in theme, a line of text being
+five thirds of its points tall:
+
+| Part | `height` | Padding and border, top and bottom | Text cut from | Where the height is taken |
+|---|---|---|---|---|
+| `menu > item` | 32 | 0 | 20pt | `crates/omorfos/src/compositor.rs:2063`, into `omorfos_core::Menu` |
+| `panel` | 28 | 0 | 18pt | `Bar::thickness`, `crates/omorfos-panel/src/bar.rs:114`, which is also how much of the screen it keeps from windows (`panel.rs:964`) |
+| `dialog.question > button`, `lock > dialog > button`, `notification > button` | 36 | 0 | 23pt | of the part in no state, each its own way: a question's by `omorfos_ui::button_size` (`crates/omorfos-ui/src/button.rs:21`), a notification's by `button_look` (`crates/omorfos-notifications/src/note.rs:810, 834`), the lock screen's from its style (`crates/omorfos-lock/src/screen.rs:1716, 1767`) |
+| `window > titlebar` | 48 | 0 | 30pt | `crates/omorfos/src/bridge.rs:57`, into the layout of every window's frame |
+| `popover > calendar > day` | 32, or `min-width` | 2 | 19pt | the panel's calendar |
+
+The built-in text is 11pt, 18 units: none of these is cut by it, and
+none would be any taller by this. `font-size` may be 6pt to 72pt;
+ACCESSIBILITY.md offers it as a way to see better, and at twice the
+built-in size, 22pt, a menu's row, the bar and a day of the calendar are
+cut, and a button a point beyond.
+
+## Decision
+
+**A part's `height` is the least it is, everywhere: each part that has
+one is as tall as its text, with its padding and its border, where that
+is taller, in whichever of its states it is tallest in (`Theme::tallest`),
+as ADR 123 has it for the launcher.** So larger text makes a row, a bar
+or a button taller rather than being cut, and a theme's `height` holds
+its parts to no less, as it does the launcher's rows already.
+
+- **A menu's row.** The compositor gives the menu its rows as tall as the
+  tallest of `menu > item`'s states makes its label, and the menu lays
+  out, scrolls (ADR 123's addendum of 9 December) and takes presses by
+  that, as it does now by the theme's height.
+- **The panel.** The bar is as tall as its text needs, and keeps that
+  much of the screen from windows: larger text gives windows less room,
+  as a taller `height` does now. What stands on it, the workspaces, the
+  windows and the clock, is laid out in that height, as it is now in the
+  theme's.
+- **A button**, of a question, the lock screen or a notification, is as
+  tall as the tallest of its states makes its words, from one function
+  of `omorfos_ui`'s that the three take up, where each takes its height
+  its own way now: a theme that writes a button larger under
+  the pointer, or with the keyboard on it, moves nothing as it changes,
+  as a box that asks must not move its buttons (ADR 111).
+- **A day of the calendar** is as large as its `height`, its `min-width`
+  or its text, whichever is most, as each day, arrow and day of the week
+  is now as large as the first two.
+- **The limit of 16 to 64 on `height`** stays the limit on what a theme
+  may write. A part may be taller than 64 by its text alone, as at 72pt
+  a row is 120.
+- **The built-in theme looks as it does.** At 11pt every part above is
+  taller than its text.
+
+## Settled with the maintainer on 12 December 2026
+
+- **The titlebar is taken up**, as the last of the steps below, alone,
+  so that what it changes in the layout of windows is seen by itself.
+  Its height is the frame of every window: the space a window is given
+  in a tile, the place of its buttons, and of the window's own top, for
+  programs written for Wayland and for X11 alike.
+- **The bar has no bound but its text.** A bar of 72pt text is 120 units
+  tall, a third of a screen 384 units tall; whoever sets such text has
+  chosen it, and a theme may write the bar's text smaller than the rest.
+
+## Alternatives
+
+- **As now: a theme raises the heights itself.** Each `height` is a
+  number to change by hand with the font, in five rules, and the
+  built-in theme's words are cut with the setting ACCESSIBILITY.md offers.
+- **The font held to what each part can take**, so that a menu's row
+  never draws text over 19pt. Nothing is cut, and nothing is larger
+  either: the larger text was asked for to be read.
+- **The whole desktop scaled**, `output.scale`: it makes everything
+  larger, which is the other way to see better, and not this one: the
+  review found that a larger scale runs off the screen, which is why
+  larger text is offered beside it.
+
+## Consequences
+
+- A theme that set a part's `height` shorter than its text, as `16px` for
+  a menu's row of 11pt text, which is 18, sees the row grow to its text;
+  what it wrote is now the least. No promise of the theme's
+  (`schemas/promised.txt`, which names its parts) goes, so this is not a
+  breaking change by ADR 73.
+- The guide says of `height` what this ADR says, where it says it now of
+  the launcher's parts and the welcome card's button alone
+  (`docs/guide/theme.css.md`, under its table of properties).
+- ADR 92's "as tall as its `height`" is replaced by this; its "as wide as
+  its words and the `padding` either side, held to its `min-width` and
+  `max-width`" stands.
+
+## The parts, in order
+
+Each a change that can be seen and tried alone, its test first: at 22pt,
+or at 30pt for the titlebar, the text of the part is drawn whole, its
+ink within the part and clear of its edges.
+
+1. Buttons: one function as tall as the tallest of a button's states
+   makes its words, taken up by the questions, the lock screen and the
+   notifications.
+2. A menu's row.
+3. The panel, and how much of the screen it keeps.
+4. The days of the calendar.
+5. The titlebar.
