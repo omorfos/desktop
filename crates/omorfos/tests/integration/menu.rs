@@ -956,3 +956,58 @@ fn a_right_click_let_go_a_few_pixels_off_where_it_went_down_chooses_nothing() {
     // Still open: the row after the separator is the panel's.
     assert_eq!(session.draw().at(530, 260), PANEL, "still open");
 }
+
+#[test]
+fn a_row_is_as_tall_as_its_words_drawn_whole_and_no_less_than_the_theme_says() {
+    // At 40pt a line is 66 units, over the 32 the built-in theme makes a
+    // row: "Second workspace" is as tall as its words, from 201 to 266,
+    // which are drawn whole, clear of its top and its foot (ADR 136).
+    // With the built-in bindings, Super+2 is at the end of the row.
+    let lit_at = |keys: &str, theme: &str, y: i32| {
+        let files = [
+            ("menu.yaml", MENU),
+            ("keys.yaml", keys),
+            ("theme.css", theme),
+        ];
+        let mut session = Session::with_config(&files);
+        open_menu(&mut session);
+        move_to(&mut session, 400, y);
+        session.step();
+        session.draw()
+    };
+    let first = |picture: &crate::common::Picture| picture.at(556, 230) == RAISED;
+    let reaches = |keys: &str, theme: &str, foot: i32| {
+        assert!(
+            first(&lit_at(keys, theme, foot)),
+            "{theme}: the first row reaches {foot}"
+        );
+        assert!(
+            !first(&lit_at(keys, theme, foot + 1)),
+            "{theme}: and no further"
+        );
+    };
+    // Whatever is written on the first row, and where.
+    let inked = |picture: &crate::common::Picture, across: std::ops::Range<i32>| {
+        let rows = (201..=266).filter(|y| across.clone().any(|x| picture.at(x, *y) != RAISED));
+        let rows: Vec<i32> = rows.collect();
+        assert!(!rows.is_empty(), "nothing written in {across:?}");
+        (rows[0], rows[rows.len() - 1])
+    };
+    // Its label large, its keys small: as tall as the label.
+    let label = "menu { font-size: 40pt; } menu > item > kbd { font-size: 8pt; }";
+    reaches(KEYS, label, 266);
+    let (top, foot) = inked(&lit_at(KEYS, label, 230), 310..540);
+    assert!(top > 201 && foot < 266, "{top}..={foot}, cut");
+    // Its keys large, its label small: as tall as the keys, drawn whole at
+    // the row's end.
+    let keys = "menu > item > kbd { font-size: 40pt; }";
+    let bound = "defaults: true\n";
+    reaches(bound, keys, 266);
+    let (top, foot) = inked(&lit_at(bound, keys, 230), 500..552);
+    assert!(top > 201 && foot < 266, "{top}..={foot}, cut");
+    let unbound = lit_at(KEYS, keys, 230);
+    let blank = (201..=266).all(|y| (500..552).all(|x| unbound.at(x, y) == RAISED));
+    assert!(blank, "where the keys are, and nothing else");
+    // Small text keeps the theme's 32.
+    reaches(KEYS, "menu { font-size: 6pt; }", 232);
+}

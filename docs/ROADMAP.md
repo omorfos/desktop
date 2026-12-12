@@ -25,7 +25,8 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
-- **Buttons as tall as their words (ADR 136, first step).** In
+- **Buttons and a menu's rows as tall as their words (ADR 136, first
+  and second steps).** In
   `~/.config/omorfos/theme.css` write `* { font-size: 30pt; }`. Lock the
   session: the power buttons at the foot are taller, their words whole,
   and the field and what is said under it stand clear above them. Send
@@ -33,8 +34,10 @@ a known gap.
   its buttons are as tall as their words, under its body. Choose
   Restart from the menu, and cancel: the box's buttons are as tall as
   their words too, though at this size they run past the box's left
-  edge, which is known (item 10's "Left"). Without the line, all three
-  are as before.
+  edge, which is known (item 10's "Left"). Right-click the desktop: the
+  menu's rows are as tall as their words, and the arrows, the wheel and
+  a click reach each of them. Without the line, all four are as
+  before.
 - **The session locked before a sleep, however many windows (#387).**
   Log in anew after installing, so that the watcher and the compositor
   are both new. Open some 70 windows with titles of 1024 characters
@@ -5190,12 +5193,16 @@ to be put right before a release of any kind, and the first release
       a notification's are as tall as their words in whichever state, of
       theirs or of the notification they are on, writes them largest, and
       no less than the theme says, the box and the notification growing
-      to hold them. Left: a menu's row, the bar, a day of the calendar
-      and the titlebar are as tall as the theme says, so that text larger
-      than about 19pt, 17pt, 18pt and 29pt is clipped in them (the rest
-      of ADR 136's steps); a box that asks is as wide as its caller says,
+      to hold them. And a menu's row (its second step): as tall as its
+      label and its keys in whichever state writes them largest, the menu
+      laid out, scrolled and pressed by that. Left: the bar, a day of the
+      calendar and the titlebar are as tall as the theme says, so that
+      text larger than about 17pt, 18pt and 29pt is clipped in them (the
+      rest of ADR 136's steps); a box that asks is as wide as its caller says,
       380 for the compositor's, whatever its buttons, so that at 30pt
-      Cancel and Shut down run past its left edge, Cancel first, and a
+      Cancel and Shut down run past its left edge, Cancel first; a menu
+      is 264 wide whatever its text, so that at 40pt a row's label is cut
+      short to a few letters; and a
       button's width is measured in no state, so that a theme writing it
       larger with the keyboard on it cuts its words across; a box that asks is not held to the screen's height, so
       that the longest identifier runs the portal's box, its buttons

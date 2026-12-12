@@ -48,7 +48,7 @@ or a button taller rather than being cut, and a theme's `height` holds
 its parts to no less, as it does the launcher's rows already.
 
 - **A menu's row.** The compositor gives the menu its rows as tall as the
-  tallest of `menu > item`'s states makes its label, and the menu lays
+  tallest of `menu > item`'s states makes its label and its keys, and the menu lays
   out, scrolls (ADR 123's addendum of 9 December) and takes presses by
   that, as it does now by the theme's height.
 - **The panel.** The bar is as tall as its text needs, and keeps that

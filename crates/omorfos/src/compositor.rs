@@ -2057,10 +2057,17 @@ impl Compositor {
             DomainSize::new(area.size.w.unsigned_abs(), area.size.h.unsigned_abs()),
         );
         // Rows begin inside the menu's border and padding, as in CSS.
-        let room = config.theme.style(Part::Menu, States::NONE).inset();
+        let theme = &config.theme;
+        let room = theme.style(Part::Menu, States::NONE).inset();
+        // A row is as tall as its label and its keys, in whichever state
+        // writes them largest, and no less than the theme says (ADR 136).
+        let row = theme.tallest(Part::MenuItem, |states| {
+            let label = theme.font(Part::MenuItem, states).line();
+            label.max(theme.font(Part::MenuKeys, states).line())
+        });
         let metrics = MenuMetrics {
             width: MENU_WIDTH,
-            row: config.theme.style(Part::MenuItem, States::NONE).height,
+            row,
             separator: MENU_SEPARATOR,
             above: room.top,
             below: room.bottom,
