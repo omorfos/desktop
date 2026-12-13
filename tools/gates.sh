@@ -327,7 +327,8 @@ push() {
 
 # The tests that need a graphics card, which CI does not run, are
 # ignored unless asked for, and run here where this user may use one: the
-# node OMORFOS_TEST_CARD names, or the first render node. They are run
+# node OMORFOS_TEST_CARD names, or the first render node (its primary
+# node on vgem, as in the tests' common.rs). They are run
 # without the coverage gate, which runs as CI has it: what only the card
 # reaches is left out of it (ADR 2), so the gate would be the same with
 # them, and a second run of it would cost minutes. Where there is no card,
@@ -336,11 +337,34 @@ push() {
 # as what it held is let go has said why it failed first (#372).
 card() {
     local node=${OMORFOS_TEST_CARD:-/dev/dri/renderD128}
+    local device=/sys/class/drm/${node##*/}/device driver=() primary target=
+    # On vgem the render node opens but cannot make a dumb buffer (#371).
+    # Ask for software drawing there: Mesa 26.2.7 on WSL otherwise tries
+    # D3D12, which cannot make the linear buffers we ask for (#370).
+    if [ -L "$device" ]; then
+        target=$(readlink -f "$device") || exit 1
+    fi
+    if [[ $target == */vgem ]]; then
+        if [ -z "${OMORFOS_TEST_CARD:-}" ]; then
+            for primary in "$device"/drm/card[0-9]*; do
+                if [[ ${primary##*/} =~ ^card[0-9]+$ ]]; then
+                    node=/dev/dri/${primary##*/}
+                    break
+                fi
+            done
+        fi
+        if [[ ${node##*/} == renderD* ]]; then
+            echo "FAILED: $node is vgem's render node. Its primary node is needed to make buffers." | tee -a "$log"
+            exit 1
+        fi
+        driver=("GALLIUM_DRIVER=${GALLIUM_DRIVER:-llvmpipe}")
+    fi
     if [ -r "$node" ] && [ -w "$node" ]; then
-        step tested cargo test -p omorfos --all-features --locked --test integration \
+        step tested env "OMORFOS_TEST_CARD=$node" "${driver[@]}" \
+            cargo test -p omorfos --all-features --locked --test integration \
             -- --ignored --nocapture gpu:: sharing:: relayed::
     else
-        echo "=== No graphics card this user may use: the tests that need one are not run." | tee -a "$log"
+        echo "=== Cannot read and write $node: the tests that need a card are not run." | tee -a "$log"
     fi
 }
 

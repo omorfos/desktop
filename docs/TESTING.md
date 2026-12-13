@@ -355,7 +355,9 @@ manager of several cards, as the hardware backend draws. A test that
 needs a card is
 `#[ignore]`d, with that as the reason, so that where it is not asked for,
 as in CI, whose runners have none, it is reported as ignored and not as
-passed. Asked for where `/dev/dri/renderD128` cannot be opened, it fails.
+passed. Asked for where the chosen node cannot be opened, it fails.
+The tests use `/dev/dri/renderD128`, or its primary node on vgem.
+Set `OMORFOS_TEST_CARD` to name a different node.
 The coverage gate is measured in CI, so what only a card reaches is kept
 out of decisions, as the hardware backend is.
 
@@ -364,7 +366,7 @@ a change touches buffers of the card, pictures of the screen, or sharing
 it:
 
 ```sh
-cargo test -p omorfos --all-features --locked --test integration -- --include-ignored --nocapture gpu:: sharing::
+cargo test -p omorfos --all-features --locked --test integration -- --include-ignored --nocapture gpu:: sharing:: relayed::
 ```
 
 `handover` and `push` run them where there is one, without the coverage
@@ -375,15 +377,21 @@ what it held of the card is let go, would die without saying why (#372).
 
 Where there is no card, a virtual one does for all but the screens: the
 kernel's vgem, drawn on in software by Mesa's llvmpipe (`kms_swrast`). It
-makes the memory of a picture only on its primary node, so the tests are
-told to use that one by `OMORFOS_TEST_CARD`, which names the node to try
-and is `/dev/dri/renderD128` unless set; the user is to be in `video`,
-which owns `/dev/dri/card0`, and `render`. WSL2's kernel has vgem built in;
-elsewhere `modprobe vgem` makes one:
+makes the memory of a picture only on its primary node. Its render node
+opens but refuses to make a dumb buffer (#371). The gates and the tests
+find the matching primary node through sysfs. The user needs access to
+that node, usually through the `video` group. WSL2's kernel has vgem
+built in. Elsewhere `modprobe vgem` makes one.
+
+On WSL2 the nine card tests passed with llvmpipe on Mesa 26.1.6 and
+26.2.7. Left to choose on 26.2.7, Mesa loaded D3D12 and failed to make
+a linear buffer even on the primary node (#370). The gates set
+`GALLIUM_DRIVER` to `llvmpipe` on vgem unless already set. To run the
+same tests by hand on vgem, use
 
 ```sh
-OMORFOS_TEST_CARD=/dev/dri/card0 \
-  cargo test -p omorfos --all-features --locked --test integration -- --include-ignored --nocapture gpu:: sharing::
+GALLIUM_DRIVER=llvmpipe \
+  cargo test -p omorfos --all-features --locked --test integration -- --ignored --nocapture gpu:: sharing:: relayed::
 ```
 
 A card's driver may set each row of a picture further from the last than

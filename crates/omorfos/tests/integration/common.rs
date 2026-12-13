@@ -3834,17 +3834,30 @@ pub(crate) fn wait(session: &mut Session, so: impl Fn(&Session) -> bool) {
     unreachable!("what was waited for never came about: {problems:?}");
 }
 
+/// The first render node, except on vgem, which makes pictures only
+/// on its primary node. Find the primary of that same device (#371).
+fn default_card() -> PathBuf {
+    use smithay::backend::drm::{DrmNode, NodeType};
+
+    let render = PathBuf::from("/dev/dri/renderD128");
+    let device = Path::new("/sys/class/drm/renderD128/device");
+    if device.try_exists().unwrap() && device.canonicalize().unwrap().ends_with("vgem") {
+        let node = DrmNode::from_path(&render).unwrap();
+        return node
+            .dev_path_with_type(NodeType::Primary)
+            .unwrap_or_else(|| unreachable!("vgem has no primary node for {}", render.display()));
+    }
+    render
+}
+
 /// The graphics card to try the tests that need one with, and its device
-/// number: the node `OMORFOS_TEST_CARD` names, or `/dev/dri/renderD128`.
-/// A card drawn in software on vgem makes pictures only on its primary
-/// node, `/dev/dri/card0`, which is then named. Those tests are ignored
+/// number. `OMORFOS_TEST_CARD` overrides [`default_card`]. Those tests are ignored
 /// unless asked for, as CI, which has no card, does not ask; one asked for
 /// where this user may use no card fails, rather than passing without
 /// having tried anything.
 pub(crate) fn graphics_card() -> (std::fs::File, u64) {
-    use std::os::unix::fs::MetadataExt;
     let named = std::env::var_os("OMORFOS_TEST_CARD");
-    let path = named.map_or_else(|| PathBuf::from("/dev/dri/renderD128"), PathBuf::from);
+    let path = named.map_or_else(default_card, PathBuf::from);
     let path = path.as_path();
     let refused = |error: std::io::Error| {
         format!(
@@ -3858,7 +3871,7 @@ pub(crate) fn graphics_card() -> (std::fs::File, u64) {
         .open(path)
         .map_err(refused)
         .unwrap();
-    let number = std::fs::metadata(path).map_err(refused).unwrap().rdev();
+    let number = file.metadata().map_err(refused).unwrap().rdev();
     (file, number)
 }
 

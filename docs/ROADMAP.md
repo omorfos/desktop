@@ -4126,10 +4126,10 @@ Security:
       moving: one and two waits for something to happen in ten seconds
       (`perf stat -e syscalls:sys_enter_epoll_wait`), where there were
       600 and more.
-- [x] The tests that need a card run on a virtual one where there is
-      none: `OMORFOS_TEST_CARD=/dev/dri/card0` on vgem, drawn on by
-      llvmpipe, which WSL2's kernel has built in (`docs/TESTING.md`). The
-      portal opens the node the compositor names, primary or not.
+- [x] The tests that need a card run on vgem, the virtual card built into
+      WSL2's kernel. The gates pick its primary node and ask llvmpipe to
+      draw on it (#370, #371, `docs/TESTING.md`). The portal opens the
+      node the compositor names, primary or not.
 - [x] The test of a shared window that grows and shrinks back reaches
       what lets go of a picture whose memory PipeWire takes away
       (`xdg-desktop-portal-omorfos/src/lib.rs`, `sharing.feed.abandon`,
