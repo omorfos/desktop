@@ -502,10 +502,9 @@ fn ctrl(session: &mut Session, code: Keycode) {
     hold(session, key::CONTROL, false);
 }
 
-/// Pastes with Ctrl and V, letting the launcher, the compositor and the
-/// program that copied, if one did, talk until what was pasted has
-/// arrived, and presses Enter.
-fn paste_and_enter(session: &mut Session, launcher: &mut Launcher, from: Option<&mut Client>) {
+/// Asks for a paste, letting the launcher, the compositor and the
+/// program that copied, if one did, talk.
+fn paste(session: &mut Session, launcher: &mut Launcher, from: Option<&mut Client>) {
     ctrl(session, V);
     let mut from = from;
     for _ in 0..20 {
@@ -515,10 +514,26 @@ fn paste_and_enter(session: &mut Session, launcher: &mut Launcher, from: Option<
             session.roundtrip(from);
         }
     }
-    // What the compositor copied itself, it hands over on a thread of its
-    // own: the launcher reads it once that is done.
+    // What the compositor copied itself, it hands over on a thread of its own.
     session.eventually(|session| session.compositor_mut().handing_over() == 0);
     settle(session, launcher);
+}
+
+/// Waits for the paste to change the field before pressing Enter. Even
+/// after the writer has finished, another test starting a program can
+/// hold a copy of the pipe open, keeping the launcher from seeing its end.
+fn paste_and_enter(session: &mut Session, launcher: &mut Launcher, from: Option<&mut Client>) {
+    settle(session, launcher);
+    let before = session.draw();
+    let (left, top) = corner();
+    let (middle, _) = field_middle();
+    paste(session, launcher, from);
+    session.eventually(|session| {
+        assert!(!launcher.turn(Duration::ZERO).unwrap());
+        let after = session.draw();
+        (top + 13..top + 13 + 56)
+            .any(|y| (left + 13..middle).any(|x| before.at(x, y) != after.at(x, y)))
+    });
     press(session, key::RETURN);
     settle(session, launcher);
 }
@@ -573,7 +588,9 @@ fn nothing_is_pasted_where_nothing_is_copied_or_nothing_that_is_text() {
         }
         let mut launcher = launcher(&mut session);
         settle(&mut session, &mut launcher);
-        paste_and_enter(&mut session, &mut launcher, Some(&mut editor));
+        paste(&mut session, &mut launcher, Some(&mut editor));
+        press(&mut session, key::RETURN);
+        settle(&mut session, &mut launcher);
         // Nothing typed, nothing is found, and Enter starts nothing.
         session.advance(Duration::from_millis(50));
         assert_eq!(mark(&session, "files"), "", "{copied:?}");
