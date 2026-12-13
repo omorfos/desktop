@@ -1152,70 +1152,45 @@ fn an_account_locked_is_said_as_pam_tells_it_before_it_asks_again_or_fails_witho
 fn a_security_key_is_shown_only_once_one_is_plugged_in() {
     let there = tempfile::TempDir::new().unwrap();
     let mut session = Session::new();
-    let mut lock = awake(&mut session, there.path(), &[Way::Password, Way::Key]);
-    let woken = Instant::now();
-    let under = under_the_first_line;
-    let awake_then = inked(&mut session, FIELD_ROW);
-    // Tried, and failing, for a while.
-    for _ in 0..3 {
-        settle(&mut session, &mut lock);
-        assert!(!under(&mut session));
-    }
-    // What the key's helper found each time it was started: `plugged` or
-    // `absent`, none until the first.
-    let tries = || match std::fs::read_to_string(there.path().join("key-tries")) {
-        Ok(log) => log.lines().map(str::to_owned).collect::<Vec<_>>(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => unreachable!("{error}"),
-    };
-    let before = tries().len();
-    let plugged = woken.elapsed();
-    let awake_at_plug = inked(&mut session, FIELD_ROW);
-    std::fs::write(there.path().join("key"), "").unwrap();
-    let shown = by_the_clock(&mut session, &mut lock, |session, unlocked| {
-        !unlocked && under(session)
+    let ways = [Way::Password, Way::Key];
+    let mut lock = joined(&mut session, there.path(), &ways)
+        .reading_the_time_by(|| ("09:00".to_owned(), Duration::from_secs(60)));
+    // Hold the clock past the cursor's ten seconds of blinking. The
+    // next deadline is then the key's retry, once the lock has heard
+    // that the first try found no key. The helpers start only once the
+    // lock screen has its first frame and can be woken by a key (#385).
+    let now = Instant::now() + Duration::from_secs(11);
+    let retry = now + Duration::from_secs(1);
+    let tries = there.path().join("key-tries");
+    let wait = Duration::from_secs(60);
+    session.eventually_within(wait, |session| {
+        assert!(!lock.turn(now).unwrap());
+        session.draw();
+        lock.deadline() == Some(retry)
     });
-    // Which way it failed, if it did (#385): the screen showing only the
-    // time, which shows nothing a key tells, before the key was plugged in
-    // (its field is not shown); or its helper not started again, or what
-    // it told not drawn. Read before the half minute after which the
-    // screen shows only the time however it failed.
-    let since = tries().split_off(before);
-    assert!(
-        shown,
-        "the key says to touch it; the field shown as the lock screen was woken: {awake_then}, \
-         and as the key was plugged in {plugged:?} after: {awake_at_plug}; its helper found, \
-         each time it was started since: {since:?}"
+    assert_eq!(std::fs::read_to_string(&tries).unwrap(), "absent\n");
+    tap(&mut session, key::SHIFT);
+    session.eventually_within(wait, |session| {
+        assert!(!lock.turn(now).unwrap());
+        inked(session, FIELD_ROW)
+    });
+    assert!(!under_the_first_line(&mut session));
+
+    // Only the second to the retry elapses for the lock screen, however
+    // long it takes to start the helper or show what it says. Left alone
+    // half a minute it would show only the time.
+    std::fs::write(there.path().join("key"), "").unwrap();
+    session.eventually_within(wait, |session| {
+        assert!(!lock.turn(retry).unwrap(), "unlocked before the touch");
+        under_the_first_line(session)
+    });
+    assert_eq!(
+        std::fs::read_to_string(&tries).unwrap(),
+        "absent\nplugged\n"
     );
     std::fs::write(there.path().join("touched"), "").unwrap();
-    let unlocked = by_the_clock(&mut session, &mut lock, |_, unlocked| unlocked);
-    assert!(unlocked, "touched, the key unlocks");
-}
-
-/// Lets the lock screen and the compositor talk until `seen` holds of the
-/// session and of whether the lock screen was unlocked, for up to a minute
-/// by the clock, and returns whether it held. What waits on a helper, which
-/// is started again a second after it last failed, waits so: on a machine
-/// as busy as the whole suite makes it, that may take longer than any
-/// count of turns lasts (#385).
-#[track_caller]
-fn by_the_clock(
-    session: &mut Session,
-    lock: &mut Lock,
-    mut seen: impl FnMut(&mut Session, bool) -> bool,
-) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let unlocked = lock.turn(Instant::now()).unwrap();
-        session.step();
-        if seen(session, unlocked) {
-            return true;
-        }
-        if Instant::now() > deadline {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    session.eventually_within(wait, |_| lock.turn(retry).unwrap());
+    session.eventually(|session| !session.compositor().is_locked());
 }
 
 #[test]
