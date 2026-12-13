@@ -594,6 +594,37 @@ impl Session {
         }
     }
 
+    /// Keeps a client of the compositor's socket running until it connects
+    /// again. Another test starting a program can delay the close by more
+    /// than one retry. The client sends its first request in the turn in
+    /// which it connects, so a missing request must fail without waiting.
+    #[track_caller]
+    pub(crate) fn reconnected(
+        &mut self,
+        listening: &UnixListener,
+        now: &mut Duration,
+        mut turn: impl FnMut(Duration),
+    ) -> UnixStream {
+        listening.set_nonblocking(true).unwrap();
+        let mut peer = None;
+        self.eventually_within(Duration::from_secs(30), |_| {
+            *now += omorfos_ipc::AGAIN;
+            turn(*now);
+            match listening.accept() {
+                Ok((stream, _)) => {
+                    stream.set_nonblocking(true).unwrap();
+                    peer = Some(stream);
+                    true
+                }
+                Err(error) => {
+                    assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+                    false
+                }
+            }
+        });
+        peer.unwrap()
+    }
+
     /// Starts the IPC socket in the session's directory and returns its path.
     pub(crate) fn listen(&mut self) -> PathBuf {
         let path = self.config.path().join("ipc.sock");

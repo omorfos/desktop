@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use omorfos::{Input, Scale};
 use omorfos_config::{Color, Part, States, Theme};
@@ -702,32 +702,25 @@ fn the_panel_hears_the_news_again_once_the_compositors_socket_is_back() {
     // test is starting holds a copy of every descriptor for a while, so the
     // panel may see its connections close a while after they were: here a
     // copy is held for some turns, for that to happen every time.
-    let held = (news.try_clone().unwrap(), commands.try_clone().unwrap());
+    let held_news = news.try_clone().unwrap();
+    let held_commands = commands.try_clone().unwrap();
     drop((news, commands, listening));
     std::fs::remove_file(&path).unwrap();
     turn(&mut session, &mut panel, Duration::ZERO);
 
-    // Once it is back, and the panel has seen them close, the panel asks
-    // for the news again, and shows it.
+    // The two connections can close in either order. Let commands close
+    // first, keeping news open until commands are back. Reading the first
+    // connection for a subscription then would wait for ever.
     let listening = UnixListener::bind(&path).unwrap();
-    listening.set_nonblocking(true).unwrap();
     turn(&mut session, &mut panel, omorfos_ipc::AGAIN);
-    drop(held);
-    let started = Instant::now();
     let mut now = omorfos_ipc::AGAIN;
-    let mut news = loop {
-        if let Ok((news, _)) = listening.accept() {
-            break news;
-        }
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the panel never asked again"
-        );
-        now += omorfos_ipc::AGAIN;
-        turn(&mut session, &mut panel, now);
-        std::thread::sleep(Duration::from_millis(1));
-    };
-    news.set_nonblocking(false).unwrap();
+    let mut next = || session.reconnected(&listening, &mut now, |at| panel.turn(TIME, at).unwrap());
+    drop(held_commands);
+    let commands = next();
+    drop(held_news);
+    let mut news = next();
+
+    // Once the panel has asked for the news again it shows it.
     let mut asked = String::new();
     BufReader::new(&news).read_line(&mut asked).unwrap();
     assert_eq!(asked, encode(&Request::Subscribe));
@@ -747,6 +740,13 @@ fn the_panel_hears_the_news_again_once_the_compositors_socket_is_back() {
     news.write_all(said(&state).as_bytes()).unwrap();
     turn(&mut session, &mut panel, now);
     assert_eq!(session.draw().at(3, HEIGHT - 1), accent());
+
+    move_to(&mut session, 3, HEIGHT - 5);
+    click(&mut session, LEFT);
+    turn(&mut session, &mut panel, now);
+    asked.clear();
+    BufReader::new(&commands).read_line(&mut asked).unwrap();
+    assert_eq!(asked, encode(&workspace(3)));
 }
 
 #[test]

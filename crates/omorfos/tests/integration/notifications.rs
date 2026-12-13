@@ -1126,15 +1126,19 @@ fn the_notifications_ask_what_is_wrong_again_once_the_compositors_socket_is_back
     let (compositor, _) = listening.accept().unwrap();
 
     // The compositor's socket goes, as the compositor is started anew: the
-    // notifications go on.
+    // notifications go on. Hold a copy past the first retry, as another
+    // test starting a program might.
+    let held = compositor.try_clone().unwrap();
     drop((compositor, listening));
     std::fs::remove_file(&path).unwrap();
     until(&mut session, &mut notifier, Duration::ZERO, |_| true);
 
     // Once it is back they ask again, to show what is wrong.
     let listening = UnixListener::bind(&path).unwrap();
-    until(&mut session, &mut notifier, omorfos_ipc::AGAIN, |_| true);
-    let (compositor, _) = listening.accept().unwrap();
+    let mut now = omorfos_ipc::AGAIN;
+    until(&mut session, &mut notifier, now, |_| true);
+    drop(held);
+    let compositor = session.reconnected(&listening, &mut now, |at| notifier.turn(at).unwrap());
     let mut asked = String::new();
     BufReader::new(&compositor).read_line(&mut asked).unwrap();
     assert_eq!(asked, "\"show_problems\"\n");
