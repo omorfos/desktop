@@ -4144,6 +4144,10 @@ Security:
       changes size, where it waited 200 ms. With the portal made 400 ms
       slower after each picture, the old test passed without reaching
       it; the new reaches it at each change of size.
+- [x] The test of a shared screen changing size waits for the viewer to
+      agree the size and the portal to ask for a picture. It then draws
+      once, leaving the ten seconds for the stream even on a slow
+      software renderer (#386).
 - [ ] In CI too: a job that boots the generic kernel of Ubuntu 26.04
       under virtme-ng, as drmkit does, as the runners' Azure kernels have
       neither vgem nor vkms, with `libgl1-mesa-dri` and `libegl-mesa0`

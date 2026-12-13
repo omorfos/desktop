@@ -1677,19 +1677,30 @@ fn a_screen_that_changes_size_goes_on_being_shared_at_its_new_size() {
     let (_peer, node) = sharing(&mut session, &daemon, call_session);
     let mut viewer = Viewer::new(&remote);
     let patience = Duration::from_secs(10);
-    session.eventually_within(patience, |session| {
-        session.draw();
-        viewer.turn(node);
-        viewer.at(WIDTH, (10, 10)) == Some(RED)
-    });
-    assert_eq!(viewer.pixels(), 640 * 480);
+    // Agree the size and start streaming before drawing. Drawing the
+    // whole screen in software on every turn can take all ten seconds
+    // while PipeWire is still agreeing the size (#386).
+    let picture = |session: &mut Session, viewer: &mut Viewer, width, height| {
+        let mut drawn = false;
+        session.eventually_within(patience, |session| {
+            viewer.turn(node);
+            if !drawn
+                && viewer.seen().across == width
+                && matches!(viewer.stream.state(), pw::stream::StreamState::Streaming)
+                && session.compositor().pictures_asked() == 1
+            {
+                session.draw();
+                drawn = true;
+            }
+            drawn && viewer.pixels() == width * height
+        });
+    };
+    picture(&mut session, &mut viewer, 640, 480);
+    assert_eq!(viewer.at(WIDTH, (10, 10)), Some(RED));
 
     session.resize_output((320, 240));
-    session.eventually_within(patience, |session| {
-        session.draw();
-        viewer.turn(node);
-        viewer.pixels() == 320 * 240 && viewer.at(320, (10, 10)) == Some(RED)
-    });
+    picture(&mut session, &mut viewer, 320, 240);
+    assert_eq!(viewer.at(320, (10, 10)), Some(RED));
     assert_eq!(viewer.at(320, (300, 200)), Some(BACKGROUND));
 
     // And larger again. The next picture is asked for a sixtieth of a
@@ -1708,11 +1719,8 @@ fn a_screen_that_changes_size_goes_on_being_shared_at_its_new_size() {
         viewer.turn(node);
         session.compositor().pictures_asked() == 0
     });
-    session.eventually_within(patience, |session| {
-        session.draw();
-        viewer.turn(node);
-        viewer.pixels() == 640 * 480 && viewer.at(WIDTH, (300, 200)) == Some(BACKGROUND)
-    });
+    picture(&mut session, &mut viewer, 640, 480);
+    assert_eq!(viewer.at(WIDTH, (300, 200)), Some(BACKGROUND));
     assert!(
         session.compositor().captured(&session.output()),
         "and it is still shared"
