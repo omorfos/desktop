@@ -1862,7 +1862,7 @@ fn polkit_asking_while_a_new_passphrase_is_typed_waits_until_it_is_asked_again()
     let had = type_in(&mut session, &asker, &[], &[key::A, key::T, key::X]);
     session.eventually(|session| up(session) && said_above(session) != had);
     let me = rustix::process::getuid().as_raw();
-    let cookie = asker.directory.path().join("asked");
+    let cookie = asker.directory.path().join("asked-slow");
     let answer = begin(
         &asker.polkit.connection,
         &asker.agent,
@@ -1876,13 +1876,21 @@ fn polkit_asking_while_a_new_passphrase_is_typed_waits_until_it_is_asked_again()
     }
     let new = type_in(&mut session, &asker, &had, &[key::Q, key::A, key::T]);
     // The box after it asks for it again, not polkit's.
+    assert!(
+        helped(&cookie).is_empty(),
+        "polkit's helper started too soon"
+    );
     type_in(&mut session, &asker, &new, &[key::Q, key::A, key::T]);
     finished(&mut session, &changed);
     assert!(changed.join().unwrap());
     assert!(!answer.is_finished(), "polkit's request waits");
-    wait_up(&mut session);
+    // The box still taking keys can be GnuPG's last one (#401).
+    session.eventually(|_| !helped(&cookie).is_empty());
+    released(&mut session, &cookie);
     tap(&mut session, key::ESCAPE);
     session.eventually(|_| answer.is_finished());
+    let refused = answer.join().unwrap().unwrap_err();
+    assert!(refused.contains("Cancelled"), "{refused}");
 }
 
 #[test]
