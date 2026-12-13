@@ -962,12 +962,14 @@ mod tests {
         let theme = Theme::default();
         let mut text = Text::new();
         let font = theme.font(Part::PasswordDetail, States::NONE);
-        let long = "w".repeat(120);
-        let lines = text.wrap_whole(&format!("see {long} run"), 300, font);
-        assert!(lines.len() > 2, "{lines:?}");
-        assert_eq!(lines[0], "see");
-        assert!(lines.iter().all(|line| text.measure(line, font) <= 300));
-        assert_eq!(lines.join("").replace(' ', ""), format!("see{long}run"));
-        assert!(lines[lines.len() - 1].ends_with(" run"), "{lines:?}");
+        let room = said.message[0].2;
+        let full = &text.break_across(&"w".repeat(120), room, font)[0];
+        let long = Asking {
+            message: format!("see {full}{full}w run"),
+            ..asking()
+        };
+        let lines = built_in(&long, None).lines.message;
+        assert_eq!(lines, ["see", full, full, "w run"]);
+        assert!(lines.iter().all(|line| text.measure(line, font) <= room));
     }
 }

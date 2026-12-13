@@ -2663,13 +2663,11 @@ mod tests {
         // the words after it go on from its last.
         let mut text = Text::new();
         let font = font("sans-serif");
-        let long = "w".repeat(120);
-        let lines = text.wrap_whole(&format!("see {long} run"), 300, &font);
-        assert!(lines.len() > 2, "{lines:?}");
-        assert_eq!(lines[0], "see");
-        assert!(lines.iter().all(|line| text.measure(line, &font) <= 300));
-        assert_eq!(lines.join("").replace(' ', ""), format!("see{long}run"));
-        assert!(lines[lines.len() - 1].ends_with(" run"), "{lines:?}");
+        let full = "wwwwwwwwwwww";
+        let room = text.measure(full, &font);
+        let lines = text.wrap_whole(&format!("see {full}{full}w run"), room, &font);
+        assert_eq!(lines, ["see", full, full, "w run"]);
+        assert!(lines.iter().all(|line| text.measure(line, &font) <= room));
         // Words that fit go on one line, and nothing gives no line.
         assert_eq!(text.wrap_whole("see it run", 300, &font), ["see it run"]);
         assert_eq!(text.wrap_whole(" ", 300, &font), Vec::<String>::new());
