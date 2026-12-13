@@ -89,8 +89,10 @@ waits for one already going. `area` and `commit` may run beside it.
 The tests run on the machine itself. Where the directory X servers keep
 their sockets in cannot be written to, as under WSL, the tiers give the
 tests one of their own through bubblewrap (`bwrap`), which they then
-need installed; nothing else about the machine changes for them. The
-container of `tools/reproduce-ci.sh` is for what CI
+need installed. This includes `tools/gates.sh area -p omorfos`, which
+also builds `omorfos-pinentry` before running the compositor's tests,
+just as `tools/gates.sh area ask::` does. The container of
+`tools/reproduce-ci.sh` is for what CI
 does differently, not for every run. `rest` does not run the coverage
 gate again where `handover` ran it on the same tree, as the two runs
 would be the same.

@@ -379,9 +379,13 @@ area() {
             shift
         fi
     done
-    [ ${#crates[@]} -eq 0 ] || step cargo test --all-features --locked "${crates[@]}"
-    [ ${#tests[@]} -eq 0 ] || {
+    # A whole run of the compositor's crate starts the same pinentry
+    # and X servers as its integration tests chosen by name.
+    if [ ${#tests[@]} -gt 0 ] || [[ " ${crates[*]} " == *" omorfos "* ]]; then
         pinentry
+    fi
+    [ ${#crates[@]} -eq 0 ] || step tested cargo test --all-features --locked "${crates[@]}"
+    [ ${#tests[@]} -eq 0 ] || {
         step tested cargo test -p omorfos --all-features --locked --test integration -- "${tests[@]}"
     }
 }
