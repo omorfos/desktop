@@ -4732,9 +4732,13 @@ Security:
       lint refuses `std::thread::spawn` outside the tests (ADR 95).
 - [ ] X's resources set one change at a time: the compositor's thread
       reads, changes and writes `RESOURCE_MANAGER` without a lock, so two
-      changes of scale in quick succession can leave the older, and it
-      waits on the X server without bound (the rest of
+      changes of scale in quick succession can leave the older (the rest
+      of
       [finding 6](reviews/2026-11-16-the-whole-tree.md#6-a-thread-that-cannot-be-started-ends-the-program-the-compositor-among-them)).
+      It no longer waits on the X server without bound: it gives up after
+      ten seconds ([ADR 140](adr/0140-ten-seconds-for-an-x-server.md),
+      #349), so a newer change may now give up while an older one is
+      set.
 - [x] Medium: the lock not waited for at sleep after one failed hold
       ([finding 8](reviews/2026-11-16-the-whole-tree.md#8-after-one-failed-hold-on-sleep-at-waking-the-lock-is-never-waited-for-again)):
       a hold that fails at waking ends the watcher, as one at the start
@@ -5147,9 +5151,11 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       server that stops answering, run apart as #347's would need.
       An X server that is never ready is ended and started again after
       ten seconds, as one that stops is
-      ([ADR 140](adr/0140-ten-seconds-for-an-x-server.md)); left are the
-      window manager's waits in the turn and `set_resources`' reads,
-      with what is to be settled before each is built in the ADR.
+      ([ADR 140](adr/0140-ten-seconds-for-an-x-server.md)), and
+      `set_resources`' thread gives up after ten seconds, so an X server
+      that answers nothing ends it rather than keeping it;
+      left are the window manager's waits in the turn, with what is to be
+      settled before they are built in the ADR.
 - [ ] To be looked at: any program written for X11 may freeze the
       compositor with `GrabServer`, as asking which screen is primary
       did; Xwayland listens on the abstract socket with no `-auth`, so a

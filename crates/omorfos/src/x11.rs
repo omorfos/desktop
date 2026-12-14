@@ -12,6 +12,7 @@ use std::ffi::OsString;
 use std::fmt::Display;
 use std::io;
 use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -26,6 +27,11 @@ use smithay::desktop::Window;
 use smithay::input::Seat;
 use smithay::input::keyboard::{KeyboardTarget, KeysymHandle, ModifiersState};
 use smithay::reexports::calloop::RegistrationToken;
+use smithay::reexports::rustix::event::{self, PollFd, PollFlags, Timespec};
+use smithay::reexports::rustix::io::{Errno, retry_on_intr};
+use smithay::reexports::rustix::net::{
+    self, AddressFamily, SocketAddrUnix, SocketFlags, SocketType, sockopt,
+};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as ToplevelState;
 use smithay::reexports::wayland_server::backend::{ClientId, DisconnectReason};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -49,7 +55,8 @@ use smithay::xwayland::xwm::{Reorder, ResizeEdge, WmWindowProperty, XwmId};
 use smithay::xwayland::{X11Surface, X11Wm, XWayland, XWaylandClientData, XwmHandler};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, PropMode};
-use x11rb::rust_connection::RustConnection;
+use x11rb::rust_connection::{DefaultStream, PollMode, RustConnection, Stream};
+use x11rb::utils::RawFdContainer;
 use x11rb::wrapper::ConnectionExt as _;
 
 use crate::compositor::{Compositor, Mapped, logical_size, set};
@@ -377,12 +384,20 @@ fn rounded(value: f64) -> i32 {
 /// forwarded by SSH from 6010 up, which would be given these settings;
 /// and where a port with nothing on it does not refuse, the thread would
 /// wait for ever.
-fn set_resources(display: &str, resources: &[(&str, String); 3]) {
+///
+/// What is still waited for once `within` has passed is given up on
+/// ([`Bounded`]), so that an X server that answers nothing ends this
+/// thread rather than keeping it for good, one more each time the scale
+/// changes (#349, ADR 140). The resources are then not set until what
+/// they say changes again.
+fn set_resources(display: &str, resources: &[(&str, String); 3], within: Duration) {
     let (kind, text) = (AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING);
-    let display = format!("unix/{display}");
-    let connected = RustConnection::connect(Some(&display)).ok();
-    let _ = connected.and_then(|(server, screen)| {
-        let root = server.setup().roots.get(screen).map(|screen| screen.root);
+    let connected = Bounded::connect(display, within).ok();
+    // The session's X server is started with no `-auth`, so it asks for
+    // no authorisation of what connects to it through its sockets.
+    let connected = connected.and_then(|stream| RustConnection::connect_to_stream(stream, 0).ok());
+    let _ = connected.and_then(|server| {
+        let root = server.setup().roots.first().map(|screen| screen.root);
         root.and_then(|root| {
             let had = server.get_property(false, root, kind, text, 0, u32::MAX);
             let had = had.ok().and_then(|had| had.reply().ok());
@@ -403,6 +418,103 @@ fn set_resources(display: &str, resources: &[(&str, String); 3]) {
             set.ok().and_then(|set| set.check().ok())
         })
     });
+}
+
+/// How long the thread that sets the X server's resources waits on it
+/// before it gives up: as long as it is given to say it is ready (#349,
+/// ADR 140).
+const ANSWERED_WITHIN: Duration = READY_WITHIN;
+
+/// A connection to an X server through one of its sockets, whose waits
+/// fail once `within` of starting to connect has passed.
+///
+/// x11rb waits on its own connections with no bound: an X server that has
+/// stopped, that never takes a connection from its queue (Smithay's
+/// sockets keep a queue of one), or that answers a byte at a time, would
+/// keep the thread that asked for good. x11rb's own stream does the
+/// reading and the writing, without waiting. What is there to read is
+/// read without a wait, so one that keeps the socket always full to read
+/// is not bounded by this, which only what holds its socket in place of
+/// the X server could do.
+#[derive(Debug)]
+struct Bounded {
+    stream: DefaultStream,
+    /// When what is still waited for is given up on.
+    until: Instant,
+}
+
+impl Bounded {
+    /// Connects to the X server numbered as `display` (`:N`) says, through
+    /// its abstract socket, or else the one in [`SOCKETS`], as x11rb does:
+    /// but not where the abstract socket's queue stayed full, as waiting
+    /// for room in the other's, the same X server's, would wait as long
+    /// again.
+    fn connect(display: &str, within: Duration) -> io::Result<Self> {
+        let until = Instant::now() + within;
+        let path = format!("{SOCKETS}/X{}", display.trim_start_matches(':'));
+        let to = |address: Result<SocketAddrUnix, Errno>| {
+            address.and_then(|address| {
+                let socket = net::socket_with(
+                    AddressFamily::UNIX,
+                    SocketType::STREAM,
+                    SocketFlags::CLOEXEC,
+                    None,
+                );
+                socket.and_then(|socket| {
+                    // How long a connection waits for room in the queue.
+                    sockopt::set_socket_timeout(&socket, sockopt::Timeout::Send, Some(within))
+                        .and_then(|()| retry_on_intr(|| net::connect(&socket, &address)))
+                        .map(|()| socket)
+                })
+            })
+        };
+        let connected =
+            to(SocketAddrUnix::new_abstract_name(path.as_bytes())).or_else(|error| match error {
+                Errno::AGAIN => Err(error),
+                _ => to(SocketAddrUnix::new(path.as_str())),
+            });
+        connected
+            .map(UnixStream::from)
+            .map_err(io::Error::from)
+            .and_then(DefaultStream::from_unix_stream)
+            .map(|(stream, _)| Self { stream, until })
+    }
+}
+
+impl Stream for Bounded {
+    fn poll(&self, mode: PollMode) -> io::Result<()> {
+        let wanted = [
+            (mode.readable(), PollFlags::IN),
+            (mode.writable(), PollFlags::OUT),
+        ];
+        let flags = wanted
+            .into_iter()
+            .filter_map(|(wanted, flag)| wanted.then_some(flag))
+            .fold(PollFlags::empty(), |all, flag| all | flag);
+        let mut fd = [PollFd::new(&self.stream, flags)];
+        // Waited for again where a signal broke in, for what time is left.
+        let ready = retry_on_intr(|| {
+            let left = self.until.saturating_duration_since(Instant::now());
+            let left = Timespec {
+                tv_sec: left.as_secs().try_into().unwrap_or(i64::MAX),
+                tv_nsec: left.subsec_nanos().into(),
+            };
+            event::poll(&mut fd, Some(&left))
+        });
+        ready.map_err(io::Error::from).and_then(|ready| {
+            (ready > 0).then_some(()).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::TimedOut, "the X server did not answer")
+            })
+        })
+    }
+
+    fn read(&self, buffer: &mut [u8], fds: &mut Vec<RawFdContainer>) -> io::Result<usize> {
+        self.stream.read(buffer, fds)
+    }
+
+    fn write(&self, buffer: &[u8], fds: &mut Vec<RawFdContainer>) -> io::Result<usize> {
+        self.stream.write(buffer, fds)
+    }
 }
 
 /// How long the number of an X server that stopped is tried for, when
@@ -812,7 +924,7 @@ impl Compositor {
         // answer until it has had an answer from here.
         let _ = display.map(|display| {
             omorfos_ipc::threads::start("omorfos: X resources", move || {
-                set_resources(&display, &resources);
+                set_resources(&display, &resources, ANSWERED_WITHIN);
             })
         });
     }
@@ -1368,7 +1480,7 @@ mod tests {
     fn no_x_server_but_its_port() -> (String, Vec<std::net::TcpListener>) {
         use std::net::{TcpListener, ToSocketAddrs};
         use std::os::linux::net::SocketAddrExt;
-        use std::os::unix::net::{SocketAddr, UnixStream};
+        use std::os::unix::net::SocketAddr;
 
         // Past those the X servers of the tests take, and of a session.
         (100..1000)
@@ -1395,7 +1507,7 @@ mod tests {
             ["Xft.dpi", "Xcursor.size", "Xcursor.theme"].map(|name| (name, "1".to_owned()));
         let (done, finished) = std::sync::mpsc::channel();
         let setting = omorfos_ipc::threads::start("resources", move || {
-            set_resources(&display, &resources);
+            set_resources(&display, &resources, ANSWERED_WITHIN);
             done.send(()).unwrap();
         })
         .unwrap();
@@ -1410,6 +1522,90 @@ mod tests {
             .collect();
         assert_eq!(reached, [], "connected over TCP");
         setting.join().unwrap();
+    }
+
+    /// A stand-in X server, which answers only what a test has it answer: a
+    /// socket, listening with a queue of `queue`, where an X server of a
+    /// number none has would have its abstract socket, with that number and
+    /// the address.
+    fn a_stand_in_x_server(queue: i32) -> (String, SocketAddrUnix, OwnedFd) {
+        // Past the numbers `no_x_server_but_its_port` tries: its test
+        // connects to each, and would wait on one whose queue is full.
+        (2000..3000)
+            .find_map(|number: u16| {
+                let path = format!("{SOCKETS}/X{number}");
+                let address = SocketAddrUnix::new_abstract_name(path.as_bytes()).unwrap();
+                let flags = SocketFlags::CLOEXEC;
+                let socket = net::socket_with(AddressFamily::UNIX, SocketType::STREAM, flags, None);
+                let socket = socket.unwrap();
+                let free = !std::path::Path::new(&path).exists();
+                let bound = free && net::bind(&socket, &address).is_ok();
+                bound.then(|| {
+                    net::listen(&socket, queue).unwrap();
+                    (format!(":{number}"), address, socket)
+                })
+            })
+            .unwrap()
+    }
+
+    /// Whether setting the resources of the X server at `display` ends,
+    /// given up on after a fifth of a second, within a few.
+    fn the_resources_are_given_up_on(display: String) -> bool {
+        let resources =
+            ["Xft.dpi", "Xcursor.size", "Xcursor.theme"].map(|name| (name, "1".to_owned()));
+        let (done, finished) = std::sync::mpsc::channel();
+        omorfos_ipc::threads::start("resources", move || {
+            set_resources(&display, &resources, Duration::from_millis(200));
+            done.send(()).unwrap();
+        })
+        .unwrap();
+        finished.recv_timeout(Duration::from_secs(5)).is_ok()
+    }
+
+    #[test]
+    fn the_resources_of_an_x_server_that_never_answers_are_given_up_on() {
+        let (display, _, _listening) = a_stand_in_x_server(8);
+        assert!(the_resources_are_given_up_on(display));
+    }
+
+    #[test]
+    fn the_resources_of_an_x_server_that_takes_no_more_connections_are_given_up_on() {
+        let (display, address, _listening) = a_stand_in_x_server(0);
+        // Its queue filled, as an X server's is that has stopped taking
+        // what connects to it.
+        let mut queued = Vec::new();
+        loop {
+            let flags = SocketFlags::NONBLOCK | SocketFlags::CLOEXEC;
+            let socket = net::socket_with(AddressFamily::UNIX, SocketType::STREAM, flags, None);
+            let socket = socket.unwrap();
+            match net::connect(&socket, &address) {
+                Ok(()) => queued.push(socket),
+                Err(full) => {
+                    assert_eq!(full, Errno::AGAIN);
+                    break;
+                }
+            }
+        }
+        assert!(the_resources_are_given_up_on(display));
+    }
+
+    #[test]
+    fn the_resources_of_an_x_server_that_answers_a_byte_at_a_time_are_given_up_on() {
+        let (display, _, listening) = a_stand_in_x_server(8);
+        omorfos_ipc::threads::start("trickling", move || {
+            let connection = net::accept_with(&listening, SocketFlags::CLOEXEC).unwrap();
+            // The start of a setup that succeeded, as long as one can be,
+            // and the rest a byte at a time, for ten seconds.
+            let answer = [1, 0, 11, 0, 0, 0, 0xff, 0xff].into_iter();
+            for byte in answer.chain(std::iter::repeat(0)).take(200) {
+                if net::send(&connection, &[byte], net::SendFlags::NOSIGNAL).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        })
+        .unwrap();
+        assert!(the_resources_are_given_up_on(display));
     }
 
     #[test]

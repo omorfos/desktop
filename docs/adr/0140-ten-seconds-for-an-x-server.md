@@ -1,7 +1,7 @@
 # 140. Ten seconds for an X server
 
-- Status: accepted for an X server that is never ready; proposed for the
-  two other waits
+- Status: accepted for an X server that is never ready and for
+  `set_resources`; proposed for the window manager's waits in the turn
 - Date: 2026-12-14
 - Issue: [#349](https://github.com/omorfos/desktop/issues/349)
 
@@ -58,8 +58,46 @@ up on, said as a problem, where it happens a fourth time in a minute
 - The user is told that the X server did not get ready within ten
   seconds and has been started again (`x11-not-ready`).
 
-**To come: the other two**, by the plan the issue's item on the roadmap
-asks for, each with its own test.
+**Built: `set_resources`** (case 3). Its thread gives up on what it
+still waits for ten seconds after it began to connect (`Bounded`, in
+`x11.rs`), and ends, rather than being kept for good on an X server that
+answers nothing.
+
+- x11rb heeds no time limit set on a socket: it makes its own stream
+  wait for nothing, and waits on it with `poll` and no timeout. So
+  omorfos connects the socket itself and hands x11rb a stream of its own,
+  which reads and writes through x11rb's but waits with `poll` for the
+  time that is left, through `rustix`, which Smithay offers already.
+  Waiting past it is then failing, and x11rb's call fails with it. A
+  wait a signal breaks into is waited again, for the time left, as
+  x11rb's own stream does.
+- The ten seconds are for every wait together, not for each: an X
+  server, or what holds its socket, that answers a byte at a time would
+  otherwise keep the thread as long as it went on. What is there to read
+  is read without a wait, as x11rb reads until there is nothing, so
+  something that keeps the socket always full to read is not bounded by
+  them; only what holds the socket in place of the X server could, and
+  it is left with what such a holder can do already.
+- Connecting is bounded too. Smithay's sockets keep a queue of one, so an
+  X server that has stopped taking what connects to it would keep a
+  thread waiting to connect, once the queue is full. A connection waits
+  for room in the queue no longer than the time it is given to send
+  (`SO_SNDTIMEO`).
+- What it connects to is as x11rb's own: the abstract socket, then the
+  one in `/tmp/.X11-unix`, never TCP; but not the second where the
+  first's queue stayed full, as waiting for room in the same X server's
+  other queue would wait as long again. It
+  sends no authorisation, as the session's X server is started with no
+  `-auth` (Smithay's `XWayland::spawn`), and asks for none of what
+  connects through its sockets.
+- Tried through stand-in X servers: one that takes the connection and
+  never answers, one whose queue is full, and one that answers a byte at
+  a time. Each test fails with its bound taken out. That the second
+  socket is not tried after the first's queue stayed full is shown by no
+  test, as the tests have no socket in `/tmp/.X11-unix` of their own.
+
+**To come: the window manager's waits**, by the plan the issue's item
+on the roadmap asks for, with its own test.
 
 - **Case 2** cannot be bounded inside the turn: the turn is what is
   blocked. The plan is a watchdog on a thread of its own, which marks
@@ -71,8 +109,6 @@ asks for, each with its own test.
   events, where omorfos cannot mark them; whether Smithay, failing a
   read there, ends the compositor (`unwrap`); and how a test stops an X
   server's answers without stopping the whole run.
-- **Case 3**: a time limit on the reads of `set_resources`' connection,
-  once it is shown that x11rb heeds one.
 
 ## Alternatives
 
@@ -112,6 +148,12 @@ asks for, each with its own test.
   itself takes ten seconds, as a stalled graphics card can make one,
   counts against an X server waiting on the compositor's answers. Giving
   back the time of so long a turn is left for later.
+- An X server that is alive but slower than ten seconds to take the
+  resources, as one under load may be, is not given them until what they
+  say changes again, as the compositor counts them told when the thread
+  starts and is not told that it gave up; before, it was given them late.
+  Programs started meanwhile that read them once draw small. Asking again
+  is left for later.
 - Tests that let the compositor's clock run past ten seconds while an X
   server is starting see it ended. `kill_and_recover`, in the tests of
   `x11.rs`, now waits until the new one is ready.
