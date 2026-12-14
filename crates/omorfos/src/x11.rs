@@ -302,7 +302,43 @@ struct Server {
     client: Client,
     /// What wakes the loop when it says it is ready, until it has.
     waking: Option<RegistrationToken>,
+    /// How far it has got with saying it is ready.
+    readiness: Readiness,
 }
+
+/// How far an X server has got with saying it is ready for a window
+/// manager, which it is given [`READY_WITHIN`] to do (#349).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Readiness {
+    /// Started, and not yet seen by a turn, which is when its time begins:
+    /// one started outside a turn, as the session's first is, has no time
+    /// of the compositor's to go by until then.
+    Started,
+    /// Waited for until then.
+    Due(Instant),
+    /// It has said so.
+    Ready,
+}
+
+impl Server {
+    /// Begins its time at `now`, unless it has begun or it is ready.
+    fn seen(&mut self, now: Instant) {
+        if self.readiness == Readiness::Started {
+            self.readiness = Readiness::Due(now + READY_WITHIN);
+        }
+    }
+
+    /// Whether it has been waited for past its time at `now`.
+    fn late(&self, now: Instant) -> bool {
+        matches!(self.readiness, Readiness::Due(due) if due <= now)
+    }
+}
+
+/// How long an X server is given to say it is ready, from the first turn
+/// that sees it waiting, before it is ended and started again in its place,
+/// as one that stops is (#349, ADR 140). Xwayland is ready within a second
+/// or two; the rest is for a machine that is busy, as at login.
+const READY_WITHIN: Duration = Duration::from_secs(10);
 
 /// Sees that what the window manager has asked of the X server has been
 /// sent to it.
@@ -424,8 +460,10 @@ pub(crate) struct X11 {
     /// a surface that X server named. It is answered with this one until
     /// another is let go of, and is never the one an X server waits for.
     lost: Option<X11Wm>,
-    /// The X server's connection to the compositor, once it has been cut
-    /// in this turn, for the session to let go of before the turn is out.
+    /// The X server's connection to the compositor, once the compositor
+    /// has cut it, for the session to let go of before clients are next
+    /// read from: in the same turn where its window manager's connection
+    /// closed, and in the next where it was not ready in time.
     cut: Option<ClientId>,
     /// Windows that are to be shown and are not part of the desktop, the
     /// last to come last: those that manage themselves, which menus and
@@ -520,9 +558,18 @@ impl X11 {
     }
 
     /// When to try again to start an X server in place of one that
-    /// stopped, if its number could not be had yet.
-    pub(crate) fn deadline(&self) -> Option<Instant> {
-        self.again.map(|(.., next)| next)
+    /// stopped, if its number could not be had yet, or to end one that has
+    /// not said it is ready in time. One that no turn has seen yet is seen
+    /// at `now`, when its time begins.
+    pub(crate) fn deadline(&self, now: Instant) -> Option<Instant> {
+        let readiness = self.server.as_ref().map(|server| server.readiness);
+        let due = readiness.and_then(|readiness| match readiness {
+            Readiness::Started => Some(now),
+            Readiness::Due(due) => Some(due),
+            Readiness::Ready => None,
+        });
+        let again = self.again.map(|(.., next)| next);
+        due.into_iter().chain(again).min()
     }
 
     /// What programs written for X11 are to be told to connect to, once
@@ -634,6 +681,7 @@ impl Compositor {
             waking: self.wake_on(process.poll_fd()),
             process,
             client,
+            readiness: Readiness::Started,
         });
         // It is to know how many of its pixels there are to a unit of
         // layout before any program draws with it.
@@ -792,7 +840,38 @@ impl Compositor {
         let display = self.display.clone();
         let stopped = |server: &mut Server| server.client.get_credentials(&display).is_err();
         if let Some(server) = self.x11.server.take_if(stopped) {
-            self.recover_x11(server, now);
+            self.x11.stopped = self.recover_x11(server, now, "x11-restarted");
+        }
+        let x11 = &mut self.x11;
+        let starting = x11.server.as_mut().filter(|_| x11.wm.is_none());
+        let ready = starting.and_then(|server| {
+            // An X server that is not ready yet has nothing to take.
+            let socket = server.process.take_socket().ok().flatten()?;
+            server.readiness = Readiness::Ready;
+            Some((socket, server.client.clone(), server.waking.take()))
+        });
+        if let Some((socket, client, waking)) = ready {
+            // It has said what it had to say, and would wake the loop for
+            // ever after if it were still listened to.
+            self.stop_waking(waking);
+            let manager = X11Wm::start_wm(self.event_loop.clone(), socket, client);
+            self.x11.wm = self.or_problem("x11-cannot-manage", manager);
+        }
+        // One that has not said it is ready in time, what it said in this
+        // turn heard first, is ended, and started again as one that stops
+        // is (#349). Never ready, it had no window manager to hear the last
+        // of it, so it is not kept as one that stopped is: it is let go of
+        // here, given up on or not, and that cuts its connection to the
+        // compositor, once. The session lets go of the cut in the next
+        // turn, before anything else can cut it again
+        // (`docs/UPSTREAM.md`), and an Xwayland reading that connection
+        // then ends.
+        if let Some(server) = self.x11.server.take_if(|server| server.late(now)) {
+            let client = server.client.id();
+            let again = self.recover_x11(server, now, "x11-not-ready");
+            let number = again.map(|server| server.process.display_number());
+            self.x11.cut = Some(client);
+            self.x11.again = number.map(|number| (number, now + TAKING_AGAIN, now));
         }
         // The window manager of an X server that stopped is kept until it
         // has heard everything that X server had still to say. Only then
@@ -821,19 +900,10 @@ impl Compositor {
                 self.started_x11(started);
             }
         }
-        let x11 = &mut self.x11;
-        let starting = x11.server.as_mut().filter(|_| x11.wm.is_none());
-        let ready = starting.and_then(|server| {
-            // An X server that is not ready yet has nothing to take.
-            let socket = server.process.take_socket().ok().flatten();
-            socket.map(|socket| (socket, server.client.clone(), server.waking.take()))
-        });
-        if let Some((socket, client, waking)) = ready {
-            // It has said what it had to say, and would wake the loop for
-            // ever after if it were still listened to.
-            self.stop_waking(waking);
-            let manager = X11Wm::start_wm(self.event_loop.clone(), socket, client);
-            self.x11.wm = self.or_problem("x11-cannot-manage", manager);
+        // The time of one started here, or since the last turn, begins in
+        // this one.
+        if let Some(server) = self.x11.server.as_mut() {
+            server.seen(now);
         }
         self.scale_x11();
     }
@@ -848,7 +918,12 @@ impl Compositor {
     /// Clears up after an X server that has stopped, and starts another in
     /// its place, with the same number so that programs already told where
     /// it is can still find it. One that keeps stopping is given up on.
-    fn recover_x11(&mut self, mut server: Server, now: Instant) {
+    /// The user is told so, or `why` it was started again, as a message
+    /// that takes how long an X server is given to be ready. One to be
+    /// replaced is given back, to be let go of once its number can be
+    /// taken; one given up on has been let go of.
+    #[must_use]
+    fn recover_x11(&mut self, mut server: Server, now: Instant, why: &str) -> Option<Server> {
         self.stop_waking(server.waking.take());
         // Every window it had has gone with it.
         let gone = self.windows.iter();
@@ -871,12 +946,15 @@ impl Compositor {
         self.x11.shell = XWaylandShellState::new::<Self>(&self.display);
 
         if self.x11.restarts.allow(now) {
-            let said = self.words.say("x11-restarted", &[]);
+            let within = i64::try_from(READY_WITHIN.as_secs()).unwrap_or(i64::MAX);
+            let within = omorfos_i18n::Value::Number(within);
+            let said = self.words.say(why, &[("seconds", within)]);
             self.happened(&said, now);
-            self.x11.stopped = Some(server);
+            Some(server)
         } else {
             let said = self.words.say("x11-keeps-stopping", &[]);
             self.problems.found(said);
+            None
         }
     }
 

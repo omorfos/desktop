@@ -336,7 +336,8 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   while the X server says nothing ("A connection cut is let go of only
   once some client speaks", below), and the X server is dropped only
   once its connection is gone ("Xwayland's connection cut twice ends the
-  compositor").
+  compositor"). One that is not ready in time is dropped, which is its
+  cut, and let go of in the next turn (ADR 140).
 - **Check:** `grep -n -A20 'fn serial_commit_hook' "$S"/src/wayland/xwayland_shell.rs`
   shows whether the hook still asks for a manager whose id it has not
   checked; `xwm_state` returning an `Option`, or `X11Wm`'s `Drop` taking
@@ -356,7 +357,11 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   left to wait for would mend it.
 - **Meanwhile:** where `disconnected` in `crates/omorfos/src/x11.rs`
   cuts the X server's connection, the session lets go of it in the same
-  turn, before anything can drop the `XWayland`. That is not all that
+  turn, before anything can drop the `XWayland`. Where `manage_x11`
+  drops the `XWayland` of an X server not ready in time, which cuts it,
+  the session lets go of that in the next turn, before clients are read
+  from (ADR 140); a connection wayland-backend had cut already, as
+  below, would be cut a second time there. That is not all that
   cuts it: wayland-backend cuts it itself where it cannot write to it, as
   once it keeps 1 MiB for an X server that is not reading
   (`KEPT_FOR_A_PROGRAM`, `crates/omorfos/src/session.rs`), and lets go
@@ -652,7 +657,8 @@ W=$(ls -d ~/.cargo/registry/src/*/wayland-backend-$(awk '/^name = "wayland-backe
   doing nothing to a client already cut, would mend them.
 - **Meanwhile:** `disconnected` in `crates/omorfos/src/x11.rs` says
   which connection it cut, and the session reads that one by name in
-  the same turn (`let_go_of_cut` in `crates/omorfos/src/session.rs`):
+  the same turn (`let_go_of_cut` in `crates/omorfos/src/session.rs`),
+  as `manage_x11` does of one not ready in time, read in the next:
   `dispatch_single_client` runs `cleanup` whatever it reads, and reads
   nothing from a client cut, saying only that the pipe is broken.
 - **Check:** `grep -n -B2 -A14 'fn dispatch_all_clients' "$W"/src/rs/server_impl/common_poll.rs`

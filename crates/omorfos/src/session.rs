@@ -88,7 +88,8 @@ impl Session {
                 // A connection cut is let go of only where some client has
                 // said something (`docs/UPSTREAM.md`, under wayland-rs),
                 // but for the X server's where the compositor itself cuts
-                // it, which `let_go_of_cut` lets go of in the same turn.
+                // it, which `let_go_of_cut` lets go of before clients are
+                // next read from.
                 let clients = display.backend().poll_fd().try_clone_to_owned();
                 clients
                     .map(|clients| Generic::new(clients, Interest::READ, Mode::Level))
@@ -310,7 +311,8 @@ impl Session {
     }
 
     /// Lets go of the X server's connection, if the compositor cut it in
-    /// the loop's turn, before anything else is read from clients.
+    /// the loop's turn, or in the last one's refresh, as it does one not
+    /// ready in time, before anything else is read from clients.
     ///
     /// Cut, a connection is only marked so, and is closed where clients
     /// are next read from, and only if one of them has said something.

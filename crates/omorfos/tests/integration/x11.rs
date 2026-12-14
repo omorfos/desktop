@@ -1265,10 +1265,13 @@ fn kill_server(session: &mut Session) {
 }
 
 /// Kills the session's X server, and waits for another to have been
-/// started in its place.
+/// started in its place and to be ready: one a test let the compositor's
+/// clock run on past ten seconds while it was starting would be ended
+/// for not being ready (#349).
 fn kill_and_recover(session: &mut Session) {
     kill_server(session);
     wait(session, |session| server(session).is_some());
+    drop(connect(session));
 }
 
 /// Kills the session's X server and takes hold of its number before the
@@ -1468,6 +1471,94 @@ fn an_x_server_that_dies_before_it_is_ready_is_started_again_too() {
     let program = connect(&mut session);
     open(&mut session, &program, "xapp", (200, 100), 0x00ff_0000);
     assert_eq!(windows(&session).len(), 1);
+}
+
+/// A program put in Xwayland's place that never says it is ready, and
+/// ends as Xwayland would once its connection to the compositor is
+/// closed. It writes a line to `started` in `directory` each time it is
+/// started, and is run in place of Xwayland while `directory` is first
+/// on the `PATH` an X server is started with. It is in zsh, which the
+/// tests need already, run without its files: dash cannot read from a
+/// descriptor past 9.
+fn never_ready(directory: &std::path::Path) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    use std::os::unix::fs::PermissionsExt;
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    let mut rest: Vec<_> = std::env::split_paths(&rest).collect();
+    let zsh = rest
+        .iter()
+        .map(|place| place.join("zsh"))
+        .find(|zsh| zsh.exists());
+    let started = directory.join("started");
+    let script = format!(
+        "#!{} -f\necho started >> '{}'\nexec cat <&\"$WAYLAND_SOCKET\" > /dev/null\n",
+        zsh.unwrap().display(),
+        started.display()
+    );
+    let program = directory.join("Xwayland");
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    rest.insert(0, directory.to_owned());
+    vec![("PATH".into(), std::env::join_paths(rest).unwrap())]
+}
+
+#[test]
+fn an_x_server_that_is_ready_wakes_the_compositor_for_nothing() {
+    let (mut session, _program) = session();
+    session.settle();
+    wait(&mut session, |session| {
+        session.compositor().deadline().is_none()
+    });
+}
+
+/// How many times the program in Xwayland's place in `directory` has
+/// been started.
+fn starts(directory: &std::path::Path) -> usize {
+    let started = std::fs::read_to_string(directory.join("started"));
+    started.unwrap_or_default().lines().count()
+}
+
+#[test]
+fn an_x_server_that_never_says_it_is_ready_is_started_again_and_then_given_up_on() {
+    let _alone = alone();
+    let mut session = Session::new();
+    let directory = tempfile::TempDir::new().unwrap();
+    let directory = directory.path();
+    let environment = never_ready(directory);
+    session.compositor_mut().x11_environment(environment);
+    session.compositor_mut().start_xwayland(None);
+    // The loop wakes at once to start counting, and then when it is due,
+    // ten seconds after the turn that first saw it, which `wait` takes
+    // with the clock standing.
+    let due = session.compositor().deadline();
+    assert!(due.is_some_and(|due| due <= std::time::Instant::now()));
+    wait(&mut session, |_| starts(directory) == 1);
+    let ten = Duration::from_secs(10);
+    assert_eq!(session.compositor().deadline(), Some(session.now + ten));
+
+    session.advance(Duration::from_secs(9));
+    assert_eq!(starts(directory), 1, "waited for a while yet");
+    assert_eq!(session.compositor().events().count(), 0);
+
+    session.advance(Duration::from_secs(1));
+    wait(&mut session, |_| starts(directory) == 2);
+    let happened: Vec<String> = session.compositor().events().map(str::to_owned).collect();
+    assert!(
+        happened
+            .iter()
+            .any(|said| said.contains("not get ready within 10 seconds")),
+        "{happened:?}"
+    );
+
+    // One that is never ready is given up on as one that keeps stopping is.
+    for again in 3..=4 {
+        session.advance(Duration::from_secs(10));
+        wait(&mut session, |_| starts(directory) == again);
+    }
+    session.advance(Duration::from_secs(10));
+    wait(&mut session, |session| display(session).is_none());
+    let problems = session.compositor().problems().join("\n");
+    assert!(problems.contains("keeps stopping"), "{problems}");
+    assert_eq!(starts(directory), 4);
 }
 
 #[test]

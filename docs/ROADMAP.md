@@ -25,6 +25,14 @@ the maintainer. An agent starting work reminds them of what is here, and
 an item goes once it has been tried: what was wrong goes to its stage as
 a known gap.
 
+- **An X server is given ten seconds to be ready (ADR 140).** Log in
+  while the machine is busy, as with `stress-ng --cpu 0 --io 4` started
+  just before, and run `xterm` a minute on: it opens, and no notice said
+  that the X server did not get ready. Under the same load, in a
+  terminal, `time Xwayland :9 -rootless -displayfd 1` writes 9 once it
+  is ready, and Ctrl+C then says how long that took: ten seconds is
+  meant to be well above it. Without the load, nothing is different
+  from before.
 - **Buttons, a menu's rows, the bar, the calendar and the titlebar as
   tall as their words (ADR 136).** In
   `~/.config/omorfos/theme.css` write `* { font-size: 30pt; }`. Lock the
@@ -5137,6 +5145,11 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       planned before it is built: how a reply is waited for without
       blocking the turn, what is shown meanwhile, and a test with an X
       server that stops answering, run apart as #347's would need.
+      An X server that is never ready is ended and started again after
+      ten seconds, as one that stops is
+      ([ADR 140](adr/0140-ten-seconds-for-an-x-server.md)); left are the
+      window manager's waits in the turn and `set_resources`' reads,
+      with what is to be settled before each is built in the ADR.
 - [ ] To be looked at: any program written for X11 may freeze the
       compositor with `GrabServer`, as asking which screen is primary
       did; Xwayland listens on the abstract socket with no `-auth`, so a

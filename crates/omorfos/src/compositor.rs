@@ -1406,7 +1406,7 @@ impl Compositor {
             self.debouncer.deadline(),
             self.following.longest().map(|wait| self.looked + wait),
             self.ipc.as_ref().and_then(|server| server.retry),
-            self.x11.deadline(),
+            self.x11.deadline(Instant::now()),
             self.hover.reveal.deadline(),
             self.hover.palette.deadline(),
             self.capture.deadline(),

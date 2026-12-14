@@ -93,6 +93,9 @@ x11-sockets-read-only = cannot run programs written for X11: /tmp/.X11-unix, whe
 x11-sockets-read-only-wsl = cannot run programs written for X11 inside omorfos: WSL keeps /tmp/.X11-unix read-only, for its own X server ({ $why }); programs written for Wayland are not affected
 x11-cannot-manage = cannot manage programs written for X11: { $why }
 x11-restarted = the X server stopped and has been started again; programs written for X11 that were running have closed
+# An X server that never said it was ready for programs to use it, within
+# $seconds seconds of being started, is ended and started again (#349).
+x11-not-ready = the X server did not get ready within { $seconds } seconds and has been started again
 x11-keeps-stopping = the X server keeps stopping; programs written for X11 will not run until you log in again
 # Glass is drawn solid, the blur of the graphics card being one of these:
 # one that could not be made, for $why, in the words of what failed; one
