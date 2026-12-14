@@ -815,6 +815,35 @@ calls for them.
       its program gives, or its application's, as the switcher has them.
 - [ ] Windows made small by halves (ADR 38), once the renderer for
       real hardware can draw from what it drew: before the switcher.
+- [ ] A window dragged out of its part to float again, at the size it
+      had before it was put there, as the maintainer asked on 29 November
+      2026 ([#247](https://github.com/omorfos/desktop/issues/247)), so
+      that leaving a split is as easy as making one. An ADR first, for the
+      maintainer: how far from the part, or from every edge, it is let go
+      to float rather than be offered a part; where it floats, at its old
+      place or under the pointer where its titlebar was taken; what becomes
+      of the part it leaves and of the windows left in the split; and
+      whether an action does the same from the keyboard.
+- [ ] A workspace's arrangement of parts changed after it is made, as the
+      maintainer asked on 30 November 2026
+      ([#270](https://github.com/omorfos/desktop/issues/270)): between two
+      by two, two side by side or one above the other, and two on one side
+      or end with one on the other, the windows in it going to the new
+      arrangement's parts. To settle first: how it is chosen (a key, the
+      arrangements' pictures, or dragging), which window goes to which
+      part, and what becomes of a window left with no part.
+- [ ] The windows offered in an empty part put away, and brought back,
+      as the maintainer asked on 30 November 2026
+      ([#275](https://github.com/omorfos/desktop/issues/275)): Escape puts
+      the offer away and leaves the part empty, the wallpaper showing,
+      and the part can be filled later, as Snap Assist lets a window be
+      snapped into the gap. To settle first: what Escape is bound to,
+      the offer having no keyboard today, and whether a click on the
+      wallpaper of that part, or anywhere else, puts it away too; how it
+      comes back (a click in the part, a key, the arrangements' button,
+      or "Send to workspace"); and whether a put away offer is
+      remembered, through a switch of workspace or a restart of the
+      compositor (ADR 60).
 - [x] A window that nobody asked for, opening while a fullscreen
       workspace is shown, left on the desktop unseen (activation
       tokens).
@@ -1772,6 +1801,22 @@ what only games and touchpads need last.
       follow a game's, and waits on omorfos doing one of those, rather
       than being offered to quiet a program's log. Tearing control waits
       on Smithay, which does not have it yet.
+- [ ] A commit held until its buffer is drawn
+      ([#327](https://github.com/omorfos/desktop/issues/327)), the held
+      commit the line above waits for: a program drawing with the card
+      commits a buffer whose implicit fence has not signalled, and omorfos
+      draws with it at once, so one program slow on the card makes every
+      screen miss frames, the pointer with them. Smithay 0.7 has
+      `Dmabuf::generate_blocker`, added in a pre-commit hook, the surface's
+      last state drawn until `blocker_cleared`; Vela, on wlroots, measured
+      47 missed frames going to none. To settle first, for the
+      maintainer: how it is tested under the coverage gate (a `udmabuf`
+      with a fence a test advances, through
+      `DMA_BUF_IOCTL_IMPORT_SYNC_FILE`, or decisions kept out of code that
+      joins ADR 2's list); what a held commit does to frame callbacks,
+      presentation feedback, a synchronised subsurface, a resize and a
+      capture of the window; and that a fence that never signals leaves
+      the last state shown and holds up nothing else.
 - [x] What games and remote desktops need of the pointer: locked,
       confined, and moved without a position (`pointer-constraints`,
       `relative-pointer`), held only while the window has the keyboard
@@ -2002,7 +2047,18 @@ what only games and touchpads need last.
       compositor goes, Xlib ending it as the X server goes with it (#124), which the check of
       real programs does not show, as it starts each with no `DISPLAY`
       (to do, decided on 24 November 2026: that check given the X server,
-      for the loss to show; and keeping the X server through a change of
+      for the loss to show, [#139](https://github.com/omorfos/desktop/issues/139);
+      said decided on the issue on 5 December, with no name to it, that
+      every program is run with `DISPLAY`, as in a session, and that the
+      check fails until the X server is kept.
+      The check of Firefox ESR is run only by the nightly stress run,
+      with `OMORFOS_REAL=required` (each push runs `real::foot` and
+      `real::a_gtk` alone), so that is a red night each night until #124,
+      as was accepted then, and each also written into the open `flaky`
+      issue or a new one, which was not weighed; asserting the
+      loss as it is, Firefox ESR closing and the others kept, and turning
+      it round with #124, would show the same without, for the
+      maintainer to choose between; and keeping the X server through a change of
       compositor the first item under "Programs written for X11"); a global the next compositor offers
       once the relay's registries are answered, while it makes the rest
       again, is not told to the program, and is taken for one of the
@@ -2466,6 +2522,30 @@ the first than on the last.
             and its light a cool neutral grey, with its values as ADR 132
             gives them, approved by the maintainer from the mock of 4
             December.
+      - [ ] Themes installed by others, as files, and chosen by
+            `appearance.theme` beside those that come with omorfos, which
+            ADR 132 leaves out
+            ([#186](https://github.com/omorfos/desktop/issues/186)). An ADR
+            first, settling what the issue asks: what a theme is (a sheet
+            alone, or a directory with a name, an author and a licence as
+            fields, perhaps a wallpaper or icons, and a preview drawn by
+            omorfos's own tests, not its author); whether it may take
+            another theme as its base, and if so how deep, with no cycles;
+            where it is found (the user's XDG data directory before the
+            system's, by name); what a theme made for another version of the
+            format, or naming an element this version's tree lacks (an error
+            by ADR 110), is told; and that a theme is untrusted input: its
+            size checked before it is read, read with `theme.css`'s parser
+            and limits, nothing outside its own directory, nothing from the
+            network, and the built-in theme with a notice when it cannot be
+            read. With it, whether what accessibility asks (reduced
+            transparency and motion, the accent's contrast) is laid last,
+            over `theme.css`, or checked after the cascade; a setting the
+            chosen theme decides (an accent it does not vary) said where it
+            is set, with the reason, the problems list doing so until there
+            are settings; choosing from `config.yaml` alone at first or from
+            the settings too; and any way of packaging themes already agreed
+            elsewhere, before one of our own (ADR 99).
       - [x] Gone with Dusk, which the maintainer dropped on 4 December: a
             second accent for its navy ([finding
             2](reviews/2026-12-04-two-more-schemes.md#2-in-dusk-no-one-accent-red-amber-or-green-reads-on-both-the-navy-and-the-cream)),
@@ -2732,6 +2812,19 @@ the first than on the last.
       "About"'s parts until it has its own (#180, finding 22). Given
       `Super+?` (`Super+Shift+slash`) in the Mac's way on 30 November
       2026; the ordinary way has no key for it.
+- [ ] A chord bound by the character it types with its modifiers held,
+      as `Super+?`, pressed wherever the layout puts `?`
+      ([#274](https://github.com/omorfos/desktop/issues/274)), asked by the
+      maintainer on 30 November 2026. A binding names a key by what it
+      types without Shift in the first Latin layout
+      (`raw_latin_sym_or_raw_current_sym`, `input.rs`), so
+      `Super+Shift+slash` cannot be pressed on a German, French, Spanish
+      or Nordic keyboard, where no key types `/` alone. To settle first:
+      how `keys.yaml` tells a character from a keysym's name; whether Shift
+      is then part of the chord or implied by the character; what the
+      menus and the card of the keys show for it; and whether the built-in
+      `Super+Shift+slash` becomes `Super+?`. Until then such a keyboard
+      binds its own chord, as `Super+Shift+ssharp` on a German one.
 - [x] What says the keys follows them while it is shown (#148): a menu
       open as `keys.yaml` changes shows the keys at its rows' ends as they
       are bound now, and the welcome card its step of the keys. A step of
@@ -2810,6 +2903,24 @@ the first than on the last.
           stretched, nor told in a way that is answered; and a window's
           pop-ups are stretched with it where its frame is square and not
           where its corners are round.
+    - [ ] A window resized by hand stretched or squashed while its
+          program catches up
+          ([#373](https://github.com/omorfos/desktop/issues/373)), found
+          on the laptop under load on 8 December 2026: the frame follows
+          the pointer at once and the program lags, so the stretch of ADR
+          72 is seen at every move, its ratio changing with the pointer,
+          and the window reads as a screenshot being resized. Proposed,
+          for the maintainer to accept as a change to ADR 72: while an
+          edge is held (`Stretched::held`), the last picture drawn at its
+          own size, anchored at the corner opposite the edge held, cut
+          where the frame is smaller and the rest filled with the window's
+          ground (the colour at the picture's edge, or the theme's
+          `--surface`); the stretch and the fade kept for what the
+          compositor eases, ADR 72 saying which is drawn when. Both tested
+          through a client that holds its next frame back, the edge held,
+          then let go; and how long the task manager takes
+          to draw at 900 by 650 and at full screen measured on the laptop
+          under load.
     - [x] Tiling, maximizing and filling the room of a window that closed
           easing the frame there over 240 ms, its program told only where
           it goes, and what is dragged following the hand at once.
@@ -3507,11 +3618,21 @@ to false, as `launcher.sums` is (ADR 83).
 - [ ] A clipboard with a history (wish 9): what has been copied, to pick
       from, each thing forgotten after a time that is a setting. It
       needs a privileged protocol (`ext-data-control`), honours what
-      password managers mark as secret, and keeps nothing on disk unless
-      asked.
+      password managers mark as secret, and keeps nothing on disk: not
+      even when asked, as the maintainer decided on 4 December 2026, an
+      entry kept being kept in memory until logout. Built as the
+      launcher's mode, under the launcher as Spotlight (#331).
 - [ ] The launcher: looser matching, as the English name of a program
       named in the user's language, and windows to go to as well as
-      programs to start.
+      programs to start. With it, what was weighed from Vela on 4 December
+      2026 ([#170](https://github.com/omorfos/desktop/issues/170#issuecomment-7409166805)):
+      case and accents ignored, initials matched, one typo forgiven, what
+      was opened before ranked higher with that kept on the machine only;
+      what is typed folded once as it is typed and the names once as they
+      are loaded; 1 ms a key with 1,000 programs, measured in CI, nothing
+      read from a file or D-Bus while typing; the keys as one pure
+      function of the launcher's state; and keys left to an input method
+      while it composes.
 - [x] Sums in the launcher: what is typed is worked out as it is typed,
       and Enter copies the answer. Worked out by code of ours; nothing
       typed is ever run. The compositor copies for it (ADR 82), and
@@ -3647,7 +3768,35 @@ to false, as `launcher.sums` is (ADR 83).
       - [ ] GNOME's search providers, and the files mode with them;
       - [ ] KDE's runners;
       - [ ] MPRIS, among the actions;
-      - [ ] the clipboard's history;
+      - [ ] the clipboard's history, as the maintainer decided it on 4
+            December 2026 ([#331](https://github.com/omorfos/desktop/issues/331)):
+            a mode of the launcher, read by it alone, a sign on the bar at
+            most opening the launcher in that mode and never drawing a list
+            of its own; no secret ever in it (ADR 42), and "Forget all"
+            emptying the current clipboard too, secret or not; an entry
+            kept, by a key, in memory for the session, outliving the length
+            limit and `clipboard.forget` until logout, never on disk; the
+            row the button, Enter copying, Del forgetting the lit entry at
+            once, a menu on the row, "Forget all" asked first as a question
+            with the keyboard on Cancel (ADR 111), and no countdowns; a
+            private window's copies the current clip as now but never in it
+            (ADR 84); text first, thumbnails later, decoded with limits and
+            never in the compositor; at most 50 entries under a cap on
+            memory, the oldest not kept going first, and said so; blank in a
+            shared picture; nothing while locked; a screen reader told only
+            the lit row. Left to settle as it is built: kept
+            entries against the cap on memory; every request refused while
+            locked, and what is already shown as the lock comes; a copy
+            whose window cannot be told, as Wayland's and X11's sources are
+            not always windows, or a new keeper takes the clip up again;
+            labels within the socket's 64 KiB against copies of up to
+            64 MiB; core dumps against "never on disk"; "Emptied at" only
+            where an expiry is set; and the launcher alone given the right
+            to read the history, which nothing can carry yet, the socket
+            knowing peers only by user, the relay's byte of roles full and
+            the keeper not speaking the socket. The draft ADR is on
+            `docs/the-clipboards-history`, parked unmerged, as the
+            maintainer chose to settle it as it is built;
       - [ ] the gap in `docs/STANDARDS.md`, and a proposal for
             `xdg-specs` once both kinds of provider are spoken.
 - [ ] Commands in the launcher (asked on 17 November 2026): what is
@@ -4472,7 +4621,8 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       a lock on a file in `/tmp`, and one with no X server fails saying
       so. The hang that once held a run for hours was WSL's driver, kept
       off since 4 December; bounding every wait on an X server that stops
-      answering, which no run has shown since, was weighed and left.
+      answering, which no run has shown since, was weighed and left for the
+      tests; the compositor's own waits are #349's, below.
 - [ ] Low, from before #347, seen by its security review: an X server
       that does not read is cut by wayland-backend itself once 1 MiB is
       kept for it (`KEPT_FOR_A_PROGRAM`), and that cut is let go of only
@@ -4494,6 +4644,22 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       can be started (ADR 95), so the compositor ends where its X server
       alone has (`docs/UPSTREAM.md`, "What Xwayland's process is waited
       on with may not start"). To be raised upstream.
+- [ ] The compositor waits without bound on an X server that stops
+      answering ([#349](https://github.com/omorfos/desktop/issues/349)),
+      found with #321: Smithay's `X11Wm::start_wm` (`x11.rs`) and the
+      window manager's replies (`.reply()`) are waited for in the
+      compositor's turn, and `set_resources`' connect on a thread of its
+      own, so an Xwayland that says it is ready and then answers nothing
+      freezes the whole desktop, and one that never says it is ready is
+      waited for for good. Said decided in the issue as it was opened, on 5
+      December 2026, with no name to it:
+      an X server that has not answered within 10 seconds is cut or
+      ended and started again, recorded in an ADR. What #347 needed first
+      is done; the waits #321 had planned for the tests were left there,
+      these of the compositor's own kept here. A change to the turn, so
+      planned before it is built: how a reply is waited for without
+      blocking the turn, what is shown meanwhile, and a test with an X
+      server that stops answering, run apart as #347's would need.
 - [ ] To be looked at: any program written for X11 may freeze the
       compositor with `GrabServer`, as asking which screen is primary
       did; Xwayland listens on the abstract socket with no `-auth`, so a
