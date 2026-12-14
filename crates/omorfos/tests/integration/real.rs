@@ -21,6 +21,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use omorfos_config::Action;
+use omorfos_ipc::hold::Told;
 use omorfos_ipc::{Client, Reply, Request};
 use rustix::process::{Pid, Signal, kill_process};
 
@@ -29,6 +30,7 @@ use crate::hold::Holder;
 use crate::panel::{BAR, plain};
 use crate::relayed::Relayed;
 use crate::windows::BACKGROUND;
+use crate::x11::{Claim, display, number_of_its_own, server};
 
 /// How many times the compositor is started anew under each program.
 const CHANGES: usize = 3;
@@ -63,9 +65,23 @@ fn installed(program: &str) -> bool {
 }
 
 /// A compositor started under `relayed`, with the screen as large as
-/// [`SCREEN`], and something that asks it what it has.
-fn compositor(relayed: &Relayed) -> (Session, Holder, Client) {
-    let (mut session, holder) = relayed.compositor_with(|session| session.resize_screen(SCREEN));
+/// [`SCREEN`], an X server numbered `number`, and something that asks it
+/// what it has. The `first` is given the number; each after has it from
+/// its holder, as a compositor started anew in a session does, so that a
+/// program holding a connection to the X server, as one does in a
+/// session, is seen to lose it or not (#124, #139).
+fn compositor(relayed: &Relayed, number: u32, first: bool) -> (Session, Holder, Client) {
+    let told = Told {
+        display: (!first).then_some(number),
+        ..Told::default()
+    };
+    let resized = |session: &mut Session| session.resize_screen(SCREEN);
+    let (mut session, holder) = relayed.compositor_told_with(told, resized);
+    session
+        .compositor_mut()
+        .start_xwayland(first.then_some(number));
+    let wanted = format!(":{number}");
+    assert_eq!(display(&session), Some(wanted), "the session's X server");
     let path = session.listen();
     let peer = Client::connect(&path).unwrap();
     (session, holder, peer)
@@ -97,17 +113,33 @@ fn until(session: &mut Session, mut done: impl FnMut(&mut Session) -> bool) -> b
     false
 }
 
+/// Waits for the X server of `session` to be running, a new one, not the
+/// one `before` of the compositor before, which may outlast it a moment:
+/// so that a check that passes has had one for its program to lose.
+#[track_caller]
+fn x_server(session: &mut Session, before: Option<u32>) -> u32 {
+    let mut running = None;
+    let new = until(session, |session| {
+        running = server(session).filter(|process| Some(*process) != before);
+        running.is_some()
+    });
+    let problems = session.compositor().problems().join("\n");
+    assert!(new, "the session's X server is running: {problems}");
+    running.unwrap()
+}
+
 /// Starts `script` under `sh`, on a bus of its own, as a program that
-/// connects to `relayed`'s socket, in `home`, writing what it says to
+/// connects to `relayed`'s socket, and to the X server numbered `number`
+/// as a program in a session may, in `home`, writing what it says to
 /// `said` there.
-fn start(relayed: &Relayed, home: &Path, script: &str) -> Child {
+fn start(relayed: &Relayed, number: u32, home: &Path, script: &str) -> Child {
     let said = fs::File::create(home.join("said")).unwrap();
     let mut command = Command::new("dbus-run-session");
     command
         .args(["--", "sh", "-c", script])
         .env("WAYLAND_DISPLAY", &relayed.path)
         .env_remove("WAYLAND_SOCKET")
-        .env_remove("DISPLAY")
+        .env("DISPLAY", format!(":{number}"))
         .env("XDG_RUNTIME_DIR", relayed.path.parent().unwrap())
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("XDG_CACHE_HOME", home.join("cache"))
@@ -184,18 +216,20 @@ fn kept_through_changes(program: &str, script: &str) {
     }
     let home = tempfile::TempDir::new().unwrap();
     let relayed = Relayed::new();
-    let (mut session, mut holder, mut peer) = compositor(&relayed);
-    let mut child = start(&relayed, home.path(), script);
+    let (number, claim) = number_of_its_own();
+    let (mut session, mut holder, mut peer) = compositor(&relayed, number, true);
+    let mut child = start(&relayed, number, home.path(), script);
     let said = || fs::read_to_string(home.path().join("said")).unwrap_or_default();
     let up = until(&mut session, |session| windows(session, &mut peer) > 0);
     assert!(up, "{program} came up: {}", said());
+    let mut x = x_server(&mut session, None);
     draws(&mut session, &mut peer, program, &said);
     let connected = relayed.relay.borrow().programs();
     for change in 1..=CHANGES {
         drop((session, holder, peer));
         relayed.step();
         relayed.step();
-        (session, holder, peer) = compositor(&relayed);
+        (session, holder, peer) = compositor(&relayed, number, false);
         let back = until(&mut session, |session| windows(session, &mut peer) > 0);
         let relay = String::from_utf8_lossy(&relayed.said.borrow()).into_owned();
         assert!(
@@ -213,6 +247,7 @@ fn kept_through_changes(program: &str, script: &str) {
             "{program} running: {}",
             said()
         );
+        x = x_server(&mut session, Some(x));
         draws(
             &mut session,
             &mut peer,
@@ -224,6 +259,8 @@ fn kept_through_changes(program: &str, script: &str) {
     let _ = child.kill();
     let _ = child.wait();
     reap(&relayed.path);
+    // Let go of once its X server's socket has gone.
+    drop(Claim(number, claim));
 }
 
 #[test]

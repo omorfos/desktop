@@ -2345,23 +2345,23 @@ what only games and touchpads need last.
       own beside it, the second to lock being refused; a program sharing the screen that holds
       the X server for it, as Firefox does, closes as the share ends, its X server having gone with the compositor
       before; a program on Wayland that holds a connection to the X server all the same, as
-      Firefox ESR does wherever `DISPLAY` is set, as it always is in a session, closes as the
-      compositor goes, Xlib ending it as the X server goes with it (#124), which the check of
-      real programs does not show, as it starts each with no `DISPLAY`
-      (to do, decided on 24 November 2026: that check given the X server,
-      for the loss to show, [#139](https://github.com/omorfos/desktop/issues/139);
-      said decided on the issue on 5 December, with no name to it, that
-      every program is run with `DISPLAY`, as in a session, and that the
-      check fails until the X server is kept.
-      The check of Firefox ESR is run only by the nightly stress run,
-      with `OMORFOS_REAL=required` (each push runs `real::foot` and
-      `real::a_gtk` alone), so that is a red night each night until #124,
-      as was accepted then, and each also written into the open `flaky`
-      issue or a new one, which was not weighed; asserting the
-      loss as it is, Firefox ESR closing and the others kept, and turning
-      it round with #124, would show the same without, for the
-      maintainer to choose between; and keeping the X server through a change of
-      compositor the first item under "Programs written for X11"); a global the next compositor offers
+      Firefox ESR did in a session, where `DISPLAY` is always set, closes as the
+      compositor goes, Xlib ending it as the X server goes with it (#124). The check of real
+      programs gives each the X server as `DISPLAY`, as in a session, and waits for each
+      compositor's X server to be running
+      ([#139](https://github.com/omorfos/desktop/issues/139), decided on 24 November 2026), and
+      fails where a program is lost. On the machine for building, on 14 December 2026, Firefox
+      ESR 153 opened no connection to it there, with `DISPLAY` set and without `GDK_BACKEND` and
+      `MOZ_ENABLE_WAYLAND` alike, and was kept: what made it connect in a session is not known.
+      To do: find that, so that the check shows the loss. For the maintainer to choose, before
+      #139 is closed: said decided on the issue on 5 December, with no name to it, the check
+      fails until the X server is kept; the check of Firefox ESR is run only by the nightly
+      stress run, with `OMORFOS_REAL=required` (each push runs `real::foot` and `real::a_gtk`
+      alone), so where Firefox ESR connects in CI that is a red night each night until #124,
+      each written into the open `flaky` issue or a new one, which was not weighed then; the
+      other way is to assert the loss as it is, Firefox ESR closing and the others kept, and to
+      turn it round with #124. Keeping the X server through a change of
+      compositor is the first item under "Programs written for X11". A global the next compositor offers
       once the relay's registries are answered, while it makes the rest
       again, is not told to the program, and is taken for one of the
       compositor after's; and on real hardware only `foot`, ghostty and

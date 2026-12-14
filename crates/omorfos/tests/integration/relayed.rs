@@ -273,6 +273,18 @@ impl Relayed {
         (session, holder)
     }
 
+    /// Starts a compositor as [`Relayed::compositor_with`] does, its
+    /// holder having `told` it what it tells it, as the number of the
+    /// session's X server.
+    pub(crate) fn compositor_told_with(
+        &self,
+        told: Told,
+        prepared: impl FnOnce(&mut Session),
+    ) -> (Session, Holder) {
+        let (session, holder, _) = self.compositor_told(told, prepared);
+        (session, holder)
+    }
+
     /// Starts a compositor as [`Relayed::compositor_with`] does, and keeps
     /// a copy of its end of its connection to the relay, for a test to hand
     /// the relay what the compositor would. It is to be dropped before the

@@ -421,7 +421,14 @@ that drew again at the new size can put there. The scripted client cannot
 show what these do, as each program speaks the protocol in its own way.
 They run foot, Firefox ESR, a GTK program (`zenity`) and a Qt program in a
 Flatpak (Telegram), each on a D-Bus of its own and drawing in memory, and
-pass over one that is not installed, saying so. They are `#[ignore]`d, as
+pass over one that is not installed, saying so. Each compositor has an X
+server, the first given a number of the test's own and each after told
+it by its holder, as one started anew in a session is, and each program
+is given it as `DISPLAY`, as in a session; each change waits for the new
+X server to be running, so that a check that passes had one for its
+programs to lose. So one on Wayland that
+connects to it all the same loses it as the compositor goes, as Firefox
+ESR did in a session (#124). They are `#[ignore]`d, as
 they need the programs and depend on how each behaves; run them by hand
 after a change to the relay or to how the compositor is started anew:
 
@@ -429,6 +436,10 @@ after a change to the relay or to how the compositor is started anew:
 cargo build --workspace --all-features --locked
 cargo test -p omorfos --all-features --locked --test integration -- --ignored real::
 ```
+
+Where `/tmp/.X11-unix` cannot be written to, as under WSL, run the last
+as `tools/gates.sh area --ignored real::`, which gives the X servers a
+directory of their own.
 
 One more runs the components, as built beside the tests: the panel, the
 wallpaper, the notifier and the clipboard's keeper, which the compositor

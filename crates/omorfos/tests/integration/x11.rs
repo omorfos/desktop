@@ -64,7 +64,7 @@ fn meanwhile<T: Send>(session: &mut Session, work: impl FnOnce() -> T + Send) ->
 }
 
 /// What programs written for X11 are told to connect to.
-fn display(session: &Session) -> Option<String> {
+pub(crate) fn display(session: &Session) -> Option<String> {
     let environment = session.compositor().session_environment();
     let mut environment = environment.into_iter();
     let display = environment.find(|(name, _)| *name == "DISPLAY");
@@ -137,7 +137,7 @@ fn start(session: &mut Session) {
 /// is passed over; one whose X server left only its lock, as one stopped
 /// does, Smithay takes over. Nothing but a test that has the number binds
 /// it, so a number found free here stays so for this test.
-fn number_of_its_own() -> (u32, File) {
+pub(crate) fn number_of_its_own() -> (u32, File) {
     number_among(NUMBERS)
 }
 
@@ -167,13 +167,13 @@ fn number_among(numbers: std::ops::Range<u32>) -> (u32, File) {
 /// ends. The socket can outlast it a moment, held by a copy of this
 /// process another test is starting a program from ([`heard`]), and an X
 /// server started on the number meanwhile could not have it.
-struct Claim(
-    u32,
+pub(crate) struct Claim(
+    pub(crate) u32,
     #[expect(
         dead_code,
         reason = "held for its lock alone, let go of as it is dropped"
     )]
-    File,
+    pub(crate) File,
 );
 
 impl Drop for Claim {
@@ -1118,7 +1118,7 @@ fn the_x_server_is_started_once_and_a_number_that_is_taken_is_a_problem() {
 
 /// The number of the process that is the session's X server: the one
 /// started as `Xwayland` with the session's number.
-fn server(session: &Session) -> Option<u32> {
+pub(crate) fn server(session: &Session) -> Option<u32> {
     let number = display(session)?;
     let ours = |process: &std::fs::DirEntry| {
         let line = std::fs::read(process.path().join("cmdline")).unwrap_or_default();
