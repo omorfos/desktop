@@ -360,11 +360,13 @@ mod tests {
         assert_eq!((first.0, first.1), (20, 10));
         assert_eq!(second.0, 20 + first.2.cast_signed() + 8, "a gap between");
         assert_eq!(laid.size, (first.2 + 8 + second.2, 32));
-        // Padded wider where chosen, as wide as that whichever is chosen.
+        // Padded wider where chosen, as wide as that whichever is chosen:
+        // its words measured as they are drawn there, heavier, which in
+        // some fonts is narrower than they are otherwise.
         let wider = Theme::parse("chips > chip:checked { padding: 0 40px }").unwrap();
         let laid = lay_out(&mut text, &wider, &LABELS, (20, 10));
-        let regular = wider.font(Part::Chip, States::NONE);
-        assert!(laid.chips[0].2 >= text.measure(LABELS[0], regular) + 80);
+        let chosen = wider.font(Part::Chip, States::NONE.with(State::Active));
+        assert!(laid.chips[0].2 >= text.measure(LABELS[0], chosen) + 80);
         // None, none.
         let none = lay_out(&mut text, &theme, &[], (0, 0));
         assert_eq!(none, Laid::default());
