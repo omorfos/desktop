@@ -693,6 +693,45 @@ W=$(ls -d ~/.cargo/registry/src/*/wayland-backend-$(awk '/^name = "wayland-backe
   feedback told again the same says nothing new to any program. Debian
   could be asked to take the fix, a line, into 13's package.
 
+## Firefox and Mesa
+
+### Firefox ends sharing the screen again after a change of compositor
+
+- **Wrong:** Firefox, having shared the screen and stopped, then kept
+  through a change of compositor by the relay (ADR 60), ends with
+  SIGBUS as it shares again: every time on the laptop, Firefox
+  153.7.0esr from Debian 13 on Mesa's `iris` 25.0.7 (#263, 29 November
+  2026). It is WebRender uploading a texture
+  (`TextureUploader::update_impl`, `tex_sub_image_2d_pbo`) and Mesa
+  faulting in its own table of formats (`hash_table_search` under
+  `_mesa_format_from_array_format`), at address 0 with `SI_KERNEL`, a
+  pointer that is not one, not a file of ours shortened under a
+  mapping. Mozilla's server has six crashes of that signature
+  (`entry_is_free | hash_table_search`) since August 2026, five of them
+  others', on Firefox 140 ESR to the 160 beta and kernels of Ubuntu
+  24.04 and Debian 13: rare, and not ours alone. What omorfos has that
+  nobody else does is a sequence that brings it about every time: share,
+  stop, the compositor started anew beneath Firefox, share again. Firefox
+  opened and the compositor started anew before its first share does not
+  end. Once, after such a change, it ended the same way as its own prompt
+  for the microphone was closed with Escape, with no second share: that
+  is the crash its reporter sent, so the trigger may be any drawing
+  after the change, not sharing alone.
+- **Meanwhile:** nothing. Two things to try on real hardware would say
+  more: whether it still ends with `gfx.webrender.software` true in
+  `about:config`, and whether ending the portal after the change (its
+  role starts it again) does; so would logging which kind of buffer the
+  portal hands out, which its log does not say; reproducing it in a
+  nested session under `omorfos-hold`, which perhaps needs only a card;
+  and reading what the relay passes on of `zwp_linux_dmabuf_v1` and its
+  feedback to a program bound before the change, against what the next
+  compositor offers. How to name a crash on that machine is in the issue.
+- **To report:** to Mozilla, with the sequence, the six crashes and
+  `bp-7b4bbc0a-5f41-44eb-a1b7-13b040261129`, the one Firefox's own
+  reporter sent.
+- **Check:** the sequence, on each new Firefox and Mesa the laptop is
+  given; and Mozilla's crash statistics for the signature.
+
 ## cosmic-text
 
 The checks read the source of the version in `Cargo.lock`:
