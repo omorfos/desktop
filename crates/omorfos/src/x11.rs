@@ -375,7 +375,8 @@ fn rounded(value: f64) -> i32 {
 /// place of what was there for them and beside whatever else is.
 ///
 /// Nothing depends on this having worked: a program that is not told
-/// draws small.
+/// draws small. Resources longer than [`RESOURCES_READ`] are not changed,
+/// nor are they where they cannot be read.
 ///
 /// The X server is reached through its sockets alone. Told `:N`, x11rb
 /// goes on to TCP, to port 6000 + N of this machine, when they turn it
@@ -399,26 +400,40 @@ fn set_resources(display: &str, resources: &[(&str, String); 3], within: Duratio
     let _ = connected.and_then(|server| {
         let root = server.setup().roots.first().map(|screen| screen.root);
         root.and_then(|root| {
-            let had = server.get_property(false, root, kind, text, 0, u32::MAX);
+            let had = server.get_property(false, root, kind, text, 0, RESOURCES_READ);
             let had = had.ok().and_then(|had| had.reply().ok());
-            let had = had.map(|had| String::from_utf8_lossy(&had.value).into_owned());
-            let had = had.unwrap_or_default();
-            let ours = resources
-                .each_ref()
-                .map(|(name, value)| format!("{name}:\t{value}"));
-            let theirs = |line: &&str| {
-                let name = line.split(':').next().unwrap_or_default();
-                resources.iter().all(|(ours, _)| name != *ours)
-            };
-            let others = had.lines().filter(theirs);
-            let lines: Vec<&str> = others.chain(ours.iter().map(String::as_str)).collect();
-            let resources = format!("{}\n", lines.join("\n"));
-            let set =
-                server.change_property8(PropMode::REPLACE, root, kind, text, resources.as_bytes());
-            set.ok().and_then(|set| set.check().ok())
+            // Resources longer than are read are left as they are: written
+            // back, what was not read of them would be lost. Of another
+            // kind than text, they are given back with nothing of them, and
+            // are written over, as programs reading them would not read
+            // them.
+            let had = had.filter(|had| had.bytes_after == 0 || had.type_ != u32::from(text));
+            had.and_then(|had| {
+                let had = String::from_utf8_lossy(&had.value);
+                let ours = resources
+                    .each_ref()
+                    .map(|(name, value)| format!("{name}:\t{value}"));
+                let theirs = |line: &&str| {
+                    let name = line.split(':').next().unwrap_or_default();
+                    resources.iter().all(|(ours, _)| name != *ours)
+                };
+                let others = had.lines().filter(theirs);
+                let lines: Vec<&str> = others.chain(ours.iter().map(String::as_str)).collect();
+                let bytes = format!("{}\n", lines.join("\n"));
+                let set =
+                    server.change_property8(PropMode::REPLACE, root, kind, text, bytes.as_bytes());
+                set.ok().and_then(|set| set.check().ok())
+            })
         })
     });
 }
+
+/// How much of the resources an X server keeps is read, in fours of bytes:
+/// 64 KiB, many times what a session's come to. Any program written for X11
+/// may make them as long as it likes, and read whole they would be copied
+/// several times over in the compositor, which a large enough property
+/// would end; longer, they are left as they are.
+const RESOURCES_READ: u32 = 16 * 1024;
 
 /// How long the thread that sets the X server's resources waits on it
 /// before it gives up: as long as it is given to say it is ready (#349,
@@ -1606,6 +1621,125 @@ mod tests {
         })
         .unwrap();
         assert!(the_resources_are_given_up_on(display));
+    }
+
+    /// What a stand-in X server was asked, each request whole, as the
+    /// resources were set through it: one that answers the root window's
+    /// resources as being of the kind `kind`, `value` and `more` bytes
+    /// more, and answers every other request as an X server would that
+    /// had nothing to say against it.
+    fn the_resources_set_through(kind: u32, value: &[u8], more: u32) -> Vec<Vec<u8>> {
+        use std::io::{Read, Write};
+
+        use x11rb::protocol::xproto::{Screen, Setup};
+        use x11rb::x11_utils::Serialize;
+
+        let (display, _, listening) = a_stand_in_x_server(8);
+        let value = value.to_vec();
+        let answering = omorfos_ipc::threads::start("an x server", move || {
+            let connection = net::accept_with(&listening, SocketFlags::CLOEXEC).unwrap();
+            let mut connection = UnixStream::from(connection);
+            // Asked to set up, with no authorisation, it answers that it
+            // has, with a screen whose root window is 1.
+            connection.read_exact(&mut [0; 12]).unwrap();
+            let mut setup = Setup {
+                status: 1,
+                protocol_major_version: 11,
+                resource_id_mask: 0x1f_ffff,
+                maximum_request_length: u16::MAX,
+                roots: vec![Screen {
+                    root: 1,
+                    ..Screen::default()
+                }],
+                ..Setup::default()
+            };
+            setup.length = u16::try_from((setup.serialize().len() - 8) / 4).unwrap();
+            connection.write_all(&setup.serialize()).unwrap();
+            let mut asked = Vec::new();
+            let mut head = [0; 4];
+            while connection.read_exact(&mut head).is_ok() {
+                let length = usize::from(u16::from_le_bytes([head[2], head[3]])) * 4;
+                let mut request = head.to_vec();
+                request.resize(length, 0);
+                connection.read_exact(&mut request[4..]).unwrap();
+                let sequence = u16::try_from(asked.len() + 1).unwrap().to_le_bytes();
+                let mut answer = vec![0; 32];
+                answer[..4].copy_from_slice(&[1, 8, sequence[0], sequence[1]]);
+                // Every request that has an answer is either the one for a
+                // property, or one asked only to know the others were taken.
+                if request[0] == 20 {
+                    let padded = value.len().div_ceil(4) * 4;
+                    let words = u32::try_from(padded / 4).unwrap();
+                    let bytes = u32::try_from(value.len()).unwrap();
+                    answer[4..8].copy_from_slice(&words.to_le_bytes());
+                    answer[8..12].copy_from_slice(&kind.to_le_bytes());
+                    answer[12..16].copy_from_slice(&more.to_le_bytes());
+                    answer[16..20].copy_from_slice(&bytes.to_le_bytes());
+                    answer.extend(&value);
+                    answer.resize(32 + padded, 0);
+                }
+                if request[0] == 20 || request[0] == 43 {
+                    connection.write_all(&answer).unwrap();
+                }
+                asked.push(request);
+            }
+            asked
+        })
+        .unwrap();
+        let resources =
+            ["Xft.dpi", "Xcursor.size", "Xcursor.theme"].map(|name| (name, "1".to_owned()));
+        let started = Instant::now();
+        set_resources(&display, &resources, Duration::from_secs(5));
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "waited on an answer"
+        );
+        answering.join().unwrap()
+    }
+
+    /// What was asked to be written as the resources, of those asked.
+    fn written(asked: &[Vec<u8>]) -> Vec<&[u8]> {
+        // ChangeProperty, with its length at 20 and what it writes after.
+        let written = asked.iter().filter(|request| request[0] == 18);
+        written
+            .map(|request| {
+                // Put in place of what was, on the root window, as text in
+                // bytes.
+                assert_eq!(request[1], 0, "replaced");
+                assert_eq!(request[4..8], 1_u32.to_le_bytes(), "on the root window");
+                assert_eq!(request[12..16], STRING.to_le_bytes(), "as text");
+                assert_eq!(request[16], 8, "in bytes");
+                let length = u32::from_le_bytes(request[20..24].try_into().unwrap());
+                &request[24..24 + usize::try_from(length).unwrap()]
+            })
+            .collect()
+    }
+
+    const STRING: u32 = 31;
+    const OURS: &[u8] = b"Xft.dpi:\t1\nXcursor.size:\t1\nXcursor.theme:\t1\n";
+
+    #[test]
+    fn resources_longer_than_are_read_are_asked_for_in_part_and_left_as_they_are() {
+        let asked = the_resources_set_through(STRING, b"", 1);
+        assert_eq!(asked[0][0], 20, "asked for a property");
+        let length = u32::from_le_bytes(asked[0][20..24].try_into().unwrap());
+        assert!(length <= 16 * 1024, "asked for {length} fours of bytes");
+        assert_eq!(written(&asked), [&[0_u8; 0]; 0], "written back");
+    }
+
+    #[test]
+    fn resources_of_another_kind_are_written_over() {
+        // What an X server gives of a property asked for as text that is
+        // not: its kind, and how long it is, and nothing of it.
+        let asked = the_resources_set_through(STRING + 1, b"", 8);
+        assert_eq!(written(&asked), [OURS]);
+    }
+
+    #[test]
+    fn other_resources_are_kept_and_ours_put_in_place_of_what_was() {
+        let had = b"Other:\tone\n\nXft.dpi:\t2\n";
+        let asked = the_resources_set_through(STRING, had, 0);
+        assert_eq!(written(&asked), [[&b"Other:\tone\n\n"[..], OURS].concat()]);
     }
 
     #[test]

@@ -4739,6 +4739,22 @@ Security:
       ten seconds ([ADR 140](adr/0140-ten-seconds-for-an-x-server.md),
       #349), so a newer change may now give up while an older one is
       set.
+- [x] Medium: any program written for X11 could make the compositor end
+      by making the X server's resources (`RESOURCE_MANAGER`) as long as
+      it liked, as they were read whole and copied several times over at
+      the next change of scale (seen by the security reviewer of the
+      change for #349, 14 December 2026, not written up): no more than
+      64 KiB of them is read, and longer ones are left as they are; of
+      another kind than text, they are written over, as before.
+- [ ] Low: what other programs put in X's resources is read as UTF-8 and
+      written back so, so Latin-1, which X's text is, is changed, and
+      grows as it is; resources just short of 64 KiB can so grow past it,
+      and are then never changed again (seen by the security reviewer of
+      the change for #349, 14 December 2026). Kept as bytes, as was tried,
+      a blank line after a line continued by `\` was dropped and the two
+      resources joined (shown with libX11): to be split keeping each
+      line's end (`split_inclusive`), with a test of a blank line after a
+      continued one and of a last line with no end.
 - [x] Medium: the lock not waited for at sleep after one failed hold
       ([finding 8](reviews/2026-11-16-the-whole-tree.md#8-after-one-failed-hold-on-sleep-at-waking-the-lock-is-never-waited-for-again)):
       a hold that fails at waking ends the watcher, as one at the start
