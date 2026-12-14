@@ -245,6 +245,24 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
 - **Check:** `grep -n 'randr\|primary' "$S"/src/xwayland/xwm/mod.rs` for
   a request that does not wait for its answer.
 
+### A screen changed while the X server goes ends the compositor
+
+- **Wrong:** on a RandR `OUTPUT_CHANGE`, `handle_event`
+  (`src/xwayland/xwm/mod.rs`) asks the X server for its primary screen,
+  and where it changed calls `xwm.get_randr_primary_output().unwrap()`,
+  which asks twice more and waits for each answer. A connection that
+  fails between the first answer and the last, as one to an X server
+  that has just ended does, panics in the compositor's turn, and the
+  compositor ends with its programs written for X11. Every other failed
+  answer there is handed back as an error, which Smithay logs. Handing
+  this one back with `?` too would mend it.
+- **Meanwhile:** nothing: the window is three answers wide, and the
+  session starts the compositor again (ADR 60). It stands in the way of
+  a watchdog that cuts an X server the turn is stuck waiting on (#349,
+  case 2), which would cut it in just that wait.
+- **Check:** `grep -n 'get_randr_primary_output()' "$S"/src/xwayland/xwm/mod.rs`
+  shows whether it is still `unwrap`ped.
+
 ### A window manager dropped leaves its transfers in the event loop
 
 - **Wrong:** each copy or paste between a program written for X11 and one
