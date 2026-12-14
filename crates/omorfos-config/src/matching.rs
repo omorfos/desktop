@@ -504,11 +504,12 @@ mod tests {
                 Part::AboutButton,
                 Part::AboutClose,
                 Part::WelcomeButton,
+                Part::TasksButton,
             ]
         );
-        // Every element but what is behind them over the screen, and what
-        // is chosen in them.
-        assert_eq!(parts("*").len(), Part::ALL.len() - 6);
+        // Every element but what is behind them over the screen, what is
+        // chosen in them, and what a field says while nothing is typed.
+        assert_eq!(parts("*").len(), Part::ALL.len() - 8);
         assert_eq!(
             parts("*::backdrop"),
             [
@@ -522,12 +523,19 @@ mod tests {
             [
                 Part::LauncherSelection,
                 Part::PasswordSelection,
-                Part::LockSelection
+                Part::LockSelection,
+                Part::TasksSelection
             ]
         );
+        assert_eq!(parts("*::placeholder"), [Part::TasksPlaceholder]);
         assert_eq!(
             parts("input"),
-            [Part::LauncherInput, Part::PasswordInput, Part::LockInput]
+            [
+                Part::LauncherInput,
+                Part::PasswordInput,
+                Part::LockInput,
+                Part::TasksInput
+            ]
         );
         // Each program's dialog is a `dialog`, the lock screen's of no
         // class, in what covers the screen.
@@ -635,8 +643,11 @@ mod tests {
 
     #[test]
     fn a_state_some_elements_of_a_type_have_is_no_error() {
-        assert_eq!(parts("button:checked"), [Part::LauncherMode]);
-        assert_eq!(parts("item:checked").len(), 4);
+        assert_eq!(
+            parts("button:checked"),
+            [Part::LauncherMode, Part::TasksButton]
+        );
+        assert_eq!(parts("item:checked").len(), 5);
         let message = why_not("tab:hover");
         assert!(message.contains("`tab` is never `:hover`"), "{message}");
         assert!(message.contains("`:checked`"), "{message}");

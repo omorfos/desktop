@@ -24,6 +24,7 @@ programs=(
     omorfos-pinentry
     omorfos-wallpaper
     omorfos-lock
+    omorfos-tasks
     xdg-desktop-portal-omorfos
 )
 
@@ -45,6 +46,7 @@ done
 
 files=(
     /usr/share/wayland-sessions/omorfos.desktop
+    /usr/share/applications/omorfos-tasks.desktop
     /usr/share/xdg-desktop-portal/portals/omorfos.portal
     /usr/share/xdg-desktop-portal/omorfos-portals.conf
     /usr/lib/systemd/user/omorfos-session.target

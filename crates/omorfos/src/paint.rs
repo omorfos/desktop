@@ -378,7 +378,7 @@ pub(crate) fn menu_panel<A: Clone>(
         let rows_within = ((x, y - above, across, high), radius);
         let target = (&mut rows, down, rows_within, room);
         menu_rows((text, icons), theme, (menu, panel, looks), target, scale);
-        canvas.draw_over_at(&rows, above, 1.0);
+        canvas.draw_over_at((0, above), &rows, 1.0);
         let place = (above, widths.right, within);
         menu_scrolled(&mut canvas, theme, (scrolled, list, window), place, scale);
     } else {
@@ -414,9 +414,9 @@ fn menu_scrolled(
     let hidden = f64::from(list.saturating_sub(window));
     let far = f64::from(scrolled);
     let (from_top, from_foot) = scrolling::shade_share(far, hidden, f64::from(depth));
-    canvas.draw_over_at(&top, above, from_top);
+    canvas.draw_over_at((0, above), &top, from_top);
     let foot_top = above.saturating_add_unsigned(window - depth);
-    canvas.draw_over_at(&foot, foot_top, from_foot);
+    canvas.draw_over_at((0, foot_top), &foot, from_foot);
     // There is a bar, as the rows are taller than their window.
     let bar = theme.style(Part::MenuScrollbar, States::NONE);
     let (down, tall) = scrolling::scrollbar(far, list, window).unwrap_or((0, window));
@@ -1963,11 +1963,12 @@ mod tests {
         let outer = Rect::new(Point::new(300, 200), Size::new(400, 300));
         let frame = Decoration::new(outer, tall, 1);
         let alpha = |canvas: &Canvas, x| canvas.at(x, 40) >> 24;
-        for (focused, tint) in [(true, 0xd6), (false, 0xd6)] {
+        // A window's glass: 93% of it with focus, 91% without (ADR 138).
+        for (focused, tint) in [(true, 237), (false, 232)] {
             let canvas = titlebar(&mut text, &theme, &frame, &[""], 0, focused, Scale::ONE);
             assert_eq!(canvas.height(), 48);
             for x in [1, 200, 398] {
-                assert_eq!(alpha(&canvas, x), tint, "84% of it at {x}");
+                assert_eq!(alpha(&canvas, x), tint, "{focused}: at {x}");
             }
             assert_eq!(alpha(&canvas, 0), 20, "the hairline down its side");
         }

@@ -422,6 +422,20 @@ rules.yaml rules[].shaded
 rules.yaml rules[].sticky
 rules.yaml rules[].workspace
 theme.css capture
+theme.css chart
+theme.css chart :focus
+theme.css chart > axis
+theme.css chart > axis chart:focus
+theme.css chart > crosshair
+theme.css chart > crosshair chart:focus
+theme.css chart > line
+theme.css chart > line chart:focus
+theme.css chart > readout
+theme.css chart > readout chart:focus
+theme.css chips > chip
+theme.css chips > chip :checked
+theme.css chips > chip :focus
+theme.css chips > chip :hover
 theme.css desktop
 theme.css desktop > button.offer
 theme.css desktop > button.offer :hover
@@ -547,18 +561,22 @@ theme.css lock > dialog > input::selection :disabled
 theme.css lock > dialog > input::selection :focus
 theme.css menu
 theme.css menu :state(closing)
+theme.css menu > heading
 theme.css menu > item
 theme.css menu > item :active
+theme.css menu > item :disabled
 theme.css menu > item :focus
 theme.css menu > item :hover
 theme.css menu > item > icon
 theme.css menu > item > icon item:active
 theme.css menu > item > icon item:checked
+theme.css menu > item > icon item:disabled
 theme.css menu > item > icon item:focus
 theme.css menu > item > icon item:hover
 theme.css menu > item > kbd
 theme.css menu > item > kbd item:active
 theme.css menu > item > kbd item:checked
+theme.css menu > item > kbd item:disabled
 theme.css menu > item > kbd item:focus
 theme.css menu > item > kbd item:hover
 theme.css menu > scrollbar
@@ -628,6 +646,12 @@ theme.css popover > calendar > day.outside :state(today)
 theme.css popover > item
 theme.css popover > item :hover
 theme.css sealed
+theme.css sidebar
+theme.css sidebar :state(closing)
+theme.css sidebar > item
+theme.css sidebar > item :checked
+theme.css sidebar > item :focus
+theme.css sidebar > item :hover
 theme.css switcher
 theme.css switcher :state(closing)
 theme.css switcher > item
@@ -637,6 +661,34 @@ theme.css switcher > item > title item:checked
 theme.css switcher > thumbnail
 theme.css switcher > thumbnail :checked
 theme.css switcher::backdrop
+theme.css table
+theme.css table > heading
+theme.css table > heading :focus
+theme.css table > heading :hover
+theme.css table > heading :state(sorted)
+theme.css table > row
+theme.css table > row :checked
+theme.css table > row :disabled
+theme.css table > row :focus
+theme.css table > row :hover
+theme.css table > scrollbar
+theme.css table > shade
+theme.css tasks
+theme.css tasks > button
+theme.css tasks > button :active
+theme.css tasks > button :checked
+theme.css tasks > button :disabled
+theme.css tasks > button :focus
+theme.css tasks > button :hover
+theme.css tasks > footer
+theme.css tasks > input
+theme.css tasks > input :focus
+theme.css tasks > input :hover
+theme.css tasks > input::placeholder
+theme.css tasks > input::selection
+theme.css tasks > tile
+theme.css tasks > tile > figure
+theme.css tasks > tile > heading
 theme.css tooltip
 theme.css tooltip :state(closing)
 theme.css window

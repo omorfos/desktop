@@ -207,6 +207,15 @@ const fn drawing(sign: Sign) -> &'static str {
         Sign::Everywhere => include_str!("../signs/view.svg"),
         Sign::Awake => include_str!("../signs/coffee.svg"),
         Sign::Search => include_str!("../signs/search.svg"),
+        Sign::Pause => include_str!("../signs/pause.svg"),
+        Sign::Rows => include_str!("../signs/rows-3.svg"),
+        Sign::Tasks => include_str!("../signs/list.svg"),
+        Sign::Activity => include_str!("../signs/activity.svg"),
+        Sign::Grid => include_str!("../signs/grid-2x2.svg"),
+        Sign::Table => include_str!("../signs/table.svg"),
+        Sign::Menu => include_str!("../signs/menu.svg"),
+        Sign::Fold => include_str!("../signs/panel-left-close.svg"),
+        Sign::Unfold => include_str!("../signs/panel-left-open.svg"),
         Sign::Reload => include_str!("../signs/refresh-cw.svg"),
         Sign::About => include_str!("../signs/info.svg"),
         Sign::Quit => include_str!("../signs/log-out.svg"),
@@ -854,7 +863,7 @@ mod tests {
     }
 
     /// Every sign there is.
-    const SIGNS: [Sign; 43] = [
+    const SIGNS: [Sign; 52] = [
         Sign::Close,
         Sign::Minimize,
         Sign::Fullscreen,
@@ -871,6 +880,15 @@ mod tests {
         Sign::Everywhere,
         Sign::Awake,
         Sign::Search,
+        Sign::Pause,
+        Sign::Rows,
+        Sign::Tasks,
+        Sign::Activity,
+        Sign::Grid,
+        Sign::Table,
+        Sign::Menu,
+        Sign::Fold,
+        Sign::Unfold,
         Sign::Reload,
         Sign::About,
         Sign::Quit,

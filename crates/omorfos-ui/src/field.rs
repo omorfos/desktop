@@ -9,6 +9,10 @@ use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
 
+/// The shape the pointer takes over a field: the text beam (DESIGN.md, "The
+/// pointer").
+pub const POINTING: crate::Pointing = crate::Pointing::Text;
+
 /// How far a move or a removal goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {

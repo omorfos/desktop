@@ -197,7 +197,9 @@ pub(crate) const fn grounds(scheme: Scheme) -> [Color; 3] {
 /// every accent that comes with omorfos, in both schemes (ADR 123); and the
 /// accent raised, as a button filled with it is under the pointer: a fifth
 /// of the way to white, or to black where what is written on it is light,
-/// so that what is written on it reads the better for it.
+/// so that what is written on it reads the better for it. The tint laid on
+/// the surface, solid, `--accent-tint-solid`, is worked out from these
+/// and the theme's surface as the theme is read (ADR 138).
 pub(crate) fn sheet(scheme: Scheme, accent: Accent) -> String {
     let hex = |color: Color| format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue);
     let colors = match scheme {

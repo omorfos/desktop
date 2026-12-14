@@ -79,6 +79,31 @@ impl Sheet {
         self.buffer = Some(buffer);
     }
 
+    /// Puts `buffer`, which the caller keeps and destroys, on the sheet,
+    /// to cover `size` in units of layout, saying the picture changed in
+    /// `changed`, in its pixels, or all of it where that is empty, and
+    /// commits it. [`Sheet::blank`] counts only what [`Sheet::put`] and
+    /// [`Sheet::show`] put on it, which is the sheet's own.
+    pub(crate) fn show_part(
+        &mut self,
+        buffer: &wl_buffer::WlBuffer,
+        (width, height): (u32, u32),
+        changed: &[crate::window::Pixels],
+    ) {
+        self.surface.attach(Some(buffer), 0, 0);
+        self.viewport
+            .set_destination(width.cast_signed(), height.cast_signed());
+        if changed.is_empty() {
+            self.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
+        }
+        for &(left, top, wide, tall) in changed {
+            let (left, top) = (left.cast_signed(), top.cast_signed());
+            self.surface
+                .damage_buffer(left, top, wide.cast_signed(), tall.cast_signed());
+        }
+        self.surface.commit();
+    }
+
     /// Destroys the picture on it, its viewport and the surface, which is
     /// to have had its role destroyed first.
     pub fn destroy(self) {

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Task manager
+Comment=See what is running and what the machine is doing, and end what has to end
+Exec=omorfos-tasks
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=task manager;processes;process;kill;end;monitor;system;cpu;memory;

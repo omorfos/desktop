@@ -48,6 +48,9 @@ pub enum Key {
     /// Ctrl and V: what is on the clipboard put in place of what is
     /// chosen.
     Paste,
+    /// Ctrl and W, or Ctrl and Q: the window closed, as an application's
+    /// is, where no titlebar may be drawn for it to be closed by.
+    Close,
     /// Tab: on to what comes next, as a button.
     Next,
     /// Shift and Tab: back to what came before.
@@ -210,6 +213,7 @@ fn typed(state: &xkb::State, code: u32) -> Key {
         (b'c', false) => Some(Key::Copy),
         (b'x', false) => Some(Key::Cut),
         (b'v', false) => Some(Key::Paste),
+        (b'q' | b'w', false) => Some(Key::Close),
         _ => None,
     });
     if let Some(found) = found {
@@ -502,6 +506,27 @@ mod tests {
         assert_eq!(typed(&both, key_z), Key::Nothing);
         // Alone, they type.
         assert_eq!(typed(&holding(&[]), key_z), Key::Typed("z".to_owned()));
+    }
+
+    #[test]
+    fn ctrl_with_q_or_w_closes_whatever_the_layout_types_on_them() {
+        let (key_q, key_w) = (16, 17);
+        let held = holding(&[xkb::MOD_NAME_CTRL]);
+        assert_eq!(typed(&held, key_q), Key::Close);
+        assert_eq!(typed(&held, key_w), Key::Close);
+        assert_eq!(
+            typed(&keyboard("us,ru", 1, true), key_w),
+            Key::Close,
+            "in Russian"
+        );
+        // Not with Shift or Alt as well, which are other shortcuts, nor
+        // with Super, nor alone.
+        let shifted = holding(&[xkb::MOD_NAME_CTRL, xkb::MOD_NAME_SHIFT]);
+        assert_eq!(typed(&shifted, key_w), Key::Nothing);
+        let both = holding(&[xkb::MOD_NAME_CTRL, xkb::MOD_NAME_ALT]);
+        assert_eq!(typed(&both, key_q), Key::Nothing);
+        assert_eq!(typed(&holding(&[xkb::MOD_NAME_LOGO]), key_q), Key::Nothing);
+        assert_eq!(typed(&holding(&[]), key_q), Key::Typed("q".to_owned()));
     }
 
     #[test]

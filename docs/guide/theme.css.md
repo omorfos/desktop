@@ -38,6 +38,9 @@ it.
   --accent: #22d3ee;         /* what has focus, and what is picked out */
   --on-accent: #0c1226;      /* text on the accent */
   --accent-tint: rgba(34, 211, 238, 0.12); /* behind what is on, faintly */
+  /* --accent-tint-solid, the tint laid on --surface, solid, for what is
+   * picked out on a window's glass, is worked out from the two, unless
+   * a theme names it itself. */
   --accent-raised: #4edbf1; /* the accent under the pointer */
   --danger: #f8616d;         /* what is urgent or wrong */
   --warning: #fde047;        /* what to be wary of */
@@ -56,7 +59,15 @@ it.
   --glass-thick: rgba(20, 28, 56, 0.84);  /* menus, notifications, the launcher */
   --glass-sealed: rgba(20, 28, 56, 0.95); /* a notice, which is to be read */
   --glass-rim: rgba(255, 255, 255, 0.06); /* the light along the top */
-  --glass-thick-dim: rgba(16, 23, 47, 0.84); /* a titlebar, where focus is elsewhere */
+  /* Kept for themes that name it; a titlebar is `--glass-window-dim`. */
+  --glass-thick-dim: rgba(16, 23, 47, 0.84);
+  /* A window's glass, its titlebar's and the ground of omorfos's own
+   * windows under it, one sheet: thicker than what floats, as an
+   * application writes on it what is read and what takes input, End task
+   * in the colour of danger among them, at 4.5 to 1 and 3 to 1 over the
+   * worst behind it; the least that is (ADR 138). */
+  --glass-window: rgba(20, 28, 56, 0.93);
+  --glass-window-dim: rgba(16, 23, 47, 0.91); /* where focus is elsewhere */
   --shade: rgba(0, 0, 0, 0.16); /* over what scrolls, at an edge with more past it */
   --sunken: rgba(0, 0, 0, 0.14); /* what is set into a card, as a box that scrolls */
   --scrollbar: rgba(255, 255, 255, 0.5); /* where in what scrolls one is */
@@ -182,9 +193,10 @@ window {
   border: var(--edge);
   border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
-  /* What is behind a program, blurred where it asks to be see-through.
+  /* What is behind a program, blurred where it asks to be see-through, as
+   * far as behind its titlebar, so that the two are one sheet (ADR 138).
    * `backdrop-filter: none` gives programs no blur. */
-  backdrop-filter: blur(24px);
+  backdrop-filter: blur(var(--blur));
 }
 window:focus-within { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28); }
 
@@ -203,18 +215,20 @@ desktop > button.offer {
 }
 desktop > button.offer:hover { color: var(--text); }
 
-/* A titlebar is thick glass: what is behind it blurred, under the surface
- * at as much of itself as text on it needs. `backdrop-filter: none` and a
+/* A titlebar is a window's glass: what is behind it blurred, under the
+ * surface at as much of itself as what is written on it needs. omorfos's
+ * own windows stand on the same glass under it, one sheet with it, solid
+ * where it cannot be blurred (ADR 138). `backdrop-filter: none` and a
  * background that cannot be seen through make it solid. */
 window > titlebar {
   height: 48px;
-  background: var(--glass-thick-dim);
+  background: var(--glass-window-dim);
   color: var(--text-dim);
   backdrop-filter: blur(var(--blur));
   box-shadow: inset 0 1px var(--glass-rim);
 }
 window:focus-within > titlebar {
-  background: var(--glass-thick);
+  background: var(--glass-window);
   color: var(--text);
 }
 /* A window that fills the screen, or a part of it beside others, does not
@@ -288,9 +302,19 @@ menu > item {
   padding: 0 12px 0 8px;
 }
 menu > item:hover { background: var(--surface-raised); }
+/* A row that takes nothing for now, as the task manager's Grid where two
+ * graphs cannot stand side by side: dim, its sign too, and never lit nor
+ * pressed, as what is :disabled is (DESIGN.md). */
+menu > item:disabled { color: var(--text-dim); }
+menu > item:disabled > icon { color: var(--text-dim); }
 /* The row the pointer's button is held on, chosen as it is let go there
- * (ADR 113). */
-menu > item:active { background: var(--accent-tint); }
+ * (ADR 113), its words in the text's colour on the accent's tint: never
+ * dim there, as a row that takes nothing would otherwise be, should it be
+ * held and disabled at once, and dim text on the tint is under 4.5 to 1. */
+menu > item:active {
+  background: var(--accent-tint);
+  color: var(--text);
+}
 menu > separator { color: var(--border); }
 /* A panel taller than its screen scrolls: the shade at an edge past which
  * there are more rows, as a card's list has, and the thin bar at its right
@@ -1023,6 +1047,250 @@ dialog.move {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px var(--glass-rim);
 }
 dialog.move > detail { color: var(--text-dim); }
+/* A table in an application's window, as the task manager's list of
+ * processes, on the window's ground, its titlebar's glass, with no ground
+ * of its own (ADR 138). Its headings are captions, small, dim and heavy
+ * over a hairline, the one sorted by in the text's colour beside a sign of
+ * which way; each heading's padding is the room either side of every cell under it, and
+ * stays as the ring takes the hairline's place. Its rows are as tall as a
+ * control, raised under the pointer, the one chosen on the accent's tint
+ * laid on the surface, solid, as its edge is seen at 3 to 1 on no tint
+ * over glass (ADR 138), with an edge 2 wide inside it, which turns the
+ * accent where the keyboard is on it (ADR 123), and one whose process has
+ * ended dim, as it says in words. */
+table > heading {
+  height: 28px;
+  padding: 0 12px;
+  color: var(--text-dim);
+  font-size: 9pt;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+table > heading:state(sorted) { color: var(--text); }
+table > heading:hover { background: var(--surface-raised); }
+table > heading:focus {
+  padding: 0 10px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+}
+table > row { height: 32px; }
+table > row:hover { background: var(--surface-raised); }
+table > row:disabled { color: var(--text-dim); }
+table > row:checked {
+  background: var(--accent-tint-solid);
+  border: 2px solid var(--border-strong);
+  border-radius: 6px;
+}
+table > row:checked:focus { border-color: var(--accent); }
+/* Where in a table's rows one is, at its right, as a card's bar is. */
+table > scrollbar {
+  min-width: 4px;
+  margin-right: 2px;
+  background: var(--scrollbar);
+  border-radius: 2px;
+}
+/* The shade at an edge of a table's rows past which there are more, as a
+ * card's list has it (ADR 123): under the headings once it is scrolled,
+ * at the foot while more are below, a glow round the middle of the edge
+ * as deep as its height, whole once the rows are scrolled as far. The task
+ * manager's list of graphs is shaded by it too (ADR 138). */
+table > shade {
+  height: 24px;
+  color: var(--shade);
+}
+/* A chart in an application's window, as the task manager's graphs, on the
+ * ground of the tile it is drawn in (ADR 138). Its axes are light hairlines at the left and
+ * the foot, with what is written along them dim and small; its lines are
+ * the accent, told apart by their dashes, the first over the accent's tint
+ * where it is filled. The moment pointed at is a fine line across it, the
+ * same moment on every chart shown, what is said of it written in its head;
+ * `chart > readout`, the box that stood beside it until 8 December 2026,
+ * is drawn by nothing now (ADR 138). The ring where the keyboard is on
+ * it takes the place of padding, so that nothing in it moves (ADR 123).
+ * Where charts stand side by side, as in a grid, each is as wide as its
+ * min-width at the least, room for its head and its axes. */
+chart {
+  min-width: 320px;
+  padding: 4px;
+  background: var(--surface-dim);
+  border-radius: 6px;
+}
+chart:focus {
+  padding: 2px;
+  border: 2px solid var(--accent);
+}
+chart > axis {
+  color: var(--text-dim);
+  font-size: 9pt;
+  border-left: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+chart > line {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+chart > crosshair { color: var(--text-dim); }
+chart > readout {
+  padding: 4px 8px;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+/* A row of chips, which choose one of a few, as the task manager's views
+ * (DESIGN.md): pills as tall as a control, edged as what takes input is;
+ * a step darker under the pointer, as the buttons beside them are; the one chosen filled with the accent and
+ * heavier, so that it is told by more than its colour; and the one the
+ * keyboard is on ringed, as anything is (ADR 123). */
+chips > chip {
+  height: 32px;
+  padding: 0 12px;
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+}
+chips > chip:hover { background: var(--surface-dim); }
+chips > chip:checked {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+chips > chip:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* The task manager's window (ADR 138), with the same room at every side
+ * of what is in it, and no ground of its own: it stands on the glass of
+ * its titlebar, `window > titlebar`, one sheet with it, which the window
+ * paints solid where it cannot be blurred. Its search is quiet: as tall as a
+ * control, across the content's width, edged as what takes input is, with a
+ * magnifier before what it says while nothing is typed, both dim; ringed
+ * whenever it has the keyboard, however it got it, as a field that takes
+ * typing is (DESIGN.md, ADR 138). Its buttons are pills, as the chips
+ * beside them, a step darker under the pointer, on which the colour of
+ * danger End task is
+ * written in is still read at 4.5 to 1; Hold, on,
+ * is filled with the accent and heavier, as the chip chosen is, so that
+ * it is told by more than its colour; one that can do nothing for now is
+ * dim, as DESIGN.md has it. A figure stands in a tile a step darker than
+ * the window, with a hairline round it: what it is of small and dim over
+ * it, and the figure large, in the monospaced face; a graph's tile is
+ * titled at the size of the rest, heavier, beside its figure. Along the foot, a bar
+ * under a hairline, its hint dim. */
+tasks {
+  min-width: 560px;
+  padding: 16px;
+}
+tasks > input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+tasks > input:hover { background: var(--surface-raised); }
+tasks > input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+tasks > input::placeholder { color: var(--text-dim); }
+tasks > input::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+tasks > button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+}
+tasks > button:hover { background: var(--surface-dim); }
+tasks > button:checked {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+tasks > button:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+tasks > button:disabled {
+  color: var(--text-dim);
+  background: transparent;
+  border-color: var(--border);
+}
+tasks > tile {
+  padding: 12px;
+  color: var(--text-dim);
+  font-size: 9pt;
+  background: var(--surface-dim);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+tasks > tile > figure {
+  color: var(--text);
+  font-family: var(--font-monospace);
+  font-size: 14pt;
+  font-weight: 600;
+}
+tasks > tile > heading {
+  color: var(--text);
+  font-size: 11pt;
+  font-weight: 600;
+}
+tasks > footer {
+  height: 56px;
+  padding: 12px 0;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border);
+}
+/* The heading of a menu drawn in a program's own window, as the task
+ * manager's View: a caption, small, heavy and dim, as a heading over a part
+ * of a list is (DESIGN.md), its words where the rows' signs stand. */
+menu > heading {
+  height: 28px;
+  padding: 0 12px 0 8px;
+  color: var(--text-dim);
+  font-size: 9pt;
+  font-weight: 600;
+}
+/* The column of a program's window that holds its views (DESIGN.md), a
+ * step darker than the content, with a hairline along it; as wide as its
+ * min-width open, and folded to a strip of its entries' signs, each entry
+ * as wide as it is tall, by itself where the window is narrower than it
+ * and the content's min-width (`tasks`). Its entries are rows: raised
+ * under the pointer, as a row is; the view shown in the accent's tint and
+ * heavier, with a bar of the accent at its start, so that it is told by
+ * more than a tint; and the one the keyboard is on ringed, as anything
+ * is (ADR 123). It opens over its transition, as something coming onto
+ * the screen does, and folds over the quicker one it has
+ * :state(closing); under reduce_motion it is open and folded at once. */
+sidebar {
+  min-width: 160px;
+  padding: 8px;
+  transition: 180ms ease-out;
+  background: var(--surface-dim);
+  border-right: 1px solid var(--border);
+}
+sidebar:state(closing) { transition: 120ms ease-in; }
+sidebar > item {
+  height: 32px;
+  padding: 0 12px;
+  color: var(--text);
+  border-radius: 6px;
+}
+sidebar > item:hover { background: var(--surface-raised); }
+sidebar > item:checked {
+  background: var(--accent-tint);
+  border-left: 3px solid var(--accent);
+  font-weight: 600;
+}
+sidebar > item:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 ```
 
 </details>
@@ -1058,9 +1326,15 @@ light:
   --glass-thick: rgba(255, 253, 244, 0.89);
   --glass-sealed: rgba(255, 253, 244, 0.95);
   --glass-rim: transparent; /* light on cream is not seen */
-  /* Dim text on the dimmer cream is read over an ordinary ground only
-   * at this much of it. */
+  /* Kept for themes that name it, as it was: dim text on the dimmer
+   * cream is read over an ordinary ground at this much of it. A titlebar
+   * is `--glass-window-dim`. */
   --glass-thick-dim: rgba(246, 240, 218, 0.97);
+  /* A window's glass, and omorfos's own windows' ground (ADR 138): End
+   * task's red is read on the dimmer cream over black only at this much
+   * of it. */
+  --glass-window: rgba(255, 253, 244, 0.92);
+  --glass-window-dim: rgba(246, 240, 218, 0.98);
   --shade: rgba(12, 18, 38, 0.08);
   /* A box set into a card is lighter than its cream: dim words are read on
    * the cream at no darker a ground. */
@@ -1074,7 +1348,17 @@ light:
 
 `appearance.accent` gives `--accent`, `--on-accent`, what is written on
 it, and `--accent-tint`, the accent faint enough to stand behind what is
-in the accent, in either scheme. Each of `cyan`, `blue`, `teal`, `purple`, `pink`
+in the accent, in either scheme; and `--accent-tint-solid` is that tint
+laid on `--surface`, solid, for what is picked out on a window's glass, as
+the row chosen in the task manager's table: worked out from the two as
+they are in effect, so that a theme of yours that changes `--surface`, or
+the tint, has it follow, unless the theme names it too. It is the tint's
+colour laid over the surface's as far as the tint is opaque: a tint at
+12% is 12% of the way from the surface to the accent. Either may be
+anything `background` takes, and each is taken as the one colour it comes
+to, as glass drawn solid is: a colour as it is, a gradient over no colour
+as its colour halfway along, and a colour under a gradient as that colour.
+Each of `cyan`, `blue`, `teal`, `purple`, `pink`
 and `orange` has a colour for each scheme, deeper in the light one, as a
 colour clear on navy is too pale on cream, and text on it that can be
 read. A colour of your own, as `'#3584e4'`, is the same in both, and what
@@ -1082,7 +1366,10 @@ is written on it is whichever of the scheme's dark and light text stands
 out from it more. Your own theme is laid over all of this, and has the
 last word: a `--background` of yours is the background in either scheme.
 A change of either is drawn as soon as `config.yaml` is saved, and
-applications that follow the desktop are told it.
+applications that follow the desktop are told it. A window of omorfos's
+own, as the task manager's, follows it while it is open, as it follows a
+change to this file, the scheme turning by the sun among them, so that it
+stays one sheet with the titlebar over it.
 
 With `appearance.scheme: auto` the desktop is light by day and dark by
 night: from sunrise to sunset, worked out to within a minute or two,
@@ -1166,12 +1453,12 @@ before what is in them.
 | `window > titlebar > controls > button.maximize` | `window:focus-within`, `window:fullscreen`, `:hover`, `controls:hover` |
 | `window > titlebar > controls > button.minimize` | `window:focus-within`, `window:fullscreen`, `:hover`, `controls:hover` |
 | `menu` | `:state(closing)` |
-| `menu > item` | `:hover`, `:focus`, `:active` |
+| `menu > item` | `:hover`, `:focus`, `:active`, `:disabled` |
 | `menu > separator` | — |
 | `menu > shade` | — |
 | `menu > scrollbar` | — |
-| `menu > item > icon` | `item:hover`, `item:focus`, `item:checked`, `item:active` |
-| `menu > item > kbd` | `item:hover`, `item:focus`, `item:checked`, `item:active` |
+| `menu > item > icon` | `item:hover`, `item:focus`, `item:checked`, `item:active`, `item:disabled` |
+| `menu > item > kbd` | `item:hover`, `item:focus`, `item:checked`, `item:active`, `item:disabled` |
 | `notice` | `:state(closing)` |
 | `notice > heading` | — |
 | `capture` | — |
@@ -1257,21 +1544,46 @@ before what is in them.
 | `dialog.welcome > heading` | — |
 | `dialog.welcome > thumbnail` | `:hover`, `:focus`, `:checked`, `:active` |
 | `dialog.welcome > button` | `:default`, `:hover`, `:focus`, `:active`, `:disabled` |
+| `table` | — |
+| `table > heading` | `:state(sorted)`, `:hover`, `:focus` |
+| `table > row` | `:hover`, `:checked`, `:focus`, `:disabled` |
+| `table > scrollbar` | — |
+| `table > shade` | — |
+| `chart` | `:focus` |
+| `chart > axis` | `chart:focus` |
+| `chart > line` | `chart:focus` |
+| `chart > crosshair` | `chart:focus` |
+| `chart > readout` | `chart:focus` |
+| `chips > chip` | `:checked`, `:hover`, `:focus` |
+| `tasks` | — |
+| `tasks > input` | `:hover`, `:focus` |
+| `tasks > input::placeholder` | — |
+| `tasks > input::selection` | — |
+| `tasks > button` | `:checked`, `:hover`, `:focus`, `:active`, `:disabled` |
+| `tasks > tile` | — |
+| `tasks > tile > figure` | — |
+| `tasks > tile > heading` | — |
+| `tasks > footer` | — |
+| `menu > heading` | — |
+| `sidebar` | `:state(closing)` |
+| `sidebar > item` | `:checked`, `:hover`, `:focus` |
 
 **Naming them** is as in CSS:
 
 - `button` is every button, wherever it is; `*` every element but what
   is behind something over the whole screen, which `*::backdrop` is,
-  and what is chosen of what is typed, which `*::selection` is.
+  what is chosen of what is typed, which `*::selection` is, and what a
+  field says while nothing is typed in it, which `*::placeholder` is.
 - `button.close` is a button of the class `close`: the classes are in
   the table, and a theme adds none.
 - `window button` is a button anywhere in a window, and `window >
   titlebar` a titlebar directly in one.
 - `launcher::backdrop` is what is behind the launcher over the screen,
-  and `launcher > input::selection` what is chosen of what is typed in
-  its field. Each is in the states of its element, written before it, as
-  `dialog.password > input:focus::selection`; nothing comes after it, and
-  nothing is in it.
+  `launcher > input::selection` what is chosen of what is typed in
+  its field, and `tasks > input::placeholder` what the task manager's
+  search says while it is empty. Each is in the states of its element,
+  written before it, as `dialog.password > input:focus::selection`;
+  nothing comes after it, and nothing is in it.
 - A state follows the element it is of, which may be any further out:
   `window:focus-within > titlebar` is a titlebar whose window has the
   keyboard, `controls:hover button.close` the close button while the
@@ -1385,13 +1697,13 @@ is measured to the outside of its border.
 | `outline-color`, `outline-width`, `outline-offset` | a color; `0` to `16px`; `0` to `16px` | how far out the outline is, with nothing drawn between |
 | `border-radius` | `0` to `64px` | rounds the corners of the box, no more than half as round as the box is wide or tall, so that one as round as it is tall is rounded whole; a `menu`'s rows are kept to its corners, so the first and last, highlighted, follow the curve, as `overflow: hidden` would have it |
 | `padding`, `margin` | one to four sizes, `0` to `64px` | all; top and bottom, then sides; top, sides, bottom; or top, right, bottom, left. A `menu`'s rows begin inside its border and padding: with none, as in the built-in theme, the first and last reach its border; `menu { padding: 4px 0; }` leaves room above and below them |
-| `height` | `16px` to `64px` | of `launcher > input` and `launcher > list > item`; of the launcher's parts, of a button on the welcome card, of `window > titlebar`, which holds a line of a title, `window > titlebar > tab`, with its padding and border and the window's border above it, of `menu > item`, whose label and keys it holds, of `panel`, which holds what stands on it with their padding, border and margin, and keeps as much of the screen from windows, of `popover > calendar > day`, and of `dialog.question > button`, `lock > dialog > button` and `notification > button`, the least: text too large for it, in any of the part's states, or a notification's for its buttons, makes it taller rather than being cut |
+| `height` | `16px` to `64px` | of `launcher > input` and `launcher > list > item`; of the launcher's parts, of a button on the welcome card, of `window > titlebar`, which holds a line of a title, `window > titlebar > tab`, with its padding and border and the window's border above it, of `menu > item`, whose label and keys it holds, of `panel`, which holds what stands on it with their padding, border and margin, and keeps as much of the screen from windows, of `popover > calendar > day`, and of `dialog.question > button`, `lock > dialog > button`, `notification > button`, `table > heading` and `table > row`, the least: text too large for it, in any of the part's states, or a notification's for its buttons, makes it taller rather than being cut |
 | `min-width`, `max-width` | `0` to `4096px` | of `workspace`, `task` and `clock`, and of `popover > calendar > day`, whose height or `min-width`, or how tall a line of the words written in a day, an arrow, the month or a day of the week is, with their padding and border, whichever is most, is how large each day of a month is, and each day of the months beside it, each arrow and each day of the week; `max-width: 0` is no limit. The launcher is as wide as its `min-width`, and so is each program in its grid, `launcher > grid > item`, and so is each button of a titlebar, which is not there at all if that is `0` |
 | `font-family`, `font-size` | a name, or names apart by commas; `6pt` to `72pt` | the first of the names that is installed, or a generic one such as `sans-serif`, is used, and `sans-serif` if none is: the built-in theme's `Inter, sans-serif` is Inter where it is installed. Programs are told the font of `menu > item`, which is as most text is, as GTK writes one, `Inter, sans-serif 11`: in the settings toolkits follow under X11 and through the settings portal's `font-name`. The variable `--font-monospace`, names as `font-family` takes them, is the monospaced font programs are told for code and terminals, at the same size, `JetBrains Mono, monospace 11`, through the settings portal's `monospace-font-name`; X11 has no setting for it |
 | `font-weight`, `font-style` | `normal`, `bold`, `100` to `900`; `normal`, `italic` | |
 | `transition` | a time up to `10s`, perhaps a second up to `10s`, and perhaps `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out` or `cubic-bezier(x1, y1, x2, y2)`; or `none` | how long the part's colours take to change when its state does, how long they wait first, and how; also `transition-duration`, `transition-delay` and `transition-timing-function`. In `cubic-bezier()` each x is from 0 to 1 and each y from -10 to 10, as in CSS; a curve that goes before its start or past its end goes no further than either |
 | `box-shadow` | `none`, or across and down, perhaps how soft and how far it spreads, in px, then a color | the shadow the part casts, as `0 8px 24px rgba(0, 0, 0, 0.28)`: across and down from `-64px` to `64px`, soft from `0` to `64px`, spread from `-32px` to `32px`. After a comma, or alone, one `inset`: a sharp line inside the border along the side it falls from, as wide as it falls, following the corners, as `inset 0 1px rgba(255, 255, 255, 0.06)` is light along the top, with neither a soft edge nor a spread; drawn wherever the part is drawn as a box, its titlebar among them. Cast by `window`, but not while it is maximized or fullscreen, nor by a program that draws its own frame; by `menu`, and by the pictures of arrangements, which are drawn as a menu; by `dialog.move`, under what says a window is moved or resized by the keyboard; by `notice`, and by `tooltip` over the mark that says the screen is captured, though not by a component's tooltip, such as the panel's; by `switcher`, under the switcher on Alt+Tab and the windows shown in it; by the parts the components show, such as `launcher`; by `dialog.password` under the box that asks for a password, which it follows as the box shakes; and by `dialog.question` under what an application asks through the portals, and the question before the session ends. Each notification casts its own; the shadow of one panel or notification does not fall on another beside it. It changes with the part's state, as its colours do |
-| `backdrop-filter` | `none`, or `blur()` of `0px` to `64px` | makes the part glass: what is behind it, blurred by as much as a Gaussian's deviation, as CSS has it, but never less than `16px`, below which what is behind could still be read, is drawn under the part where its `background` lets it be seen. A part whose background cannot be seen through has none. Under `menu`, and the pictures of arrangements, which are drawn as a menu; `notice`; `tooltip`, under what the mark says; `switcher`; `dialog.password`, under the box that asks for a password; `dialog.question`, under what an application asks through the portals, and the question before the session ends; `dialog.move`, under what says a window is moved or resized by the keyboard; `sealed`, under the dim of every screen while a password is asked for, which is blurred and is the dim alone where blur cannot be drawn; `switcher::backdrop`, likewise under the dim of the screen the switcher is on; `overview::backdrop`, under the dim of the screen the overview is on; and the parts the components show, such as `panel` and `notification`, under each surface. Under `titlebar`, with its top corners rounded as the window's are; a `tab` in a frame of several is drawn over it, and covers it unless its own `background` can be seen through too. On `window`, how far what is behind a program is blurred where it asks to be see-through (`ext-background-effect-v1`, or KDE's `org_kde_kwin_blur`, which Ghostty's `background-blur` asks through); `none` gives programs no blur, and those that ask through the first are told so. Such glass has no tint, the program drawing its own, and is nothing at all where blur cannot be drawn. A part keeps its glass as it fades out. Glass is drawn solid in the part's `background`, or halfway along its gradient where it has no colour, made opaque, where blur cannot be drawn: on a graphics card whose blur, tried as omorfos starts, is not as it should be, which you are told once; and with `appearance.reduce_transparency` |
+| `backdrop-filter` | `none`, or `blur()` of `0px` to `64px` | makes the part glass: what is behind it, blurred by as much as a Gaussian's deviation, as CSS has it, but never less than `16px`, below which what is behind could still be read, is drawn under the part where its `background` lets it be seen. A part whose background cannot be seen through has none. Under `menu`, and the pictures of arrangements, which are drawn as a menu; `notice`; `tooltip`, under what the mark says; `switcher`; `dialog.password`, under the box that asks for a password; `dialog.question`, under what an application asks through the portals, and the question before the session ends; `dialog.move`, under what says a window is moved or resized by the keyboard; `sealed`, under the dim of every screen while a password is asked for, which is blurred and is the dim alone where blur cannot be drawn; `switcher::backdrop`, likewise under the dim of the screen the switcher is on; `overview::backdrop`, under the dim of the screen the overview is on; and the parts the components show, such as `panel` and `notification`, under each surface. Under `titlebar`, with its top corners rounded as the window's are; a `tab` in a frame of several is drawn over it, and covers it unless its own `background` can be seen through too. A window of omorfos's own, as the task manager's, stands on its `titlebar`'s `background`, one sheet with it, with focus and without, and asks for what is behind it blurred as programs do, below; solid where programs may have no blur. With `appearance.reduce_transparency` its titlebar is solid too, and the two one sheet still; with `backdrop-filter: none` on `window` alone, its titlebar keeps its own blur over the solid window. On `window`, how far what is behind a program is blurred where it asks to be see-through (`ext-background-effect-v1`, or KDE's `org_kde_kwin_blur`, which Ghostty's `background-blur` asks through); `none` gives programs no blur, and those that ask through the first are told so. Such glass has no tint, the program drawing its own, and is nothing at all where blur cannot be drawn. A part keeps its glass as it fades out. Glass is drawn solid in the part's `background`, or halfway along its gradient where it has no colour, made opaque, where blur cannot be drawn: on a graphics card whose blur, tried as omorfos starts, is not as it should be, which you are told once; and with `appearance.reduce_transparency` |
 
 `border`, `padding` and `margin` can name one side: `border-bottom`,
 `border-left-color`, `padding-top`, `margin-right`.

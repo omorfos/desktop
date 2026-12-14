@@ -296,7 +296,11 @@ To change, as rules for what is built: an error stays until the person
 acts on it; an announcement is made on a change, never on every key; a
 live list never moves a row under the pointer or the focus, can be
 paused, and keeps the focus as it updates; what is folded away is no
-stop of Tab.
+stop of Tab. (Read again on 8 December 2026: a folded sidebar is no
+hidden stop, as it comes in over the content as Tab reaches it; and
+since 11 December 2026, as it is folded to a strip of its signs, which
+never goes out of sight; see DESIGN.md, "A folded sidebar", and ADR
+138.)
 
 ### 13. The ghost search is hard to find at rest, and cut at twice the size
 

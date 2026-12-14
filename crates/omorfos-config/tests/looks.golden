@@ -1,17 +1,17 @@
 Dark-Cyan Desktop f190089a3ce79e60 c8a304596331af25
-Dark-Cyan Window 36da46c6342aeb0c 679c324a58a9a225
+Dark-Cyan Window b890bcb5af696d0c 679c324a58a9a225
 Dark-Cyan TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Cyan Offer ca9f3bfaa173fb60 d7b6f67b714bef25
-Dark-Cyan Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
+Dark-Cyan Titlebar 30a5b79895e604e0 27c391e8c0a82525
 Dark-Cyan Tab e61f1884a39b0c60 0d5372b015e2d025
 Dark-Cyan WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Cyan ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Cyan ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Cyan ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
 Dark-Cyan Menu 35b7cf6df597608c 679c324a58a9a225
-Dark-Cyan MenuItem 32ab144448bb8ca0 55a8207bebc95825
+Dark-Cyan MenuItem 32ab144448bb8ca0 41a64d570fbcd785
 Dark-Cyan MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
-Dark-Cyan MenuSign 68d2fb50a0bee160 d89137bb4f397f45
+Dark-Cyan MenuSign 68d2fb50a0bee160 0d90063f49f9a3f5
 Dark-Cyan MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Cyan MenuShade 051174e5c7f8fe60 a188c5b359a08525
 Dark-Cyan MenuScrollbar 2890f515d71da060 c8a304596331af25
@@ -100,20 +100,43 @@ Dark-Cyan MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Cyan WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
 Dark-Cyan WelcomeThumbnail 9cefc5bd3ba5ff00 c8a304596331af25
 Dark-Cyan WelcomeButton 60a06748294d4490 8ba0f382e8316225
+Dark-Cyan Table 75cb334360f7db60 c8a304596331af25
+Dark-Cyan TableHeader 864ed2784881b460 d44c8a7ffa031ea5
+Dark-Cyan TableRow 231b999d60b536e0 a28ccb9b27921325
+Dark-Cyan TableScrollbar 9a01caf9abd85e60 c8a304596331af25
+Dark-Cyan TableShade 64a5e5077f2c7260 a188c5b359a08525
+Dark-Cyan Chart 1f23d168e519c160 c8a304596331af25
+Dark-Cyan ChartAxis d5d12a55eebfd560 66912c1e37b8c325
+Dark-Cyan ChartLine 3f7b53b79dca6f60 0e3289cdf7db6c25
+Dark-Cyan ChartCrosshair 75cb334360f7db60 dc54450369127725
+Dark-Cyan ChartReadout c6180379fa6d8560 c8a304596331af25
+Dark-Cyan Chip 96a66693f2ccaaa0 be5ed3326fa1ea25
+Dark-Cyan Tasks f3e61264f2bc9a60 c8a304596331af25
+Dark-Cyan TasksInput 134f38109f5f1760 c8a304596331af25
+Dark-Cyan TasksPlaceholder b997badf3a9bec60 dc54450369127725
+Dark-Cyan TasksSelection f6885ebc2571ae60 2f799004883c9f25
+Dark-Cyan TasksButton 694b9ee5d9ce5000 a723113e999e4d25
+Dark-Cyan TasksTile 084813d1790b3960 66912c1e37b8c325
+Dark-Cyan TasksFigure 75cb334360f7db60 3a957561466a4325
+Dark-Cyan TasksHeading 75cb334360f7db60 20f33ebc5b848325
+Dark-Cyan TasksFooter dbb1bff924dc9260 dc54450369127725
+Dark-Cyan MenuHeading 7779d4a680223a60 dcc1f27943e6bb25
+Dark-Cyan Sidebar fe98cec175aa33e0 c8a304596331af25
+Dark-Cyan SidebarItem d21afb399d47de60 81b848cbc3467d25
 Dark-Blue Desktop f190089a3ce79e60 c8a304596331af25
-Dark-Blue Window 36da46c6342aeb0c 679c324a58a9a225
+Dark-Blue Window b890bcb5af696d0c 679c324a58a9a225
 Dark-Blue TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Blue Offer ca9f3bfaa173fb60 d7b6f67b714bef25
-Dark-Blue Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
+Dark-Blue Titlebar 30a5b79895e604e0 27c391e8c0a82525
 Dark-Blue Tab a4577729d5113f20 0d5372b015e2d025
 Dark-Blue WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Blue ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Blue ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Blue ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
 Dark-Blue Menu 35b7cf6df597608c 679c324a58a9a225
-Dark-Blue MenuItem 965b6e04143e1e60 55a8207bebc95825
+Dark-Blue MenuItem 965b6e04143e1e60 41a64d570fbcd785
 Dark-Blue MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
-Dark-Blue MenuSign 68d2fb50a0bee160 31dd53757f42cee5
+Dark-Blue MenuSign 68d2fb50a0bee160 75cf61b6a4336395
 Dark-Blue MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Blue MenuShade 051174e5c7f8fe60 a188c5b359a08525
 Dark-Blue MenuScrollbar 2890f515d71da060 c8a304596331af25
@@ -202,20 +225,43 @@ Dark-Blue MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Blue WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
 Dark-Blue WelcomeThumbnail 86e8e440fb74b440 c8a304596331af25
 Dark-Blue WelcomeButton 9fe419fb97e20840 8ba0f382e8316225
+Dark-Blue Table 75cb334360f7db60 c8a304596331af25
+Dark-Blue TableHeader 9e665251c9288660 d44c8a7ffa031ea5
+Dark-Blue TableRow 29b8442eda795ee0 a28ccb9b27921325
+Dark-Blue TableScrollbar 9a01caf9abd85e60 c8a304596331af25
+Dark-Blue TableShade 64a5e5077f2c7260 a188c5b359a08525
+Dark-Blue Chart 23155eeca9f04a60 c8a304596331af25
+Dark-Blue ChartAxis d5d12a55eebfd560 66912c1e37b8c325
+Dark-Blue ChartLine bcb891f3d92a8860 f56fc2009323f325
+Dark-Blue ChartCrosshair 75cb334360f7db60 dc54450369127725
+Dark-Blue ChartReadout c6180379fa6d8560 c8a304596331af25
+Dark-Blue Chip 472adf7b75010020 be5ed3326fa1ea25
+Dark-Blue Tasks f3e61264f2bc9a60 c8a304596331af25
+Dark-Blue TasksInput cd4dba735df44ee0 c8a304596331af25
+Dark-Blue TasksPlaceholder b997badf3a9bec60 dc54450369127725
+Dark-Blue TasksSelection 4405f61515a55160 2f799004883c9f25
+Dark-Blue TasksButton 5c1cdd2aff687280 a723113e999e4d25
+Dark-Blue TasksTile 084813d1790b3960 66912c1e37b8c325
+Dark-Blue TasksFigure 75cb334360f7db60 3a957561466a4325
+Dark-Blue TasksHeading 75cb334360f7db60 20f33ebc5b848325
+Dark-Blue TasksFooter dbb1bff924dc9260 dc54450369127725
+Dark-Blue MenuHeading 7779d4a680223a60 dcc1f27943e6bb25
+Dark-Blue Sidebar fe98cec175aa33e0 c8a304596331af25
+Dark-Blue SidebarItem d3147ca6ff4c43e0 81b848cbc3467d25
 Dark-Teal Desktop f190089a3ce79e60 c8a304596331af25
-Dark-Teal Window 36da46c6342aeb0c 679c324a58a9a225
+Dark-Teal Window b890bcb5af696d0c 679c324a58a9a225
 Dark-Teal TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Teal Offer ca9f3bfaa173fb60 d7b6f67b714bef25
-Dark-Teal Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
+Dark-Teal Titlebar 30a5b79895e604e0 27c391e8c0a82525
 Dark-Teal Tab 110b79e1018500a0 0d5372b015e2d025
 Dark-Teal WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Teal ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Teal ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Teal ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
 Dark-Teal Menu 35b7cf6df597608c 679c324a58a9a225
-Dark-Teal MenuItem ac7ccc1086a8e020 55a8207bebc95825
+Dark-Teal MenuItem ac7ccc1086a8e020 41a64d570fbcd785
 Dark-Teal MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
-Dark-Teal MenuSign 68d2fb50a0bee160 73802534dced69a5
+Dark-Teal MenuSign 68d2fb50a0bee160 7206592105b9ac75
 Dark-Teal MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Teal MenuShade 051174e5c7f8fe60 a188c5b359a08525
 Dark-Teal MenuScrollbar 2890f515d71da060 c8a304596331af25
@@ -304,20 +350,43 @@ Dark-Teal MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Teal WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
 Dark-Teal WelcomeThumbnail 206b0d7820822ac0 c8a304596331af25
 Dark-Teal WelcomeButton f7b280338f4c9b60 8ba0f382e8316225
+Dark-Teal Table 75cb334360f7db60 c8a304596331af25
+Dark-Teal TableHeader 3743db7913a9b960 d44c8a7ffa031ea5
+Dark-Teal TableRow d31737a0e4a8d660 a28ccb9b27921325
+Dark-Teal TableScrollbar 9a01caf9abd85e60 c8a304596331af25
+Dark-Teal TableShade 64a5e5077f2c7260 a188c5b359a08525
+Dark-Teal Chart f871fffa37f2da60 c8a304596331af25
+Dark-Teal ChartAxis d5d12a55eebfd560 66912c1e37b8c325
+Dark-Teal ChartLine e1da1a777a1e9e60 51782c5a73c6a325
+Dark-Teal ChartCrosshair 75cb334360f7db60 dc54450369127725
+Dark-Teal ChartReadout c6180379fa6d8560 c8a304596331af25
+Dark-Teal Chip eb43a3d74c5ae620 be5ed3326fa1ea25
+Dark-Teal Tasks f3e61264f2bc9a60 c8a304596331af25
+Dark-Teal TasksInput 58c2bf907d78e9e0 c8a304596331af25
+Dark-Teal TasksPlaceholder b997badf3a9bec60 dc54450369127725
+Dark-Teal TasksSelection 43e94a41fecc7f60 2f799004883c9f25
+Dark-Teal TasksButton 2fbaf94edfc27500 a723113e999e4d25
+Dark-Teal TasksTile 084813d1790b3960 66912c1e37b8c325
+Dark-Teal TasksFigure 75cb334360f7db60 3a957561466a4325
+Dark-Teal TasksHeading 75cb334360f7db60 20f33ebc5b848325
+Dark-Teal TasksFooter dbb1bff924dc9260 dc54450369127725
+Dark-Teal MenuHeading 7779d4a680223a60 dcc1f27943e6bb25
+Dark-Teal Sidebar fe98cec175aa33e0 c8a304596331af25
+Dark-Teal SidebarItem 25f192ad6f3530e0 81b848cbc3467d25
 Dark-Purple Desktop f190089a3ce79e60 c8a304596331af25
-Dark-Purple Window 36da46c6342aeb0c 679c324a58a9a225
+Dark-Purple Window b890bcb5af696d0c 679c324a58a9a225
 Dark-Purple TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Purple Offer ca9f3bfaa173fb60 d7b6f67b714bef25
-Dark-Purple Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
+Dark-Purple Titlebar 30a5b79895e604e0 27c391e8c0a82525
 Dark-Purple Tab c76bd3ae7a089260 0d5372b015e2d025
 Dark-Purple WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Purple ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Purple ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Purple ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
 Dark-Purple Menu 35b7cf6df597608c 679c324a58a9a225
-Dark-Purple MenuItem 7fa4adb8a3171920 55a8207bebc95825
+Dark-Purple MenuItem 7fa4adb8a3171920 41a64d570fbcd785
 Dark-Purple MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
-Dark-Purple MenuSign 68d2fb50a0bee160 85a049b8aca48ee5
+Dark-Purple MenuSign 68d2fb50a0bee160 3361341a38492665
 Dark-Purple MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Purple MenuShade 051174e5c7f8fe60 a188c5b359a08525
 Dark-Purple MenuScrollbar 2890f515d71da060 c8a304596331af25
@@ -406,20 +475,43 @@ Dark-Purple MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Purple WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
 Dark-Purple WelcomeThumbnail a92820a7d51264c0 c8a304596331af25
 Dark-Purple WelcomeButton bf19d50137068ab0 8ba0f382e8316225
+Dark-Purple Table 75cb334360f7db60 c8a304596331af25
+Dark-Purple TableHeader 88257cf65af30360 d44c8a7ffa031ea5
+Dark-Purple TableRow ee19af1c736d2e60 a28ccb9b27921325
+Dark-Purple TableScrollbar 9a01caf9abd85e60 c8a304596331af25
+Dark-Purple TableShade 64a5e5077f2c7260 a188c5b359a08525
+Dark-Purple Chart 2e3d704295e5b260 c8a304596331af25
+Dark-Purple ChartAxis d5d12a55eebfd560 66912c1e37b8c325
+Dark-Purple ChartLine 31391635102c7660 2387c08e99c95f25
+Dark-Purple ChartCrosshair 75cb334360f7db60 dc54450369127725
+Dark-Purple ChartReadout c6180379fa6d8560 c8a304596331af25
+Dark-Purple Chip 627ff702a05ba920 be5ed3326fa1ea25
+Dark-Purple Tasks f3e61264f2bc9a60 c8a304596331af25
+Dark-Purple TasksInput 69f321e08c89f260 c8a304596331af25
+Dark-Purple TasksPlaceholder b997badf3a9bec60 dc54450369127725
+Dark-Purple TasksSelection 3b4b9dbed8d42660 2f799004883c9f25
+Dark-Purple TasksButton d73ae30dd9f6bc40 a723113e999e4d25
+Dark-Purple TasksTile 084813d1790b3960 66912c1e37b8c325
+Dark-Purple TasksFigure 75cb334360f7db60 3a957561466a4325
+Dark-Purple TasksHeading 75cb334360f7db60 20f33ebc5b848325
+Dark-Purple TasksFooter dbb1bff924dc9260 dc54450369127725
+Dark-Purple MenuHeading 7779d4a680223a60 dcc1f27943e6bb25
+Dark-Purple Sidebar fe98cec175aa33e0 c8a304596331af25
+Dark-Purple SidebarItem a32527dd849ba260 81b848cbc3467d25
 Dark-Pink Desktop f190089a3ce79e60 c8a304596331af25
-Dark-Pink Window 36da46c6342aeb0c 679c324a58a9a225
+Dark-Pink Window b890bcb5af696d0c 679c324a58a9a225
 Dark-Pink TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Pink Offer ca9f3bfaa173fb60 d7b6f67b714bef25
-Dark-Pink Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
+Dark-Pink Titlebar 30a5b79895e604e0 27c391e8c0a82525
 Dark-Pink Tab 15b980e3004fbe60 0d5372b015e2d025
 Dark-Pink WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Pink ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Pink ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Pink ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
 Dark-Pink Menu 35b7cf6df597608c 679c324a58a9a225
-Dark-Pink MenuItem c05a2656906e29a0 55a8207bebc95825
+Dark-Pink MenuItem c05a2656906e29a0 41a64d570fbcd785
 Dark-Pink MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
-Dark-Pink MenuSign 68d2fb50a0bee160 55888d097bfa6ea5
+Dark-Pink MenuSign 68d2fb50a0bee160 dc8b902ed9c6d505
 Dark-Pink MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Pink MenuShade 051174e5c7f8fe60 a188c5b359a08525
 Dark-Pink MenuScrollbar 2890f515d71da060 c8a304596331af25
@@ -508,20 +600,43 @@ Dark-Pink MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Pink WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
 Dark-Pink WelcomeThumbnail 595f1198da6617c0 c8a304596331af25
 Dark-Pink WelcomeButton 50a01f53edb26590 8ba0f382e8316225
+Dark-Pink Table 75cb334360f7db60 c8a304596331af25
+Dark-Pink TableHeader 4490de4c85d8b960 d44c8a7ffa031ea5
+Dark-Pink TableRow fb52d6b2ddc4d160 a28ccb9b27921325
+Dark-Pink TableScrollbar 9a01caf9abd85e60 c8a304596331af25
+Dark-Pink TableShade 64a5e5077f2c7260 a188c5b359a08525
+Dark-Pink Chart d9a71f434c7ffc60 c8a304596331af25
+Dark-Pink ChartAxis d5d12a55eebfd560 66912c1e37b8c325
+Dark-Pink ChartLine 8287ef59a4c89860 9ac92dffed5b9d25
+Dark-Pink ChartCrosshair 75cb334360f7db60 dc54450369127725
+Dark-Pink ChartReadout c6180379fa6d8560 c8a304596331af25
+Dark-Pink Chip 1ec45417ef9c5d20 be5ed3326fa1ea25
+Dark-Pink Tasks f3e61264f2bc9a60 c8a304596331af25
+Dark-Pink TasksInput f07092fbfc6b1060 c8a304596331af25
+Dark-Pink TasksPlaceholder b997badf3a9bec60 dc54450369127725
+Dark-Pink TasksSelection a1ac2eeaa2e65260 2f799004883c9f25
+Dark-Pink TasksButton 86c14d5dc89a0240 a723113e999e4d25
+Dark-Pink TasksTile 084813d1790b3960 66912c1e37b8c325
+Dark-Pink TasksFigure 75cb334360f7db60 3a957561466a4325
+Dark-Pink TasksHeading 75cb334360f7db60 20f33ebc5b848325
+Dark-Pink TasksFooter dbb1bff924dc9260 dc54450369127725
+Dark-Pink MenuHeading 7779d4a680223a60 dcc1f27943e6bb25
+Dark-Pink Sidebar fe98cec175aa33e0 c8a304596331af25
+Dark-Pink SidebarItem f32f048a1d64dc60 81b848cbc3467d25
 Dark-Orange Desktop f190089a3ce79e60 c8a304596331af25
-Dark-Orange Window 36da46c6342aeb0c 679c324a58a9a225
+Dark-Orange Window b890bcb5af696d0c 679c324a58a9a225
 Dark-Orange TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Orange Offer ca9f3bfaa173fb60 d7b6f67b714bef25
-Dark-Orange Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
+Dark-Orange Titlebar 30a5b79895e604e0 27c391e8c0a82525
 Dark-Orange Tab 3cc2e90560477860 0d5372b015e2d025
 Dark-Orange WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Orange ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Orange ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Orange ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
 Dark-Orange Menu 35b7cf6df597608c 679c324a58a9a225
-Dark-Orange MenuItem 30f3b449d2aee6e0 55a8207bebc95825
+Dark-Orange MenuItem 30f3b449d2aee6e0 41a64d570fbcd785
 Dark-Orange MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
-Dark-Orange MenuSign 68d2fb50a0bee160 282aec18b8740b45
+Dark-Orange MenuSign 68d2fb50a0bee160 895ccf7467707d75
 Dark-Orange MenuKeys 75cb334360f7db60 c99824d47ad4f565
 Dark-Orange MenuShade 051174e5c7f8fe60 a188c5b359a08525
 Dark-Orange MenuScrollbar 2890f515d71da060 c8a304596331af25
@@ -610,20 +725,43 @@ Dark-Orange MovingKey 70cb7a44812d8060 8783539edf333f25
 Dark-Orange WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
 Dark-Orange WelcomeThumbnail 31d1dffab22e4d80 c8a304596331af25
 Dark-Orange WelcomeButton 7cd3ff56259ff710 8ba0f382e8316225
+Dark-Orange Table 75cb334360f7db60 c8a304596331af25
+Dark-Orange TableHeader 79e6a7bf83186360 d44c8a7ffa031ea5
+Dark-Orange TableRow b9df711ee1bcb9e0 a28ccb9b27921325
+Dark-Orange TableScrollbar 9a01caf9abd85e60 c8a304596331af25
+Dark-Orange TableShade 64a5e5077f2c7260 a188c5b359a08525
+Dark-Orange Chart 3ec159efa0313d60 c8a304596331af25
+Dark-Orange ChartAxis d5d12a55eebfd560 66912c1e37b8c325
+Dark-Orange ChartLine a6763a006cb9fd60 5d4bde11f34ace25
+Dark-Orange ChartCrosshair 75cb334360f7db60 dc54450369127725
+Dark-Orange ChartReadout c6180379fa6d8560 c8a304596331af25
+Dark-Orange Chip ea0b4168e4ec0da0 be5ed3326fa1ea25
+Dark-Orange Tasks f3e61264f2bc9a60 c8a304596331af25
+Dark-Orange TasksInput 9d3b871215363460 c8a304596331af25
+Dark-Orange TasksPlaceholder b997badf3a9bec60 dc54450369127725
+Dark-Orange TasksSelection 503c4ed75ecaee60 2f799004883c9f25
+Dark-Orange TasksButton 9a0941abeee72700 a723113e999e4d25
+Dark-Orange TasksTile 084813d1790b3960 66912c1e37b8c325
+Dark-Orange TasksFigure 75cb334360f7db60 3a957561466a4325
+Dark-Orange TasksHeading 75cb334360f7db60 20f33ebc5b848325
+Dark-Orange TasksFooter dbb1bff924dc9260 dc54450369127725
+Dark-Orange MenuHeading 7779d4a680223a60 dcc1f27943e6bb25
+Dark-Orange Sidebar fe98cec175aa33e0 c8a304596331af25
+Dark-Orange SidebarItem 8577e21e5c2b0b60 81b848cbc3467d25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop f190089a3ce79e60 c8a304596331af25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window 36da46c6342aeb0c 679c324a58a9a225
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window b890bcb5af696d0c 679c324a58a9a225
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 75cb334360f7db60 d9ce6639cc4ef125
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer ca9f3bfaa173fb60 d7b6f67b714bef25
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar e8fcf7fcb5603f60 27c391e8c0a82525
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 30a5b79895e604e0 27c391e8c0a82525
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab bf216de127916360 0d5372b015e2d025
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 75cb334360f7db60 27c391e8c0a82525
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose d696b16acc079f60 bc5362cb09962b25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize c624c7c8abb22360 bc5362cb09962b25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMinimize f143e59ba4fa8260 bc5362cb09962b25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Menu 35b7cf6df597608c 679c324a58a9a225
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem e88d333e5d126660 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem e88d333e5d126660 9507442bfd884ca5
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSeparator 75cb334360f7db60 d9ce6639cc4ef125
-Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign 68d2fb50a0bee160 f21bb2608ecad3c5
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign 68d2fb50a0bee160 e208141235a25ab5
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 75cb334360f7db60 befd69d6605aea25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuShade 051174e5c7f8fe60 a188c5b359a08525
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuScrollbar 2890f515d71da060 c8a304596331af25
@@ -712,20 +850,43 @@ Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey 70cb7a448
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeHeading 75cb334360f7db60 a58082f9ea4bb325
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail 2bf6138eb0868080 c8a304596331af25
 Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeButton 127e91f68c36ea50 a28ccb9b27921325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Table 75cb334360f7db60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableHeader 1ad0084668978260 d44c8a7ffa031ea5
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableRow 254662856f3cb4e0 a28ccb9b27921325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableScrollbar 9a01caf9abd85e60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableShade 64a5e5077f2c7260 a188c5b359a08525
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Chart 90199921e7ee1160 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartAxis d5d12a55eebfd560 66912c1e37b8c325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartLine d67359e65b957160 9ed47dff4f565a25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartCrosshair 75cb334360f7db60 dc54450369127725
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartReadout c6180379fa6d8560 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Chip c36ea2956a073da0 81b848cbc3467d25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tasks f3e61264f2bc9a60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksInput 0a1341cab4173e60 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksPlaceholder b997badf3a9bec60 dc54450369127725
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksSelection 569137534adee860 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksButton 4dbd6430efb72000 4fb78b1910f1daa5
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksTile 084813d1790b3960 66912c1e37b8c325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksFigure 75cb334360f7db60 3a957561466a4325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksHeading 75cb334360f7db60 20f33ebc5b848325
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksFooter dbb1bff924dc9260 dc54450369127725
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuHeading 7779d4a680223a60 dcc1f27943e6bb25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sidebar fe98cec175aa33e0 c8a304596331af25
+Dark-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SidebarItem 387299ec0705c460 81b848cbc3467d25
 Light-Cyan Desktop 29114e8c768aba60 2f799004883c9f25
-Light-Cyan Window aa7e7acc8206bf0c 76c433dba613c325
+Light-Cyan Window 9049a0948a71880c 76c433dba613c325
 Light-Cyan TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Cyan Offer e1a1c4db8bd00a60 aa261d3e00a25c25
-Light-Cyan Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
+Light-Cyan Titlebar 05fef40540987560 a66454bd1c1d5f25
 Light-Cyan Tab 334541a4dbd9faa0 71de7db392844225
 Light-Cyan WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Cyan ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Cyan ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Cyan ButtonMinimize ab502d605b247860 bc5362cb09962b25
 Light-Cyan Menu 0dfad0e07595890c 76c433dba613c325
-Light-Cyan MenuItem 59fcc18e357dd8e0 21d158820750e9a5
+Light-Cyan MenuItem 59fcc18e357dd8e0 69bcd1843f4fee05
 Light-Cyan MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
-Light-Cyan MenuSign 68d2fb50a0bee160 a4d45e0a4b827a25
+Light-Cyan MenuSign 68d2fb50a0bee160 0fd86f69ced30935
 Light-Cyan MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Cyan MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
 Light-Cyan MenuScrollbar 07f8be163f03b660 2f799004883c9f25
@@ -814,20 +975,43 @@ Light-Cyan MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Cyan WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
 Light-Cyan WelcomeThumbnail 1bc1b0fc4abb1b00 2f799004883c9f25
 Light-Cyan WelcomeButton 79bba62f7a7ef1a0 8f8e707da19900a5
+Light-Cyan Table 75cb334360f7db60 2f799004883c9f25
+Light-Cyan TableHeader 1341e7c2662d9a60 574b0e68947a83a5
+Light-Cyan TableRow c28602a6dfdbdf60 c9a1b1ddb9127425
+Light-Cyan TableScrollbar 2246fff15bc31e60 2f799004883c9f25
+Light-Cyan TableShade 64a5e5077f2c7260 cda1d5bf71e64125
+Light-Cyan Chart 96ed456c59d3fa60 2f799004883c9f25
+Light-Cyan ChartAxis 10a1c97b30969760 8067222929f97c25
+Light-Cyan ChartLine b8843605358bad60 90a4e6fdf0373e25
+Light-Cyan ChartCrosshair 75cb334360f7db60 31143def183d4925
+Light-Cyan ChartReadout faa3582a4110ff60 2f799004883c9f25
+Light-Cyan Chip 218f295670596ca0 843205ac6bdd1725
+Light-Cyan Tasks f3e61264f2bc9a60 2f799004883c9f25
+Light-Cyan TasksInput 7ab9bb5c8388da60 2f799004883c9f25
+Light-Cyan TasksPlaceholder b997badf3a9bec60 31143def183d4925
+Light-Cyan TasksSelection b9a302c90856be60 7525254fc630bb25
+Light-Cyan TasksButton 48dbab847ae136c0 bb27a726dff8cea5
+Light-Cyan TasksTile 8c52f40f3c8fa060 8067222929f97c25
+Light-Cyan TasksFigure 75cb334360f7db60 24d2920c62034b25
+Light-Cyan TasksHeading 75cb334360f7db60 85ee27cb6c754525
+Light-Cyan TasksFooter 0014b64aeb232660 31143def183d4925
+Light-Cyan MenuHeading 7779d4a680223a60 aa5a77bb70bccc25
+Light-Cyan Sidebar 9baba05a83fef0e0 2f799004883c9f25
+Light-Cyan SidebarItem beb531394b029ce0 1ad8d94f2174a025
 Light-Blue Desktop 29114e8c768aba60 2f799004883c9f25
-Light-Blue Window aa7e7acc8206bf0c 76c433dba613c325
+Light-Blue Window 9049a0948a71880c 76c433dba613c325
 Light-Blue TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Blue Offer e1a1c4db8bd00a60 aa261d3e00a25c25
-Light-Blue Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
+Light-Blue Titlebar 05fef40540987560 a66454bd1c1d5f25
 Light-Blue Tab 97d3ef8c06991a60 71de7db392844225
 Light-Blue WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Blue ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Blue ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Blue ButtonMinimize ab502d605b247860 bc5362cb09962b25
 Light-Blue Menu 0dfad0e07595890c 76c433dba613c325
-Light-Blue MenuItem c40c041101d9fce0 21d158820750e9a5
+Light-Blue MenuItem c40c041101d9fce0 69bcd1843f4fee05
 Light-Blue MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
-Light-Blue MenuSign 68d2fb50a0bee160 e7617deabfbb5d45
+Light-Blue MenuSign 68d2fb50a0bee160 d02b4cb47f01b7f5
 Light-Blue MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Blue MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
 Light-Blue MenuScrollbar 07f8be163f03b660 2f799004883c9f25
@@ -916,20 +1100,43 @@ Light-Blue MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Blue WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
 Light-Blue WelcomeThumbnail caf0c513e0a70540 2f799004883c9f25
 Light-Blue WelcomeButton fc74ea7560ebf300 8f8e707da19900a5
+Light-Blue Table 75cb334360f7db60 2f799004883c9f25
+Light-Blue TableHeader a5e6c4a034d64c60 574b0e68947a83a5
+Light-Blue TableRow 167ca3da861d49e0 c9a1b1ddb9127425
+Light-Blue TableScrollbar 2246fff15bc31e60 2f799004883c9f25
+Light-Blue TableShade 64a5e5077f2c7260 cda1d5bf71e64125
+Light-Blue Chart c54a98568e31cf60 2f799004883c9f25
+Light-Blue ChartAxis 10a1c97b30969760 8067222929f97c25
+Light-Blue ChartLine 50db5fdf550e7860 9e3d5c1022305f25
+Light-Blue ChartCrosshair 75cb334360f7db60 31143def183d4925
+Light-Blue ChartReadout faa3582a4110ff60 2f799004883c9f25
+Light-Blue Chip 09d94e5739a2af20 843205ac6bdd1725
+Light-Blue Tasks f3e61264f2bc9a60 2f799004883c9f25
+Light-Blue TasksInput d188c26a031fec60 2f799004883c9f25
+Light-Blue TasksPlaceholder b997badf3a9bec60 31143def183d4925
+Light-Blue TasksSelection 2efcfacd1f2f0260 7525254fc630bb25
+Light-Blue TasksButton 38369b96c873b580 bb27a726dff8cea5
+Light-Blue TasksTile 8c52f40f3c8fa060 8067222929f97c25
+Light-Blue TasksFigure 75cb334360f7db60 24d2920c62034b25
+Light-Blue TasksHeading 75cb334360f7db60 85ee27cb6c754525
+Light-Blue TasksFooter 0014b64aeb232660 31143def183d4925
+Light-Blue MenuHeading 7779d4a680223a60 aa5a77bb70bccc25
+Light-Blue Sidebar 9baba05a83fef0e0 2f799004883c9f25
+Light-Blue SidebarItem 217a00fc09007be0 1ad8d94f2174a025
 Light-Teal Desktop 29114e8c768aba60 2f799004883c9f25
-Light-Teal Window aa7e7acc8206bf0c 76c433dba613c325
+Light-Teal Window 9049a0948a71880c 76c433dba613c325
 Light-Teal TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Teal Offer e1a1c4db8bd00a60 aa261d3e00a25c25
-Light-Teal Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
+Light-Teal Titlebar 05fef40540987560 a66454bd1c1d5f25
 Light-Teal Tab 9901074fc189c6a0 71de7db392844225
 Light-Teal WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Teal ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Teal ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Teal ButtonMinimize ab502d605b247860 bc5362cb09962b25
 Light-Teal Menu 0dfad0e07595890c 76c433dba613c325
-Light-Teal MenuItem e911cf3de4054d60 21d158820750e9a5
+Light-Teal MenuItem e911cf3de4054d60 69bcd1843f4fee05
 Light-Teal MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
-Light-Teal MenuSign 68d2fb50a0bee160 bc8a0afedc351ee5
+Light-Teal MenuSign 68d2fb50a0bee160 23f9705ceaf4f5d5
 Light-Teal MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Teal MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
 Light-Teal MenuScrollbar 07f8be163f03b660 2f799004883c9f25
@@ -1018,20 +1225,43 @@ Light-Teal MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Teal WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
 Light-Teal WelcomeThumbnail b592c729e3bf9e80 2f799004883c9f25
 Light-Teal WelcomeButton c29d8631dbbc2ba0 8f8e707da19900a5
+Light-Teal Table 75cb334360f7db60 2f799004883c9f25
+Light-Teal TableHeader 8275a8443236f460 574b0e68947a83a5
+Light-Teal TableRow 2be1033c3b9e3560 c9a1b1ddb9127425
+Light-Teal TableScrollbar 2246fff15bc31e60 2f799004883c9f25
+Light-Teal TableShade 64a5e5077f2c7260 cda1d5bf71e64125
+Light-Teal Chart ae83f757debdfa60 2f799004883c9f25
+Light-Teal ChartAxis 10a1c97b30969760 8067222929f97c25
+Light-Teal ChartLine 5ca9d1f5d46e3160 e200400caa8cea25
+Light-Teal ChartCrosshair 75cb334360f7db60 31143def183d4925
+Light-Teal ChartReadout faa3582a4110ff60 2f799004883c9f25
+Light-Teal Chip 4e09ee994ca460a0 843205ac6bdd1725
+Light-Teal Tasks f3e61264f2bc9a60 2f799004883c9f25
+Light-Teal TasksInput 0185b403d6e0d460 2f799004883c9f25
+Light-Teal TasksPlaceholder b997badf3a9bec60 31143def183d4925
+Light-Teal TasksSelection 3e76d6769d532c60 7525254fc630bb25
+Light-Teal TasksButton c22b835a001dbcc0 bb27a726dff8cea5
+Light-Teal TasksTile 8c52f40f3c8fa060 8067222929f97c25
+Light-Teal TasksFigure 75cb334360f7db60 24d2920c62034b25
+Light-Teal TasksHeading 75cb334360f7db60 85ee27cb6c754525
+Light-Teal TasksFooter 0014b64aeb232660 31143def183d4925
+Light-Teal MenuHeading 7779d4a680223a60 aa5a77bb70bccc25
+Light-Teal Sidebar 9baba05a83fef0e0 2f799004883c9f25
+Light-Teal SidebarItem 606eb938fe1700e0 1ad8d94f2174a025
 Light-Purple Desktop 29114e8c768aba60 2f799004883c9f25
-Light-Purple Window aa7e7acc8206bf0c 76c433dba613c325
+Light-Purple Window 9049a0948a71880c 76c433dba613c325
 Light-Purple TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Purple Offer e1a1c4db8bd00a60 aa261d3e00a25c25
-Light-Purple Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
+Light-Purple Titlebar 05fef40540987560 a66454bd1c1d5f25
 Light-Purple Tab f991878dfbe0b820 71de7db392844225
 Light-Purple WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Purple ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Purple ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Purple ButtonMinimize ab502d605b247860 bc5362cb09962b25
 Light-Purple Menu 0dfad0e07595890c 76c433dba613c325
-Light-Purple MenuItem 1464495facef2960 21d158820750e9a5
+Light-Purple MenuItem 1464495facef2960 69bcd1843f4fee05
 Light-Purple MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
-Light-Purple MenuSign 68d2fb50a0bee160 743b30e4e7d4b325
+Light-Purple MenuSign 68d2fb50a0bee160 bc8d8a82417c7815
 Light-Purple MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Purple MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
 Light-Purple MenuScrollbar 07f8be163f03b660 2f799004883c9f25
@@ -1120,20 +1350,43 @@ Light-Purple MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Purple WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
 Light-Purple WelcomeThumbnail 6ab69f5bd8a20080 2f799004883c9f25
 Light-Purple WelcomeButton ef64e37f90a96ca0 8f8e707da19900a5
+Light-Purple Table 75cb334360f7db60 2f799004883c9f25
+Light-Purple TableHeader 3bc3afb57fc71e60 574b0e68947a83a5
+Light-Purple TableRow c258e7754d0b5760 c9a1b1ddb9127425
+Light-Purple TableScrollbar 2246fff15bc31e60 2f799004883c9f25
+Light-Purple TableShade 64a5e5077f2c7260 cda1d5bf71e64125
+Light-Purple Chart 8d7a52e25a62f060 2f799004883c9f25
+Light-Purple ChartAxis 10a1c97b30969760 8067222929f97c25
+Light-Purple ChartLine 6c2594fe1edd6d60 555f3cfeaec09e25
+Light-Purple ChartCrosshair 75cb334360f7db60 31143def183d4925
+Light-Purple ChartReadout faa3582a4110ff60 2f799004883c9f25
+Light-Purple Chip d1a3d46c8654f3a0 843205ac6bdd1725
+Light-Purple Tasks f3e61264f2bc9a60 2f799004883c9f25
+Light-Purple TasksInput 94c24f0eb491dc60 2f799004883c9f25
+Light-Purple TasksPlaceholder b997badf3a9bec60 31143def183d4925
+Light-Purple TasksSelection 3fed733fe4612460 7525254fc630bb25
+Light-Purple TasksButton b7c40c804630fe40 bb27a726dff8cea5
+Light-Purple TasksTile 8c52f40f3c8fa060 8067222929f97c25
+Light-Purple TasksFigure 75cb334360f7db60 24d2920c62034b25
+Light-Purple TasksHeading 75cb334360f7db60 85ee27cb6c754525
+Light-Purple TasksFooter 0014b64aeb232660 31143def183d4925
+Light-Purple MenuHeading 7779d4a680223a60 aa5a77bb70bccc25
+Light-Purple Sidebar 9baba05a83fef0e0 2f799004883c9f25
+Light-Purple SidebarItem 16bdeb582bcf74e0 1ad8d94f2174a025
 Light-Pink Desktop 29114e8c768aba60 2f799004883c9f25
-Light-Pink Window aa7e7acc8206bf0c 76c433dba613c325
+Light-Pink Window 9049a0948a71880c 76c433dba613c325
 Light-Pink TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Pink Offer e1a1c4db8bd00a60 aa261d3e00a25c25
-Light-Pink Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
+Light-Pink Titlebar 05fef40540987560 a66454bd1c1d5f25
 Light-Pink Tab 79d47dfc2dfc7320 71de7db392844225
 Light-Pink WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Pink ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Pink ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Pink ButtonMinimize ab502d605b247860 bc5362cb09962b25
 Light-Pink Menu 0dfad0e07595890c 76c433dba613c325
-Light-Pink MenuItem e60c7c85c1a43b60 21d158820750e9a5
+Light-Pink MenuItem e60c7c85c1a43b60 69bcd1843f4fee05
 Light-Pink MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
-Light-Pink MenuSign 68d2fb50a0bee160 0a458225005969a5
+Light-Pink MenuSign 68d2fb50a0bee160 6b81c5bba8c76955
 Light-Pink MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Pink MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
 Light-Pink MenuScrollbar 07f8be163f03b660 2f799004883c9f25
@@ -1222,20 +1475,43 @@ Light-Pink MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Pink WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
 Light-Pink WelcomeThumbnail 6eb8579b57f82880 2f799004883c9f25
 Light-Pink WelcomeButton 411baf9c3c95b0e0 8f8e707da19900a5
+Light-Pink Table 75cb334360f7db60 2f799004883c9f25
+Light-Pink TableHeader 73b0b8d2fe72f260 574b0e68947a83a5
+Light-Pink TableRow 23670adc429f9860 c9a1b1ddb9127425
+Light-Pink TableScrollbar 2246fff15bc31e60 2f799004883c9f25
+Light-Pink TableShade 64a5e5077f2c7260 cda1d5bf71e64125
+Light-Pink Chart a4531022748e2460 2f799004883c9f25
+Light-Pink ChartAxis 10a1c97b30969760 8067222929f97c25
+Light-Pink ChartLine c16546e5b5dd7960 33aa5f6e680c7225
+Light-Pink ChartCrosshair 75cb334360f7db60 31143def183d4925
+Light-Pink ChartReadout faa3582a4110ff60 2f799004883c9f25
+Light-Pink Chip 9ef4350dd212bea0 843205ac6bdd1725
+Light-Pink Tasks f3e61264f2bc9a60 2f799004883c9f25
+Light-Pink TasksInput dc7116eacf87bc60 2f799004883c9f25
+Light-Pink TasksPlaceholder b997badf3a9bec60 31143def183d4925
+Light-Pink TasksSelection ad05bc190fd7c060 7525254fc630bb25
+Light-Pink TasksButton 5d2f117b74a6fb40 bb27a726dff8cea5
+Light-Pink TasksTile 8c52f40f3c8fa060 8067222929f97c25
+Light-Pink TasksFigure 75cb334360f7db60 24d2920c62034b25
+Light-Pink TasksHeading 75cb334360f7db60 85ee27cb6c754525
+Light-Pink TasksFooter 0014b64aeb232660 31143def183d4925
+Light-Pink MenuHeading 7779d4a680223a60 aa5a77bb70bccc25
+Light-Pink Sidebar 9baba05a83fef0e0 2f799004883c9f25
+Light-Pink SidebarItem fb8dac4e846db0e0 1ad8d94f2174a025
 Light-Orange Desktop 29114e8c768aba60 2f799004883c9f25
-Light-Orange Window aa7e7acc8206bf0c 76c433dba613c325
+Light-Orange Window 9049a0948a71880c 76c433dba613c325
 Light-Orange TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Orange Offer e1a1c4db8bd00a60 aa261d3e00a25c25
-Light-Orange Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
+Light-Orange Titlebar 05fef40540987560 a66454bd1c1d5f25
 Light-Orange Tab eb33a1e43d515660 71de7db392844225
 Light-Orange WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Orange ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Orange ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Orange ButtonMinimize ab502d605b247860 bc5362cb09962b25
 Light-Orange Menu 0dfad0e07595890c 76c433dba613c325
-Light-Orange MenuItem 256f53a521f67160 21d158820750e9a5
+Light-Orange MenuItem 256f53a521f67160 69bcd1843f4fee05
 Light-Orange MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
-Light-Orange MenuSign 68d2fb50a0bee160 607dcb8f5f6bc4e5
+Light-Orange MenuSign 68d2fb50a0bee160 6ca044f1ba625565
 Light-Orange MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Orange MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
 Light-Orange MenuScrollbar 07f8be163f03b660 2f799004883c9f25
@@ -1324,20 +1600,43 @@ Light-Orange MovingKey 5f8d92a18abb3e60 8de057aad2a20325
 Light-Orange WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
 Light-Orange WelcomeThumbnail e3b482d13a2cd340 2f799004883c9f25
 Light-Orange WelcomeButton f0ff181ad14d9de0 8f8e707da19900a5
+Light-Orange Table 75cb334360f7db60 2f799004883c9f25
+Light-Orange TableHeader 5375ec4204a30060 574b0e68947a83a5
+Light-Orange TableRow 6c7f4b317f175960 c9a1b1ddb9127425
+Light-Orange TableScrollbar 2246fff15bc31e60 2f799004883c9f25
+Light-Orange TableShade 64a5e5077f2c7260 cda1d5bf71e64125
+Light-Orange Chart 252c0243d5f4ac60 2f799004883c9f25
+Light-Orange ChartAxis 10a1c97b30969760 8067222929f97c25
+Light-Orange ChartLine c8b2f19a6df30e60 f24e6b6c3150db25
+Light-Orange ChartCrosshair 75cb334360f7db60 31143def183d4925
+Light-Orange ChartReadout faa3582a4110ff60 2f799004883c9f25
+Light-Orange Chip f5a61c6367b7fca0 843205ac6bdd1725
+Light-Orange Tasks f3e61264f2bc9a60 2f799004883c9f25
+Light-Orange TasksInput 1636a5d0eb9c8160 2f799004883c9f25
+Light-Orange TasksPlaceholder b997badf3a9bec60 31143def183d4925
+Light-Orange TasksSelection 8504d8164eb2b260 7525254fc630bb25
+Light-Orange TasksButton 39fdd24073dae5c0 bb27a726dff8cea5
+Light-Orange TasksTile 8c52f40f3c8fa060 8067222929f97c25
+Light-Orange TasksFigure 75cb334360f7db60 24d2920c62034b25
+Light-Orange TasksHeading 75cb334360f7db60 85ee27cb6c754525
+Light-Orange TasksFooter 0014b64aeb232660 31143def183d4925
+Light-Orange MenuHeading 7779d4a680223a60 aa5a77bb70bccc25
+Light-Orange Sidebar 9baba05a83fef0e0 2f799004883c9f25
+Light-Orange SidebarItem ce763badc416ace0 1ad8d94f2174a025
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Desktop 29114e8c768aba60 2f799004883c9f25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window aa7e7acc8206bf0c 76c433dba613c325
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Window 9049a0948a71880c 76c433dba613c325
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TileLine 75cb334360f7db60 f690f3b2719a3b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Offer e1a1c4db8bd00a60 aa261d3e00a25c25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 12f807fcf9c2b0e0 a66454bd1c1d5f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Titlebar 05fef40540987560 a66454bd1c1d5f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tab 47c5a9dfa449eba0 71de7db392844225
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WindowControls 75cb334360f7db60 a66454bd1c1d5f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonClose f9d3dc9cc000e060 bc5362cb09962b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMaximize a98f2ea7587c7560 bc5362cb09962b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ButtonMinimize ab502d605b247860 bc5362cb09962b25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Menu 0dfad0e07595890c 76c433dba613c325
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem c41948f571d78660 21d158820750e9a5
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuItem c41948f571d78660 69bcd1843f4fee05
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSeparator 75cb334360f7db60 f690f3b2719a3b25
-Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign 68d2fb50a0bee160 684ff3dbd14a5b65
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuSign 68d2fb50a0bee160 d21f638279f0d375
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuKeys 75cb334360f7db60 98adca10c8a6efe5
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuShade 051174e5c7f8fe60 cda1d5bf71e64125
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuScrollbar 07f8be163f03b660 2f799004883c9f25
@@ -1426,3 +1725,26 @@ Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MovingKey 5f8d92a1
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeHeading 75cb334360f7db60 f1f5394018fd6f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeThumbnail 455d3ab74bc02080 2f799004883c9f25
 Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) WelcomeButton 5ad0ee88001ded80 8f8e707da19900a5
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Table 75cb334360f7db60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableHeader ba753f8c5f3c5c60 574b0e68947a83a5
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableRow 8ff510ced888c760 c9a1b1ddb9127425
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableScrollbar 2246fff15bc31e60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TableShade 64a5e5077f2c7260 cda1d5bf71e64125
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Chart 451b9a2e6faf3e60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartAxis 10a1c97b30969760 8067222929f97c25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartLine d67359e65b957160 9ed47dff4f565a25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartCrosshair 75cb334360f7db60 31143def183d4925
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) ChartReadout faa3582a4110ff60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Chip 4bb14c33ef5e6ea0 843205ac6bdd1725
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Tasks f3e61264f2bc9a60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksInput 76f9b3d318649a60 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksPlaceholder b997badf3a9bec60 31143def183d4925
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksSelection 569137534adee860 7525254fc630bb25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksButton 987bb0431eac8440 bb27a726dff8cea5
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksTile 8c52f40f3c8fa060 8067222929f97c25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksFigure 75cb334360f7db60 24d2920c62034b25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksHeading 75cb334360f7db60 85ee27cb6c754525
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) TasksFooter 0014b64aeb232660 31143def183d4925
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) MenuHeading 7779d4a680223a60 aa5a77bb70bccc25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) Sidebar 9baba05a83fef0e0 2f799004883c9f25
+Light-Own(Color { red: 18, green: 52, blue: 86, alpha: 255 }) SidebarItem 792293236793b0e0 1ad8d94f2174a025

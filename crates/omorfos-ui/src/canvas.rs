@@ -38,7 +38,21 @@ pub struct Canvas {
     units: (u32, u32),
     scale: Scale,
     pixels: Vec<u8>,
+    /// How many pixels each row of `pixels` holds, and which of them is
+    /// its pixel `(0, 0)`, counted from the first: its own size and the
+    /// first, but while it is painted on as a part of itself
+    /// ([`Canvas::painting_at`]).
+    stride: u32,
+    first: i64,
+    /// Where it may be drawn on, while it is kept to part of itself: the
+    /// pixels of these rectangles, none of which overlaps another, or
+    /// everywhere where there are none.
+    clip: Option<Vec<Rect>>,
 }
+
+/// A rectangle of a canvas's pixels: its left, top, right and bottom, the
+/// last two just past it.
+type Rect = (u32, u32, u32, u32);
 
 impl Canvas {
     /// The most pixels a canvas has: more than the largest screen there is
@@ -77,13 +91,204 @@ impl Canvas {
             units,
             scale,
             pixels: vec![0; bytes],
+            stride: pixels_wide,
+            first: 0,
+            clip: None,
         }
+    }
+
+    /// Keeps what is drawn on it from now on to `areas`, in units of
+    /// layout, until [`Canvas::unclip`]: what was drawn elsewhere is left
+    /// as it is, and inside them each pixel comes out as drawn without
+    /// them (ADR 139). What is drawn only part of, as the window of a
+    /// program changed only there, is drawn so, by all that draws it,
+    /// without it knowing. Areas that overlap are kept to the rectangle
+    /// round them, so that no pixel is drawn twice.
+    pub fn clip_to(&mut self, areas: &[Area]) {
+        let rects = areas.iter().filter_map(|&(x, y, wide, tall)| {
+            let (left, across) = span(self.scale, x, wide);
+            let (top, down) = span(self.scale, y, tall);
+            self.rect((left, top), (across, down))
+        });
+        self.clip = Some(apart(rects.collect()));
+    }
+
+    /// Keeps it, a canvas to be drawn over `other` at `(x, y)` in units of
+    /// layout, to as much of itself as lands where `other` is kept to, or
+    /// lets it be drawn on everywhere where `other` may be.
+    pub fn clip_as(&mut self, other: &Self, (x, y): (i32, i32)) {
+        let (left, top) = (self.scale.pixels(x), self.scale.pixels(y));
+        self.clip = other
+            .clip
+            .as_ref()
+            .map(|clip| self.moved(clip, (left, top), (self.width, self.height)));
+    }
+
+    /// The pixels of `clip`, rectangles of a canvas this one stands on
+    /// with its top left corner at the pixel `(left, top)` of it, that
+    /// are on this one, in its first `bounds` columns and rows.
+    fn moved(&self, clip: &[Rect], (left, top): (i32, i32), bounds: (u32, u32)) -> Vec<Rect> {
+        let moved = clip.iter().filter_map(|&(from, above, to, below)| {
+            let start = (
+                i64::from(from) - i64::from(left),
+                i64::from(above) - i64::from(top),
+            );
+            let length = (to - from, below - above);
+            let start = (
+                i32::try_from(start.0).unwrap_or(i32::MIN),
+                i32::try_from(start.1).unwrap_or(i32::MIN),
+            );
+            let (from, above, to, below) = self.rect(start, length)?;
+            let (to, below) = (to.min(bounds.0), below.min(bounds.1));
+            (from < to && above < below).then_some((from, above, to, below))
+        });
+        moved.collect()
+    }
+
+    /// Paints with `paint` what would be painted on a canvas `size` units
+    /// large and then drawn over this one with its top left corner at
+    /// `(x, y)` in units of layout, as [`Canvas::draw_over_at`] draws it,
+    /// but straight onto this one, which takes neither a canvas made
+    /// nor one drawn over, each as large as the part (ADR 139): `paint`
+    /// is given this canvas as that one, its own size, counted from its
+    /// own corner, and kept to as much of itself as would land on this
+    /// one, where this one may be drawn on. Each pixel comes out as
+    /// drawn over that way, but for the rounding of what is drawn partly
+    /// opaque, which is mixed into what is under it at once rather than
+    /// into nothing first. While `paint` paints, what it is kept to is
+    /// not to be changed, but by painting at a place again.
+    pub fn painting_at<R>(
+        &mut self,
+        (x, y): (i32, i32),
+        size: (u32, u32),
+        paint: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let (left, wide) = span(self.scale, x, size.0);
+        let (top, high) = span(self.scale, y, size.1);
+        let own = (span(self.scale, 0, size.0).1, span(self.scale, 0, size.1).1);
+        let all = [(0, 0, self.width, self.height)];
+        let kept = self.clip.take();
+        let outer = (self.width, self.height, self.units, self.first);
+        (self.width, self.height, self.units) = (own.0, own.1, size);
+        let bounds = (wide.min(own.0), high.min(own.1));
+        let clip = self.moved(kept.as_deref().unwrap_or(&all), (left, top), bounds);
+        self.clip = Some(clip);
+        self.first += i64::from(top) * i64::from(self.stride) + i64::from(left);
+        let painted = paint(self);
+        (self.width, self.height, self.units, self.first) = outer;
+        self.clip = kept;
+        painted
+    }
+
+    /// Where in its bytes the pixel `(x, y)` begins, counted from its
+    /// own corner.
+    fn offset(&self, x: u32, y: u32) -> usize {
+        let pixel = self.first + i64::from(y) * i64::from(self.stride) + i64::from(x);
+        usize::try_from(pixel.saturating_mul(4)).unwrap_or(usize::MAX)
+    }
+
+    /// Lets it be drawn on everywhere again.
+    pub fn unclip(&mut self) {
+        self.clip = None;
+    }
+
+    /// Makes it transparent wherever it may be drawn on: all of it, or as
+    /// much as it is kept to.
+    pub fn clear(&mut self) {
+        let Some(clip) = self.clip.take() else {
+            self.pixels.fill(0);
+            return;
+        };
+        for &(left, top, right, bottom) in &clip {
+            for row in top..bottom {
+                self.cover_span(row, left..right, None);
+            }
+        }
+        self.clip = Some(clip);
+    }
+
+    /// The pixels of a rectangle from `start`, `length` across and down,
+    /// that are on the canvas, if any are.
+    fn rect(&self, (left, top): (i32, i32), (across, down): (u32, u32)) -> Option<Rect> {
+        let columns = visible(left, across, self.width);
+        let rows = visible(top, down, self.height);
+        let rect = (
+            columns.start.unsigned_abs(),
+            rows.start.unsigned_abs(),
+            columns.end.unsigned_abs(),
+            rows.end.unsigned_abs(),
+        );
+        (rect.0 < rect.2 && rect.1 < rect.3).then_some(rect)
+    }
+
+    /// Draws with `draw` as much of `columns` and `rows` as it may be
+    /// drawn on, a rectangle of them at a time, which `draw` may draw on as
+    /// a whole: so that what is worked out a pixel at a time is worked out
+    /// for no more of them, and each once.
+    pub(crate) fn in_regions(
+        &mut self,
+        (columns, rows): (Range<i32>, Range<i32>),
+        mut draw: impl FnMut(&mut Self, Range<i32>, Range<i32>),
+    ) {
+        let kept_to = self.clip.take();
+        let all = [(0, 0, self.width, self.height)];
+        let cut = |seen: &Range<i32>, from: u32, to: u32| {
+            let start = seen.start.max(from.cast_signed());
+            start..seen.end.min(to.cast_signed()).max(start)
+        };
+        for &(from_x, from_y, to_x, to_y) in kept_to.as_deref().unwrap_or(&all) {
+            draw(self, cut(&columns, from_x, to_x), cut(&rows, from_y, to_y));
+        }
+        self.clip = kept_to;
+    }
+
+    /// Whether anything drawn in the pixels from `start`, `length` across
+    /// and down, could be seen: so that what would not is not drawn at
+    /// all, as text, which takes setting first.
+    fn reaches(&self, start: (i32, i32), length: (u32, u32)) -> bool {
+        let Some(clip) = &self.clip else {
+            return true;
+        };
+        self.rect(start, length)
+            .is_some_and(|rect| clip.iter().any(|kept| overlap(*kept, rect)))
+    }
+
+    /// The canvas the other way up, its last row first.
+    pub(crate) fn flipped(&self) -> Self {
+        let stride = self.width as usize * 4;
+        let rows = self.pixels.chunks_exact(stride.max(1)).rev();
+        Self {
+            pixels: rows.flatten().copied().collect(),
+            clip: None,
+            ..*self
+        }
+    }
+
+    /// Whether anything drawn in the rows from `top`, `height` down, as
+    /// far across as it might, could be seen: so that a line of text whose
+    /// rows are kept away from is not even measured, where how far across
+    /// it would stand is not known until it is.
+    fn reaches_rows(&self, top: i32, height: u32) -> bool {
+        self.reaches((0, top), (self.width, height))
+    }
+
+    /// Whether anything drawn in the rows from `top`, `tall` units of
+    /// layout down, could be seen, as [`Canvas::reaches_rows`] says.
+    pub(crate) fn shows_rows(&self, top: i32, tall: u32) -> bool {
+        let (top, height) = span(self.scale, top, tall);
+        self.reaches_rows(top, height)
     }
 
     /// The size in units of layout.
     #[must_use]
     pub const fn units(&self) -> (u32, u32) {
         self.units
+    }
+
+    /// How many pixels it has to a unit.
+    #[must_use]
+    pub const fn scale(&self) -> Scale {
+        self.scale
     }
 
     /// The width in pixels.
@@ -104,14 +309,22 @@ impl Canvas {
         &self.pixels
     }
 
-    /// The four bytes of the pixel at `(x, y)`, if it is on the canvas.
+    /// The four bytes of the pixel at `(x, y)`, if it is on the canvas,
+    /// and it may be drawn on there.
     fn pixel_mut(&mut self, x: i32, y: i32) -> Option<&mut [u8]> {
         let (x, y) = (u32::try_from(x).ok()?, u32::try_from(y).ok()?);
         if x >= self.width || y >= self.height {
             return None;
         }
-        let offset = (u64::from(y) * u64::from(self.width) + u64::from(x)) * 4;
-        let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+        let kept = self.clip.as_ref().is_some_and(|clip| {
+            !clip.iter().any(|&(left, top, right, bottom)| {
+                (left..right).contains(&x) && (top..bottom).contains(&y)
+            })
+        });
+        if kept {
+            return None;
+        }
+        let offset = self.offset(x, y);
         self.pixels.get_mut(offset..offset.saturating_add(4))
     }
 
@@ -138,21 +351,56 @@ impl Canvas {
     /// [`Canvas::blend`] does one at a time: the middle of a box, where
     /// there is neither border nor corner, all of a piece. Both are on
     /// the canvas, being counted from where it begins and no further than
-    /// it goes.
-    fn cover(&mut self, row: u32, columns: Range<u32>, color: Color) {
-        let width = u64::from(self.width);
-        let at = |column: u32| {
-            let at = (u64::from(row) * width + u64::from(column)) * 4;
-            usize::try_from(at).unwrap_or(usize::MAX)
+    /// it goes. Only as much of them as it may be drawn on is.
+    pub(crate) fn cover(&mut self, row: u32, columns: Range<u32>, color: Color) {
+        let Some(clip) = self.clip.take() else {
+            return self.cover_span(row, columns, Some(color));
+        };
+        for kept in within(&clip, row, columns) {
+            self.cover_span(row, kept, Some(color));
+        }
+        self.clip = Some(clip);
+    }
+
+    /// Draws `color` over every pixel of `row` in `columns`, as
+    /// [`Canvas::cover`] does, wherever it is kept to; or makes them
+    /// transparent, with no colour.
+    fn cover_span(&mut self, row: u32, columns: Range<u32>, color: Option<Color>) {
+        let (start, end) = (
+            self.offset(columns.start, row),
+            self.offset(columns.end, row),
+        );
+        let pixels = self.pixels.get_mut(start..end);
+        let pixels = pixels.unwrap_or_default().as_chunks_mut::<4>().0;
+        let Some(color) = color else {
+            pixels.fill([0; 4]);
+            return;
         };
         let alpha = u32::from(color.alpha);
         let source = [color.blue, color.green, color.red, 255];
-        let pixels = self.pixels.get_mut(at(columns.start)..at(columns.end));
-        for pixel in pixels.unwrap_or_default().as_chunks_mut::<4>().0 {
-            for (channel, source) in pixel.iter_mut().zip(source) {
-                let mixed =
-                    (u32::from(source) * alpha + u32::from(*channel) * (255 - alpha) + 127) / 255;
-                *channel = u8::try_from(mixed).unwrap_or(u8::MAX);
+        // Opaque, each pixel comes out the colour, and is set to it; of no
+        // colour at all, each comes out as it was: both quicker than mixed.
+        match alpha {
+            0 => {}
+            255 => pixels.fill(source),
+            _ => {
+                // A pixel like the one before it comes out as it did, as
+                // most of a row does, of a box drawn over one colour.
+                let mut last = None;
+                for pixel in pixels {
+                    if let Some((_, over)) = last.filter(|(under, _)| under == pixel) {
+                        *pixel = over;
+                        continue;
+                    }
+                    let under = *pixel;
+                    for (channel, source) in pixel.iter_mut().zip(source) {
+                        let mixed =
+                            (u32::from(source) * alpha + u32::from(*channel) * (255 - alpha) + 127)
+                                / 255;
+                        *channel = u8::try_from(mixed).unwrap_or(u8::MAX);
+                    }
+                    last = Some((under, *pixel));
+                }
             }
         }
     }
@@ -161,14 +409,10 @@ impl Canvas {
     pub fn fill(&mut self, (x, y, width, height): Area, color: Color) {
         let (x, width) = span(self.scale, x, width);
         let (y, height) = span(self.scale, y, height);
-        let end = |start: i32, length: u32, limit: u32| {
-            let end = i64::from(start) + i64::from(length);
-            i32::try_from(end.min(i64::from(limit))).unwrap_or(i32::MAX)
-        };
-        for row in y.max(0)..end(y, height, self.height) {
-            for column in x.max(0)..end(x, width, self.width) {
-                self.blend(column, row, color, 255);
-            }
+        let columns = visible(x, width, self.width);
+        let columns = columns.start.unsigned_abs()..columns.end.unsigned_abs();
+        for row in visible(y, height, self.height) {
+            self.cover(row.unsigned_abs(), columns.clone(), color);
         }
     }
 
@@ -273,56 +517,62 @@ impl Canvas {
             let at = x.zip(y).filter(|(x, y)| *x < width && *y < height);
             at.map_or(0, |at| shape.at(at).2)
         };
-        let columns = visible(left, width, self.width);
         // Where a row is wholly the background, within the clip as well,
         // it is covered all at once: most of a large box is, and drawn a
         // pixel at a time it took longer than a frame. A gradient changes
         // from pixel to pixel, so that box has none.
         let plain = style.gradient.is_none();
-        let seen = i64::from(columns.start)..i64::from(columns.end);
         // On the canvas, so as small as its columns are.
         let narrow = |column: i64| i32::try_from(column).unwrap_or(0);
-        for row in visible(top, height, self.height) {
-            // A shadow inside is sharp, so it is only where the box, moved
-            // as far as it falls, is not plain as well: a band along the
-            // sides it falls from.
-            let own = shape.plain_at(row.abs_diff(top), left, (across_by, down_by));
-            let kept = along(row, above, down).map_or(0..0, |y| clip.plain_at(y, from, (0, 0)));
-            let first = own.start.max(kept.start).clamp(seen.start, seen.end);
-            let last = own.end.min(kept.end).clamp(first, seen.end);
-            let last = if plain { last } else { first };
-            let (first, last) = (narrow(first), narrow(last));
-            let covered = first.unsigned_abs()..last.unsigned_abs();
-            self.cover(row.unsigned_abs(), covered, style.background);
-            for column in (columns.start..first).chain(last..columns.end) {
-                let inside = (column.abs_diff(left), row.abs_diff(top));
-                let (side, edge, fill) = shape.at(inside);
-                let at = along(column, from, across).zip(along(row, above, down));
-                let kept = at.map_or(0, |at| clip.covered(at));
-                let line = lines.get(side).map_or(style.background, |line| line.color);
-                self.blend(column, row, line, share_of(edge, kept));
-                self.blend(column, row, style.background, share_of(fill, kept));
-                if let Some((gradient, run)) = &over {
-                    // Each pixel is taken at its middle.
-                    #[expect(
-                        clippy::cast_precision_loss,
-                        reason = "a box is at most some thousands of pixels across"
-                    )]
-                    let point = (
-                        (column - start.0) as f32 + 0.5,
-                        (row - start.1) as f32 + 0.5,
-                    );
-                    let color = gradient.at(run.along(point));
-                    self.blend(column, row, color, share_of(fill, kept));
-                }
-                if inset.color.alpha > 0 {
-                    let left_out = u32::from(u8::MAX - moved_in(inside));
-                    let band = u32::from(fill) * left_out / u32::from(u8::MAX);
-                    let band = u8::try_from(band).unwrap_or(u8::MAX);
-                    self.blend(column, row, inset.color, share_of(band, kept));
+        // Only the pixels it may be drawn on are gone through.
+        let seen = (
+            visible(left, width, self.width),
+            visible(top, height, self.height),
+        );
+        self.in_regions(seen, |canvas, columns, rows| {
+            let seen = i64::from(columns.start)..i64::from(columns.end);
+            for row in rows {
+                // A shadow inside is sharp, so it is only where the box, moved
+                // as far as it falls, is not plain as well: a band along the
+                // sides it falls from.
+                let own = shape.plain_at(row.abs_diff(top), left, (across_by, down_by));
+                let kept = along(row, above, down).map_or(0..0, |y| clip.plain_at(y, from, (0, 0)));
+                let first = own.start.max(kept.start).clamp(seen.start, seen.end);
+                let last = own.end.min(kept.end).clamp(first, seen.end);
+                let last = if plain { last } else { first };
+                let (first, last) = (narrow(first), narrow(last));
+                let covered = first.unsigned_abs()..last.unsigned_abs();
+                canvas.cover(row.unsigned_abs(), covered, style.background);
+                for column in (columns.start..first).chain(last..columns.end) {
+                    let inside = (column.abs_diff(left), row.abs_diff(top));
+                    let (side, edge, fill) = shape.at(inside);
+                    let at = along(column, from, across).zip(along(row, above, down));
+                    let kept = at.map_or(0, |at| clip.covered(at));
+                    let line = lines.get(side).map_or(style.background, |line| line.color);
+                    canvas.blend(column, row, line, share_of(edge, kept));
+                    canvas.blend(column, row, style.background, share_of(fill, kept));
+                    if let Some((gradient, run)) = &over {
+                        // Each pixel is taken at its middle.
+                        #[expect(
+                            clippy::cast_precision_loss,
+                            reason = "a box is at most some thousands of pixels across"
+                        )]
+                        let point = (
+                            (column - start.0) as f32 + 0.5,
+                            (row - start.1) as f32 + 0.5,
+                        );
+                        let color = gradient.at(run.along(point));
+                        canvas.blend(column, row, color, share_of(fill, kept));
+                    }
+                    if inset.color.alpha > 0 {
+                        let left_out = u32::from(u8::MAX - moved_in(inside));
+                        let band = u32::from(fill) * left_out / u32::from(u8::MAX);
+                        let band = u8::try_from(band).unwrap_or(u8::MAX);
+                        canvas.blend(column, row, inset.color, share_of(band, kept));
+                    }
                 }
             }
-        }
+        });
     }
 
     /// Draws a picture in `area`, as large as fits with its shape kept, in
@@ -403,49 +653,89 @@ impl Canvas {
     /// in over what is under it.
     pub fn draw_over(&mut self, other: &Self, opacity: f32) {
         let share = u32::from(self::opacity(255, f64::from(opacity)));
+        let columns = self.width.min(other.width);
         for y in 0..self.height.min(other.height) {
-            self.blend_row(y, other, y, share);
+            self.blend_row((0, y), other, (0, y), columns, share);
         }
     }
 
-    /// Draws `other` with its top `top` units down this canvas, as far as
-    /// both go, `opacity` as opaque as it is, from 0, not at all, to 1,
-    /// wholly: a list's rows shown in the window of the box they are in, or
-    /// a shade over the edge of a list.
-    pub fn draw_over_at(&mut self, other: &Self, top: i32, opacity: f32) {
+    /// Draws `other` over this canvas as [`Canvas::draw_over`] does, with
+    /// its top left corner at `(x, y)` in units of layout: a part drawn
+    /// apart put in its place in what holds it, a list's rows shown in the
+    /// window of the box they are in, or a shade over the edge of a list.
+    /// What is off this canvas is not drawn.
+    pub fn draw_over_at(&mut self, (x, y): (i32, i32), other: &Self, opacity: f32) {
         let share = u32::from(self::opacity(255, f64::from(opacity)));
-        // No further than `other`'s units from `top` reach here, which at a
-        // scale of a fraction may be a pixel short of its own height.
-        let (start, length) = span(self.scale, top, other.units.1);
-        for y in visible(start, length.min(other.height), self.height) {
-            let from = y.abs_diff(start);
-            self.blend_row(y.unsigned_abs(), other, from, share);
+        // No further than `other`'s units from `(x, y)` reach here, which at
+        // a scale of a fraction may be a pixel short of its own size.
+        let (left, wide) = span(self.scale, x, other.units.0);
+        let (top, high) = span(self.scale, y, other.units.1);
+        if !self.reaches((left, top), (wide, high)) {
+            return;
+        }
+        // The pixels of this canvas it lands on, and from where in it.
+        let across = visible(left, wide.min(other.width), self.width);
+        let columns = across.start.abs_diff(across.end);
+        let from = across.start.abs_diff(left);
+        for row in visible(top, high.min(other.height), self.height) {
+            let at = (across.start.unsigned_abs(), row.unsigned_abs());
+            self.blend_row(at, other, (from, row.abs_diff(top)), columns, share);
         }
     }
 
-    /// Draws row `from` of `other` over row `y` of this canvas, as far as
-    /// both go, `share` of 255 as opaque as it is.
-    fn blend_row(&mut self, y: u32, other: &Self, from: u32, share: u32) {
-        let columns = u64::from(self.width.min(other.width)) * 4;
-        // The first `columns` bytes of row `y` of `canvas`.
-        let span = |canvas: &Self, y: u32| {
-            let start = u64::from(y) * u64::from(canvas.width) * 4;
-            let start = usize::try_from(start).unwrap_or(usize::MAX);
-            start..start.saturating_add(usize::try_from(columns).unwrap_or(0))
+    /// Draws `columns` pixels of `other` from `from` over as many of this
+    /// canvas from `at`, a row of each, `share` of 255 as opaque as it is:
+    /// as many of them as it may be drawn on.
+    fn blend_row(
+        &mut self,
+        at: (u32, u32),
+        other: &Self,
+        from: (u32, u32),
+        columns: u32,
+        share: u32,
+    ) {
+        let Some(clip) = self.clip.take() else {
+            return self.blend_span(at, other, from, columns, share);
+        };
+        let (x, y) = at;
+        for kept in within(&clip, y, x..x.saturating_add(columns)) {
+            let past = kept.start - x;
+            let from = (from.0 + past, from.1);
+            self.blend_span((kept.start, y), other, from, kept.end - kept.start, share);
+        }
+        self.clip = Some(clip);
+    }
+
+    /// Draws a row of `other` over this canvas as [`Canvas::blend_row`]
+    /// does, wherever it is kept to.
+    fn blend_span(
+        &mut self,
+        at: (u32, u32),
+        other: &Self,
+        from: (u32, u32),
+        columns: u32,
+        share: u32,
+    ) {
+        let bytes = u64::from(columns) * 4;
+        // The `bytes` of `canvas` from the pixel `(x, y)`.
+        let span = |canvas: &Self, (x, y): (u32, u32)| {
+            let start = canvas.offset(x, y);
+            start..start.saturating_add(usize::try_from(bytes).unwrap_or(0))
         };
         let source = other.pixels.get(span(other, from)).unwrap_or_default();
-        let row = span(self, y);
-        let under = self.pixels.get_mut(row);
-        let under = under.unwrap_or_default().as_chunks_mut::<4>().0;
-        for (under, source) in under.iter_mut().zip(source.as_chunks::<4>().0) {
-            // Premultiplied, as the canvas is: the source made fainter,
-            // and what is under it showing as much as it lets through.
-            let through = 255 - u32::from(source[3]) * share / 255;
-            for (channel, source) in under.iter_mut().zip(source) {
-                let mixed = u32::from(*source) * share + u32::from(*channel) * through;
-                *channel = u8::try_from((mixed + 127) / 255).unwrap_or(u8::MAX);
+        let row = span(self, at);
+        let under = self.pixels.get_mut(row).unwrap_or_default();
+        // Eight pixels at a time where all of them are nothing, as where a
+        // canvas drawn over has nothing on it, which is most of a list's:
+        // left as they are, as each would be.
+        let (unders, under_rest) = under.as_chunks_mut::<32>();
+        let (sources, source_rest) = source.as_chunks::<32>();
+        for (under, source) in unders.iter_mut().zip(sources) {
+            if *source != [0; 32] {
+                mix(under, source, share);
             }
         }
+        mix(under_rest, source_rest, share);
     }
 
     /// Draws a picture as it is, one of its pixels to each of the canvas's,
@@ -531,29 +821,53 @@ impl Canvas {
             left -= length;
         }
         let radius = width * factor / 2.0;
-        let ends = lines.iter().flat_map(|&(from, to)| [from, to]);
-        let (low, high) = ends.fold(
-            (
-                (f64::INFINITY, f64::INFINITY),
-                (f64::NEG_INFINITY, f64::NEG_INFINITY),
-            ),
-            |((low_x, low_y), (high_x, high_y)), (x, y)| {
-                ((low_x.min(x), low_y.min(y)), (high_x.max(x), high_y.max(y)))
-            },
-        );
+        // A pixel further from a line than this, across or down, is not
+        // covered by it at all; so each line is measured only from the
+        // pixels of the canvas this near it, and not from every pixel near
+        // any line of the stroke, which for a graph's line, of a hundred
+        // lines and more, took longer than a frame.
         let reach = radius + 1.0;
-        for y in whole(low.1 - reach)..whole(high.1 + reach) {
-            for x in whole(low.0 - reach)..whole(high.0 + reach) {
-                let middle = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-                let near = lines
-                    .iter()
-                    .map(|&(from, to)| from_line(middle, (from, to)));
-                let near = near.fold(f64::INFINITY, f64::min);
-                // A pixel half in is half covered.
-                let covered = (radius + 0.5 - near).clamp(0.0, 1.0);
-                self.blend(x, y, color, share_byte(covered));
+        // Nor from those it may not be drawn on, a rectangle at a time.
+        let all = (0..i32::MAX, 0..i32::MAX);
+        self.in_regions(all, |canvas, columns, rows| {
+            let near_line = |(from, to): ((f64, f64), (f64, f64))| {
+                let span = |low: f64, high: f64, limit: &Range<i32>| {
+                    let start = whole(low - reach).clamp(limit.start, limit.end);
+                    start..whole(high + reach).clamp(start, limit.end)
+                };
+                let across = span(from.0.min(to.0), from.0.max(to.0), &columns);
+                (across, span(from.1.min(to.1), from.1.max(to.1), &rows))
+            };
+            // The pixels near any line, all of whose nearness is kept at once,
+            // so that each is drawn once, however many lines it is near.
+            let joined =
+                |all: Range<i32>, one: Range<i32>| all.start.min(one.start)..all.end.max(one.end);
+            let reached = lines.iter().map(|&line| near_line(line));
+            let joined =
+                reached.reduce(|(across, down), (x, y)| (joined(across, x), joined(down, y)));
+            let (across, down) = joined.unwrap_or((0..0, 0..0));
+            // How near each of those pixels is to the nearest line, row by row.
+            let wide = across.len().max(1);
+            let mut nearest = vec![f64::INFINITY; wide * down.len()];
+            for &line in &lines {
+                let (columns, rows) = near_line(line);
+                let below = rows.start.abs_diff(down.start) as usize;
+                let after = columns.start.abs_diff(across.start) as usize;
+                for (y, row) in rows.zip(nearest.chunks_mut(wide).skip(below)) {
+                    for (x, near) in columns.clone().zip(row.iter_mut().skip(after)) {
+                        let middle = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                        *near = near.min(from_line(middle, line));
+                    }
+                }
             }
-        }
+            for (y, row) in down.zip(nearest.chunks(wide)) {
+                for (x, near) in across.clone().zip(row) {
+                    // A pixel half in is half covered.
+                    let covered = (radius + 0.5 - near).clamp(0.0, 1.0);
+                    canvas.blend(x, y, color, share_byte(covered));
+                }
+            }
+        });
     }
 
     /// The pixel at `(x, y)`, counted in pixels, as `0xAARRGGBB`, or nothing
@@ -562,8 +876,7 @@ impl Canvas {
     #[must_use]
     pub fn at(&self, x: u32, y: u32) -> u32 {
         let within = x < self.width && y < self.height;
-        let offset = (u64::from(y) * u64::from(self.width) + u64::from(x)) * 4;
-        let offset = usize::try_from(offset).ok().filter(|_| within);
+        let offset = within.then(|| self.offset(x, y));
         let bytes = offset.and_then(|offset| self.pixels.get(offset..offset.saturating_add(4)));
         let bytes = bytes.and_then(|bytes| <[u8; 4]>::try_from(bytes).ok());
         bytes.map_or(0, u32::from_le_bytes)
@@ -989,6 +1302,37 @@ fn ring_coverage(x: u32, y: u32, outer: u32, inner: u32) -> u32 {
 /// let go of after: the most at once is this and one line's glyphs.
 const MOST_GLYPHS: usize = 2048;
 
+/// The most widths of lines a [`Text`] that keeps them keeps, so as not to
+/// set a line again each time it is measured, as a layout measures the
+/// same words each time it is painted: enough for a list of processes in
+/// sight and what is round it. Beyond it, or beyond [`MOST_MEASURED`]
+/// bytes of the lines, all of them are let go of and measured anew, as
+/// what is measured may be anything.
+const MOST_MEASURES: usize = 4096;
+
+/// The most bytes of the lines whose widths a [`Text`] keeps: a few
+/// hundred kilobytes.
+const MOST_MEASURED: usize = 256 * 1024;
+
+/// The longest line whose width is kept, in bytes: one longer is measured
+/// anew each time, as few are measured again. Nor is one longer kept as it
+/// was drawn.
+const LONGEST_MEASURED: usize = 512;
+
+/// The most a [`Text`] that keeps lines as they were drawn keeps of those
+/// drawn since it last let go of the older: each pixel each blended, each
+/// byte of their words and of their font's name, and [`KEEPING_A_LINE`]
+/// for each. As much again of those drawn before it may
+/// be kept, until they are drawn again or let go of: some 8 MB in all,
+/// enough for every line a window of the task manager shows at a scale of
+/// 2, so that each it shows again is drawn as it was.
+const MOST_INKED: usize = 1 << 19;
+
+/// What keeping a line takes besides its pixels and its words, as
+/// [`MOST_INKED`] counts them: its place in the table, and the rest of
+/// what it was drawn from, some 256 bytes.
+const KEEPING_A_LINE: usize = 32;
+
 /// Lays out and rasterises text. Holds the system's fonts, so it is created
 /// once and kept. Text is set as one line whatever is in it: a line feed,
 /// or anything else that ends a paragraph, is set as a space, and what
@@ -999,6 +1343,109 @@ pub struct Text {
     /// What each list of families came to, the first of them installed,
     /// so that the fonts are looked through once for each.
     chosen: HashMap<String, Chosen>,
+    /// How wide lines were measured to be, where it keeps them: never for
+    /// one that may draw what is secret, as a password the eye shows,
+    /// which would stay in memory as long as it does (ADR 48).
+    measures: Option<Measures>,
+    /// How lines were drawn, where it keeps them, as it keeps their widths.
+    lines: Option<Lines>,
+}
+
+/// What a line was drawn from: its words, the family, size, weight and
+/// slant of its font, the bits of the scale, the pixels across and down it
+/// was drawn in, those across it shown, if only some were, and its colour.
+type Drawing = (
+    String,
+    (String, u32, u16, bool),
+    u32,
+    (u32, u32),
+    Option<Range<u32>>,
+    Color,
+);
+
+/// What drawing a line did: each pixel it blended, across and down from
+/// the line's top left, in what colour and how strongly, in order.
+type Inked = Box<[(u16, u16, [u8; 4])]>;
+
+/// Lines as they were drawn, kept to be drawn again as they were: those
+/// drawn since the older were let go of, and the older, each moved to the
+/// newer as it is drawn again; no more of the newer than [`MOST_INKED`].
+#[derive(Default)]
+struct Lines {
+    newer: HashMap<Drawing, Inked>,
+    older: HashMap<Drawing, Inked>,
+    /// How much the newer hold, as [`MOST_INKED`] counts it.
+    held: usize,
+}
+
+impl Lines {
+    /// How the line was drawn from `drawing`, if it is kept.
+    fn find(&mut self, drawing: &Drawing) -> Option<&Inked> {
+        if !self.newer.contains_key(drawing) {
+            let (drawing, inked) = self.older.remove_entry(drawing)?;
+            self.keep(drawing, inked);
+        }
+        self.newer.get(drawing)
+    }
+
+    /// Keeps how the line was drawn from `drawing`; the older let go of,
+    /// and the newer made the older, where the newer would hold too much;
+    /// nothing kept of a line too long, or too much of itself.
+    fn keep(&mut self, drawing: Drawing, inked: Inked) {
+        let size = inked.len() + drawing.0.len() + drawing.1.0.len() + KEEPING_A_LINE;
+        if drawing.0.len() > LONGEST_MEASURED || size > MOST_INKED {
+            return;
+        }
+        if self.held + size > MOST_INKED {
+            self.older = std::mem::take(&mut self.newer);
+            self.held = 0;
+        }
+        self.held += size;
+        self.newer.insert(drawing, inked);
+    }
+}
+
+/// How wide lines were measured to be, in pixels, kept: no more than
+/// [`MOST_MEASURES`], of no more than [`MOST_MEASURED`] bytes.
+#[derive(Default)]
+struct Measures {
+    /// In each font at each scale, by the bits of the scale.
+    widths: Vec<(Font, u32, HashMap<String, u32>)>,
+    /// How many are kept, and how many bytes of lines.
+    count: usize,
+    bytes: usize,
+}
+
+impl Measures {
+    /// How wide `text` was measured to be in `font` at the scale whose bits
+    /// are `bits`, if it is kept.
+    fn width(&self, text: &str, (font, bits): (&Font, u32)) -> Option<u32> {
+        let mut kept = self.widths.iter();
+        let widths = kept.find(|(kept, kept_bits, _)| kept == font && *kept_bits == bits);
+        widths.and_then(|(.., widths)| widths.get(text)).copied()
+    }
+
+    /// Keeps that `text` is `width` wide in `font` at the scale whose bits
+    /// are `bits`; all kept let go of first where there would be too many,
+    /// and nothing kept of a line too long.
+    fn keep(&mut self, text: &str, (font, bits): (&Font, u32), width: u32) {
+        if text.len() > LONGEST_MEASURED {
+            return;
+        }
+        if self.count >= MOST_MEASURES || self.bytes + text.len() > MOST_MEASURED {
+            *self = Self::default();
+        }
+        self.count += 1;
+        self.bytes += text.len();
+        let mut kept = self.widths.iter_mut();
+        let widths = kept.find(|(kept, kept_bits, _)| kept == font && *kept_bits == bits);
+        if let Some((.., widths)) = widths {
+            widths.insert(text.to_owned(), width);
+        } else {
+            let widths = HashMap::from([(text.to_owned(), width)]);
+            self.widths.push((font.clone(), bits, widths));
+        }
+    }
 }
 
 /// The family text is set in, of those a font names.
@@ -1090,13 +1537,31 @@ impl Default for Text {
 }
 
 impl Text {
-    /// Loads the fonts installed on the system.
+    /// Loads the fonts installed on the system. It keeps nothing of what it
+    /// measures and draws but the glyphs, so that a password drawn through
+    /// it is not kept.
     #[must_use]
     pub fn new() -> Self {
         Self {
             fonts: FontSystem::new(),
             glyphs: SwashCache::new(),
             chosen: HashMap::new(),
+            measures: None,
+            lines: None,
+        }
+    }
+
+    /// Loads the fonts installed on the system, as [`Text::new`] does, and
+    /// keeps how wide each line measured is, and how each line drawn was,
+    /// so as not to set it again each time: for a program that draws
+    /// nothing secret, and the same words often, as the task manager does
+    /// each time it is painted.
+    #[must_use]
+    pub fn keeping() -> Self {
+        Self {
+            measures: Some(Measures::default()),
+            lines: Some(Lines::default()),
+            ..Self::new()
         }
     }
 
@@ -1108,8 +1573,27 @@ impl Text {
 
     /// How many pixels wide one line of `text` is in `font`, drawn `scale`
     /// pixels to a unit. Glyphs set larger are not always exactly as much
-    /// wider, so this is not the width in units multiplied.
+    /// wider, so this is not the width in units multiplied. Each is set
+    /// once, and its width kept.
     fn measured(&mut self, text: &str, font: &Font, scale: f32) -> u32 {
+        let kept = (font, scale.to_bits());
+        let width = self
+            .measures
+            .as_ref()
+            .and_then(|measures| measures.width(text, kept));
+        if let Some(width) = width {
+            return width;
+        }
+        let width = self.set_width(text, font, scale);
+        if let Some(measures) = self.measures.as_mut() {
+            measures.keep(text, kept, width);
+        }
+        width
+    }
+
+    /// How many pixels wide one line of `text` is in `font` at `scale`, set
+    /// anew.
+    fn set_width(&mut self, text: &str, font: &Font, scale: f32) -> u32 {
         // Font sizes are in points, at the conventional 96 units per inch.
         let points = f32::from(u16::try_from(font.size.get()).unwrap_or(u16::MAX));
         let size = points * 96.0 / 72.0 * scale;
@@ -1203,6 +1687,9 @@ impl Text {
     pub fn draw(&mut self, canvas: &mut Canvas, text: &str, area: Area, color: Color, font: &Font) {
         let (left, width) = span(canvas.scale, area.0, area.2);
         let (top, height) = span(canvas.scale, area.1, area.3);
+        if !canvas.reaches_rows(top, height) {
+            return;
+        }
         let (_, wide) = self.room(canvas, text, font, (area.2, width));
         self.draw_pixels(canvas, text, ((left, top, wide, height), None), color, font);
     }
@@ -1243,6 +1730,9 @@ impl Text {
     ) {
         let (left, width) = span(canvas.scale, area.0, area.2);
         let (top, height) = span(canvas.scale, area.1, area.3);
+        if !canvas.reaches_rows(top, height) {
+            return;
+        }
         let (needs, room) = self.room(canvas, text, font, (area.2, width));
         let wide = needs.min(room);
         // Half of whatever it is over by, a pixel or two, before it too.
@@ -1282,10 +1772,32 @@ impl Text {
         font: &Font,
     ) {
         // A line has to be some pixels tall to be set at all, and in none
-        // nothing of it would be seen.
-        if height == 0 {
+        // nothing of it would be seen; nor in a canvas kept away from it,
+        // and so it is not set.
+        if height == 0 || !canvas.reaches((left, top), (width, height)) {
             return;
         }
+        // Drawn as it was, where it is kept, and each pixel of it can be.
+        let fits = u16::try_from(width).and(u16::try_from(height)).is_ok();
+        let drawing = self.lines.as_ref().filter(|_| fits).map(|_| {
+            let looks = (
+                font.family.clone(),
+                font.size.get(),
+                font.weight,
+                font.italic,
+            );
+            let (bits, size) = (scale_of(canvas).to_bits(), (width, height));
+            (text.to_owned(), looks, bits, size, cut.clone(), color)
+        });
+        let kept = self.lines.as_mut().zip(drawing.as_ref());
+        if let Some(inked) = kept.and_then(|(lines, drawing)| lines.find(drawing)) {
+            for &(column, row, [red, green, blue, alpha]) in inked {
+                let (x, y) = (left + i32::from(column), top + i32::from(row));
+                canvas.blend(x, y, Color::rgba(red, green, blue, 255), alpha);
+            }
+            return;
+        }
+        let (keeping, mut inked) = (drawing.is_some(), Vec::new());
         let float = |length: u32| f32::from(u16::try_from(length).unwrap_or(u16::MAX));
         // Font sizes are in points, at the conventional 96 units per inch.
         let scale = scale_of(canvas);
@@ -1318,10 +1830,22 @@ impl Text {
                 for row in visible(y, glyph_height, height) {
                     for column in columns.clone() {
                         canvas.blend(left + column, top + row, ink_color, ink.a());
+                        // Each of them is in the area, which is no wider
+                        // nor taller than can be counted where it is kept.
+                        let at = (u16::try_from(column), u16::try_from(row));
+                        if keeping
+                            && let (Ok(column), Ok(row)) = at
+                            && ink.a() > 0
+                        {
+                            inked.push((column, row, [ink.r(), ink.g(), ink.b(), ink.a()]));
+                        }
                     }
                 }
             },
         );
+        if let Some((lines, drawing)) = self.lines.as_mut().zip(drawing) {
+            lines.keep(drawing, inked.into_boxed_slice());
+        }
         if self.glyphs.image_cache.len() > MOST_GLYPHS {
             // A new table, as one emptied keeps its room for as many again.
             self.glyphs.image_cache = HashMap::default();
@@ -1390,6 +1914,72 @@ fn visible(start: i32, length: u32, limit: u32) -> Range<i32> {
     let clamp = |position: i64| i32::try_from(position.clamp(0, i64::from(limit))).unwrap_or(0);
     let start = i64::from(start);
     clamp(start)..clamp(start + i64::from(length))
+}
+
+/// Draws the pixels of `source` over those of `under`, as many as both
+/// have, a `share` of 255 as strongly: as [`Canvas::blend_row`] does.
+fn mix(under: &mut [u8], source: &[u8], share: u32) {
+    let wholly = share == 255;
+    let under = under.as_chunks_mut::<4>().0;
+    for (under, source) in under.iter_mut().zip(source.as_chunks::<4>().0) {
+        // An opaque pixel drawn wholly comes out as itself, and one of
+        // nothing leaves what is under it as it was: both quicker set,
+        // or left, than mixed. Most of a window's are one or the other.
+        if wholly && source[3] == 255 {
+            *under = *source;
+            continue;
+        }
+        if *source == [0; 4] {
+            continue;
+        }
+        // Premultiplied, as the canvas is: the source made fainter,
+        // and what is under it showing as much as it lets through.
+        let through = 255 - u32::from(source[3]) * share / 255;
+        for (channel, source) in under.iter_mut().zip(source) {
+            let mixed = u32::from(*source) * share + u32::from(*channel) * through;
+            *channel = u8::try_from((mixed + 127) / 255).unwrap_or(u8::MAX);
+        }
+    }
+}
+
+/// The parts of `columns` of `row` inside the rectangles of `clip`.
+fn within(clip: &[Rect], row: u32, columns: Range<u32>) -> impl Iterator<Item = Range<u32>> + '_ {
+    let rows = clip
+        .iter()
+        .filter(move |&&(_, top, _, bottom)| (top..bottom).contains(&row));
+    let parts =
+        rows.map(move |&(left, _, right, _)| columns.start.max(left)..columns.end.min(right));
+    parts.filter(|part| part.start < part.end)
+}
+
+/// Whether two rectangles share a pixel.
+const fn overlap(one: Rect, other: Rect) -> bool {
+    one.0 < other.2 && other.0 < one.2 && one.1 < other.3 && other.1 < one.3
+}
+
+/// `rects` with each two that overlap made the one round them, until none
+/// do.
+fn apart(mut rects: Vec<Rect>) -> Vec<Rect> {
+    let mut joined = true;
+    while joined {
+        joined = false;
+        for at in 1..rects.len() {
+            let (before, after) = rects.split_at_mut(at);
+            let one = after[0];
+            if let Some(other) = before.iter_mut().find(|other| overlap(**other, one)) {
+                *other = (
+                    other.0.min(one.0),
+                    other.1.min(one.1),
+                    other.2.max(one.2),
+                    other.3.max(one.3),
+                );
+                rects.swap_remove(at);
+                joined = true;
+                break;
+            }
+        }
+    }
+    rects
 }
 
 /// How far apart two points are.
@@ -1551,6 +2141,263 @@ mod tests {
         let ink = |columns: Range<u32>| inked(&canvas, columns, 0);
         assert!(ink(0..long) > 0);
         assert_eq!(ink(long..long + 10), 0, "and none of it lies beyond");
+    }
+
+    #[test]
+    fn a_line_measured_again_is_as_wide_in_its_own_font_and_scale_and_what_is_kept_has_a_bound() {
+        let mut text = Text::keeping();
+        let small = Font::default();
+        let large = Font {
+            size: 30.try_into().unwrap(),
+            ..Font::default()
+        };
+        // Measured once by another, as each line is set before it is kept.
+        let mut fresh = Text::new();
+        let words = "web and more";
+        let once = [
+            fresh.measure(words, &small),
+            fresh.measure(words, &large),
+            fresh.measured(words, &small, 2.0),
+        ];
+        for _ in 0..2 {
+            let again = [
+                text.measure(words, &small),
+                text.measure(words, &large),
+                text.measured(words, &small, 2.0),
+            ];
+            assert_eq!(again, once);
+        }
+        assert!(text.measure(words, &large) > text.measure(words, &small));
+        assert!(text.measured(words, &small, 2.0) > text.measure(words, &small));
+        let measures = |text: &Text| {
+            let measures = text.measures.as_ref().unwrap();
+            let kept = measures.widths.iter().map(|(.., widths)| widths.len());
+            let bytes = measures
+                .widths
+                .iter()
+                .flat_map(|(.., widths)| widths.keys());
+            (
+                measures.widths.len(),
+                kept.sum::<usize>(),
+                bytes.map(String::len).sum::<usize>(),
+            )
+        };
+        assert_eq!(
+            measures(&text),
+            (3, 3, 3 * words.len()),
+            "one for each font and scale"
+        );
+        for number in 0..MOST_MEASURES {
+            text.measure(&number.to_string(), &small);
+        }
+        let (_, kept, _) = measures(&text);
+        assert!(kept <= MOST_MEASURES, "{kept}");
+        assert_eq!(text.measure("8", &small), fresh.measure("8", &small));
+        // Long lines, fewer of them, to as many bytes and no more.
+        let long = |number: usize| format!("{number:0>500}");
+        for number in 0..MOST_MEASURED / 400 {
+            text.measure(&long(number), &small);
+        }
+        let (_, _, bytes) = measures(&text);
+        assert!(bytes <= MOST_MEASURED, "{bytes}");
+        assert_eq!(
+            text.measure(&long(7), &small),
+            fresh.measure(&long(7), &small)
+        );
+        // A line longer still is not kept at all.
+        let longer = "w".repeat(LONGEST_MEASURED + 1);
+        let before = measures(&text);
+        assert_eq!(
+            text.measure(&longer, &small),
+            fresh.measure(&longer, &small)
+        );
+        assert_eq!(measures(&text), before);
+    }
+
+    #[test]
+    fn text_that_keeps_nothing_keeps_nothing_of_what_it_measured_or_drew() {
+        let font = Font::default();
+        let secret = "s3cret";
+        let mut canvas = Canvas::scaled(80, 20, Scale::new(2.0));
+        let mut text = Text::new();
+        let wide = text.measure(secret, &font);
+        text.draw(&mut canvas, secret, (0, 0, 80, 20), BLUE, &font);
+        assert!(text.measures.is_none());
+        assert!(text.lines.is_none());
+        // One that keeps them has it, measured as wide, and as drawn.
+        let mut keeping = Text::keeping();
+        assert_eq!(keeping.measure(secret, &font), wide);
+        keeping.draw(
+            &mut Canvas::scaled(80, 20, Scale::new(2.0)),
+            secret,
+            (0, 0, 80, 20),
+            BLUE,
+            &font,
+        );
+        let kept = keeping.measures.as_ref().unwrap().widths.iter();
+        assert!(
+            kept.flat_map(|(.., widths)| widths.keys())
+                .any(|line| line == secret)
+        );
+        let lines = keeping.lines.as_ref().unwrap();
+        assert!(lines.newer.keys().any(|(line, ..)| line == secret));
+    }
+
+    /// Draws on a canvas `size` large at `scale` over a ground seen through,
+    /// with `text`, a line in each way there is of drawing one, each twice
+    /// as far down as `step`: whole, cut short, cut at an edge and centred.
+    fn lines_drawn(text: &mut Text, scale: Scale, step: i32) -> Canvas {
+        let font = Font::default();
+        let mut canvas = Canvas::scaled(120, 90, scale);
+        canvas.fill((0, 0, 120, 90), Color::rgba(40, 80, 120, 140));
+        let said = "Web and more 42%";
+        let green = Color::rgba(0, 160, 0, 200);
+        text.draw(&mut canvas, said, (3, step, 110, 16), BLUE, &font);
+        text.draw(&mut canvas, said, (5, step + 18, 40, 16), green, &font);
+        text.draw_cut(
+            &mut canvas,
+            said,
+            (1, step + 36, 60, 16),
+            10..50,
+            BLUE,
+            &font,
+        );
+        text.draw_centered(&mut canvas, said, (0, step + 54, 120, 16), BLUE, &font);
+        // The same as another but for its colour, or for being cut at its
+        // edge and not short.
+        text.draw(&mut canvas, said, (3, step + 72, 110, 16), green, &font);
+        text.draw(&mut canvas, said, (1, step + 72, 60, 16), BLUE, &font);
+        let shown = 0..60;
+        text.draw_cut(
+            &mut canvas,
+            said,
+            (1, step + 72, 60, 16),
+            shown,
+            BLUE,
+            &font,
+        );
+        canvas
+    }
+
+    #[test]
+    fn a_line_kept_as_it_was_drawn_is_drawn_again_to_the_byte_as_by_one_that_keeps_none() {
+        // One that keeps them, at each scale in turn.
+        let (mut keeping, mut fresh) = (Text::keeping(), Text::new());
+        for scale in [1.0, 1.5, 2.0].map(Scale::new) {
+            for step in [0, 1, 0] {
+                let again = lines_drawn(&mut keeping, scale, step);
+                assert!(
+                    again == lines_drawn(&mut fresh, scale, step),
+                    "{scale:?}, {step}"
+                );
+            }
+        }
+        // Each kept once at each scale, and drawn again from what was kept.
+        let lines = keeping.lines.as_ref().unwrap();
+        assert_eq!(lines.newer.len() + lines.older.len(), 7 * 3);
+    }
+
+    #[test]
+    fn lines_as_many_pixels_large_at_another_scale_or_as_wide_and_not_as_tall_are_kept_apart() {
+        let font = Font::default();
+        let (mut keeping, mut fresh) = (Text::keeping(), Text::new());
+        // 120 pixels by 20 at a scale of 1 and of 2, and then 30 tall.
+        let drawn = [
+            (1.0, 120, 20),
+            (2.0, 60, 10),
+            (1.0, 120, 30),
+            (1.0, 120, 20),
+        ];
+        for (scale, wide, tall) in drawn {
+            let draw = |text: &mut Text| {
+                let mut canvas = Canvas::scaled(130, 40, Scale::new(scale));
+                text.draw(&mut canvas, "Web 42%", (0, 0, wide, tall), BLUE, &font);
+                canvas
+            };
+            assert!(
+                draw(&mut keeping) == draw(&mut fresh),
+                "{scale}, {wide} by {tall}"
+            );
+        }
+        // Nor are those in another family, size, weight or slant.
+        let fonts = [
+            Font::default(),
+            Font {
+                family: "monospace".to_owned(),
+                ..Font::default()
+            },
+            Font {
+                size: 14.try_into().unwrap(),
+                ..Font::default()
+            },
+            Font {
+                weight: 700,
+                ..Font::default()
+            },
+            Font {
+                italic: true,
+                ..Font::default()
+            },
+        ];
+        for font in &fonts {
+            let draw = |text: &mut Text| {
+                let mut canvas = Canvas::new(130, 40);
+                text.draw(&mut canvas, "Web 42%", (0, 0, 120, 20), BLUE, font);
+                canvas
+            };
+            assert!(draw(&mut keeping) == draw(&mut fresh), "{font:?}");
+        }
+    }
+
+    #[test]
+    fn lines_kept_as_drawn_are_no_more_than_a_few_megabytes_and_those_drawn_again_stay() {
+        let font = Font::default();
+        let mut text = Text::keeping();
+        let mut canvas = Canvas::scaled(200, 20, Scale::new(2.0));
+        let mut draw = |text: &mut Text, said: &str| {
+            text.draw(&mut canvas, said, (0, 0, 200, 20), BLUE, &font);
+        };
+        draw(&mut text, "kept");
+        let mut number = 0;
+        // Drawn again as others are, it is kept however many there are.
+        while text.lines.as_ref().unwrap().older.is_empty() || number < 3000 {
+            draw(&mut text, &format!("line {number}"));
+            draw(&mut text, "kept");
+            number += 1;
+            let lines = text.lines.as_ref().unwrap();
+            assert!(lines.held <= MOST_INKED, "{}", lines.held);
+            assert!(lines.newer.keys().any(|(line, ..)| line == "kept"));
+        }
+        let lines = text.lines.as_ref().unwrap();
+        let first = |(line, ..): &Drawing| line == "line 0";
+        assert!(
+            !lines.newer.keys().chain(lines.older.keys()).any(first),
+            "let go of"
+        );
+        // Nor are lines too long, or too wide to count, kept at all.
+        let long = "w".repeat(LONGEST_MEASURED + 1);
+        let before = text.lines.as_ref().unwrap().newer.len();
+        text.draw(&mut canvas, &long, (0, 0, 200, 20), BLUE, &font);
+        text.draw(&mut canvas, "wide", (0, 0, 40_000, 20), BLUE, &font);
+        assert_eq!(text.lines.as_ref().unwrap().newer.len(), before);
+    }
+
+    #[test]
+    fn lines_that_drew_nothing_are_kept_as_what_keeping_them_takes_and_a_font_as_long_as_all_never()
+    {
+        let drawing = |line: String, family: String| {
+            let looks = (family, 11, 400, false);
+            (line, looks, 1.0_f32.to_bits(), (100, 20), None, BLUE)
+        };
+        let mut lines = Lines::default();
+        for number in 0..300_000 {
+            lines.keep(drawing(number.to_string(), "sans".into()), Box::new([]));
+        }
+        let kept = lines.newer.len() + lines.older.len();
+        assert!(kept <= 2 * MOST_INKED / KEEPING_A_LINE, "{kept}");
+        let long = drawing("x".into(), "x".repeat(MOST_INKED));
+        lines.keep(long.clone(), Box::new([]));
+        assert!(lines.find(&long).is_none(), "kept");
     }
 
     #[test]
@@ -2933,6 +3780,190 @@ mod tests {
         assert_eq!(canvas.at(0, 4), 0);
     }
 
+    /// A stroke drawn as [`Canvas::draw_stroke`] drew it before each pixel
+    /// was measured only against the lines near it: from every line of it,
+    /// over the rectangle round all of them.
+    fn stroke_as_before(
+        canvas: &mut Canvas,
+        points: &[(f64, f64)],
+        (width, color): (f64, Color),
+        share: f64,
+    ) {
+        let factor = canvas.scale.factor();
+        let points: Vec<(f64, f64)> = points
+            .iter()
+            .map(|&(x, y)| (x * factor, y * factor))
+            .collect();
+        let lengths: Vec<f64> = points
+            .windows(2)
+            .map(|pair| distance(pair[0], pair[1]))
+            .collect();
+        let share = share.clamp(0.0, 1.0);
+        let mut left = lengths.iter().sum::<f64>() * share;
+        let mut lines = Vec::new();
+        for (pair, length) in points.windows(2).zip(&lengths) {
+            if left < 0.0 || share <= 0.0 {
+                break;
+            }
+            let along = (left / length).min(1.0);
+            let ((x, y), (to_x, to_y)) = (pair[0], pair[1]);
+            lines.push(((x, y), (x + (to_x - x) * along, y + (to_y - y) * along)));
+            left -= length;
+        }
+        let radius = width * factor / 2.0;
+        let ends = lines.iter().flat_map(|&(from, to)| [from, to]);
+        let (low, high) = ends.fold(
+            (
+                (f64::INFINITY, f64::INFINITY),
+                (f64::NEG_INFINITY, f64::NEG_INFINITY),
+            ),
+            |((low_x, low_y), (high_x, high_y)), (x, y)| {
+                ((low_x.min(x), low_y.min(y)), (high_x.max(x), high_y.max(y)))
+            },
+        );
+        let reach = radius + 1.0;
+        for y in whole(low.1 - reach)..whole(high.1 + reach) {
+            for x in whole(low.0 - reach)..whole(high.0 + reach) {
+                let middle = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let near = lines
+                    .iter()
+                    .map(|&(from, to)| from_line(middle, (from, to)));
+                let near = near.fold(f64::INFINITY, f64::min);
+                let covered = (radius + 0.5 - near).clamp(0.0, 1.0);
+                canvas.blend(x, y, color, share_byte(covered));
+            }
+        }
+    }
+
+    #[test]
+    fn a_stroke_is_drawn_to_the_byte_as_it_was_when_every_pixel_was_measured_against_every_line() {
+        // A graph's line, zigzagging over sixty readings; a
+        // dash; a dot; a corner; and lines partly and wholly off the
+        // canvas; each thin and wide, wholly and in part, at three scales,
+        // and in a colour that lets what is under it through, over a ground,
+        // so that a pixel blended twice would show.
+        let graph: Vec<(f64, f64)> = (0..60)
+            .map(|at| {
+                let at = f64::from(at);
+                (
+                    2.0 + at * 6.6,
+                    60.0 + 50.0 * (at * 0.7).sin() * (at * 0.13).cos(),
+                )
+            })
+            .collect();
+        let paths: [&[(f64, f64)]; 6] = [
+            &graph,
+            &[(10.0, 10.0), (14.5, 11.25)],
+            &[(30.0, 30.0), (30.0, 30.0)],
+            &[(50.0, 20.0), (90.0, 20.0), (60.0, 90.0)],
+            &[(-40.0, -10.0), (30.0, 70.0), (500.0, 40.0)],
+            &[(-90.0, -90.0), (-20.0, -40.0)],
+        ];
+        let faint = Color {
+            alpha: 140,
+            ..Color::rgb(30, 200, 90)
+        };
+        let mut compared = 0;
+        for scale in [Scale::ONE, Scale::new(1.5), Scale::new(2.0)] {
+            for path in paths {
+                for width in [1.5, 6.0] {
+                    for share in [1.0, 0.4] {
+                        let mut before = Canvas::scaled(400, 124, scale);
+                        before.fill((0, 0, 400, 124), BLUE);
+                        let mut now = before.clone();
+                        stroke_as_before(&mut before, path, (width, faint), share);
+                        now.draw_stroke(path, width, faint, share);
+                        assert!(now == before, "{scale:?} {width} {share} {path:?}");
+                        compared += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(compared, 72);
+    }
+
+    /// Colours wholly opaque, of nothing at all, and between.
+    const SHADES: [Color; 3] = [
+        RED,
+        Color {
+            alpha: 0,
+            ..Color::rgb(9, 99, 199)
+        },
+        Color {
+            alpha: 140,
+            ..Color::rgb(30, 200, 90)
+        },
+    ];
+
+    /// A canvas with something of each kind of pixel on it: opaque,
+    /// partly so and nothing.
+    fn patchwork(scale: Scale) -> Canvas {
+        let mut canvas = Canvas::scaled(20, 12, scale);
+        canvas.fill((0, 0, 8, 12), BLUE);
+        canvas.draw_stroke(&[(2.0, 2.0), (17.0, 9.0)], 3.0, SHADES[2], 1.0);
+        canvas
+    }
+
+    #[test]
+    fn a_rectangle_is_filled_to_the_byte_as_each_of_its_pixels_was_blended_one_at_a_time() {
+        let areas = [(3, 2, 9, 7), (-4, -2, 9, 7), (15, 8, 40, 40), (30, 0, 2, 2)];
+        for scale in [Scale::ONE, Scale::new(1.5)] {
+            for color in SHADES {
+                for area in areas {
+                    let mut before = patchwork(scale);
+                    let (x, width) = span(scale, area.0, area.2);
+                    let (y, height) = span(scale, area.1, area.3);
+                    for row in y..y.saturating_add_unsigned(height) {
+                        for column in x..x.saturating_add_unsigned(width) {
+                            before.blend(column, row, color, 255);
+                        }
+                    }
+                    let mut now = patchwork(scale);
+                    now.fill(area, color);
+                    assert!(now == before, "{scale:?} {color:?} {area:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_canvas_is_drawn_over_another_to_the_byte_as_each_pixel_was_mixed_with_what_is_under_it() {
+        let over = patchwork(Scale::ONE);
+        for (x, y) in [(0, 0), (-3, 5), (6, -2)] {
+            for opacity in [1.0_f32, 0.5] {
+                let mut before = Canvas::new(16, 16);
+                before.fill((0, 0, 16, 16), SHADES[2]);
+                let mut now = before.clone();
+                let share = u32::from(super::opacity(255, f64::from(opacity)));
+                for row in 0..16_i32 {
+                    for column in 0..16_i32 {
+                        let at = |x: i32, y: i32| u32::try_from(x).ok().zip(u32::try_from(y).ok());
+                        let Some((across, down)) = at(column - x, row - y) else {
+                            continue;
+                        };
+                        if across >= over.width() || down >= over.height() {
+                            continue;
+                        }
+                        let source = over.at(across, down).to_le_bytes();
+                        let mut under = before
+                            .at(column.unsigned_abs(), row.unsigned_abs())
+                            .to_le_bytes();
+                        let through = 255 - u32::from(source[3]) * share / 255;
+                        for (channel, source) in under.iter_mut().zip(source) {
+                            let mixed = u32::from(source) * share + u32::from(*channel) * through;
+                            *channel = u8::try_from((mixed + 127) / 255).unwrap();
+                        }
+                        let offset =
+                            (row.unsigned_abs() as usize * 16 + column.unsigned_abs() as usize) * 4;
+                        before.pixels[offset..offset + 4].copy_from_slice(&under);
+                    }
+                }
+                now.draw_over_at((x, y), &over, opacity);
+                assert!(now == before, "at {x}, {y}, {opacity}");
+            }
+        }
+    }
+
     #[test]
     fn one_canvas_is_drawn_over_another_as_opaque_as_asked() {
         let mut under = Canvas::new(2, 1);
@@ -2968,12 +3999,12 @@ mod tests {
         let mut over = Canvas::new(1, 2);
         over.fill((0, 0, 1, 2), RED);
         let mut under = Canvas::new(1, 5);
-        under.draw_over_at(&over, 2, 1.0);
+        under.draw_over_at((0, 2), &over, 1.0);
         let column: Vec<u32> = (0..5).map(|y| under.at(0, y)).collect();
         assert_eq!(column, [0, 0, argb(RED), argb(RED), 0]);
         // Half as opaque, and running off the foot.
         let mut under = Canvas::new(1, 3);
-        under.draw_over_at(&over, 2, 0.5);
+        under.draw_over_at((0, 2), &over, 0.5);
         assert_eq!(under.at(0, 2) >> 24, 0x80);
         assert_eq!(under.at(0, 1), 0);
         // At a scale of 1.5, 477 units are 716 pixels, but 477 units from
@@ -2982,8 +4013,240 @@ mod tests {
         let mut over = Canvas::scaled(1, 477, scale);
         over.fill((0, 0, 1, 477), RED);
         let mut under = Canvas::scaled(1, 479, scale);
-        under.draw_over_at(&over, 1, 1.0);
+        under.draw_over_at((0, 1), &over, 1.0);
         assert_eq!(under.at(0, 716), argb(RED), "the last row of the band");
         assert_eq!(under.at(0, 717), 0, "and not past it");
+        // And as far across, at the same scale.
+        let mut over = Canvas::scaled(477, 1, scale);
+        over.fill((0, 0, 477, 1), RED);
+        let mut under = Canvas::scaled(479, 1, scale);
+        under.draw_over_at((1, 0), &over, 1.0);
+        assert_eq!(under.at(716, 0), argb(RED), "the last column of the band");
+        assert_eq!(under.at(717, 0), 0, "and not past it");
+    }
+
+    #[test]
+    fn a_canvas_drawn_at_a_place_lands_there_at_the_scale_and_is_cut_at_the_edges() {
+        let blue = Color::rgb(0, 0, 255);
+        let mut over = Canvas::scaled(2, 1, Scale::new(2.0));
+        over.fill((0, 0, 2, 1), RED);
+        let mut under = Canvas::scaled(4, 3, Scale::new(2.0));
+        under.fill((0, 0, 4, 3), blue);
+        under.draw_over_at((1, 1), &over, 1.0);
+        // From the unit (1, 1), two pixels to a unit: the pixels 2 to 5
+        // across and 2 and 3 down.
+        for (x, y) in [(2, 2), (5, 2), (2, 3), (5, 3)] {
+            assert_eq!(under.at(x, y), argb(RED), "({x}, {y})");
+        }
+        for (x, y) in [(1, 2), (6, 2), (2, 1), (2, 4)] {
+            assert_eq!(under.at(x, y), argb(blue), "({x}, {y})");
+        }
+        // Half off the canvas, on every side, only what is on it is drawn.
+        let mut cut = Canvas::new(2, 2);
+        cut.draw_over_at((-1, -1), &Canvas::from_fill(2, 2, RED), 1.0);
+        assert_eq!(cut.at(0, 0), argb(RED));
+        assert_eq!((cut.at(1, 0), cut.at(0, 1), cut.at(1, 1)), (0, 0, 0));
+        let mut cut = Canvas::new(2, 2);
+        cut.draw_over_at((1, 1), &Canvas::from_fill(2, 2, RED), 1.0);
+        assert_eq!(cut.at(1, 1), argb(RED));
+        assert_eq!((cut.at(0, 0), cut.at(1, 0), cut.at(0, 1)), (0, 0, 0));
+        // Wholly off it, nothing is.
+        let mut off = Canvas::new(2, 2);
+        off.draw_over_at((5, 0), &Canvas::from_fill(2, 2, RED), 1.0);
+        off.draw_over_at((0, -5), &Canvas::from_fill(2, 2, RED), 1.0);
+        assert_eq!(off, Canvas::new(2, 2));
+    }
+
+    impl Canvas {
+        /// A canvas `width` by `height` filled with `color`.
+        fn from_fill(width: u32, height: u32, color: Color) -> Self {
+            let mut canvas = Self::new(width, height);
+            canvas.fill((0, 0, width, height), color);
+            canvas
+        }
+    }
+
+    /// Draws on `canvas` something of each way it is drawn on: a fill, a
+    /// picture over it, a stroke, a ring, a pixel and words; and a picture
+    /// and words where no area of `kept_to_areas` reaches.
+    fn drawn_on(canvas: &mut Canvas, text: &mut Text) {
+        use omorfos_config::{Direction, Gradient, Stop};
+        let scale = canvas.scale();
+        canvas.fill((2, 1, 30, 10), SHADES[1]);
+        // A box of every kind of pixel a box has: border, corner, shadow
+        // inside and background; and one of a gradient.
+        let framed = Style {
+            inset: Shadow {
+                x: 2,
+                y: 1,
+                color: GREEN,
+                ..Shadow::NONE
+            },
+            ..boxed(SHADES[2], RED, 1, 4)
+        };
+        canvas.draw_box((3, 2, 30, 18), &framed);
+        let stop = |color, at| Stop { color, at };
+        let red_to_blue = Gradient::new(Direction::Angle(90), &[stop(RED, 0), stop(BLUE, 1000)]);
+        let fading = Style {
+            gradient: red_to_blue,
+            ..boxed(SHADES[1], BLUE, 1, 3)
+        };
+        canvas.draw_box((8, 12, 30, 10), &fading);
+        canvas.draw_over_at((10, 6), &patchwork(scale), 0.8);
+        canvas.draw_stroke(&[(1.0, 20.0), (38.0, 3.0)], 2.0, SHADES[2], 1.0);
+        canvas.quarter_ring(BLUE, 2, false);
+        canvas.blend(5, 22, BLUE, 200);
+        let font = Font::default();
+        text.draw(canvas, "Hi", (20, 14, 20, 12), BLUE, &font);
+        text.draw(canvas, "Hi", (24, 0, 6, 6), BLUE, &font);
+        text.draw_centered(canvas, "Hi", (0, 14, 20, 10), RED, &font);
+        canvas.draw_over_at((34, 0), &patchwork(scale), 1.0);
+    }
+
+    /// The areas a canvas 40 by 24 is kept to in the tests: two that
+    /// overlap, one partly off it and one wholly.
+    const KEPT_TO: [Area; 4] = [
+        (4, 3, 10, 6),
+        (10, 5, 12, 12),
+        (30, 20, 30, 30),
+        (-9, -9, 3, 3),
+    ];
+
+    #[test]
+    fn a_canvas_kept_to_areas_is_drawn_only_there_each_pixel_as_drawn_without_them() {
+        for scale in [Scale::ONE, Scale::new(1.5)] {
+            let mut text = Text::new();
+            let mut whole = Canvas::scaled(40, 24, scale);
+            drawn_on(&mut whole, &mut text);
+            let mut before = Canvas::scaled(40, 24, scale);
+            before.fill((0, 0, 40, 24), SHADES[0]);
+            let mut kept = before.clone();
+            kept.clip_to(&KEPT_TO);
+            kept.clear();
+            drawn_on(&mut kept, &mut text);
+            kept.unclip();
+            // The two that overlap as the rectangle round them, so that no
+            // pixel is drawn twice; and of the others what is on it.
+            let drawn = [(4, 3, 18, 14), (30, 20, 10, 4)];
+            let within = |x: u32, y: u32| {
+                drawn.iter().any(|&(left, top, wide, tall)| {
+                    let (left, wide) = span(scale, left, wide);
+                    let (top, tall) = span(scale, top, tall);
+                    let (x, y) = (x.cast_signed(), y.cast_signed());
+                    (left..left + wide.cast_signed()).contains(&x)
+                        && (top..top + tall.cast_signed()).contains(&y)
+                })
+            };
+            let (width, height) = (whole.width(), whole.height());
+            for (x, y) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
+                let wanted = if within(x, y) { &whole } else { &before };
+                assert_eq!(kept.at(x, y), wanted.at(x, y), "{scale:?} at {x}, {y}");
+            }
+            assert!(
+                kept.at(0, 0) != whole.at(0, 0),
+                "the ring outside the areas"
+            );
+        }
+    }
+
+    #[test]
+    fn a_canvas_kept_to_nothing_is_drawn_on_nowhere() {
+        let mut text = Text::new();
+        let mut kept = patchwork(Scale::ONE);
+        let before = kept.clone();
+        kept.clip_to(&[]);
+        kept.clear();
+        let mut on = Canvas::scaled(40, 24, Scale::ONE);
+        on.clip_to(&[]);
+        drawn_on(&mut on, &mut text);
+        kept.draw_over_at((0, 0), &on, 1.0);
+        kept.unclip();
+        assert_eq!(kept, before);
+        assert_eq!(on.bytes().iter().max(), Some(&0));
+    }
+
+    #[test]
+    fn a_canvas_to_be_drawn_over_one_kept_to_areas_is_kept_to_as_much_of_them_as_it_lands_on() {
+        for scale in [Scale::ONE, Scale::new(1.5)] {
+            let mut under = Canvas::scaled(40, 24, scale);
+            under.clip_to(&KEPT_TO);
+            let mut over = Canvas::scaled(20, 12, scale);
+            over.clip_as(&under, (10, 5));
+            over.fill((0, 0, 20, 12), BLUE);
+            // Where the first two land on it, from its corner, and nowhere
+            // the others are.
+            let (right, bottom) = (scale.pixels(12), scale.pixels(12));
+            for (x, y) in (0..over.height()).flat_map(|y| (0..over.width()).map(move |x| (x, y))) {
+                let inside = x.cast_signed() < right && y.cast_signed() < bottom;
+                let wanted = if inside { argb(BLUE) } else { 0 };
+                assert_eq!(over.at(x, y), wanted, "{scale:?} at {x}, {y}");
+            }
+            // Over one drawn on anywhere, anywhere.
+            let mut over = Canvas::scaled(20, 12, scale);
+            over.clip_as(&Canvas::scaled(40, 24, scale), (10, 5));
+            over.fill((0, 0, 20, 12), BLUE);
+            assert_eq!(over.at(over.width() - 1, over.height() - 1), argb(BLUE));
+        }
+    }
+
+    #[test]
+    fn painting_at_a_place_paints_to_the_byte_what_a_canvas_drawn_over_there_would_kept_as_it_is() {
+        // What is painted on the part, and on a part of it in turn, over
+        // what the first drew, and so opaque, as what is partly opaque is
+        // rounded otherwise over something; and past its edges, which at a
+        // scale of 1½ are a pixel further than as much of it as lands.
+        let opaque = |inner: &mut Canvas| {
+            inner.fill((1, 1, 20, 10), BLUE);
+            inner.fill((-3, 8, 10, 20), GREEN);
+        };
+        let paint = |canvas: &mut Canvas, text: &mut Text| {
+            drawn_on(canvas, text);
+            canvas.painting_at((1, 5), (15, 15), opaque);
+        };
+        let apart = |canvas: &mut Canvas, text: &mut Text| {
+            drawn_on(canvas, text);
+            let mut inner = Canvas::scaled(15, 15, canvas.scale());
+            inner.clip_as(canvas, (1, 5));
+            opaque(&mut inner);
+            canvas.draw_over_at((1, 5), &inner, 1.0);
+        };
+        for scale in [Scale::ONE, Scale::new(1.5)] {
+            for kept in [None, Some(KEPT_TO)] {
+                for at in [(0, 0), (7, 3), (-5, -2), (25, 15)] {
+                    let mut text = Text::new();
+                    let mut painted = Canvas::scaled(40, 24, scale);
+                    let mut drawn = Canvas::scaled(40, 24, scale);
+                    if let Some(areas) = kept {
+                        painted.clip_to(&areas);
+                        drawn.clip_to(&areas);
+                    }
+                    painted.painting_at(at, (40, 24), |part| paint(part, &mut text));
+                    let mut part = Canvas::scaled(40, 24, scale);
+                    part.clip_as(&drawn, at);
+                    apart(&mut part, &mut text);
+                    drawn.draw_over_at(at, &part, 1.0);
+                    assert!(painted == drawn, "{scale:?}, {kept:?}, at {at:?}");
+                    assert!(painted.bytes().iter().any(|byte| *byte != 0));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_part_kept_to_no_more_than_the_pixel_past_where_it_lands_is_painted_nowhere() {
+        // At 1½, 15 units from 1 land on 22 pixels, from the third to
+        // the 24th, though the part is 23 of its own; the canvas kept to
+        // the 25th and 26th alone.
+        let scale = Scale::new(1.5);
+        let mut canvas = Canvas::scaled(40, 24, scale);
+        canvas.fill((0, 0, 40, 24), RED);
+        let before = canvas.clone();
+        canvas.clip_to(&[(16, 0, 1, 24)]);
+        canvas.painting_at((1, 5), (15, 15), |part| {
+            assert_eq!(part.width(), 23);
+            part.fill((0, 0, 15, 15), BLUE);
+        });
+        canvas.unclip();
+        assert!(canvas == before, "painted nowhere");
     }
 }

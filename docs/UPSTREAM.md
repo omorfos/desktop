@@ -666,6 +666,34 @@ W=$(ls -d ~/.cargo/registry/src/*/wayland-backend-$(awk '/^name = "wayland-backe
   whether it still writes to a client cut. With the first mended,
   `let_go_of_cut` and what `disconnected` says can go.
 
+## wayland-rs (`wayland-scanner`)
+
+### A one-event interface's events are matched as though there could be more
+
+- **Wrong:** wayland-scanner (`src/common.rs`) marks every enum of
+  messages `#[non_exhaustive]`, those of events a program receives among
+  them. Where an interface has one event, as `xdg_wm_base` has `ping`,
+  the one way to take its arguments out is a pattern that is not
+  irrefutable, and its else runs for nothing a compositor can send: a
+  region the coverage gate cannot count. Either of two would do: no
+  `#[non_exhaustive]` on the enum of events a program receives where the
+  interface has one event, or a way to have each event's arguments
+  without a pattern, so that a ping's serial is had with nothing that
+  can fail.
+- **Meanwhile:** the answer to a ping is a file of its own,
+  `crates/omorfos-shell/src/window/ping.rs`, and so is hearing what
+  `ext_background_effect_manager_v1`, which has one event,
+  `capabilities`, says, `crates/omorfos-shell/src/window/effects.rs`:
+  the coverage gate leaves both out (ADR 2); a test still pings and
+  reads the pong back, and others say blur may be had, and then not.
+- **Check:** with the version in `Cargo.lock`, write the `if let` in
+  `crates/omorfos-shell/src/window/ping.rs` as a plain
+  `let xdg_wm_base::Event::Ping { serial } = event;`, and the one in
+  `effects.rs` as a plain `let` too, and run
+  `cargo check -p omorfos-shell`: it builds once the enums are whole.
+  Then the files go back into `window.rs`, and out of the gate's list
+  and ADR 2.
+
 ## GTK
 
 ### A second feedback of the buffers it may make ends a program

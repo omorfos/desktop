@@ -36,6 +36,7 @@ const ABOUTS: &[About] = &[
     omorfos_ask::PINENTRY,
     omorfos_wallpaper::ABOUT,
     omorfos_lock::ABOUT,
+    omorfos_tasks::ABOUT,
     xdg_desktop_portal_omorfos::ABOUT,
 ];
 

@@ -120,8 +120,8 @@ not white.
 | Variable | Dark | Light | Used for |
 |---|---|---|---|
 | `--background` | `#0c1226` | `#fcf7e3` | Behind everything, where there is no wallpaper |
-| `--surface` | `#141c38` | `#fffdf4` | Glass: bars, menus, titlebars with focus |
-| `--surface-dim` | `#10172f` | `#f6f0da` | The same where focus is elsewhere |
+| `--surface` | `#141c38` | `#fffdf4` | Glass: bars, menus, windows with focus |
+| `--surface-dim` | `#10172f` | `#f6f0da` | The same where focus is elsewhere; a program's button or chip under the pointer |
 | `--surface-raised` | `#243364` | `#ffffff` | A field, a row under the pointer |
 | `--text` | `#e6eaf5` | `#0c1226` | |
 | `--text-dim` | `#a2abcc` | `#576382` | What is beside the point |
@@ -198,19 +198,52 @@ and dark otherwise.
 
 A surface is glass when what is behind it is worth being reminded of and
 not worth reading: bars, the dock, menus, notifications, the launcher,
-the titlebar of a window. The content of a window is never glass, unless
-its program asks for what is behind it to be blurred, which is its own
-choice to make.
+the titlebar of a window. The content of another program's window is
+never glass, unless its program asks for what is behind it to be
+blurred, which is its own choice to make.
+
+**A window of omorfos's own stands on the glass of its titlebar**, the
+two one sheet, decided with the maintainer on 8 December 2026
+([ADR 138](adr/0138-the-task-managers-window.md)): its ground is the
+titlebar's tint, with focus and without as the titlebar's is, and it asks
+the compositor, through `ext-background-effect-v1`, for what is behind
+the whole window blurred, as far as behind the titlebar, `--blur`. Focus
+is the desktop's, as the compositor tells the window it is `activated`,
+not the keyboard's: with the launcher open over it, or a menu or the
+panel taking the keyboard, the window and its titlebar keep focus
+together. Where the compositor says no program may have blur, or does
+not offer the protocol, its ground is the same tint solid. With
+`reduce_transparency` on, the titlebar is solid too, and the two one
+sheet still; where only the theme gives programs no blur,
+`window { backdrop-filter: none }`, the titlebar keeps its own blur over
+the solid window, as the theme takes no more than that. It follows the
+theme while it is open, edited or turning with the sun, as the
+compositor draws its titlebar.
+It is built once, in `omorfos_shell::window`, so that every window of
+omorfos's own has it by painting `Window::ground` under everything, as
+the task manager does. What is solid on it stays solid: a
+tile, the sidebar, a row under the pointer and the row chosen, whose
+edge is seen at 3 to 1 on the accent's tint only where that tint is
+laid on the surface, `--accent-tint-solid`, and not over glass.
 
 | Glass | Tint | Blur | Used for | What may be written on it |
 |---|---|---|---|---|
-| Thick | 84% in the dark scheme, 89% in the light | 32 px | A titlebar, the bar, a menu, a tooltip, a notification, the launcher, the switcher, "About" | Anything |
+| Thick | 84% in the dark scheme, 89% in the light | 32 px | The bar, a menu, a tooltip, a notification, the launcher, the switcher, "About" | Anything |
+| Window | 93% in the dark scheme, 92% in the light; without focus 91% and 98% | 32 px | A titlebar, and the window of omorfos's own under it | Anything, the edges of what takes input and the colour of danger among it |
 | Sealed | 95% | 32 px | The notice of what is wrong, whose heading is red; and, with everything else dimmed and blurred 24 px, what asks for a password | Anything |
 
-One tint and one blur for all of them, `--glass-thick` and `--blur`, as
-there is one hairline (ADR 97): a theme changes each once. A thinner
-glass for the bar and the dock, on which only `--text` could be written,
-was the first plan and is not built: the bar writes dim text too.
+One blur for all of them, `--blur`, as there is one hairline (ADR 97),
+and one tint for what floats, `--glass-thick`: a theme changes each
+once. A window's glass, `--glass-window` and `--glass-window-dim`, is
+thicker, as an application writes on it what floats does not: the edge
+of its search and its buttons, `--border-strong`, at 3 to 1, and End
+task in `--danger` at 4.5 to 1, over the worst behind it. End task sets
+it in every case: 4.54 to 1 over a white window in the dark scheme at
+93%, 4.61 without focus at 91%, 4.51 over a black one in the light
+scheme at 92%, and 4.59 without focus at 98%, on the dimmer cream. A
+thinner glass for the bar and the dock, on which only `--text` could be
+written, was the first plan and is not built: the bar writes dim text
+too.
 
 - The tint is the surface colour at that opacity, and it has a floor
   that is worked out, not chosen: what is written on glass keeps 4.5 to
@@ -228,8 +261,8 @@ was the first plan and is not built: the bar writes dim text too.
   made it 90% and 94%, thick enough that little of what was behind could
   be seen. Whoever needs more has `reduce_transparency`.
 - No setting of the built-in theme takes glass below its floor. The
-  light scheme's titlebar without focus, whose dim text is on the
-  dimmer cream, is 97%.
+  light scheme's window without focus, on whose dimmer cream End task is
+  written in `--danger`, is 98%.
 - Glass has the hairline edge of everything that floats, `--edge`, light
   seen through in the dark scheme and navy seen through in the light,
   and is blurred as far as `--blur` says, each said once for every
@@ -270,7 +303,12 @@ made 24% on 28 November 2026.
 
 - The window with focus has its titlebar in `--surface` and its text in
   `--text`, its buttons in their colours and its shadow deeper; the
-  others are in `--surface-dim` and `--text-dim`. Every window's edge is
+  others are in `--surface-dim` and `--text-dim`. A window of omorfos's
+  own follows it, its ground the titlebar's glass, so that the two stay
+  one sheet with focus and without: it is told which window has focus by
+  the compositor, `activated`, as the titlebar is drawn by, and not by
+  where the keyboard is, which the launcher, a menu or the panel may hold
+  meanwhile. Every window's edge is
   the same hairline, `--edge`, with focus or without, and it is the one
   round everything that floats: light at 8 in a hundred in the dark
   scheme and navy at 10 in the light, seen through, so that it takes its
@@ -285,8 +323,23 @@ made 24% on 28 November 2026.
   the glass the compositor draws, and no title (stage 7,
   [ADR 128](adr/0128-a-programs-controls-stand-in-the-titlebar-the-compositor-draws.md)).
 - Inside a surface, what the keyboard is on has a ring: 2 pixels of the
-  accent, 2 pixels out from the thing. It shows when the keyboard is
-  being used and not when the pointer is.
+  accent, 2 pixels out from the thing. On anything else, as a button, a
+  chip, a row, a list or a graph, it shows when the keyboard is being
+  used and not when the pointer is. A field that takes typing is ringed whenever it has the
+  keyboard, however it got it, by a click or as its window opened, as a
+  browser's `:focus-visible` rings a text field: where the next key goes
+  is to be seen before it is pressed
+  ([ADR 138](adr/0138-the-task-managers-window.md)).
+- A button of an application's own window, as the task manager's, and
+  a chip, under the pointer is a step darker, `--surface-dim`, not
+  raised, so that a button written in `--danger`, as the task manager's
+  End task, is still read at 4.5 to 1: on `--surface-raised` it is 4.0
+  in the dark scheme, and on `--surface-dim` 5.8 in the dark and 4.8 in
+  the light ([ADR 138](adr/0138-the-task-managers-window.md)). The
+  buttons of the compositor's own cards and boxes (the boxes that ask,
+  notifications, the lock screen, the welcome card and About) are
+  raised, as none of them is written in `--danger`; the launcher's
+  modes take the accent's tint.
 - A row under the pointer is `--surface-raised`. In a menu, the row the
   keyboard is on is the accent with `--on-accent`. In a list, as the
   launcher's, the row that is lit is the accent's tint with a ring of 2
@@ -298,8 +351,8 @@ made 24% on 28 November 2026.
   what is lit, as the launcher's are. Its row that is lit is kept in sight.
 - Escape undoes the innermost thing first: a tooltip
   ([ADR 117](adr/0117-a-tooltip-stays-goes-at-escape-and-is-shown-to-the-keyboard.md)),
-  then a menu, then what was typed in a search, then a mode, then the card
-  or the launcher itself. Whatever takes the keyboard gives it back on
+  then a menu, then a sidebar opened over the content, then what was typed
+  in a search, then a mode, then the card or the launcher itself. Whatever takes the keyboard gives it back on
   Escape alone.
 - What takes no key and no press for now is `:disabled`: its text in
   `--text-dim`, on nothing picked out, the button that goes on as well,
@@ -323,7 +376,29 @@ pieces is to do the same, so that the hand learns them once.
 - **A list that changes as it is looked at,** as of what is running,
   never moves a row from under the pointer or the keyboard, keeps the
   row the keyboard is on as it changes, and can be held still.
-- **What is folded away**, as a sidebar shut, is no stop of Tab.
+- **A folded sidebar** is a strip of its entries' signs, beside the
+  content, each entry square and still a stop of Tab, pressed and walked
+  by the keyboard as open: what is folded is narrower, not out of sight
+  nor out of reach. Each entry has its sign before its words, as far from
+  the entry's start as from its top, and folded, its words in a tooltip:
+  once the pointer has rested on it half a second, and at once where the
+  keyboard rings it, against the strip, level with the entry. It folds and
+  opens over the theme's transitions, the content beside it following and
+  the signs staying where they are, and at once under `reduce_motion`.
+  The button that folds it stays in sight, at the start of the row over
+  the content, its sign saying what a press does, with a tooltip saying
+  it in words; and a sidebar is its strip by itself where the window is
+  narrower than it open and the content's least width, where its button
+  opens it over the content, nothing under it moving, until an entry is
+  chosen, the keyboard leaves it, a press lands off it, or Escape, which
+  gives the keyboard back to where it was. A screen reader is told its
+  entries the same, folded or not. Asked by the maintainer on 8 December
+  2026: what finding 12 of the review of the mocks found, a folded
+  sidebar's entries as stops of Tab that could not be seen, is a rule for
+  how a folded sidebar behaves, not a case against sidebars; and on 11
+  December 2026, that it keep its signs and tell its words in a tooltip
+  ([ADR 138](adr/0138-the-task-managers-window.md)).
+  What is folded away otherwise, and so not to be seen, is no stop of Tab.
 - **A field's caption** says what to type, in `--text-dim`. It stays while
   the field has the keyboard, until the first character is typed, and
   comes back as the field is emptied.
@@ -380,10 +455,57 @@ of its pixels in each state.
   words where it is. The arrows move it a step of 5, Home and End to its
   ends; it is said as "65 percent". What it sets keeps its own floor:
   the brightness never goes to nothing.
-- **Chips**, to be built, choose one of a few, as dark, light or auto:
+- **Chips**, built in `omorfos_ui::chips`, choose one of a few, as dark,
+  light or auto (the task manager's views, which had them first, are a
+  sidebar's since 8 December 2026):
   a row of pills of 24 at least, the one chosen in the accent with
   `--on-accent`, the others edged in `--border-strong`. The row is one
-  stop of Tab, walked by the arrows.
+  stop of Tab, walked by the arrows. A chip may have a sign before its
+  word, in its word's colour; never a sign alone.
+- **A sidebar**, built in `omorfos_ui::sidebar` for the task manager's
+  views and to be Settings' and Files', is a column at the window's start
+  under the row of controls, a step darker than the content, with a
+  hairline along it, as wide as the theme's `sidebar` says, 160 in the
+  built-in theme. Its entries are rows of 32, raised under the pointer; the
+  view shown is the accent's tint, heavier, and marked at its start by a bar
+  of the accent 3 wide, so that it is told by more than a tint. It is one
+  stop of Tab, walked by Up, Down, Home and End, Enter or Space showing the
+  view the keyboard is on; folded, it is as
+  [a folded sidebar](#lists-fields-and-cards) is.
+- **A menu in a program's own window**, as the task manager's View, built
+  in `omorfos_ui::menu`, is drawn with the theme's `menu` and its rows, as
+  the compositor's menus are: its heading a caption over its rows; each
+  row a sign before its words; a row of what is chosen, or on, ticked at
+  its end, its sign in the accent too, so that the tick is never the only
+  sign; a line between groups. It hangs 4 under the button that opens it,
+  its edge under the button's, and is drawn in the window's own picture,
+  over the window's glass, which it cannot blur again, so it is solid. Enter, Space or
+  Down on its button open it with the keyboard on what is chosen; Up,
+  Down, Home and End walk it, Enter or Space choose and close it; Escape,
+  and a press off it, close it, the keyboard back on its button. A row
+  that takes nothing for now is `:disabled`, `menu > item:disabled`: its
+  words and its sign in `--text-dim`, never lit, and after its words why,
+  dim too, so that it is not told by its colour alone; the arrows pass
+  over it, the pointer is on no row over it, so that a press there
+  chooses nothing, and a screen reader is told it takes nothing, and why.
+  A menu never ticks what is not so: where the task manager's graphs
+  cannot stand two side by side, its View menu ticks List, which is what
+  is shown, and Grid is disabled, "Grid needs a wider window", until the
+  window is wide enough again, the choice kept
+  ([ADR 138](adr/0138-the-task-managers-window.md)).
+- **Graphs of the same readings shown together**, as the task manager's,
+  point at one moment: the pointer over any, or the arrows on the one
+  the keyboard is on, point every graph at the same reading, each marked
+  by a fine line down it from the top of its readings to its axis of
+  time, `chart > crosshair`, and each graph's head says its figure then,
+  in place of its newest, with when that was before it, small and dim.
+  Nothing is drawn over a graph, so that no line is hidden; the graphs
+  in sight share the room of their widest figures, so that the line
+  stands in one column down them. The pointer leaving the graphs, or
+  Escape, puts the moment away and the newest figures back; a moment the
+  keyboard moved stays that reading as readings come, until it is older
+  than the graphs show. Nothing in it moves by itself, so `reduce_motion`
+  has nothing to still ([ADR 138](adr/0138-the-task-managers-window.md)).
 - **A list's row**, to be built, is a button, the whole of it: its sign,
   its label and a caption under in `--text-dim`, and a column at the
   right for its state or its figure, in JetBrains Mono where it is a
@@ -441,7 +563,13 @@ Two kinds, never mixed in one row.
 
 A sign is always beside words or has a tooltip, except the three buttons
 of a titlebar, whose places are learnt, and the signs of keys, which
-`appearance.key_names: words` names instead (#272); the overview's `+`
+`appearance.key_names: words` names instead (#272); the task manager's
+button that folds its sidebar and the entries of its sidebar folded to
+their signs have tooltips, drawn in its own window, and the button is
+to be told to a screen reader by its name, which says what a press does,
+"Hide sidebar" or "Show sidebar", and whether the sidebar is folded (a
+value its tests read, until AccessKit tells it,
+[ADR 138](adr/0138-the-task-managers-window.md)); the overview's `+`
 button and the calendar's month arrows do not yet have tooltips (#180).
 
 In a menu every row keeps room for one, 16 across, as far from its
@@ -480,6 +608,29 @@ and changes with the scheme, with a soft shadow under it for the grounds
 as light as its rim; the quarter of the ring of waiting is orange. [BRAND.md](BRAND.md) says how it is drawn, and
 [ADR 66](adr/0066-a-pointer-of-our-own.md) how programs that draw their
 own are given it. The ring does not turn yet.
+
+What shape it takes over a part is the desktop's rule, the same in every
+program of omorfos's own, decided with the maintainer on 8 December
+2026 ([ADR 138](adr/0138-the-task-managers-window.md)):
+
+| Over | Shape |
+|---|---|
+| A field that takes typing | The text beam |
+| A button, a chip, an entry of a sidebar or a menu, a row, a heading, a graph, and nothing | The arrow |
+| A link, and nothing else | The hand |
+| What is dragged to change its size, as an edge | The arrows of resizing, along the way it moves |
+| Anything, while it is dragged | The closed hand |
+
+Pressing does not change it: a button is the arrow pressed or not, as on
+every desktop. The rule is kept by how the parts are built, not
+remembered: each widget of `omorfos-ui` says the shape over it beside
+what a point falls on (`omorfos_ui::Pointing`, as `field::POINTING`), a
+program says which widget the pointer is over, and its window has the
+pointer take that shape, asking the compositor only when it changes
+(`omorfos_shell::window::Window::point_as`). The task manager is the
+first built so. The launcher, the boxes that ask and the lock screen
+draw on surfaces of their own and set no shape yet: the pointer over
+their fields is the arrow, until the same is done for them.
 
 ## Settings for those who need them
 

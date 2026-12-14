@@ -38,6 +38,28 @@ pub enum Sign {
     Awake,
     /// A magnifying glass: to look for something.
     Search,
+    /// Two bars: to hold still what moves.
+    Pause,
+    /// A frame of three rows: to show things as a list, one to a row.
+    Rows,
+    /// Three lines, each after a dot: the programs running, as the task
+    /// manager's view of its processes.
+    Tasks,
+    /// A line of a beating pulse: how busy the machine is, as the task
+    /// manager's view of its resources.
+    Activity,
+    /// A frame of four squares: to show things as a grid, side by side.
+    Grid,
+    /// A frame of cells: to show things as a table.
+    Table,
+    /// Three lines: to open a menu.
+    Menu,
+    /// A frame with a panel at its left and an arrow into it: to fold the
+    /// sidebar away.
+    Fold,
+    /// A frame with a panel at its left and an arrow out of it: to open the
+    /// sidebar folded away.
+    Unfold,
     /// Two arrows round: to read again.
     Reload,
     /// An "i" in a ring: to say what something is.
@@ -88,7 +110,7 @@ pub enum Sign {
     Settings,
     /// Four squares: every program, the launcher's grid of them.
     Programs,
-    /// A tick: what turns something on and off is on.
+    /// A tick: what turns something on and off is on, or what is chosen.
     Tick,
     /// A bell: a window wants the user's attention.
     Bell,

@@ -18,7 +18,7 @@ each under the name of what it is the licence of, and are packaged as
 | What | By | Licence | Used for |
 |---|---|---|---|
 | The [time zone database](https://www.iana.org/time-zones)'s `zone1970.tab`, from tzdata 2026f | Paul Eggert and the tz contributors | Public domain | Where the principal city of each time zone is, for `appearance.location` to name a time zone and for the system's to be where the sun is watched |
-| [Lucide](https://lucide.dev) icons, from lucide-static 1.61.0 | The Lucide contributors; parts derive from [Feather](https://feathericons.com) by Cole Bemis | ISC; the parts from Feather, MIT; both in [LICENSE-lucide](../LICENSES/lucide) | The signs of the interface: only the ones used, in [crates/omorfos-icons/signs](../crates/omorfos-icons/signs) as Lucide gives them, drawn with thinner lines. Chosen in [ADR 32](adr/0032-the-design-language.md), built in as [ADR 70](adr/0070-signs-and-pictures-in-menus.md) says. |
+| [Lucide](https://lucide.dev) icons, from lucide-static 1.61.0 | The Lucide contributors; parts derive from [Feather](https://feathericons.com) by Cole Bemis | ISC; the parts from Feather, MIT; both in [LICENSE-lucide](../LICENSES/lucide) | The signs of the interface: only the ones used, in [crates/omorfos-icons/signs](../crates/omorfos-icons/signs) as Lucide gives them, drawn with thinner lines; the arrows up and down beside the heading a table is sorted by are those two drawn from their lines, in [crates/omorfos-ui/src/table.rs](../crates/omorfos-ui/src/table.rs), which the crate of the signs is built on and cannot read. Chosen in [ADR 32](adr/0032-the-design-language.md), built in as [ADR 70](adr/0070-signs-and-pictures-in-menus.md) says. |
 
 ## Used to make what is shipped
 

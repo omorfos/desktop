@@ -30,6 +30,7 @@ is not installed is in
 | `omorfos-screenshot` | Pictures of the screen, a window or a region |
 | `omorfos-recording` | Says what is recording from a microphone or a camera |
 | `omorfos-clipboard` | Keeps what was copied after its program has closed |
+| `omorfos-tasks` | The task manager: what is running, and ending what has to end, in a terminal or in a window |
 | `xdg-desktop-portal-omorfos` | What applications ask the desktop through the portals, answered for omorfos |
 
 ## What they are built from

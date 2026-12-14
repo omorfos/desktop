@@ -4,7 +4,9 @@
 //! their own, and each draws on a canvas and hands the picture to the
 //! compositor. The handing over is the same for all of them and is here.
 //! It is exercised wherever a component is tested against a compositor.
-//! So is [`said`], what a helper that asks PAM says.
+//! So is [`said`], what a helper that asks PAM says, [`window`], the
+//! ordinary window an application of omorfos opens (ADR 138), and
+//! [`theming`], the configuration it follows while it is open.
 
 use std::env;
 use std::fs::File;
@@ -22,8 +24,10 @@ pub mod popover;
 pub mod said;
 pub mod shake;
 pub mod sheet;
+pub mod theming;
 pub mod tooltip;
 pub mod typing;
+pub mod window;
 
 use omorfos_ui::Canvas;
 use rustix::fs::{MemfdFlags, memfd_create};
@@ -164,13 +168,22 @@ pub fn checked_layout(size: (u32, u32), byte_length: usize) -> io::Result<Layout
 /// Returns an error if what was handed over cannot be copied, or the
 /// socket cannot be connected to.
 pub fn connect(path: &Path) -> io::Result<UnixStream> {
-    let handed = env::var_os("WAYLAND_SOCKET").is_some_and(|number| number == "0");
+    let handed = env::var_os("WAYLAND_SOCKET").is_some_and(|number| handed_over(&number));
     if handed {
         let ours = io::stdin().as_fd().try_clone_to_owned();
         ours.map(UnixStream::from)
     } else {
         UnixStream::connect(path)
     }
+}
+
+/// Whether `WAYLAND_SOCKET` saying `number` hands over a connection that
+/// [`connect`] takes: only what is read from, `0`, as nothing else can be
+/// taken without `unsafe`. Whoever chooses how to connect asks this, so as
+/// to choose as [`connect`] will.
+#[must_use]
+pub fn handed_over(number: &std::ffi::OsStr) -> bool {
+    number == "0"
 }
 
 /// The whole unit of layout a position on a surface falls in.
@@ -187,6 +200,14 @@ pub fn whole(position: f64) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_connection_handed_over_as_what_is_read_from_is_taken() {
+        assert!(handed_over("0".as_ref()));
+        for other in ["", "3", "00", "stdin"] {
+            assert!(!handed_over(other.as_ref()), "{other:?}");
+        }
+    }
 
     #[test]
     fn a_pixel_buffer_must_have_nonzero_dimensions() {

@@ -11,6 +11,7 @@
 mod about;
 mod actions;
 mod activation;
+mod app_window;
 mod ask;
 mod backdrops;
 mod capture;
@@ -74,6 +75,7 @@ mod shortcuts;
 mod sleep;
 mod switcher;
 mod taskbar;
+mod tasks;
 mod tiles;
 mod typing;
 mod versions;

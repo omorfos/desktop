@@ -84,10 +84,17 @@ pub const PORTAL: Program = Program {
     translated: &[("pl", include_str!("../i18n/pl/portal.ftl"))],
 };
 
+/// The task manager's words.
+pub const TASKS: Program = Program {
+    name: "tasks",
+    english: include_str!("../i18n/en/tasks.ftl"),
+    translated: &[],
+};
+
 /// Every program whose words are here, which the tests hold every
 /// language's files to.
 pub const PROGRAMS: &[Program] = &[
-    PANEL, LOCK, ASK, SESSION, COMPOSITOR, LAUNCHER, SCREENSHOT, PORTAL,
+    PANEL, LOCK, ASK, SESSION, COMPOSITOR, LAUNCHER, SCREENSHOT, PORTAL, TASKS,
 ];
 
 /// What a message is given to say: words, or a number, by which a

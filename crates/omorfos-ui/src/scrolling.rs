@@ -6,7 +6,7 @@
 
 use omorfos_config::Color;
 
-use crate::{Canvas, Scale};
+use crate::{Area, Canvas, Scale};
 
 /// How short the bar that says where in a list one is may be, in units of
 /// layout, however long the list.
@@ -119,12 +119,17 @@ pub fn dragged(from: f64, by: f64, (list, window): (u32, u32)) -> f64 {
 #[must_use]
 pub fn shade(width: u32, depth: u32, color: Color, scale: Scale) -> (Canvas, Canvas) {
     let mut top = Canvas::scaled(width, depth.max(1), scale);
-    let mut foot = Canvas::scaled(width, depth.max(1), scale);
     let (wide, deep) = (top.width(), top.height());
     let (half, deep_f) = (f64::from(wide) / 2.0, f64::from(deep));
+    // Each row is the same either side of its middle, the distance from it
+    // being the same: worked out for the left half, and the right the same
+    // the other way round.
+    let mut coverages = vec![0; usize::try_from(wide).unwrap_or(0)];
     for y in 0..deep {
         let down = (f64::from(y) + 0.5) / deep_f;
-        for x in 0..wide {
+        let middle = coverages.len().div_ceil(2);
+        let (left, right) = coverages.split_at_mut(middle);
+        for (x, coverage) in (0..).zip(left.iter_mut()) {
             let across = (f64::from(x) + 0.5 - half) / half;
             let share = (1.0 - across.hypot(down)).max(0.0);
             #[expect(
@@ -132,13 +137,85 @@ pub fn shade(width: u32, depth: u32, color: Color, scale: Scale) -> (Canvas, Can
                 clippy::cast_sign_loss,
                 reason = "a share from 0 to 1 of 255"
             )]
-            let coverage = (share * 255.0).round() as u8;
-            let (x, y_top) = (x.cast_signed(), y.cast_signed());
-            top.blend(x, y_top, color, coverage);
-            foot.blend(x, (deep - 1 - y).cast_signed(), color, coverage);
+            let rounded = (share * 255.0).round() as u8;
+            *coverage = rounded;
+        }
+        let mirrored = left.iter().rev().skip(left.len() - right.len());
+        for (to, from) in right.iter_mut().zip(mirrored) {
+            *to = *from;
+        }
+        for (x, coverage) in (0..).zip(&coverages) {
+            top.blend(x, y.cast_signed(), color, *coverage);
         }
     }
+    // The foot is the top the other way up.
+    let foot = top.flipped();
     (top, foot)
+}
+
+/// The most shades [`Shades`] keeps: one for each list in sight of a
+/// window, and the lists of a few sizes in it.
+const MOST_SHADES: usize = 4;
+
+/// The shades made for lists, kept to be drawn again as they are painted
+/// again, as making one works out each of its pixels; no more than
+/// `MOST_SHADES` of them.
+#[derive(Debug, Default)]
+pub struct Shades {
+    made: Vec<(Looks, (Canvas, Canvas))>,
+}
+
+/// How wide and deep shades are, in units of layout, their colour and the
+/// scale they are made at.
+type Looks = (u32, u32, Color, Scale);
+
+impl Shades {
+    /// The shades [`shade`] makes `width` wide, `depth` deep, of `color`,
+    /// at `scale`: made, unless they are kept.
+    fn of(&mut self, width: u32, depth: u32, color: Color, scale: Scale) -> &(Canvas, Canvas) {
+        let looks = (width, depth, color, scale);
+        let at = self.made.iter().position(|(made, _)| *made == looks);
+        let at = at.unwrap_or_else(|| {
+            if self.made.len() >= MOST_SHADES {
+                self.made.clear();
+            }
+            self.made.push((looks, shade(width, depth, color, scale)));
+            self.made.len() - 1
+        });
+        &self.made[at].1
+    }
+}
+
+/// Paints on `canvas` the shades of a list shown in `window`, `scrolled`
+/// units down and `hidden` units longer than the window, each as deep as
+/// `depth` and of `color`, at `scale`: at the top of the window as far as
+/// it is scrolled, and at its foot as far as there is yet to scroll, as
+/// [`shade_share`] says; nothing where neither is (ADR 123). An
+/// application's list painted whole each time is shaded so, as a card's
+/// list is by the compositor; with the shades `shades` keeps, made only
+/// if it keeps none of the size.
+pub fn paint_shades(
+    canvas: &mut Canvas,
+    shades: &mut Shades,
+    window: Area,
+    (scrolled, hidden): (f64, f64),
+    (color, depth): (Color, u32),
+    scale: Scale,
+) {
+    let (left, top, width, height) = window;
+    let (above, below) = shade_share(scrolled, hidden, f64::from(depth));
+    if above <= 0.0 && below <= 0.0 {
+        return;
+    }
+    let foot = top.saturating_add_unsigned(height.saturating_sub(depth));
+    // Not even made where neither can be seen, the canvas being kept to
+    // what is not under them.
+    if !canvas.shows_rows(top, depth) && !canvas.shows_rows(foot, depth) {
+        return;
+    }
+    let (over, under) = shades.of(width, depth, color, scale);
+    canvas.draw_over_at((left, top), over, above);
+    canvas.draw_over_at((left, foot), under, below);
 }
 
 #[cfg(test)]
@@ -147,6 +224,115 @@ mod tests {
 
     use super::*;
     use crate::Scale;
+
+    /// A shade made as it was before each row was worked out once for
+    /// both halves, and the foot once for the top: every pixel measured.
+    fn shade_as_before(width: u32, depth: u32, color: Color, scale: Scale) -> (Canvas, Canvas) {
+        let mut top = Canvas::scaled(width, depth.max(1), scale);
+        let mut foot = Canvas::scaled(width, depth.max(1), scale);
+        let (wide, deep) = (top.width(), top.height());
+        let (half, deep_f) = (f64::from(wide) / 2.0, f64::from(deep));
+        for y in 0..deep {
+            let down = (f64::from(y) + 0.5) / deep_f;
+            for x in 0..wide {
+                let across = (f64::from(x) + 0.5 - half) / half;
+                let share = (1.0 - across.hypot(down)).max(0.0);
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a share from 0 to 1 of 255"
+                )]
+                let coverage = (share * 255.0).round() as u8;
+                let (x, y_top) = (x.cast_signed(), y.cast_signed());
+                top.blend(x, y_top, color, coverage);
+                foot.blend(x, (deep - 1 - y).cast_signed(), color, coverage);
+            }
+        }
+        (top, foot)
+    }
+
+    #[test]
+    fn a_shade_is_made_to_the_byte_as_it_was_when_every_pixel_was_measured() {
+        let color = Color::rgba(0, 0, 0, 41);
+        for scale in [1.0, 1.25, 1.5, 2.0].map(Scale::new) {
+            for (width, depth) in [(1, 1), (2, 3), (7, 5), (40, 24), (301, 24)] {
+                let made = shade(width, depth, color, scale);
+                let before = shade_as_before(width, depth, color, scale);
+                assert!(made == before, "{width} by {depth} at {scale:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn shades_are_kept_once_made_for_each_look_and_for_no_more_than_a_few() {
+        let mut shades = Shades::default();
+        let (grey, red) = (Color::rgba(0, 0, 0, 41), Color::rgba(255, 0, 0, 41));
+        for _ in 0..2 {
+            let kept = shades.of(40, 24, grey, Scale::ONE);
+            assert!(*kept == shade(40, 24, grey, Scale::ONE), "as made anew");
+        }
+        assert_eq!(shades.made.len(), 1, "made once");
+        // Each thing they are made by is another look.
+        let twice = Scale::new(2.0);
+        for (width, depth, color, scale) in [
+            (41, 24, grey, Scale::ONE),
+            (40, 25, grey, Scale::ONE),
+            (40, 24, red, Scale::ONE),
+            (40, 24, grey, twice),
+        ] {
+            let kept = shades.of(width, depth, color, scale);
+            assert!(
+                *kept == shade(width, depth, color, scale),
+                "{width} by {depth}"
+            );
+        }
+        // The fifth let go of the rest.
+        assert_eq!(shades.made.len(), 1, "kept");
+        let kept = shades.of(40, 24, grey, twice);
+        assert!(*kept == shade(40, 24, grey, twice), "made again");
+    }
+
+    #[test]
+    fn shades_on_a_canvas_kept_to_either_edge_alone_are_painted_there_as_on_all_of_it_and_to_neither_are_not_made()
+     {
+        let looks = (Color::rgba(0, 0, 0, 41), 24);
+        let window = (0, 0, 40, 100);
+        let mut whole = Canvas::new(40, 100);
+        paint_shades(
+            &mut whole,
+            &mut Shades::default(),
+            window,
+            (50.0, 100.0),
+            looks,
+            Scale::ONE,
+        );
+        for kept_to in [(10, 2, 20, 4), (10, 94, 20, 4)] {
+            let mut kept = Canvas::new(40, 100);
+            kept.clip_to(&[kept_to]);
+            paint_shades(
+                &mut kept,
+                &mut Shades::default(),
+                window,
+                (50.0, 100.0),
+                looks,
+                Scale::ONE,
+            );
+            let (left, top, wide, tall) = kept_to;
+            let (left, top) = (left.unsigned_abs(), top.unsigned_abs());
+            let inside =
+                |x: u32, y: u32| (left..left + wide).contains(&x) && (top..top + tall).contains(&y);
+            for (y, x) in (0..100).flat_map(|y| (0..40).map(move |x| (y, x))) {
+                let shaded = if inside(x, y) { whole.at(x, y) } else { 0 };
+                assert_eq!(kept.at(x, y), shaded, "{x}, {y} kept to {kept_to:?}");
+            }
+            assert_ne!(kept.at(left + 5, top + 1), 0, "shaded there");
+        }
+        let (mut kept, mut shades) = (Canvas::new(40, 100), Shades::default());
+        kept.clip_to(&[(10, 40, 20, 10)]);
+        let scrolled = (50.0, 100.0);
+        paint_shades(&mut kept, &mut shades, window, scrolled, looks, Scale::ONE);
+        assert!(shades.made.is_empty(), "made");
+    }
 
     #[test]
     fn a_point_beside_the_bar_is_before_its_thumb_on_it_or_after_it() {

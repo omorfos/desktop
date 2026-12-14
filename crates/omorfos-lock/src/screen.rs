@@ -1176,7 +1176,7 @@ impl Shell {
             Key::Paste => self.pasting = self.copied.as_ref().and_then(Pasting::ask),
             // There is no list to go up and down; nor, in a secret that is
             // not shown, anywhere to move to, and nothing to copy, cut or
-            // undo.
+            // undo; nor a window to close, the lock screen being none.
             Key::Up
             | Key::Down
             | Key::Delete(_)
@@ -1185,6 +1185,7 @@ impl Shell {
             | Key::Redo
             | Key::Copy
             | Key::Cut
+            | Key::Close
             | Key::Mode(_)
             | Key::Nothing => {}
         }

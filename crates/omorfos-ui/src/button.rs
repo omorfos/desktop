@@ -8,6 +8,10 @@ use omorfos_config::{Font, Part, States, Style, Theme};
 
 use crate::{Area, Canvas, Text};
 
+/// The shape the pointer takes over a button: the arrow, pressing or not
+/// (DESIGN.md, "The pointer").
+pub const POINTING: crate::Pointing = crate::Pointing::Arrow;
+
 /// How large a button saying `label` is, drawn as `part`: as wide as its
 /// words and the theme's padding either side, held to its `min-width` and
 /// `max-width`, and as tall as [`button_tall`] says.

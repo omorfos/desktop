@@ -524,10 +524,13 @@ impl<'a> Reader<'a> {
     /// Reads a pseudo-element after its `::`, begun at `here`.
     fn pseudo_element(&mut self, compound: &mut Compound, here: usize) -> Result<(), Fault> {
         match self.name() {
-            name @ ("backdrop" | "selection") => compound.element = Some(name.to_owned()),
+            name @ ("backdrop" | "selection" | "placeholder") => {
+                compound.element = Some(name.to_owned());
+            }
             name => {
                 let message = format!(
-                    "`::{name}` is not understood; there are `::backdrop` and `::selection`"
+                    "`::{name}` is not understood; there are `::backdrop`, `::selection` and \
+                     `::placeholder`"
                 );
                 return Err(Fault::new(here, message));
             }
@@ -807,6 +810,10 @@ mod tests {
         let chosen = &sheet.rules[0].selectors[0].first;
         assert_eq!(chosen.element.as_deref(), Some("selection"));
         assert_eq!(chosen.pseudo, [(":focus".to_owned(), 5)]);
+        // So is what a field says while nothing is typed in it.
+        let sheet = Sheet::parse("input::placeholder {}").unwrap();
+        let said = &sheet.rules[0].selectors[0].first;
+        assert_eq!(said.element.as_deref(), Some("placeholder"));
     }
 
     #[test]

@@ -1,0 +1,59 @@
+[package]
+name = "omorfos-tasks"
+description = "The task manager of the omorfos desktop: what is running, and ending what has to end"
+keywords = ["desktop", "processes", "task-manager"]
+categories = ["command-line-utilities", "os::linux-apis"]
+readme = "../../README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# How its window looks: the user's theme, as every part of omorfos draws
+# with it.
+omorfos-config = { path = "../omorfos-config" }
+# Its words, in the user's language (ADR 79).
+omorfos-i18n = { path = "../omorfos-i18n" }
+# The signs beside the words of its window, a magnifier and Hold's two
+# bars: Lucide's, drawn as every program of omorfos draws them (DESIGN.md).
+# Already in the tree, as the launcher's.
+omorfos-icons = { path = "../omorfos-icons" }
+# Cleans what a process calls itself before it is shown, as the boxes that
+# ask for a secret clean what polkit says (ADR 137); and answers `--help`.
+omorfos-ipc = { path = "../omorfos-ipc" }
+# Its window (ADR 138): opened, framed by the compositor and told of the
+# keys and the pointer as every program of the shell is.
+omorfos-shell = { path = "../omorfos-shell" }
+# What is drawn in its window: the table, the question and its guard
+# (ADR 111), the buttons and the search, as the shell draws them.
+omorfos-ui = { path = "../omorfos-ui" }
+# Already in the tree through Smithay and the shell. Its connection to the
+# compositor, as a client.
+wayland-client = "0.31.15"
+# Already in the tree through the shell, with these features: the window's
+# frame (`xdg-decoration`), its scale and the shape of the pointer over it.
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
+# Already in the tree through Smithay. Holds a process by a descriptor of
+# its own and ends it through that (`process`), and says how long a tick
+# of the processor's clock is and how large a page of memory (`param`);
+# has the terminal give it each key as it is pressed, and says how large
+# it is (`termios`), and has it wait to write while it holds it (`fs`), and
+# waits for a key or the next reading (`event`).
+rustix = { version = "1.1.5", default-features = false, features = ["event", "fs", "param", "process", "std", "termios"] }
+# Already in the tree, where bindgen builds PipeWire's bindings with it,
+# and small, with no dependencies of its own. How many columns of a
+# terminal each character takes, so that a line is cut to the terminal's
+# width and a wide character is never cut in half.
+unicode-width = "0.2.2"
+
+[dev-dependencies]
+# A terminal of the tests' own, for the program to run in.
+rustix = { version = "1.1.5", default-features = false, features = ["pty"] }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

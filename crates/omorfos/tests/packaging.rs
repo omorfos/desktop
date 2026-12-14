@@ -279,6 +279,60 @@ fn every_package_carries_every_page_of_the_guide() {
 }
 
 #[test]
+fn the_task_managers_desktop_entry_is_its_window_and_every_package_puts_it_with_the_applications() {
+    // Named as the window's app id, by which the launcher finds it and the
+    // compositor its icon; started outside a terminal, as from the
+    // launcher, it opens its window, so it asks for none.
+    let entry = read("packaging/omorfos-tasks.desktop");
+    for line in [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Exec=omorfos-tasks",
+        "Terminal=false",
+        "Categories=System;Monitor;",
+    ] {
+        assert!(entry.lines().any(|said| said == line), "it says {line}");
+    }
+    let keywords = entry
+        .lines()
+        .find_map(|line| line.strip_prefix("Keywords="));
+    let keywords = keywords.unwrap_or_default();
+    for word in ["task manager", "processes", "kill", "monitor"] {
+        assert!(
+            keywords.split(';').any(|said| said == word),
+            "the entry lists {word}"
+        );
+    }
+    let installing = [
+        (
+            "Makefile",
+            "install -Dm644 packaging/omorfos-tasks.desktop \
+             \"$(DESTDIR)$(DATADIR)/applications/omorfos-tasks.desktop\"",
+        ),
+        (
+            "Makefile",
+            "rm -f \"$(DESTDIR)$(DATADIR)/applications/omorfos-tasks.desktop\"",
+        ),
+        (
+            "packaging/aur/PKGBUILD",
+            "install -Dm644 packaging/omorfos-tasks.desktop -t \"$pkgdir/usr/share/applications/\"",
+        ),
+        ("packaging/package.sh", "packaging/omorfos-tasks.desktop"),
+        (
+            "crates/omorfos/Cargo.toml",
+            "[\"../../packaging/omorfos-tasks.desktop\", \"usr/share/applications/\", \"644\"]",
+        ),
+        (
+            "packaging/test-installed.sh",
+            "/usr/share/applications/omorfos-tasks.desktop",
+        ),
+    ];
+    for (packaging, line) in installing {
+        assert!(read(packaging).contains(line), "{packaging} carries {line}");
+    }
+}
+
+#[test]
 fn no_two_files_the_tarball_copies_side_by_side_have_one_name() {
     // `cp` refuses a second file of a name it has just copied, which
     // failed the tarball when `omorfos-lock` was both a program and the

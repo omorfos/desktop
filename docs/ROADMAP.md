@@ -269,6 +269,288 @@ a known gap.
     nothing there.
   - *Not changed:* the key that wakes the screen still types nothing.
 
+- **The task manager in a terminal (ADR 137, #360).** In a terminal of
+  the session, run `omorfos-tasks`. The head is quiet: the processor,
+  memory and what is waiting, each a figure and then a bar, green,
+  yellow or red as it fills, with the load and the swap beside them;
+  below, the processes, busiest first, the header in bold and the
+  chosen row reversed, a faint line between the head and the rows. Tab
+  shows the whole head as one table: each part's name, then what a row
+  is of, then its figure set to the right, every figure ending in one
+  column, and its graph from the same column on every row; the cores
+  side by side, each with a graph, or a row each where the terminal is
+  tall; faint lines between the processor, memory and what waits, and
+  the devices, where there are rows for both. Tab hides it again. At the
+  foot each key is in bold and cyan and what it does plain, on one line
+  of a terminal 110 columns wide; with `NO_COLOR=1`, bold alone. `g`
+  leaves out every bar, graph and line, and brings them back; Space
+  holds the screen still, which a line says, and Space again goes on. `c m n p u` sort, the
+  same key again reverses, and the row chosen stays with its process as
+  rows move. `/` searches as typed; Escape clears and the row chosen
+  before is chosen again. Start `sleep 1000` in another terminal, find
+  it, press `e`: a question, which `n`, Enter or Escape answers no; `y`
+  ends it, and Caps Lock on changes nothing. Paste "they" while a row
+  is chosen: nothing is asked or ended. Make the terminal 40 columns
+  wide: the name still shows, a figure is never cut from its unit, and
+  the question wraps with its keys on screen; with Tab, each part of the
+  head stands on columns of its own. At 40 by 24 and at 30 by 20, the
+  devices have their rows before the cores (the maintainer's choice of
+  8 December 2026): each part's first figure is there, as the
+  processor's share and the battery's charge, and what does not fit is
+  counted, `2 more` or `2 more not shown`, never cut; the cores are one
+  line, as many as fit and how many more; "Not said here" is broken over
+  lines; and the head may then take more than half, the processes
+  keeping their heading and a row: at 30 by 20, a single row. The cores'
+  count, where it needs a line of its own, comes only after each
+  device's first row. At 30 by 17, `cat` a large file not read lately to
+  `/dev/null`, so that the disk reads: its first row breaks over two
+  lines, its name and then `read 4.0 KiB/s` or so, and stays on two as
+  the disk goes still, with no count beside it. Look for the head not
+  jumping: it does not gain and lose a line from one second to the
+  next, and what is cut at its foot (on the laptop it was first drawn
+  on, the last line of "Not said here") stays cut, reading after
+  reading. Making the terminal wider or narrower, or Tab twice, puts the
+  row back on one line. On a terminal 25 columns wide and tall enough
+  for the disk's second row, write a large file, so that the disk
+  writes: `wrote` and its figure break over two lines too, and keep the
+  two, the second empty, as the disk goes still. At 40 by 20, read a
+  large file again: the disk's `1 more`, beside `read 0 B/s` while it is
+  still, has no room beside `read 4.0 KiB/s`, and the disk takes a line
+  more, showing `wrote` under `read`; it keeps that line as the disk goes
+  still, `read 0 B/s` and `wrote 0 B/s` under each other, so that the
+  head keeps the length it had while the disk read, where it lost that
+  line each second the disk was still. Look at the table's heading: it
+  does not move as the disk reads and stops. Tab twice, or the terminal
+  made wider or narrower, gives the line back.
+  `q`
+  leaves the terminal
+  as it was. Then from a virtual terminal (Ctrl+Alt+F3, log in): the
+  same, bars and graphs in ASCII, the lines of `-`, nothing dim, no
+  character drawn as a box; where no locale is set there, as without `LANG`, all is ASCII
+  and heat reads `63 C`. With a screen reader on the console (Speakup
+  or Fenrir), the chosen row is read as the arrows move it, the
+  question when `e` is pressed, what happened after `y`, and each
+  figure before its bar; say whether it talks while nothing changes.
+  Started from the launcher it opens its window (below).
+- **The task manager's window (ADR 138, #360).** From the launcher, or
+  `omorfos-tasks --window` in a terminal: a window framed by the
+  compositor, titled Task manager, with a search and Hold along its top,
+  the processes as a table, and End task at its foot. Rest the pointer
+  over the table: the rows keep their places while their figures
+  change; move it away and they sort again. Click a heading to sort by
+  it, again to reverse. It opens with the keyboard on the list, nothing
+  ringed, and letters typed there search; Tab walks End task once
+  something is chosen, the button that folds the sidebar, the search,
+  Hold, the sidebar and the list. Choose `sleep 1000`, press End
+  task: a question, on Keep running from the keyboard, answering
+  nothing for half a second; double-clicking End task leaves it
+  running; End ends it, and Force end is offered if it lasts. Escape
+  answers no. Nothing in it speaks to a screen reader yet. Installed,
+  the launcher finds it as Task manager; Ctrl+W and
+  Ctrl+Q close it. With `idle: { screen_off: 30 }`, leave a question up
+  until the screens go off, and wake them with a click on its End:
+  nothing ends, and a click half a second later does.
+- **The task manager's views (ADR 138, #360).** In its window, the
+  sidebar's Processes and Resources stand at the left, the one shown
+  tinted, heavier and marked by a bar of the accent; Tab reaches them as
+  one stop, Up and Down move along them and Enter shows a view. Processes has a tile each for the
+  processor, memory, swap, waiting, the busiest disk and the network,
+  each a figure in words and a small graph; narrow the window: tiles
+  go from the right, and no figure is ever cut. Resources: each graph
+  under its name and what it says now; scroll to More and its words
+  (switches, fans, files open, uptime). Rest the pointer on the
+  processor's graph: since 8 December 2026, a line down every graph at
+  that moment and each head's figure then, with "N s ago" (the next
+  entry); move off, they go. Tab to a graph, Left, Home, End and Escape
+  do the same from the keyboard. Show as tables, in the View menu, and
+  `g`, put a table in each graph's place and back. Say whether the graphs
+  read well on a large screen. Point at a reading from the keyboard, or
+  choose one in a table, and wait: its "N s ago" grows and its value
+  stays; after two minutes it is let go. A table left on "now" stays on
+  "now" as readings arrive. Rest the pointer on a graph without moving
+  it: the line stays under it as the graph moves along; Tab to a graph
+  and press Left twice: the line walks back two readings on every graph
+  and stays there until the pointer moves.
+- **The task manager's moment, grid and least size (ADR 138, asked 8
+  December 2026, #360).** Open it from the launcher at about 900 by 650
+  and show Resources: the graphs are two to a row as it opens, and View's
+  menu ticks Grid. Rest the pointer half way across any graph: a thin
+  line down that graph and every other in sight at the same moment, in
+  one column down each column of graphs, and no box over any; each
+  graph's head says, at its right, small and dim "N s ago" (or "1 min N s
+  ago") before its figure then, memory and swap their use alone. Move
+  along: the line moves on all of them; move into the gap between two
+  graphs, or off the window: the line goes and every head says its
+  newest figure again. Tab to a graph and press Left: the line on every
+  graph, the heads "1 s ago"; Escape: gone. Narrow the window until one
+  graph stands to a row: open View, List is ticked and Grid is dim; click
+  Grid: nothing happens and the menu stays; Down from List goes over
+  Grid to Show as tables. Widen it: two to a row again, Grid ticked.
+  Narrow the window as far as it goes: it stops at 560 wide and about 382
+  tall, the sidebar folded, the head of figures, three rows and End task
+  still in sight. Then the same with `appearance: { scheme: light }`.
+  Say whether the small "N s ago" can be read, and whether the line can be
+  seen on each scheme.
+- **The task manager's glass and the reason Grid takes nothing (ADR 138,
+  chosen 8 December 2026, #360).** Over a busy wallpaper and a white
+  window, open it from the launcher at about 900 by 650: its titlebar and
+  its body are one sheet of glass, the same tint either side of the line
+  where the titlebar ends, what is behind blurred alike under both, no
+  letter behind readable. Click another window: titlebar and body dim
+  together, still one sheet; click back: both lighter again. Over the
+  white window in the dark scheme, and a black one with `appearance: {
+  scheme: light }`, read End task in red, the search's edge and the
+  buttons' edges, the dim hint at the foot, and the row chosen with its
+  edge (on a solid tint, the rest of the table glass). Turn on
+  `appearance: { reduce_transparency: true }` and open it again: titlebar
+  and body solid in one colour. Any other program's titlebar is a little
+  thicker than before (93%, 92% in light), and a program that asks for
+  blur, as Ghostty with `background-blur`, is blurred as far as the
+  titlebar now: say whether either looks wrong. Show Resources, narrow
+  the window until one graph stands to a row and open View: Grid, dim,
+  says "needs a wider window" after its word. Say whether the glass reads
+  as glass at 93%, and whether the window reads as one sheet in both
+  schemes.
+- **The task manager under the launcher, and a scheme changed while it is
+  open (ADR 138, "Focus is the desktop's", "The window follows the
+  theme", #360).** With the task manager focused, open the launcher over
+  it: its titlebar and its body stay lighter together, one sheet, with no
+  line where the titlebar ends; open a menu of the panel, or click the
+  panel's clock, and the same. Close the launcher and click another
+  window: both dim, a frame or so apart at most. With it open, change
+  `appearance.scheme` from `dark` to `light` in `config.yaml`, and back:
+  the body turns with the titlebar, no seam. With `scheme: auto` and
+  `day: { from: ..., to: ... }` set a minute or two ahead, leave it open
+  as day turns into night: body and titlebar turn together over the
+  minute. Edit `theme.css` to give `--glass-window` another colour while
+  it is open: the body takes it as the titlebar does. With
+  `window { backdrop-filter: none; }` in `theme.css` the body is solid
+  and the titlebar still glass over it, as DESIGN.md now says.
+
+- **The task manager painting only what changed (ADR 139, #360).** Run
+  the sampler as before, at the laptop's own scale of 2, with nothing
+  else open, and do what was done then: hover along the graphs in
+  Resources, scroll the processes, fold and open the sidebar a few
+  times, and the same with the window maximised. The graphs' fine lines
+  follow the pointer at once, with no lag, maximised too; scrolling is
+  smooth. Nothing is left behind of a line or a figure as the pointer
+  moves, nor of a row as the table scrolls, nor at the edges of what
+  was painted again; on the glass, nothing darker or lighter where it
+  was. The task manager should take well under the 45% and 95% of a
+  core it took hovering, and the compositor less than its 13 to 19%;
+  each is for the maintainer to say, with the sampler's numbers. Then
+  leave it alone, on each view, for half a minute each: its figures,
+  graphs and rows change every second, with nothing left of what they
+  said, and it takes less of a core than the sampler showed before.
+  Close it and open it again: within about a quarter of a second of the
+  rows showing, the busy processes have shares of the processor above 0%.
+  Unplug the charger while the resources are in sight: the battery's
+  tile says it is discharging, with nothing left of the words it had.
+  Open View: under Show as tables, apart, Every second, ticked, Every 2
+  seconds and Every 5 seconds. Choose Every 5 seconds: the figures and
+  graphs move every five seconds, each graph still spanning two
+  minutes. Show Processes: View is at the end of the row there too,
+  Hold where it was; open it: the three paces alone, Every 5 seconds
+  ticked. Choose Every 2 seconds, and the rows move every two seconds;
+  back in Resources, its View ticks Every 2 seconds.
+
+- **The task manager's look (ADR 138, "The look", #360).** Open it from
+  the launcher, at about 900 by 620. Nothing is ringed as it opens; the
+  search shows a magnifier and "Search by name, command or user" in dim
+  words, after the button that folds the sidebar, across to Hold. Press
+  Tab twice: the search is ringed, showing its caret; Tab: the ring goes
+  round Hold; click anywhere but the search: the ring goes; click the
+  search: it is ringed again. Hold has two bars before its word; click it: filled with the
+  accent and heavier, the word the same; again, as it was. Over the
+  processes, the figures are tiles a step darker than the window, each
+  its name small and dim, its figure large in the monospaced face, four
+  of them: Processor, Memory with "of 15 GiB, swap 4.5 GiB" under it,
+  Busiest disk, and Network with its total and "in …, out …" under it,
+  three whole at 900 wide beside the sidebar and four with it folded,
+  and a small graph across the tile's
+  foot, which fills from the right over two minutes; narrow the window:
+  tiles go from the right, no figure cut. What the machine does not
+  report is a small dim line at the right under them. The table's left
+  edge is at the tiles' left edge, its headings small, dim and whole,
+  "Processor" whole and never cut short, at any width. Along the foot, under a
+  line from edge to edge, "Choose a process to end it" at the left and
+  End task, dim, at the right; choose a row: the hint goes and End task
+  is red. With a short list, the foot stays at the window's foot. In
+  Resources, each graph is in a tile, titled at the left in the text's
+  size and colour and what it says now large at the right, three
+  featured graphs in sight at 620 tall; View stands at the end of the
+  top row; Tab from the search goes to Hold, View, the sidebar, then the
+  graphs. The tiles' small graphs fill from the right over the first two
+  minutes. Then the same with
+  `appearance: { scheme: light }`: the tiles a step darker than the
+  cream, every word read easily. Say whether the tiles' darker step and
+  their hairline can be seen on your screen in each scheme.
+- **The task manager's shades, grid and order (ADR 138, #360).** Sort by
+  Processor, leave the pointer on its heading and type a search: the rows
+  go on being sorted as readings come; put the pointer on a row: they
+  hold still. Scroll the table: a soft shade under the headings, and at
+  the foot while more rows are below; the same on Resources' list. In
+  Resources, at 900 wide, the graphs two to a row (a grid as it opens,
+  since 8 December 2026), Tab going through them in reading order; at
+  1280 wide, three to a row; narrow the window: one to a row, List ticked
+  and Grid dim (the entry above). Say whether the shades can be seen on
+  your screen.
+- **The task manager's sidebar, View menu and pointer (ADR 138, 8
+  December 2026, #360).** At about 900 by 650: the sidebar at the left,
+  Processes and Resources, the one shown tinted, heavier and marked at
+  its start by a bar of the accent; the button with a panel's sign at
+  the top left. Click it: the sidebar folds away, the content takes the
+  window's width, four tiles over the processes, the sign's arrow now
+  pointing out; click it again: back. (Since 11 December 2026 folding is
+  as the next entry says.)
+  With `appearance: { reduce_motion: true }` it is there and
+  gone at once. In Resources, View at the end of the top
+  row, after Hold: click it, and a menu titled View hangs under it, its
+  right edge under the button's, Grid ticked with its sign in the accent
+  (a grid as it opens, since 8 December 2026), List, a line, Show as
+  tables; click List: the menu closes and the graphs are one to a row. Open it from the keyboard: Tab to View, Down: the
+  menu opens on the layout chosen, the row in the accent; Up, Down, End
+  walk it; Enter chooses and closes it; Escape closes it, the ring back on
+  View; `g` with it open shows the tables and ticks Show as tables. Click
+  off the menu, on Hold: the menu closes and nothing is held. The
+  pointer is the text beam over the search, and the arrow over the
+  buttons, the sidebar, the menu, the rows, the headings and the graphs,
+  pressed or not. Say whether the sidebar and the menu read as over the
+  content without a shadow, in both schemes, and whether the fold
+  button's sign alone is clear.
+- **The task manager's sidebar folded to its signs, its tooltips, and the
+  search quiet at open (ADR 138, 11 December 2026, #360).** At about 900
+  by 650: Processes has a list's sign before its word, Resources a
+  pulse's. Click the button at the top left: the sidebar narrows to a
+  strip of the two signs in about an eighth of a second, the content
+  widening with it a frame at a time, the signs not moving, the words
+  cut at the edge as they go rather than ending in "…"; the search does
+  not move. Click it again: it opens over about a fifth of a second.
+  Folded, rest the pointer on a sign: after half a second its view's name
+  in a tooltip against the strip, level with it; move onto the tooltip:
+  it stays; click: Resources shown, the tooltip gone until the pointer
+  leaves the sign. Escape with a tooltip up puts it away and does nothing
+  else. Tab to the strip: the tooltip of the sign the ring is on at once,
+  moving with Up and Down. Rest the pointer on the button: "Show sidebar"
+  or "Hide sidebar" under it. Narrow the window under 720: the strip by
+  itself; the button then opens the sidebar over the content, nothing
+  under it moving; choosing a view, Tab, a click off it or Escape folds it
+  back, Escape giving the ring back to where it was. With
+  `appearance: { reduce_motion: true }` it folds and opens at once. Open
+  the window afresh: nothing ringed, the keyboard on the list; type a
+  name: the search fills and the rows narrow, the keyboard still on the
+  list. Say whether the tooltip reads as over the content in both
+  schemes, as the menu does without a shadow.
+- **The task manager in a terminal, three repairs (ADR 137, reviews of
+  11 December 2026, #360).** Run `omorfos-tasks` in a terminal, press
+  `/` and paste a long log (100 KB or more): `q` or Ctrl+C after it are
+  taken at once, and the search holds 256 characters. Search for
+  `omorfos-tasks`, choose its own row and press `e`: it says it is this
+  task manager and to quit it instead, and nothing is ended. Start
+  `bash -c 'exec -a "$(printf "☺️%.0s" $(seq 60))x" sleep 1000'` and look
+  at its row and the one under it: the row is cut at the terminal's
+  edge, and the next row's number and user are whole; quit with `q`:
+  the terminal wraps long lines again.
 - **Secret prompts: cleaned polkit command, real-or-fake note, focus ring,
   Esc hint, multi-admin switcher, Caps Lock + error, and GnuPG mismatch
   retry (ADR 119, #180 finding 9).** Run `pkexec /usr/bin/true`: the
@@ -3841,9 +4123,10 @@ to false, as `launcher.sums` is (ADR 83).
 ## 7. Applications
 
 Programs that come with omorfos so that it is usable on its own, and that
-omorfos does not need (wish 9). Each lives outside the compositor's
-workspace and is released on its own. None begins before the toolkit
-decision of stage 2.
+omorfos does not need (wish 9). Each is a crate of this workspace
+apart from the compositor's, released with the session until it is
+packaged by itself, and on its own from then (ADR 102). None begins
+before the toolkit decision of stage 2.
 
 - [ ] **Task manager** (wish 8), first of these because it is what gets a
       user out of trouble. One program with two faces over one core: in
@@ -3862,6 +4145,200 @@ decision of stage 2.
       what it has shown, and lines told apart by more than colour. Ending
       a task asks, as leaving does, and its list never moves a row under
       the pointer (findings 2 and 12).
+      Decided in [ADR 137](adr/0137-the-task-manager-reads-the-system-and-shows-it-twice.md).
+      - [x] The core, `omorfos-tasks`: processes and what the system
+            reports, read from `/proc` and `/sys` under a root the tests
+            give, every word of a process cleaned; sorted, searched, and
+            ended through a `pidfd` held from the question, only on a
+            Yes; two minutes of history for the graphs.
+      - [x] Its face in a terminal, which needs nothing of omorfos and
+            draws in ASCII on the Linux console.
+      - [ ] Tried by hand on a virtual terminal with the session hung,
+            and in a terminal of the session.
+      - [ ] Its words in Polish, as the other programs' are.
+      - [ ] A device's own columns in the terminal's head kept at their
+            widest, as the grid's are: at 40x24 a disk's `read` moves
+            sideways as its figure goes from `4.0 KiB/s` to `0 B/s`,
+            as `Layout::own` sizes them from the figures of the moment.
+      - [ ] The machine's figures read apart from the processes (low,
+            the security review of 9 December 2026): `reading`
+            (`crates/omorfos-tasks/src/readings.rs`) reads the system's
+            figures and then the processes on one thread, so one
+            process whose `/proc/<pid>/cmdline` cannot be read for a
+            while holds every figure still, the machine's too, and
+            nothing says they are old. Each to be read on a thread of
+            its own, and a reading's age shown once it is older than a
+            few of its intervals; ADR 137 and 138 to say so. Whether a
+            program of the user's can hold that read on purpose on the
+            kernels of today is to be shown first.
+      - [x] The window's first view (ADR 138): a window of
+            `omorfos-shell`, the table of `omorfos-ui`, the order held
+            under the pointer, ending asked in the window with the
+            question's guard, and the face chosen at start.
+      - [x] What the review of the window found (ADR 138, decided 6
+            December 2026): its desktop entry, in every package; a
+            reading of the processes held up gives no shares; what the
+            held order keeps is bounded; the question waits again as the
+            screens wake (`ext-idle-notify`); a press chooses the process
+            painted there; drawn once the compositor is ready, and one slow
+            to read waited for; Ctrl+Q and Ctrl+W close it; a display named
+            by a name alone is one only in a runtime directory.
+      - [x] The window's head of figures and its view of graphs, each
+            graph with fine lines from the pointer to its axes and the
+            details of the reading under it, the same from the keyboard,
+            and Show as tables (ADR 138): the two views by chips, a part
+            of `omorfos-ui` and of the theme, `chips > chip`; a spark
+            line of `omorfos_ui::chart`; and what a screen reader is to
+            be told of the window, as a value.
+      - [x] The window's look, as the maintainer asked on 8 December
+            2026 (ADR 138, "The look"): its own parts of the theme,
+            `tasks` and what is in it, for its search, its buttons, its
+            tiles and its foot, which had borrowed the password box's
+            and the question's; one gutter; a quiet search with a
+            magnifier; Hold a toggle; the figures and the graphs in
+            tiles; the table's headings captions, none ever cut; a foot
+            bar with a hint; and no ring until a key is pressed.
+      - [x] The maintainer's asks of 8 December 2026 after trying it
+            again (ADR 138): the window kept no smaller than it works
+            (`set_min_size`, from the theme's sizes); a grid as it
+            opens, and the View menu ticking what is shown, its Grid
+            disabled where two graphs cannot stand side by side
+            (`menu > item:disabled`); one moment for every graph, a line
+            down each and its figure then in each head, nothing over any
+            graph, the axes of the graphs in sight in one line; and the
+            button that folds the sidebar named "Hide sidebar" or "Show
+            sidebar".
+      - [x] The window's ground as the titlebar's glass, so that the two
+            are one sheet, as the maintainer chose on 8 December 2026
+            (ADR 138): a window's glass, `--glass-window`, thick enough
+            for the window's marks over the worst behind it, 93% and 92%;
+            `omorfos_shell::window` asking for what is behind it blurred
+            through `ext-background-effect-v1` and saying the ground,
+            solid where blur is off; one blur, 32 px, for titlebars and
+            for programs; the row chosen on a solid tint; and the
+            disabled Grid saying why, "needs a wider window".
+      - [x] The maintainer's asks of 11 December 2026 after trying it
+            (ADR 138): each entry of the sidebar its sign; folded, a
+            strip of them beside the content, pressed and walked as open,
+            telling their words in a tooltip, as the button that folds it
+            does; folding and opening over the theme's times, the content
+            following; the search where it is as the sidebar goes; and
+            the window opening with the keyboard on the list.
+      - [x] What the reviews of security and reliability of 11 December
+            2026 found, before handing it over, each with a test first
+            (ADR 137): a search held to 256 characters and searched once
+            a paste is in, as 80 KB pasted kept `q` waiting 49 seconds;
+            the task manager's own row refused, as ending it left the
+            terminal raw; and no line wrapped in the terminal, as a row
+            counted narrower than it was drawn spilled over the next.
+      - [ ] Settings and Files on the same ground: each paints
+            `Window::ground` under everything, as the task manager does,
+            once they are built.
+      - [ ] The compositor telling programs they may have blur only where
+            it can draw it: on a graphics card whose blur failed as it
+            started it still tells them they may, and a window of
+            omorfos's own is then its glass seen through and not blurred.
+      - [ ] The pointer's shapes for the launcher, the boxes that ask
+            (`omorfos-ask`) and the lock screen, which set none: the text
+            beam over their fields, the arrow elsewhere. What has the
+            pointer take a shape, now in `omorfos_shell::window::Window`
+            (`point_as`, the cursor-shape device, asking the compositor
+            only when the shape changes), lifted into a piece of the
+            shell they use too, with `omorfos_ui::Pointing` saying the
+            shape over each widget (DESIGN.md, "The pointer").
+      - [ ] Not built from the mocks: a process's kind beside its name,
+            as "browser" or "terminal", which nothing the machine says
+            supplies; and faint lines across a graph at half its height,
+            which would be taken for the fine lines from the pointer.
+      - [ ] The tables of a graph's readings with their headings never
+            cut, as the table of processes now has them: their columns
+            are of a fixed width.
+      - [x] Buffers reused and only what changed drawn: the table or
+            the list scrolled, and the moment moved on the graphs,
+            painted again there alone, each pixel as painted whole
+            (ADR 139).
+      - [ ] The trial of scrolling (ADR 34), measured with ten
+            thousand rows.
+      - [x] A reading painted again only where readings are shown,
+            text set once and kept as it was drawn, the shades of the
+            lists made once, and the table kept to what is painted
+            again (ADR 139).
+      - [x] A reading painted again, of the table, only in each run of
+            rows whose look changed, where no more than half did
+            (ADR 139).
+      - [x] Readings every 1, 2 or 5 seconds, chosen in the View menu
+            of either view, 1 by default, as the maintainer asked on 14
+            December 2026, and the second a quarter of a second after
+            the first, so that no share of the processor says 0% for a
+            whole pace as the window opens (ADR 139).
+      - [x] The table, the list and each graph painted on the window
+            itself, at an offset, and the room under a graph's line
+            filled a run of a row at a time (ADR 139).
+      - [ ] Under 1% of a core while the task manager is only looked
+            at, at a scale of 2, as the maintainer asked on 11 December
+            2026. Painting a reading takes 17 to 21 ms in the view of
+            the resources, and in that of the processes 5 to 6 ms, or 7
+            to 10 ms where rows move (means of 200 readings, 1920 by
+            1050 units at a scale of 2, 300 processes): some 1% and
+            0.3% of a core at a reading every two seconds, and 2% and
+            0.6% at one every second, as it reads by default since 14
+            December 2026, besides reading the machine and handing the
+            picture over, which the sampler is to show apart. What is left of the resources is writing most of the
+            picture's pixels some five times a reading: made clear, the
+            ground, each tile, each graph's box and its fill. Not
+            painting what a solid tile hides is the next to weigh.
+      - [ ] A row that only moved copied, not painted again: chosen by
+            the maintainer on 12 December 2026, and not built with the
+            rest, as it saves at most the 3 to 4 ms by which a reading
+            that moves rows takes longer than one that does not, and is
+            exact only where a row is a whole number of pixels tall; to
+            be weighed with the sampler's figures.
+      - [ ] A part painted at a place (`Canvas::painting_at`) kept to
+            where it lands even if it lets go of its clip or is kept to
+            other areas, as nothing that paints one does today: let go,
+            or made clear, it would write over the whole window, or past
+            its right edge into the next row (the security review of
+            ADR 139, ranked low).
+      - [ ] A line kept as it was drawn found without its words and its
+            font's name copied to look it up, as they are for each line
+            each time it is painted; and more than four sizes of shades
+            kept, as the list, the table of processes and each width of
+            a graph's table may take more between them, and are then
+            made again each time (the reviews of ADR 139).
+      - [ ] A table of graphs' readings scrolled, and the moment moved
+            by a key, painted again in part too: both still paint the
+            whole window (ADR 139).
+      - [ ] The damage a window of `omorfos-shell` says checked by a
+            test, on the compositor's side: the integration tests draw
+            with pixman, which takes in all of a buffer whatever damage
+            is said, so damage left out would be seen only on a card,
+            as stale pixels (the reliability review of ADR 139). It
+            needs a way for a test to reach a window's surface in the
+            compositor, which none has yet.
+      - [ ] A screen reader in the window, through AccessKit, after its
+            views (ADR 138).
+      - [ ] The launcher matching desktop entries' `Keywords`, as the
+            Desktop Entry specification has them, tested through what
+            it finds for what is typed; then the task manager found by
+            "kill", "processes" or "monitor".
+      - [ ] The table's scrollbar taken hold of; a held arrow repeated;
+            pasting into the search.
+      - [ ] One region of `omorfos_shell::window` the coverage gate
+            cannot reach: the else of answering `xdg_wm_base`'s ping,
+            whose events are marked non-exhaustive though it has one.
+      - [ ] A second such region, in `omorfos_shell::window::effects`:
+            the else of hearing `ext_background_effect_manager_v1`'s
+            `capabilities`, its one event, marked non-exhaustive too. The
+            file decides nothing, as `ping.rs`; leaving it out of the gate
+            as `ping.rs` is, a line in `.cargo/config.toml` and a row in
+            ADR 2, is the maintainer's to allow.
+      - [ ] The key: the `tasks` action, answered even where a program
+            has taken the keyboard, with no default key until the review
+            of the defaults gives it one.
+      - [ ] The graphics card's load on Intel, which says nothing of it
+            in `/sys`.
+      - [ ] Users named by the system (NSS), as systemd-homed's and
+            LDAP's, not only from `/etc/passwd`.
 - [ ] **Settings** (wish 7), with the default applications among its
       choices: the editor, the web browser, the players of video and of
       music, the viewer of pictures, the manager of files, the terminal,
@@ -5667,8 +6144,25 @@ Hardware and performance:
       of a core under WSLg with nothing moving. The hardware backend's
       way, a frame said to have gone only while something waits for one,
       would do, with what the window is told of the host's frames.
+- [ ] The panel reading its configuration again at every turn while it
+      cannot watch it, as where there is no `~/.config/omorfos` at all:
+      each motion of the pointer and each frame makes a watcher and
+      reads the whole configuration again (`Following::refresh`, called
+      from `Panel::learn`). The notifications and the wallpaper call it
+      at each turn too. The task manager's window reads it at most once
+      a second then (`omorfos_shell::theming::Theming`, ADR 138); the
+      others to be looked at for the same.
 
 Reports and recovery:
+
+- [ ] Programs that let a failed wait pass for a wake-up. The panel, the
+      notifications, the wallpaper, the launcher, the lock screen and
+      `omorfos-ask` each wait with `let _ = poll(..)`, so a wait the
+      kernel keeps refusing would have them turn without rest; the task
+      manager's window waits again where it was interrupted and ends,
+      saying why, on any other failure (`sleep` in
+      `crates/omorfos-tasks/src/window/client.rs`). The others to do the
+      same.
 
 - [x] `omorfosctl report`: the versions, the graphics cards, the
       configuration, the end of the session's logs, which the holder now

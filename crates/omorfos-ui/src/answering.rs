@@ -123,6 +123,14 @@ impl<T: Moment + PartialOrd, const N: usize> Answering<T, N> {
         self.shown.is_some()
     }
 
+    /// From when the buttons that give may answer, once the box has been
+    /// taken to be on the screen: for what waits for keys to know how long
+    /// it waits for the box to be answerable.
+    #[must_use]
+    pub fn armed(&self) -> Option<T> {
+        self.shown.map(|(_, armed)| armed)
+    }
+
     /// The button the keyboard is on.
     #[must_use]
     pub const fn focus(&self) -> usize {
@@ -310,6 +318,21 @@ mod tests {
         tap(&mut answering, 15, Held::On, ms(2000));
         assert_eq!(tap(&mut answering, 28, Held::Enter, ms(2400)), None);
         assert_eq!(tap(&mut answering, 28, Held::Enter, ms(2500)), Some(1));
+    }
+
+    #[test]
+    fn it_says_from_when_what_gives_answers_and_that_a_press_too_soon_moves_it() {
+        let mut answering = Answering::<Duration, 2>::new(0);
+        assert_eq!(answering.armed(), None, "not before it is shown");
+        answering.shown(ms(100));
+        assert_eq!(answering.armed(), Some(ms(600)));
+        assert_eq!(answering.key(30, Held::Other, true, ms(400)), None);
+        assert_eq!(answering.armed(), Some(ms(900)));
+        // At most two seconds after it was shown.
+        for at in [800, 1200, 1600, 2000] {
+            answering.key(30, Held::Other, true, ms(at));
+        }
+        assert_eq!(answering.armed(), Some(ms(2100)));
     }
 
     #[test]

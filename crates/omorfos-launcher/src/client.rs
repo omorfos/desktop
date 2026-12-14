@@ -1058,7 +1058,8 @@ impl Shell {
             Typed::Down => Some(Key::Down),
             Typed::Typed(typed) => Some(Key::Text(typed)),
             Typed::Mode(number) => Some(Key::Mode(number)),
-            Typed::Next | Typed::Previous | Typed::Nothing => None,
+            // The launcher is no window to close: Escape puts it away.
+            Typed::Next | Typed::Previous | Typed::Close | Typed::Nothing => None,
         };
         // A key that types nothing, such as Shift, is no key to the launcher.
         if let Some(key) = key {

@@ -14,7 +14,9 @@ pub enum Part {
     /// background is used.
     Desktop,
     /// A window's frame: the border around it and how far its corners are
-    /// rounded. It can be [`State::Focused`] and [`State::Fullscreen`].
+    /// rounded; and how far what is behind a program that asks for it is
+    /// blurred, its `backdrop-filter`. It can be [`State::Focused`] and
+    /// [`State::Fullscreen`].
     Window,
     /// The line between windows that share a workspace, drawn a hair wide
     /// in its text colour.
@@ -25,7 +27,9 @@ pub enum Part {
     /// pointer is over the box.
     Offer,
     /// The bar across the top of a frame. It can be [`State::Focused`]
-    /// and [`State::Fullscreen`], with its window.
+    /// and [`State::Fullscreen`], with its window. Its background is the
+    /// ground of omorfos's own windows too, under it, one sheet with it,
+    /// with focus and without (ADR 138).
     Titlebar,
     /// One window's title in a titlebar. It is [`State::Active`] when it
     /// is the window being shown, and [`State::Focused`] and
@@ -55,21 +59,24 @@ pub enum Part {
     ButtonMinimize,
     /// A panel of the menu.
     Menu,
-    /// A row of the menu. It is [`State::Hovered`] under the pointer, and
-    /// [`State::Focused`] where the keyboard has put it.
+    /// A row of the menu. It is [`State::Hovered`] under the pointer,
+    /// [`State::Focused`] where the keyboard has put it, and
+    /// [`State::Disabled`] while it takes nothing, as the task manager's
+    /// Grid where two graphs cannot stand side by side.
     MenuItem,
     /// The line between groups of rows in the menu, drawn in its text
     /// colour.
     MenuSeparator,
     /// What stands before the label of a row of the menu: a sign, drawn in
     /// its text colour, or a program's icon, inside its padding. It is
-    /// [`State::Hovered`] or [`State::Focused`] with its row, and
-    /// [`State::Active`] while what its row turns on and off is on.
+    /// [`State::Hovered`] or [`State::Focused`] with its row,
+    /// [`State::Active`] while what its row turns on and off is on, and
+    /// [`State::Disabled`] while its row takes nothing.
     MenuSign,
     /// The keys that do what a row of the menu does, at the row's end, in
     /// its text colour. It is [`State::Hovered`] or [`State::Focused`] with
-    /// its row, and [`State::Active`] while what its row turns on and off
-    /// is on.
+    /// its row, [`State::Active`] while what its row turns on and off is
+    /// on, and [`State::Disabled`] while its row takes nothing.
     MenuKeys,
     /// The shade at an edge of a panel of the menu taller than its screen,
     /// past which there are more rows, which grows with how far it is
@@ -389,11 +396,144 @@ pub enum Part {
     /// A button of the welcome card, as a question's is: the one that
     /// goes on is [`State::Active`].
     WelcomeButton,
+    /// A table in an application's window, as the task manager's list of
+    /// processes (ADR 138): its ground, over the window's, none in the
+    /// built-in theme, and the colour and font of what it says where no row
+    /// is to be shown, as "Nothing matches". It is in no state itself; its
+    /// headings and rows are.
+    Table,
+    /// The heading of a column of a table: its box, colour and font, its
+    /// `height`, and its padding, which is the room either side of every
+    /// cell of its column too, so that each stands under its heading. It
+    /// is [`State::Active`] for the column the rows are sorted by,
+    /// `:state(sorted)`, which a sign of the direction stands beside, in
+    /// its colour; [`State::Hovered`] under the pointer; and
+    /// [`State::Focused`] where the keyboard is on it.
+    TableHeader,
+    /// A row of a table: its box, colour and font, the font of its figures
+    /// being the theme's `--font-monospace` at its size, and its `height`.
+    /// It is [`State::Hovered`] under the pointer, [`State::Active`] for
+    /// the row chosen, `:checked`, [`State::Focused`] where the keyboard is
+    /// on that row, and [`State::Disabled`] where what it is of has ended,
+    /// which it says in words too.
+    TableRow,
+    /// The thin bar that says where in a table's rows one is, at its right,
+    /// while there are more than it shows: its ground and corners, its
+    /// `min-width`, how wide it is, and its right margin, the room between
+    /// it and the table's edge.
+    TableScrollbar,
+    /// The shade at an edge of a table's rows past which there are more,
+    /// under its headings once it is scrolled and at its foot while more
+    /// are below, as a card's list has it (ADR 123, ADR 138); and of the
+    /// task manager's list of graphs: its colour, and its `height`, how
+    /// deep it is and how far the rows are scrolled before it is whole.
+    TableShade,
+    /// A chart in an application's window, as the task manager's graphs
+    /// (ADR 138): its box, drawn under all of it, and its border and
+    /// padding, the room round its axes and what is written along them;
+    /// and its `min-width`, how narrow it may be where charts stand side by
+    /// side, as in the task manager's grid of graphs. It is
+    /// [`State::Focused`] where the keyboard is on it, and so is each of its
+    /// parts with it.
+    Chart,
+    /// The axes of a chart, drawn as the box of the room its readings are
+    /// drawn in, whose left border is the axis of the figure and whose
+    /// bottom border is the axis of time; and the colour and font of what
+    /// is written along them, the figures in the theme's
+    /// `--font-monospace` at its size.
+    ChartAxis,
+    /// The lines of a chart's readings, one for each series, drawn in its
+    /// colour and told apart by their dashes; its background is what is
+    /// under the first, where the chart's caller asks for it filled.
+    ChartLine,
+    /// The fine line across a chart at the moment pointed at, from the top
+    /// of its readings to the axis of time, a pixel of the screen wide, in
+    /// its colour: the same moment on every chart shown (ADR 138).
+    ChartCrosshair,
+    /// The box beside the reading pointed at in a chart, which said what
+    /// its caller says of it, a line at a time: its box, its padding, and
+    /// the colour and font of its lines. Drawn by nothing since 8 December
+    /// 2026, when what is said of the moment pointed at went to each
+    /// graph's head, so that nothing covers a graph (ADR 138); kept, as
+    /// a theme may name it.
+    ChartReadout,
+    /// A chip of a row of them, which choose one of a few, as the task
+    /// manager's views (ADR 138, DESIGN.md): its box, a pill, its colour
+    /// and font, its `height` and its padding. It is [`State::Active`] for
+    /// the one chosen, `:checked`, [`State::Hovered`] under the pointer,
+    /// and [`State::Focused`] where the keyboard is on it, the row being
+    /// one stop of Tab.
+    Chip,
+    /// The task manager's window (ADR 138): its ground, over the window's,
+    /// which is its titlebar's glass, none in the built-in theme; the
+    /// colour and font of what is written straight on it, as what has just
+    /// happened; and its padding, the room at every side of what is in it.
+    /// It is in no state itself.
+    Tasks,
+    /// The task manager's search: its box, colour and font, its `height`,
+    /// its padding, inside which a sign of a magnifier stands before what
+    /// is typed, and its `max-width`. It is [`State::Hovered`] under the
+    /// pointer and [`State::Focused`] where it has the keyboard while the
+    /// keyboard is used, `:focus`.
+    TasksInput,
+    /// What the task manager's search says while nothing is typed in it,
+    /// and the sign of the magnifier: their colour.
+    TasksPlaceholder,
+    /// What is chosen of what is typed in the task manager's search: its
+    /// ground and colour.
+    TasksSelection,
+    /// A button of the task manager's window, as Hold, Show as tables and
+    /// End task: its box, colour and font, its `height` and its padding,
+    /// inside which a sign may stand before its words. It is
+    /// [`State::Active`] for Hold while everything is held, `:checked`;
+    /// [`State::Hovered`] under the pointer; [`State::Pressed`] held,
+    /// `:active`; [`State::Focused`] where the keyboard is on it while the
+    /// keyboard is used; and [`State::Disabled`] while it can do nothing,
+    /// as End task with no process chosen.
+    TasksButton,
+    /// A tile of the task manager's window, in which a figure is said, as
+    /// over its processes, or a graph is drawn, as in its resources: its
+    /// box, its padding, and the colour and font of what it is of and of
+    /// what goes with its figure. It is in no state itself.
+    TasksTile,
+    /// The figure of a tile of the task manager's window, as large as it
+    /// is said: its colour and font.
+    TasksFigure,
+    /// The title of a tile of the task manager's window in which a graph
+    /// is drawn, what the graph is of: its colour and font.
+    TasksHeading,
+    /// The bar along the foot of the task manager's window, where what has
+    /// just happened is said and End task stands: its box, its edge along
+    /// its top, its `height`, its padding above and below what is in it,
+    /// and the colour and font of the hint it gives. It is in no state
+    /// itself.
+    TasksFooter,
+    /// The heading of a menu drawn in a program's own window, as the task
+    /// manager's View, which says what its rows choose: its colour and
+    /// font, its `height` and its padding, the room before its words being
+    /// that before a row's sign. It is in no state itself.
+    MenuHeading,
+    /// The column of a program's window that holds its views, as the task
+    /// manager's Processes and Resources (DESIGN.md): its ground, its edge
+    /// along the content, its padding round its entries, and its
+    /// `min-width`, which is how wide it is. Where the window is narrower
+    /// than it and the content's `min-width` together, it folds away by
+    /// itself. Folded away, it is drawn the same over the content while the
+    /// keyboard is in it, sliding there over its transition, and away over
+    /// the one it has [`State::Closing`], `:state(closing)`, its only
+    /// state.
+    Sidebar,
+    /// An entry of a sidebar, which shows a view: its box, its colour and
+    /// font, its `height` and its padding. It is [`State::Active`] for the
+    /// view shown, `:checked`, [`State::Hovered`] under the pointer, and
+    /// [`State::Focused`] where the keyboard is on it while the keyboard is
+    /// used, the entries being one stop of Tab.
+    SidebarItem,
 }
 
 impl Part {
     /// Every part there is.
-    pub const ALL: [Self; 102] = [
+    pub const ALL: [Self; 125] = [
         Self::Desktop,
         Self::Window,
         Self::TileLine,
@@ -496,6 +636,29 @@ impl Part {
         Self::WelcomeHeading,
         Self::WelcomeThumbnail,
         Self::WelcomeButton,
+        Self::Table,
+        Self::TableHeader,
+        Self::TableRow,
+        Self::TableScrollbar,
+        Self::TableShade,
+        Self::Chart,
+        Self::ChartAxis,
+        Self::ChartLine,
+        Self::ChartCrosshair,
+        Self::ChartReadout,
+        Self::Chip,
+        Self::Tasks,
+        Self::TasksInput,
+        Self::TasksPlaceholder,
+        Self::TasksSelection,
+        Self::TasksButton,
+        Self::TasksTile,
+        Self::TasksFigure,
+        Self::TasksHeading,
+        Self::TasksFooter,
+        Self::MenuHeading,
+        Self::Sidebar,
+        Self::SidebarItem,
     ];
 
     /// The name a stylesheet called the part by before ADR 110, kept only
@@ -606,6 +769,29 @@ impl Part {
             Self::WelcomeHeading => "welcome-heading",
             Self::WelcomeThumbnail => "welcome-thumbnail",
             Self::WelcomeButton => "welcome-button",
+            Self::Table => "table",
+            Self::TableHeader => "table-heading",
+            Self::TableRow => "table-row",
+            Self::TableScrollbar => "table-scrollbar",
+            Self::TableShade => "table-shade",
+            Self::Chart => "chart",
+            Self::ChartAxis => "chart-axis",
+            Self::ChartLine => "chart-line",
+            Self::ChartCrosshair => "chart-crosshair",
+            Self::ChartReadout => "chart-readout",
+            Self::Chip => "chip",
+            Self::Tasks => "tasks",
+            Self::TasksInput => "tasks-input",
+            Self::TasksPlaceholder => "tasks-input-placeholder",
+            Self::TasksSelection => "tasks-input-selection",
+            Self::TasksButton => "tasks-button",
+            Self::TasksTile => "tasks-tile",
+            Self::TasksFigure => "tasks-tile-figure",
+            Self::TasksHeading => "tasks-tile-heading",
+            Self::TasksFooter => "tasks-footer",
+            Self::MenuHeading => "menu-heading",
+            Self::Sidebar => "sidebar",
+            Self::SidebarItem => "sidebar-item",
         }
     }
 
@@ -646,6 +832,7 @@ impl Part {
     /// `list`, passed over; for what is behind an element or chosen in
     /// it, `::backdrop` or `::selection`, that element. Nothing, for a
     /// part that inherits from `:root`.
+    #[expect(clippy::too_many_lines, reason = "a table, an arm for each part")]
     pub(crate) const fn parent(self) -> Option<Self> {
         match self {
             Self::TileLine | Self::Offer => Some(Self::Desktop),
@@ -654,9 +841,11 @@ impl Part {
             Self::ButtonClose | Self::ButtonMaximize | Self::ButtonMinimize => {
                 Some(Self::WindowControls)
             }
-            Self::MenuItem | Self::MenuSeparator | Self::MenuShade | Self::MenuScrollbar => {
-                Some(Self::Menu)
-            }
+            Self::MenuItem
+            | Self::MenuSeparator
+            | Self::MenuShade
+            | Self::MenuScrollbar
+            | Self::MenuHeading => Some(Self::Menu),
             Self::MenuSign | Self::MenuKeys => Some(Self::MenuItem),
             Self::NoticeHeading => Some(Self::Notice),
             Self::Workspace | Self::Task | Self::Clock => Some(Self::Panel),
@@ -708,6 +897,18 @@ impl Part {
             Self::AboutLegendKey => Some(Self::AboutLegend),
             Self::AboutShade | Self::AboutScrollbar => Some(Self::AboutList),
             Self::MovingDetail | Self::MovingKey => Some(Self::Moving),
+            Self::TableHeader | Self::TableRow | Self::TableScrollbar | Self::TableShade => {
+                Some(Self::Table)
+            }
+            Self::ChartAxis | Self::ChartLine | Self::ChartCrosshair | Self::ChartReadout => {
+                Some(Self::Chart)
+            }
+            Self::TasksInput | Self::TasksButton | Self::TasksTile | Self::TasksFooter => {
+                Some(Self::Tasks)
+            }
+            Self::TasksPlaceholder | Self::TasksSelection => Some(Self::TasksInput),
+            Self::TasksFigure | Self::TasksHeading => Some(Self::TasksTile),
+            Self::SidebarItem => Some(Self::Sidebar),
             // At the root, or in what is there to be named and draws
             // nothing, as the overview and the welcome card are.
             Self::Desktop
@@ -736,7 +937,13 @@ impl Part {
             | Self::Moving
             | Self::WelcomeHeading
             | Self::WelcomeThumbnail
-            | Self::WelcomeButton => None,
+            | Self::WelcomeButton
+            | Self::Table
+            | Self::Chart
+            | Self::Tasks
+            | Self::Sidebar
+            // In a row of chips, which draws nothing.
+            | Self::Chip => None,
         }
     }
 }
@@ -832,6 +1039,15 @@ const fn selection(kind: &'static str) -> Node {
     }
 }
 
+/// What an element of a type that is typed in says while nothing is.
+const fn placeholder(kind: &'static str) -> Node {
+    Node {
+        kind,
+        classes: &[],
+        pseudo: Some("placeholder"),
+    }
+}
+
 /// A state of the part itself, written on element `node` of its path.
 const fn own(state: State, node: usize, name: &'static str) -> Spelling {
     Spelling {
@@ -874,6 +1090,9 @@ const OVERVIEW: Node = node("overview");
 const ABOUT: Node = classed("dialog", &["about"]);
 const MOVING: Node = classed("dialog", &["move"]);
 const WELCOME: Node = classed("dialog", &["welcome"]);
+const TABLE: Node = node("table");
+const CHART: Node = node("chart");
+const TASKS: Node = node("tasks");
 
 /// A window's focus, said of what is in it.
 const WINDOW_FOCUS: Spelling = own(State::Focused, 0, ":focus-within");
@@ -1032,6 +1251,29 @@ impl Part {
             Self::WelcomeHeading => &const { [WELCOME, node("heading")] },
             Self::WelcomeThumbnail => &const { [WELCOME, node("thumbnail")] },
             Self::WelcomeButton => &const { [WELCOME, BUTTON] },
+            Self::Table => &const { [TABLE] },
+            Self::TableHeader => &const { [TABLE, node("heading")] },
+            Self::TableRow => &const { [TABLE, node("row")] },
+            Self::TableScrollbar => &const { [TABLE, node("scrollbar")] },
+            Self::TableShade => &const { [TABLE, node("shade")] },
+            Self::Chart => &const { [CHART] },
+            Self::ChartAxis => &const { [CHART, node("axis")] },
+            Self::ChartLine => &const { [CHART, node("line")] },
+            Self::ChartCrosshair => &const { [CHART, node("crosshair")] },
+            Self::ChartReadout => &const { [CHART, node("readout")] },
+            Self::Chip => &const { [node("chips"), node("chip")] },
+            Self::Tasks => &const { [TASKS] },
+            Self::TasksInput => &const { [TASKS, node("input")] },
+            Self::TasksPlaceholder => &const { [TASKS, placeholder("input")] },
+            Self::TasksSelection => &const { [TASKS, selection("input")] },
+            Self::TasksButton => &const { [TASKS, BUTTON] },
+            Self::TasksTile => &const { [TASKS, node("tile")] },
+            Self::TasksFigure => &const { [TASKS, node("tile"), node("figure")] },
+            Self::TasksHeading => &const { [TASKS, node("tile"), node("heading")] },
+            Self::TasksFooter => &const { [TASKS, node("footer")] },
+            Self::MenuHeading => &const { [MENU, node("heading")] },
+            Self::Sidebar => &const { [node("sidebar")] },
+            Self::SidebarItem => &const { [node("sidebar"), ITEM] },
         }
     }
 
@@ -1063,8 +1305,19 @@ impl Part {
             | Self::Password
             | Self::Switcher
             | Self::About
-            | Self::Moving => &const { [CLOSING] },
-            Self::MenuItem | Self::AboutClose => {
+            | Self::Moving
+            | Self::Sidebar => &const { [CLOSING] },
+            Self::MenuItem => {
+                &const {
+                    [
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Focused, 1, ":focus"),
+                        own(State::Pressed, 1, ":active"),
+                        own(State::Disabled, 1, ":disabled"),
+                    ]
+                }
+            }
+            Self::AboutClose => {
                 &const {
                     [
                         own(State::Hovered, 1, ":hover"),
@@ -1073,7 +1326,18 @@ impl Part {
                     ]
                 }
             }
-            Self::MenuSign | Self::MenuKeys | Self::WelcomeThumbnail => {
+            Self::MenuSign | Self::MenuKeys => {
+                &const {
+                    [
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Focused, 1, ":focus"),
+                        own(State::Active, 1, ":checked"),
+                        own(State::Pressed, 1, ":active"),
+                        own(State::Disabled, 1, ":disabled"),
+                    ]
+                }
+            }
+            Self::WelcomeThumbnail => {
                 &const {
                     [
                         own(State::Hovered, 1, ":hover"),
@@ -1209,6 +1473,25 @@ impl Part {
                     ]
                 }
             }
+            Self::TableHeader => {
+                &const {
+                    [
+                        own(State::Active, 1, ":state(sorted)"),
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Focused, 1, ":focus"),
+                    ]
+                }
+            }
+            Self::TableRow => {
+                &const {
+                    [
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Active, 1, ":checked"),
+                        own(State::Focused, 1, ":focus"),
+                        own(State::Disabled, 1, ":disabled"),
+                    ]
+                }
+            }
             Self::Desktop
             | Self::TileLine
             | Self::LauncherInput
@@ -1245,7 +1528,52 @@ impl Part {
             | Self::AboutValue
             | Self::AboutVersion
             | Self::AboutBox
-            | Self::WelcomeHeading => &const { [] },
+            | Self::WelcomeHeading
+            | Self::Table
+            | Self::TableScrollbar
+            | Self::TableShade
+            | Self::Tasks
+            | Self::TasksPlaceholder
+            | Self::TasksSelection
+            | Self::TasksTile
+            | Self::TasksFigure
+            | Self::TasksHeading
+            | Self::TasksFooter
+            | Self::MenuHeading => &const { [] },
+            Self::TasksInput => {
+                &const {
+                    [
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Focused, 1, ":focus"),
+                    ]
+                }
+            }
+            Self::TasksButton => {
+                &const {
+                    [
+                        own(State::Active, 1, ":checked"),
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Focused, 1, ":focus"),
+                        own(State::Pressed, 1, ":active"),
+                        own(State::Disabled, 1, ":disabled"),
+                    ]
+                }
+            }
+            // What is in a chart is drawn as the keyboard is on it, or not.
+            Self::Chart
+            | Self::ChartAxis
+            | Self::ChartLine
+            | Self::ChartCrosshair
+            | Self::ChartReadout => &const { [own(State::Focused, 0, ":focus")] },
+            Self::Chip | Self::SidebarItem => {
+                &const {
+                    [
+                        own(State::Active, 1, ":checked"),
+                        own(State::Hovered, 1, ":hover"),
+                        own(State::Focused, 1, ":focus"),
+                    ]
+                }
+            }
         }
     }
 
@@ -1904,7 +2232,7 @@ mod tests {
     }
 
     /// What each part was called before ADR 110, in the order of the parts.
-    const FORMER: [&str; 102] = [
+    const FORMER: [&str; 125] = [
         "desktop",
         "window",
         "tile-line",
@@ -2007,6 +2335,29 @@ mod tests {
         "welcome-heading",
         "welcome-thumbnail",
         "welcome-button",
+        "table",
+        "table-heading",
+        "table-row",
+        "table-scrollbar",
+        "table-shade",
+        "chart",
+        "chart-axis",
+        "chart-line",
+        "chart-crosshair",
+        "chart-readout",
+        "chip",
+        "tasks",
+        "tasks-input",
+        "tasks-input-placeholder",
+        "tasks-input-selection",
+        "tasks-button",
+        "tasks-tile",
+        "tasks-tile-figure",
+        "tasks-tile-heading",
+        "tasks-footer",
+        "menu-heading",
+        "sidebar",
+        "sidebar-item",
     ];
 
     #[test]
@@ -2039,7 +2390,7 @@ mod tests {
 
     /// Where each part is in the tree of elements, as ADR 110's addendum
     /// gives it.
-    const PATHS: [(Part, &str); 102] = [
+    const PATHS: [(Part, &str); 125] = [
         (Part::Desktop, "desktop"),
         (Part::Window, "window"),
         (Part::TileLine, "desktop > separator"),
@@ -2160,6 +2511,29 @@ mod tests {
         (Part::WelcomeHeading, "dialog.welcome > heading"),
         (Part::WelcomeThumbnail, "dialog.welcome > thumbnail"),
         (Part::WelcomeButton, "dialog.welcome > button"),
+        (Part::Table, "table"),
+        (Part::TableHeader, "table > heading"),
+        (Part::TableRow, "table > row"),
+        (Part::TableScrollbar, "table > scrollbar"),
+        (Part::TableShade, "table > shade"),
+        (Part::Chart, "chart"),
+        (Part::ChartAxis, "chart > axis"),
+        (Part::ChartLine, "chart > line"),
+        (Part::ChartCrosshair, "chart > crosshair"),
+        (Part::ChartReadout, "chart > readout"),
+        (Part::Chip, "chips > chip"),
+        (Part::Tasks, "tasks"),
+        (Part::TasksInput, "tasks > input"),
+        (Part::TasksPlaceholder, "tasks > input::placeholder"),
+        (Part::TasksSelection, "tasks > input::selection"),
+        (Part::TasksButton, "tasks > button"),
+        (Part::TasksTile, "tasks > tile"),
+        (Part::TasksFigure, "tasks > tile > figure"),
+        (Part::TasksHeading, "tasks > tile > heading"),
+        (Part::TasksFooter, "tasks > footer"),
+        (Part::MenuHeading, "menu > heading"),
+        (Part::Sidebar, "sidebar"),
+        (Part::SidebarItem, "sidebar > item"),
     ];
 
     #[test]
@@ -2238,6 +2612,7 @@ mod tests {
         assert_eq!(node("menu").classes, [] as [&str; 0]);
         assert_eq!(backdrop("launcher").pseudo, Some("backdrop"));
         assert_eq!(selection("input").pseudo, Some("selection"));
+        assert_eq!(placeholder("input").pseudo, Some("placeholder"));
         // A question's button's states and a secret field's, on whichever
         // element of a path the button or the field is.
         let names = |spellings: &[Spelling]| -> Vec<(usize, &str)> {
@@ -2352,6 +2727,74 @@ mod tests {
         let fullscreen = (Slot::Own(State::Fullscreen), 0, ":fullscreen");
         assert!(spelled(Part::Window).contains(&fullscreen));
         assert!(spelled(Part::Titlebar).contains(&fullscreen));
+        // A table's heading is sorted by, under the pointer, or what the
+        // keyboard is on; a row is under the pointer, chosen, what the
+        // keyboard is on, or ended; the table itself is in no state, so
+        // that nothing in it need be (ADR 138).
+        assert_eq!(
+            spelled(Part::TableHeader),
+            [
+                (Slot::Own(State::Active), 1, ":state(sorted)"),
+                (Slot::Own(State::Hovered), 1, ":hover"),
+                (Slot::Own(State::Focused), 1, ":focus"),
+            ]
+        );
+        assert_eq!(
+            spelled(Part::TableRow),
+            [
+                (Slot::Own(State::Hovered), 1, ":hover"),
+                (Slot::Own(State::Active), 1, ":checked"),
+                (Slot::Own(State::Focused), 1, ":focus"),
+                (Slot::Own(State::Disabled), 1, ":disabled"),
+            ]
+        );
+        assert_eq!(spelled(Part::Table), []);
+        assert_eq!(spelled(Part::TableScrollbar), []);
+        assert_eq!(spelled(Part::TableShade), []);
+        // A chart is what the keyboard is on, or not, and so is everything
+        // in it; nothing in it is in a state of its own (ADR 138).
+        for part in [
+            Part::Chart,
+            Part::ChartAxis,
+            Part::ChartLine,
+            Part::ChartCrosshair,
+            Part::ChartReadout,
+        ] {
+            assert_eq!(
+                spelled(part),
+                [(Slot::Own(State::Focused), 0, ":focus")],
+                "{part:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chip_and_a_sidebars_entry_say_their_states_and_the_sidebar_goes() {
+        let spelled = |part: Part| -> Vec<(Slot, usize, &str)> {
+            let spellings = part.spellings().iter();
+            spellings
+                .map(|one| (one.slot, one.node, one.name))
+                .collect()
+        };
+        // A chip, and an entry of a sidebar, is chosen, pointed at or
+        // keyed, each said of itself; the sidebar goes, as it slides away,
+        // and a menu's heading is in no state.
+        for part in [Part::Chip, Part::SidebarItem] {
+            assert_eq!(
+                spelled(part),
+                [
+                    (Slot::Own(State::Active), 1, ":checked"),
+                    (Slot::Own(State::Hovered), 1, ":hover"),
+                    (Slot::Own(State::Focused), 1, ":focus"),
+                ],
+                "{part:?}"
+            );
+        }
+        assert_eq!(
+            spelled(Part::Sidebar),
+            [(Slot::Own(State::Closing), 0, ":state(closing)")]
+        );
+        assert_eq!(spelled(Part::MenuHeading), []);
     }
 
     #[test]
@@ -2378,6 +2821,47 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_task_managers_search_and_buttons_say_their_states_and_the_rest_none() {
+        let spelled = |part: Part| -> Vec<(Slot, usize, &str)> {
+            let spellings = part.spellings().iter();
+            spellings
+                .map(|one| (one.slot, one.node, one.name))
+                .collect()
+        };
+        // The task manager's search is pointed at or keyed; its button is
+        // on, as Hold is, pointed at, keyed, held, or of no use for now;
+        // and nothing else of its window is in a state of its own.
+        assert_eq!(
+            spelled(Part::TasksInput),
+            [
+                (Slot::Own(State::Hovered), 1, ":hover"),
+                (Slot::Own(State::Focused), 1, ":focus"),
+            ]
+        );
+        assert_eq!(
+            spelled(Part::TasksButton),
+            [
+                (Slot::Own(State::Active), 1, ":checked"),
+                (Slot::Own(State::Hovered), 1, ":hover"),
+                (Slot::Own(State::Focused), 1, ":focus"),
+                (Slot::Own(State::Pressed), 1, ":active"),
+                (Slot::Own(State::Disabled), 1, ":disabled"),
+            ]
+        );
+        for part in [
+            Part::Tasks,
+            Part::TasksPlaceholder,
+            Part::TasksSelection,
+            Part::TasksTile,
+            Part::TasksFigure,
+            Part::TasksHeading,
+            Part::TasksFooter,
+        ] {
+            assert_eq!(spelled(part), [], "{part:?}");
         }
     }
 

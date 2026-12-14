@@ -521,6 +521,17 @@ const DANGER: &str = "--danger";
 /// The variable that names the colour of what to be wary of.
 const WARNING: &str = "--warning";
 
+/// The variable that names the surface, what is solid.
+const SURFACE: &str = "--surface";
+
+/// The variable that names the accent's tint, faint and seen through.
+const TINT: &str = "--accent-tint";
+
+/// The variable that names the accent's tint laid on the surface, solid,
+/// for what is picked out on glass (ADR 138): worked out from the two,
+/// unless a theme names it itself.
+const TINT_SOLID: &str = "--accent-tint-solid";
+
 /// The variables in effect, by name.
 type Variables<'a> = HashMap<&'a str, Variable<'a>>;
 
@@ -621,6 +632,18 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
     // a later one an earlier.
     let declared = declared(built_in, false).chain(declared(own, true));
     let variables: Variables = declared.map(|one| (one.name, one)).collect();
+    // Worked out from the surface and the tint in effect, so that a theme
+    // that changes either has it follow; and in effect as any other is.
+    let solid = laid_tint(&variables)?;
+    let mut variables = variables;
+    if let Some(solid) = &solid {
+        let laid = Variable {
+            name: TINT_SOLID,
+            value: solid,
+            origin: None,
+        };
+        variables.insert(TINT_SOLID, laid);
+    }
     // The built-in stylesheet names it, so it is always there. It is read
     // before the rules, which use it too, so that what is wrong with it is
     // said of it by its name.
@@ -700,6 +723,54 @@ fn build(built_in: &Sheet, own: &Sheet) -> Result<Table, Problem> {
         danger,
         warning,
     })
+}
+
+/// The accent's tint in `variables` laid on their surface, solid, written
+/// as a colour is: what `--accent-tint-solid` stands for, unless a theme
+/// names it itself, when there is nothing to work out. Each is taken as
+/// the one colour it comes to as a background, as they are backgrounds:
+/// a gradient's halfway along, as glass drawn solid has it.
+fn laid_tint(variables: &Variables<'_>) -> Result<Option<String>, Problem> {
+    if variables.contains_key(TINT_SOLID) {
+        return Ok(None);
+    }
+    let tint = variable_ground(variables, TINT)?;
+    let surface = variable_ground(variables, SURFACE)?;
+    let share = u32::from(tint.alpha);
+    let laid = |top: u8, under: u8| {
+        // A mean of two bytes, weighed by shares that make a whole, is a
+        // byte: the last of the four is all of it.
+        let mixed = (u32::from(top) * share + u32::from(under) * (255 - share)) / 255;
+        let [.., byte] = mixed.to_be_bytes();
+        byte
+    };
+    Ok(Some(format!(
+        "#{:02x}{:02x}{:02x}",
+        laid(tint.red, surface.red),
+        laid(tint.green, surface.green),
+        laid(tint.blue, surface.blue)
+    )))
+}
+
+/// Resolves and parses a built-in variable that is a background, such as
+/// `--surface`, from `variables`, as the one colour it comes to where one
+/// has to stand for all of it ([`Style::ground`]): what `background`
+/// accepts, and nothing else, is accepted.
+fn variable_ground(variables: &Variables<'_>, name: &str) -> Result<Color, Problem> {
+    let parsed = variables.get(name).map(|found| {
+        let (value, origin) = resolve(found.value, found.origin, variables)?;
+        let filled = background(&value);
+        let filled = filled.map_err(|message| (origin, format!("`{name}`: {message}")));
+        filled.map(|(background, gradient)| {
+            let style = Style {
+                background,
+                gradient,
+                ..Style::NONE
+            };
+            style.ground()
+        })
+    });
+    Ok(parsed.transpose()?.unwrap_or(CLEAR))
 }
 
 /// Resolves and parses a built-in colour variable such as `--danger` or
@@ -942,7 +1013,8 @@ fn settings(
     let (property, side) = sided(&declaration.name);
     let one = |setting: Result<Setting, String>| setting.map(|setting| vec![setting]);
     let understood = match (property.as_str(), side) {
-        ("background", None) => background(value),
+        ("background", None) => background(value)
+            .map(|(filled, over)| vec![Setting::Background(filled), Setting::Gradient(over)]),
         ("background-color", None) => one(color(value).map(Setting::Background)),
         ("background-image", None) => one(image(value).map(Setting::Gradient)),
         ("color", None) => one(color(value).map(Setting::Color)),
@@ -1146,7 +1218,7 @@ fn slant(value: &str) -> Result<Setting, String> {
 /// What a part is filled with all at once: a colour, a gradient over it,
 /// or both. What is left out is none, as in CSS, so a gradient alone has
 /// no colour under it.
-fn background(value: &str) -> Result<Vec<Setting>, String> {
+fn background(value: &str) -> Result<(Color, Option<Gradient>), String> {
     let (mut filled, mut over) = (None, None);
     for word in words(value) {
         if word.contains("gradient(") {
@@ -1163,10 +1235,7 @@ fn background(value: &str) -> Result<Vec<Setting>, String> {
             ));
         }
     }
-    Ok(vec![
-        Setting::Background(filled.unwrap_or(CLEAR)),
-        Setting::Gradient(over),
-    ])
+    Ok((filled.unwrap_or(CLEAR), over))
 }
 
 /// How long a change of colours takes, or waits.
@@ -1281,6 +1350,14 @@ mod tests {
     const fn thick(color: Color) -> Color {
         // 84%, as `--glass-thick` has it in the dark scheme.
         Color::rgba(color.red, color.green, color.blue, 0xd6)
+    }
+
+    /// A colour as a window's glass is tinted with it in the dark scheme,
+    /// the least of itself on which what an application's window writes
+    /// is read over the worst behind it (ADR 138): 93% with the keyboard,
+    /// as `--glass-window` has it, and `alpha` without.
+    const fn window_glass(color: Color, alpha: u8) -> Color {
+        Color::rgba(color.red, color.green, color.blue, alpha)
     }
     const SURFACE_RAISED: Color = Color::rgb(0x24, 0x33, 0x64);
     const ON_ACCENT: Color = BACKGROUND;
@@ -2251,6 +2328,8 @@ mod tests {
             Part::Moving,
             // A surface of its own over the launcher (ADR 123).
             Part::LauncherModes,
+            // What slides over a window's content, folded (DESIGN.md).
+            Part::Sidebar,
         ];
         let closing = States::NONE.with(State::Closing);
         let theme = Theme::default();
@@ -2267,9 +2346,11 @@ mod tests {
         assert_eq!(theme.starting(Part::Launcher), small);
         for part in Part::ALL.into_iter().filter(|part| *part != Part::Launcher) {
             let style = |states| theme.style(part, states).transition;
-            // What is chosen of what is typed is drawn as it is chosen, as
-            // CSS draws it, and `*` does not reach it.
-            let chosen = part.path().last().and_then(|node| node.pseudo) == Some("selection");
+            // What is chosen of what is typed is drawn as it is chosen, and
+            // what a field says while nothing is typed as it is emptied, as
+            // CSS draws them, and `*` does not reach either.
+            let pseudo = part.path().last().and_then(|node| node.pseudo);
+            let chosen = matches!(pseudo, Some("selection" | "placeholder"));
             if chosen {
                 assert_eq!(style(States::NONE), Transition::NONE, "{part:?}");
             } else if comes_and_goes.contains(&part) {
@@ -2412,6 +2493,195 @@ mod tests {
                 assert_ne!(ground(held), ground(States::NONE), "{scheme:?} {part:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_tables_rows_and_headings_say_each_state_and_the_keyboards_by_a_ring() {
+        let theme = Theme::default();
+        let row = |states| theme.style(Part::TableRow, states);
+        let heading = |states| theme.style(Part::TableHeader, states);
+        let ground = theme.style(Part::Table, States::NONE).background;
+        assert_eq!(ground, CLEAR, "on its window's glass (ADR 138)");
+        // A row as tall as a control is (DESIGN.md), raised under the
+        // pointer.
+        assert_eq!(row(States::NONE).height, 32);
+        assert_eq!(row(HOVERED).background, SURFACE_RAISED);
+        // Chosen: the accent's tint, laid on the surface and solid, as its
+        // edge is seen at 3 to 1 on nothing seen through (ADR 138), and an
+        // edge that is no colour alone, which turns the accent where the
+        // keyboard is on it (ADR 123).
+        let chosen = row(ACTIVE);
+        let tint = Color::rgba(0x22, 0xd3, 0xee, 31);
+        assert_eq!(chosen.background, over(tint, SURFACE), "12% of the accent");
+        assert_eq!(chosen.border.top, line(BORDER_STRONG, 2));
+        let keyed = row(ACTIVE.with(State::Focused));
+        assert_eq!(keyed.border.top, line(ACCENT, 2));
+        assert_eq!(keyed.background, chosen.background);
+        // Its edge is inside it, so that the row beside it is not covered.
+        assert_eq!(keyed.outline.width, 0);
+        // Ended: its words dim.
+        let ended = States::NONE.with(State::Disabled);
+        assert_eq!(row(ended).color, TEXT_DIM);
+        assert_eq!(row(States::NONE).color, TEXT);
+        // A heading is dim, but the one sorted by; raised under the pointer;
+        // and ringed inside its edge where the keyboard is on it.
+        assert_eq!(heading(States::NONE).color, TEXT_DIM);
+        assert_eq!(heading(ACTIVE).color, TEXT);
+        assert_eq!(heading(HOVERED).background, SURFACE_RAISED);
+        assert_eq!(heading(FOCUSED).border.top, line(ACCENT, 2));
+        assert_eq!(heading(States::NONE).height, 28);
+        // Its padding is the room either side of every cell in its column,
+        // kept the same where the ring takes the place of the hairline.
+        let (plain, ringed) = (heading(States::NONE).inset(), heading(FOCUSED).inset());
+        assert_eq!((plain.left, plain.right), (ringed.left, ringed.right));
+        // The bar that says where in the rows one is, as a card's is.
+        let bar = theme.style(Part::TableScrollbar, States::NONE);
+        let cards = theme.style(Part::AboutScrollbar, States::NONE);
+        assert_eq!(
+            (bar.min_width, bar.background, bar.radius),
+            (cards.min_width, cards.background, cards.radius)
+        );
+    }
+
+    #[test]
+    fn a_chart_is_on_its_tiles_ground_with_light_axes_and_rings_for_the_keyboard() {
+        let theme = Theme::default();
+        let style = |part, states| theme.style(part, states);
+        let chart = style(Part::Chart, States::NONE);
+        let tile = style(Part::TasksTile, States::NONE).background;
+        assert_eq!(chart.background, tile, "solid, as the tile it is in");
+        // Ringed inside its edge in the accent where the keyboard is on it
+        // (ADR 123), its padding giving way to the ring so that nothing in
+        // it moves.
+        let ringed = style(Part::Chart, FOCUSED);
+        assert_eq!(ringed.border.top, line(ACCENT, 2));
+        assert_eq!(chart.border.top.width, 0);
+        assert_eq!(chart.inset(), ringed.inset());
+        // Its axes light hairlines at the left and the foot, and what is
+        // written along them dim and small, as a caption is (DESIGN.md).
+        let axis = style(Part::ChartAxis, States::NONE);
+        assert_eq!(axis.border.left, line(BORDER, 1));
+        assert_eq!(axis.border.bottom, line(BORDER, 1));
+        assert_eq!((axis.border.top.width, axis.border.right.width), (0, 0));
+        assert_eq!(axis.color, TEXT_DIM);
+        assert_eq!(theme.font(Part::ChartAxis, States::NONE).size.get(), 9);
+        // Its lines in the accent, as the mocks have them, over its tint.
+        let lines = style(Part::ChartLine, States::NONE);
+        assert_eq!(lines.color, ACCENT);
+        assert_eq!(lines.background.alpha, 31, "12% of the accent");
+        assert_eq!(style(Part::ChartCrosshair, States::NONE).color, TEXT_DIM);
+        // What is said of the reading pointed at, in a box raised from the
+        // ground and edged, as a row under the pointer is.
+        let readout = style(Part::ChartReadout, States::NONE);
+        assert_eq!(readout.background, SURFACE_RAISED);
+        assert_eq!(readout.color, TEXT);
+        assert_eq!(readout.border.top, line(BORDER, 1));
+    }
+
+    #[test]
+    fn a_chip_is_a_pill_the_one_chosen_filled_and_heavier_and_the_keyboards_ringed() {
+        let theme = Theme::default();
+        let chip = |states| theme.style(Part::Chip, states);
+        // A pill as tall as a control, round at its ends, edged as what
+        // takes input is, on nothing of its own.
+        let plain = chip(States::NONE);
+        assert_eq!(plain.height, 32);
+        assert_eq!(plain.radius, 16);
+        assert_eq!(plain.border.top, line(BORDER_STRONG, 1));
+        assert_eq!(plain.background.alpha, 0);
+        assert_eq!(plain.color, TEXT);
+        // A step darker under the pointer, as the task manager's buttons
+        // beside it are.
+        assert_eq!(chip(HOVERED).background, SURFACE_DIM);
+        // Chosen: filled with the accent, written on it, and heavier, so
+        // that it is told by more than its colour; under the pointer too.
+        for states in [ACTIVE, ACTIVE.with(State::Hovered)] {
+            let chosen = chip(states);
+            assert_eq!(chosen.background, ACCENT, "{states:?}");
+            assert_eq!(chosen.color, ON_ACCENT, "{states:?}");
+        }
+        let weight = |states| theme.font(Part::Chip, states).weight;
+        assert!(weight(ACTIVE) > weight(States::NONE));
+        // The keyboard's ring, 2 out from it, as anything's (DESIGN.md),
+        // which moves nothing in it.
+        let keyed = chip(FOCUSED);
+        assert_eq!(keyed.outline, line(ACCENT, 2));
+        assert_eq!(keyed.outline_offset, 2);
+        assert_eq!(keyed.inset(), plain.inset());
+    }
+
+    #[test]
+    fn the_task_managers_window_has_a_quiet_search_buttons_as_chips_tiles_and_a_foot() {
+        let theme = Theme::default();
+        let style = |part, states| theme.style(part, states);
+        // The same room at every side of what is in it, on no ground of its
+        // own: its titlebar's glass is under it (ADR 138).
+        let window = style(Part::Tasks, States::NONE);
+        assert_eq!(window.background, CLEAR);
+        assert_eq!(window.padding, Edges::all(16));
+        // The search: as tall as a control, across the content's width
+        // (ADR 138, 8 December 2026), edged as what takes input is, on
+        // nothing of its own and ringed only with the keyboard, what it
+        // says while empty dim.
+        let input = style(Part::TasksInput, States::NONE);
+        assert_eq!(input.height, 32);
+        assert_eq!(input.max_width, 0, "no limit");
+        assert_eq!(input.border.top, line(BORDER_STRONG, 1));
+        assert_eq!(input.background.alpha, 0);
+        assert_eq!(input.outline.width, 0, "no ring at rest");
+        // Raised under the pointer, as a field is (DESIGN.md).
+        let pointed = style(Part::TasksInput, HOVERED);
+        assert_eq!(pointed.background, SURFACE_RAISED);
+        let keyed = style(Part::TasksInput, FOCUSED);
+        assert_eq!(keyed.outline, line(ACCENT, 2));
+        assert_eq!(keyed.outline_offset, 2);
+        assert_eq!(keyed.inset(), input.inset(), "nothing in it moves");
+        let placeholder = style(Part::TasksPlaceholder, States::NONE);
+        assert_eq!(placeholder.color, TEXT_DIM);
+        // Its buttons: pills as the chips beside them are, Hold on filled
+        // and heavier as the chip chosen is, and dim while of no use.
+        let button = |states| style(Part::TasksButton, states);
+        let chip = style(Part::Chip, States::NONE);
+        let plain = button(States::NONE);
+        assert_eq!(
+            (plain.height, plain.radius, plain.border.top, plain.padding),
+            (chip.height, chip.radius, chip.border.top, chip.padding)
+        );
+        assert_eq!(button(HOVERED).background, SURFACE_DIM);
+        let on = button(ACTIVE);
+        assert_eq!((on.background, on.color), (ACCENT, ON_ACCENT));
+        let weight = |states| theme.font(Part::TasksButton, states).weight;
+        assert!(weight(ACTIVE) > weight(States::NONE));
+        assert_eq!(button(FOCUSED).outline, line(ACCENT, 2));
+        let idle = States::NONE.with(State::Disabled);
+        assert_eq!(button(idle).color, TEXT_DIM);
+        let idle = button(idle.with(State::Hovered));
+        assert_eq!(idle.background.alpha, 0, "nothing picked out");
+        // A tile: a step darker than the window, rounded as a menu is,
+        // with a hairline; what it is of small and dim, its figure large,
+        // heavy and monospaced.
+        let tile = style(Part::TasksTile, States::NONE);
+        assert_eq!(tile.background, SURFACE_DIM);
+        assert_eq!(tile.radius, 10);
+        assert!(tile.border.top.width > 0);
+        assert_eq!(tile.color, TEXT_DIM);
+        let figure = theme.font(Part::TasksFigure, States::NONE);
+        assert!(figure.size.get() > theme.font(Part::TasksTile, States::NONE).size.get());
+        assert_eq!(style(Part::TasksFigure, States::NONE).color, TEXT);
+        // A graph's tile titled at the size of the rest, heavier, in the
+        // text's colour, so that it is read with its figure.
+        let heading = theme.font(Part::TasksHeading, States::NONE);
+        assert_eq!(heading.size.get(), Font::default().size.get());
+        assert!(heading.weight > 400);
+        assert_eq!(style(Part::TasksHeading, States::NONE).color, TEXT);
+        assert_eq!(tile.border.top, line(BORDER, 1), "the design's hairline");
+        // The foot: a hairline over it, as tall as a control and its room,
+        // its hint dim.
+        let foot = style(Part::TasksFooter, States::NONE);
+        assert_eq!(foot.border.top, line(BORDER, 1));
+        assert_eq!(foot.border.bottom.width, 0);
+        assert_eq!(foot.height, 32 + foot.padding.top + foot.padding.bottom);
+        assert_eq!(foot.color, TEXT_DIM);
     }
 
     #[test]
@@ -2583,7 +2853,10 @@ mod tests {
             | Part::Picker
             | Part::Sealed
             | Part::Lock
-            | Part::Switcher => Written::Nothing(None),
+            | Part::Switcher
+            // A chart writes nothing itself; its ring is seen at 3 to 1, as
+            // `meets_contrast` asks of it.
+            | Part::Chart => Written::Nothing(None),
             Part::AboutList
             | Part::WelcomeThumbnail
             | Part::AboutShade
@@ -2608,8 +2881,14 @@ mod tests {
             | Part::Moving
             | Part::Offer
             | Part::OverviewTitle => Written::In(None),
-            Part::Tab => Written::In(Some(Part::Titlebar)),
-            Part::MenuItem => Written::In(Some(Part::Menu)),
+            // A tab on its titlebar; and an application's window of
+            // omorfos's own stands on its titlebar's glass, the two one
+            // sheet, with the keyboard or without (ADR 138): what has just
+            // happened on the task manager's ground, over that glass.
+            Part::Tab | Part::Tasks => Written::In(Some(Part::Titlebar)),
+            // A menu's rows on it, and its heading, as a program's own menu
+            // has one.
+            Part::MenuItem | Part::MenuHeading => Written::In(Some(Part::Menu)),
             Part::MenuSign => Written::Mark(Some(Part::MenuItem)),
             Part::MenuKeys => Written::In(Some(Part::MenuItem)),
             Part::NoticeHeading => Written::In(Some(Part::Notice)),
@@ -2667,6 +2946,36 @@ mod tests {
             // Its cross, seen on its bead.
             Part::AboutClose => Written::Mark(Some(Part::About)),
             Part::MovingDetail | Part::MovingKey => Written::In(Some(Part::Moving)),
+            // The headings and the rows of a table on theirs over its; and a
+            // chip on a table's, which is the window's.
+            Part::TableHeader | Part::TableRow | Part::Chip => Written::In(Some(Part::Table)),
+            // Its bar, seen at 3 to 1, as `meets_contrast` asks of it; and
+            // its shade, a glow of a faint colour that says there is more,
+            // as a card's does.
+            Part::TableScrollbar | Part::TableShade => Written::Nothing(Some(Part::Table)),
+            // What is written along its axes, and what is said of a
+            // reading, on their grounds over its.
+            Part::ChartAxis | Part::ChartReadout => Written::In(Some(Part::Chart)),
+            // Its lines, over what is under the first, and the line at the
+            // moment pointed at; each over its ground alone too, as
+            // `meets_contrast` asks of them.
+            Part::ChartLine | Part::ChartCrosshair => Written::Mark(Some(Part::Chart)),
+            // The task manager's search, its buttons, its tiles and its foot
+            // on its ground; what the search says and what is chosen in it
+            // on the search's; and a tile's figure on the tile.
+            // A sidebar too, on the window's ground, which is the task
+            // manager's for now; and "Nothing matches" on a table's, over
+            // the window's.
+            Part::Table
+            | Part::TasksInput
+            | Part::TasksButton
+            | Part::TasksTile
+            | Part::TasksFooter
+            | Part::Sidebar => Written::In(Some(Part::Tasks)),
+            Part::TasksPlaceholder | Part::TasksSelection => Written::In(Some(Part::TasksInput)),
+            Part::TasksFigure | Part::TasksHeading => Written::In(Some(Part::TasksTile)),
+            // A sidebar's entries on it.
+            Part::SidebarItem => Written::In(Some(Part::Sidebar)),
         }
     }
 
@@ -2929,6 +3238,10 @@ mod tests {
             let ratio = over(edge, under).contrast(under);
             assert!(ratio >= 3.0, "{which}: edge {index}: {ratio:.2} to 1");
         }
+        a_tables_marks_are_seen(theme, which, worst);
+        a_charts_marks_are_seen(theme, which);
+        chips_are_seen(theme, which, worst);
+        the_task_managers_marks_are_seen(theme, which, worst);
         // What says a state without words, on glass over the worst that
         // can be behind it (finding 11 of the review of 26 November 2026):
         // the tab shown in a window without focus, what Enter takes in the
@@ -2950,6 +3263,162 @@ mod tests {
             assert!(
                 ratio >= 4.5,
                 "{which}: {name} on the keyboard's row: {ratio:.2} to 1"
+            );
+        }
+    }
+
+    /// Asserts that what says a state of a table without words is seen at
+    /// 3 to 1 (ADR 138): the edge of the row chosen, and the ring of the
+    /// row or the heading the keyboard is on, each against its own ground
+    /// inside it and the table's beside it, in every state it can be in
+    /// with it; and the bar that says where in the rows one is, on the
+    /// table: the table on its window's glass, over each ground
+    /// [`grounds_of_a_window`] has.
+    fn a_tables_marks_are_seen(theme: &Theme, which: &str, worst: Color) {
+        for (behind, window) in grounds_of_a_window(worst) {
+            let table = ground_of(theme, Part::Table, window, behind);
+            for (part, marked) in [
+                (Part::TableRow, State::Active),
+                (Part::TableHeader, State::Focused),
+            ] {
+                for states in every_states().filter(|states| states.has(marked)) {
+                    let style = theme.style(part, states);
+                    let edge = style.border.top;
+                    let name = part.selector();
+                    assert!(edge.width >= 2, "{which}: {name} in {states:?} has no edge");
+                    for under in [table, over(style.background, table)] {
+                        let ratio = over(edge.color, under).contrast(under);
+                        assert!(
+                            ratio >= 3.0,
+                            "{which}: the edge of {name} in {states:?} over {behind:?}: \
+                             {ratio:.2} to 1"
+                        );
+                    }
+                }
+            }
+            let bar = theme.style(Part::TableScrollbar, States::NONE).background;
+            let ratio = over(bar, table).contrast(table);
+            assert!(ratio >= 3.0, "{which}: a table's bar: {ratio:.2} to 1");
+        }
+    }
+
+    /// What an application's window of omorfos's own can stand over, its
+    /// ground being its titlebar's glass (ADR 138): an ordinary ground
+    /// behind it and `worst`, each with the keyboard in the window and
+    /// without, as the states its ground is found in.
+    fn grounds_of_a_window(worst: Color) -> [(Color, States); 4] {
+        [
+            (ORDINARY, States::NONE),
+            (ORDINARY, FOCUSED),
+            (worst, States::NONE),
+            (worst, FOCUSED),
+        ]
+    }
+
+    /// Asserts that what a chart draws without words is seen at 3 to 1
+    /// (ADR 138): its lines and the line at the moment pointed at, each on
+    /// the chart's ground and on what fills the room
+    /// under the first line; and its ring where the keyboard is on it, on
+    /// its ground.
+    fn a_charts_marks_are_seen(theme: &Theme, which: &str) {
+        let style = |part| theme.style(part, States::NONE);
+        let ground = style(Part::Chart).background;
+        let filled = over(style(Part::ChartLine).background, ground);
+        for part in [Part::ChartLine, Part::ChartCrosshair] {
+            let ink = style(part).color;
+            let name = part.selector();
+            for under in [ground, filled] {
+                let ratio = over(ink, under).contrast(under);
+                assert!(ratio >= 3.0, "{which}: {name}: {ratio:.2} to 1");
+            }
+        }
+        let ring = theme.style(Part::Chart, FOCUSED).border.top;
+        assert!(
+            ring.width >= 2,
+            "{which}: a chart the keyboard is on has no ring"
+        );
+        let ratio = over(ring.color, ground).contrast(ground);
+        assert!(ratio >= 3.0, "{which}: a chart's ring: {ratio:.2} to 1");
+    }
+
+    /// Asserts that a chip is seen at 3 to 1 on a table's ground, its
+    /// window's glass over each ground [`grounds_of_a_window`] has
+    /// (DESIGN.md): the edge of one not chosen, as the
+    /// edge of what takes input; the one chosen, filled; and the ring of the
+    /// one the keyboard is on, in every state it can be in with it.
+    fn chips_are_seen(theme: &Theme, which: &str, worst: Color) {
+        for (behind, window) in grounds_of_a_window(worst) {
+            let ground = ground_of(theme, Part::Table, window, behind);
+            let seen = |what: &str, mark: Color| {
+                let ratio = over(mark, ground).contrast(ground);
+                assert!(
+                    ratio >= 3.0,
+                    "{which}: {what} over {behind:?}: {ratio:.2} to 1"
+                );
+            };
+            let style = |states| theme.style(Part::Chip, states);
+            seen("a chip's edge", style(States::NONE).border.top.color);
+            seen("the chip chosen", style(ACTIVE).background);
+            for states in [FOCUSED, FOCUSED.with(State::Active)] {
+                let ring = style(states).outline;
+                assert!(ring.width >= 2, "{which}: a chip keyed in {states:?}");
+                seen("a chip's ring", ring.color);
+            }
+        }
+    }
+
+    /// Asserts that what the task manager's window says without words is
+    /// seen at 3 to 1 on its ground (ADR 138, DESIGN.md): the edge of its
+    /// search, which takes input, and of a button that can be pressed; Hold
+    /// on, filled; and the ring of what the keyboard is on, in every state
+    /// it can be in with it. And that End task, written in the colour of
+    /// danger while it can end something, is read at 4.5 to 1, at rest and
+    /// under the pointer: that colour is not the part's own, which the walk
+    /// of every part reads. Each on the window's ground as it is seen, its
+    /// titlebar's glass with the keyboard in the window and without, over
+    /// an ordinary ground behind it and over `worst`, the worst there can
+    /// be (ADR 138).
+    fn the_task_managers_marks_are_seen(theme: &Theme, which: &str, worst: Color) {
+        for (behind, window) in grounds_of_a_window(worst) {
+            let ground = ground_of(theme, Part::Tasks, window, behind);
+            the_task_managers_marks_are_seen_on(theme, which, ground);
+        }
+    }
+
+    /// The marks of the task manager's window, as
+    /// [`the_task_managers_marks_are_seen`] asks, on `ground`.
+    fn the_task_managers_marks_are_seen_on(theme: &Theme, which: &str, ground: Color) {
+        let seen = |what: &str, mark: Color| {
+            let ratio = over(mark, ground).contrast(ground);
+            assert!(ratio >= 3.0, "{which}: {what}: {ratio:.2} to 1");
+        };
+        let input = |states| theme.style(Part::TasksInput, states);
+        let button = |states| theme.style(Part::TasksButton, states);
+        seen("the search's edge", input(States::NONE).border.top.color);
+        seen("a button's edge", button(States::NONE).border.top.color);
+        seen("Hold on", button(ACTIVE).background);
+        let keyed = [FOCUSED, FOCUSED.with(State::Hovered)];
+        for states in keyed {
+            let ring = input(states).outline;
+            assert!(ring.width >= 2, "{which}: the search keyed in {states:?}");
+            seen("the search's ring", ring.color);
+        }
+        for states in keyed.into_iter().chain([FOCUSED.with(State::Active)]) {
+            let ring = button(states).outline;
+            assert!(ring.width >= 2, "{which}: a button keyed in {states:?}");
+            seen("a button's ring", ring.color);
+        }
+        for states in [
+            States::NONE,
+            HOVERED,
+            FOCUSED,
+            States::NONE.with(State::Pressed),
+        ] {
+            let under = over(button(states).background, ground);
+            let ratio = theme.danger().contrast(under);
+            assert!(
+                ratio >= 4.5,
+                "{which}: End task in {states:?}: {ratio:.2} to 1"
             );
         }
     }
@@ -3077,14 +3546,126 @@ mod tests {
     fn a_titlebar_takes_its_colours_from_its_focus() {
         let theme = Theme::default();
         let focused = theme.style(Part::Titlebar, FOCUSED);
-        assert_eq!((focused.background, focused.color), (thick(SURFACE), TEXT));
+        // A window's glass, thicker than what floats: 93% of the surface
+        // with the keyboard, 91% of the dimmer one without, the least on
+        // which what omorfos's own windows write on the same glass is read
+        // over the worst behind it (ADR 138).
+        let glass = window_glass(SURFACE, 237);
+        assert_eq!((focused.background, focused.color), (glass, TEXT));
         assert_eq!(focused.height, 48);
         let other = theme.style(Part::Titlebar, States::NONE);
-        let dim = thick(SURFACE_DIM);
+        let dim = window_glass(SURFACE_DIM, 232);
         assert_eq!((other.background, other.color), (dim, TEXT_DIM));
         assert_eq!(focused.border.widths(), Edges::NONE, "the frame has it");
-        // Thick glass, as the design language has it, with focus or without.
+        // Blurred as glass is, with focus or without.
         assert_eq!((focused.blur, other.blur), (32, 32));
+        // In the light scheme, 92% of the cream with the keyboard and 98%
+        // of the dimmer cream without.
+        let light = Theme::parse_in("", Scheme::Light, Accent::Cyan).unwrap();
+        let cream = |states| light.style(Part::Titlebar, states).background;
+        assert_eq!(cream(FOCUSED), Color::rgba(0xff, 0xfd, 0xf4, 235));
+        assert_eq!(cream(States::NONE), Color::rgba(0xf6, 0xf0, 0xda, 250));
+    }
+
+    #[test]
+    fn a_programs_glass_is_blurred_as_far_as_its_titlebar_is_so_the_two_are_one_sheet() {
+        let blur = |theme: &Theme, part| theme.style(part, States::NONE).blur;
+        let built_in = Theme::default();
+        assert_eq!(blur(&built_in, Part::Window), 32);
+        assert_eq!(
+            blur(&built_in, Part::Window),
+            blur(&built_in, Part::Titlebar)
+        );
+        let wider = Theme::parse(":root { --blur: 40px; }").unwrap();
+        assert_eq!(blur(&wider, Part::Window), 40, "one variable for both");
+        // A theme may still give programs none.
+        let none = Theme::parse("window { backdrop-filter: none; }").unwrap();
+        assert_eq!(blur(&none, Part::Window), 0);
+    }
+
+    /// The ground of the row chosen in a table, which is the accent's tint
+    /// laid on the surface, solid, in `theme`.
+    fn chosen_row(theme: &Theme) -> Color {
+        let chosen = States::NONE.with(State::Active);
+        theme.style(Part::TableRow, chosen).background
+    }
+
+    #[test]
+    fn the_accents_tint_is_laid_on_the_surface_solid_for_what_is_picked_out_on_glass() {
+        // An eighth of the accent, a little less, over the scheme's surface,
+        // and nothing seen through: for the row chosen in a table on a
+        // window's glass, whose edge is seen at 3 to 1 on no other (ADR 138).
+        let dark = Theme::parse_in("", Scheme::Dark, Accent::Cyan).unwrap();
+        assert_eq!(chosen_row(&dark), Color::rgb(0x15, 0x32, 0x4e));
+        let own = Accent::Own(Color::rgb(0xab, 0xcd, 0xef));
+        let light = Theme::parse_in("", Scheme::Light, own).unwrap();
+        assert_eq!(chosen_row(&light), Color::rgb(0xf4, 0xf7, 0xf3));
+    }
+
+    #[test]
+    fn a_theme_that_changes_the_surface_has_the_accents_solid_tint_laid_on_its_own() {
+        let black = Theme::parse(":root { --surface: #000000; }").unwrap();
+        // Cyan, #22d3ee, at 31 of 255 over black.
+        assert_eq!(chosen_row(&black), Color::rgb(0x04, 0x19, 0x1c));
+        let named = ":root { --surface: var(--background); --background: #ffffff; }";
+        let white = Theme::parse(named).unwrap();
+        assert_eq!(chosen_row(&white), Color::rgb(0xe4, 0xf9, 0xfc));
+        // A tint of the theme's own is laid on it as it is.
+        let tint = ":root { --surface: #000000; --accent-tint: rgba(255, 0, 0, 0.5); }";
+        let red = Theme::parse(tint).unwrap();
+        assert_eq!(chosen_row(&red), Color::rgb(0x80, 0, 0));
+        // One the theme names itself is its own.
+        let own = ":root { --surface: #000000; --accent-tint-solid: #123456; }";
+        let named = Theme::parse(own).unwrap();
+        assert_eq!(chosen_row(&named), Color::rgb(0x12, 0x34, 0x56));
+    }
+
+    #[test]
+    fn a_surface_that_is_a_gradient_has_the_accents_solid_tint_laid_on_its_halfway_colour() {
+        let running = "linear-gradient(to bottom, #222222, #111111)";
+        let sheet = format!(":root {{ --surface: {running}; }}");
+        let theme = Theme::parse(&sheet).unwrap();
+        let halfway = gradient(running).unwrap().at(0.5);
+        let (red, green, blue) = (halfway.red, halfway.green, halfway.blue);
+        let flat = format!(":root {{ --surface: #{red:02x}{green:02x}{blue:02x}; }}");
+        assert_eq!(
+            chosen_row(&theme),
+            chosen_row(&Theme::parse(&flat).unwrap())
+        );
+    }
+
+    #[test]
+    fn a_tint_that_is_a_gradient_is_laid_on_the_surface_as_its_halfway_colour() {
+        let half = "rgba(255, 0, 0, 0.5)";
+        let sheet = format!(
+            ":root {{ --surface: #000000; --accent-tint: linear-gradient({half}, {half}); }}"
+        );
+        let theme = Theme::parse(&sheet).unwrap();
+        assert_eq!(chosen_row(&theme), Color::rgb(0x80, 0, 0));
+    }
+
+    #[test]
+    fn a_surface_or_a_tint_that_is_no_colour_is_said_where_it_is_with_the_name_at_fault() {
+        for (sheet, name) in [
+            (":root { --surface: wide; }", "--surface"),
+            (":root { --accent-tint: var(--nowhere); }", "--nowhere"),
+        ] {
+            let error = Theme::parse(sheet).unwrap_err();
+            assert!(error.message.contains(name), "{sheet}: {error}");
+            assert!(error.position.is_some(), "{sheet}: where it is");
+        }
+    }
+
+    #[test]
+    fn the_task_managers_window_and_its_table_stand_on_the_windows_glass_with_no_ground_of_their_own()
+     {
+        for scheme in [Scheme::Dark, Scheme::Light] {
+            let theme = Theme::parse_in("", scheme, Accent::Cyan).unwrap();
+            for part in [Part::Tasks, Part::Table] {
+                let ground = theme.style(part, States::NONE).background;
+                assert_eq!(ground.alpha, 0, "{scheme:?} {part:?}");
+            }
+        }
     }
 
     #[test]
@@ -3351,6 +3932,8 @@ mod tests {
                 Part::AboutKey,
                 Part::AboutLegendKey,
                 Part::MovingKey,
+                // And a tile's figure, so that it changes in place.
+                Part::TasksFigure,
             ];
             let family = if keys.contains(&part) {
                 "JetBrains Mono, monospace"
@@ -3377,14 +3960,24 @@ mod tests {
                 | Part::AboutButton
                 | Part::AboutKey
                 | Part::AboutLegendKey
-                | Part::MovingKey => 9,
+                | Part::MovingKey
+                // What is written along a chart's axes, the headings of a
+                // table's columns and what a tile is of, as captions.
+                | Part::ChartAxis
+                | Part::TableHeader
+                | Part::TasksTile
+                // A menu's heading, as a heading over a part of a list.
+                | Part::MenuHeading => 9,
+                // A tile's figure, at the size of a title.
+                Part::TasksFigure => 14,
                 _ => Font::default().size.get(),
             };
             assert_eq!(font.size.get(), size, "{part:?}");
         }
-        // Only the launcher's top hit, a notification's title, and the
-        // headings of "About", of the launcher's sections and of the
-        // welcome card's steps, are heavier than the rest.
+        // Only the launcher's top hit, a notification's title, the headings
+        // of "About", of the launcher's sections, of the welcome card's
+        // steps and of a table's columns, and a tile's figure and title,
+        // are heavier than the rest.
         let heavy = Part::ALL.into_iter();
         let heavy: Vec<Part> = heavy
             .filter(|part| theme.font(*part, States::NONE).weight != 400)
@@ -3397,7 +3990,11 @@ mod tests {
                 Part::NotificationTitle,
                 Part::AboutHeading,
                 Part::AboutSection,
-                Part::WelcomeHeading
+                Part::WelcomeHeading,
+                Part::TableHeader,
+                Part::TasksFigure,
+                Part::TasksHeading,
+                Part::MenuHeading
             ]
         );
         let theme = Theme::parse(

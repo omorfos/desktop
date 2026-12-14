@@ -24,9 +24,15 @@
   --glass-thick: rgba(255, 253, 244, 0.89);
   --glass-sealed: rgba(255, 253, 244, 0.95);
   --glass-rim: transparent; /* light on cream is not seen */
-  /* Dim text on the dimmer cream is read over an ordinary ground only
-   * at this much of it. */
+  /* Kept for themes that name it, as it was: dim text on the dimmer
+   * cream is read over an ordinary ground at this much of it. A titlebar
+   * is `--glass-window-dim`. */
   --glass-thick-dim: rgba(246, 240, 218, 0.97);
+  /* A window's glass, and omorfos's own windows' ground (ADR 138): End
+   * task's red is read on the dimmer cream over black only at this much
+   * of it. */
+  --glass-window: rgba(255, 253, 244, 0.92);
+  --glass-window-dim: rgba(246, 240, 218, 0.98);
   --shade: rgba(12, 18, 38, 0.08);
   /* A box set into a card is lighter than its cream: dim words are read on
    * the cream at no darker a ground. */

@@ -47,6 +47,7 @@ assets = [
     ["target/release/omorfos-panel", "usr/bin/", "755"],
     ["target/release/omorfos-wallpaper", "usr/bin/", "755"],
     ["target/release/omorfos-lock", "usr/bin/", "755"],
+    ["target/release/omorfos-tasks", "usr/bin/", "755"],
     ["target/release/omorfos-launcher", "usr/bin/", "755"],
     ["target/release/omorfos-notifications", "usr/bin/", "755"],
     ["target/release/omorfos-screenshot", "usr/bin/", "755"],
@@ -85,6 +86,8 @@ assets = [
     ["../omorfos-config/src/default.css", "usr/share/doc/omorfos/theme.css", "644"],
     ["../../schemas/*.json", "usr/share/omorfos/schemas/", "644"],
     ["../../packaging/omorfos.desktop", "usr/share/wayland-sessions/", "644"],
+    # By which the launcher finds the task manager, named as its window.
+    ["../../packaging/omorfos-tasks.desktop", "usr/share/applications/", "644"],
 ]
 
 [dependencies]
@@ -173,6 +176,7 @@ omorfos-relay = { path = "../omorfos-relay" }
 # themselves.
 omorfos-hold = { path = "../omorfos-hold" }
 omorfos-recording = { path = "../omorfos-recording" }
+omorfos-tasks = { path = "../omorfos-tasks" }
 # Tells, as the components' programs do, the session ending from a failure.
 omorfos-shell = { path = "../omorfos-shell" }
 # Reads back the pictures the screenshot tool saves.

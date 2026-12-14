@@ -110,7 +110,8 @@ fake by what it does, which no program can do.**
 
 - `omorfos-ask` reads polkit's details, and one cleaning, of Cc and Cf,
   serves polkit, PAM and GnuPG; the pinentry's filter of a key's name
-  becomes it.
+  becomes it. The cleaning is `omorfos_shell::clean`, which the lock
+  screen and the task manager (ADR 137) use too.
 - The compositor leaves out the sealed surface in every capture, and
   draws the dim in its place.
 - A virtual machine or remote desktop given every key no longer has

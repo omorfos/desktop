@@ -168,6 +168,8 @@ Locking, on `Super+l`, starts `omorfos-lock` unless `locker` in
 - [Passwords and passphrases](passwords.md) programs and keys ask for
 - [Typing in other languages](typing.md)
 - [Sleep, restart and shut down](power.md)
+- [The task manager](tasks.md): what is running, and ending what has
+  stopped answering, in a window, a terminal or a virtual terminal
 - [What applications are told of the desktop](applications.md)
 - [Who may do what](permissions.md)
 - [Programs written for X11](x11.md)

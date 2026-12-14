@@ -31,7 +31,7 @@ SHARE_DIR ?= $(PREFIX)/share
 
 PROGRAMS = omorfos omorfos-hold omorfos-relay omorfosctl omorfos-panel omorfos-launcher omorfos-notifications \
 	omorfos-screenshot omorfos-clipboard omorfos-recording omorfos-session omorfos-ask \
-	omorfos-wallpaper omorfos-lock xdg-desktop-portal-omorfos
+	omorfos-wallpaper omorfos-lock omorfos-tasks xdg-desktop-portal-omorfos
 # What is installed: each program, and those built beside another, as
 # omorfos-pinentry is beside omorfos-ask.
 INSTALLED = $(PROGRAMS) omorfos-pinentry
@@ -90,6 +90,7 @@ install:
 	install -d "$(DESTDIR)$(BINDIR)"
 	install -m755 $(addprefix $(BUILT)/,$(INSTALLED)) "$(DESTDIR)$(BINDIR)/"
 	install -Dm644 packaging/omorfos.desktop "$(DESTDIR)$(DATADIR)/wayland-sessions/omorfos.desktop"
+	install -Dm644 packaging/omorfos-tasks.desktop "$(DESTDIR)$(DATADIR)/applications/omorfos-tasks.desktop"
 	install -Dm644 packaging/omorfos.portal "$(DESTDIR)$(DATADIR)/xdg-desktop-portal/portals/omorfos.portal"
 	install -Dm644 packaging/omorfos-portals.conf "$(DESTDIR)$(DATADIR)/xdg-desktop-portal/omorfos-portals.conf"
 	install -Dm644 packaging/omorfos-session.target "$(DESTDIR)$(SYSTEMD_USER_DIR)/omorfos-session.target"
@@ -120,6 +121,7 @@ install:
 uninstall:
 	rm -f $(addprefix "$(DESTDIR)$(BINDIR)/,$(addsuffix ",$(INSTALLED)))
 	rm -f "$(DESTDIR)$(DATADIR)/wayland-sessions/omorfos.desktop"
+	rm -f "$(DESTDIR)$(DATADIR)/applications/omorfos-tasks.desktop"
 	rm -f "$(DESTDIR)$(DATADIR)/xdg-desktop-portal/portals/omorfos.portal"
 	rm -f "$(DESTDIR)$(DATADIR)/xdg-desktop-portal/omorfos-portals.conf"
 	rm -f "$(DESTDIR)$(SYSTEMD_USER_DIR)/omorfos-session.target"

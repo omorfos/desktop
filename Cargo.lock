@@ -1905,6 +1905,7 @@ dependencies = [
  "omorfos-session",
  "omorfos-shell",
  "omorfos-shm",
+ "omorfos-tasks",
  "omorfos-ui",
  "omorfos-wallpaper",
  "pipewire",
@@ -2200,6 +2201,7 @@ dependencies = [
  "omorfos-config",
  "omorfos-ui",
  "rustix 1.1.6",
+ "tempfile",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
@@ -2217,6 +2219,23 @@ dependencies = [
 [[package]]
 name = "omorfos-sums"
 version = "0.1.0"
+
+[[package]]
+name = "omorfos-tasks"
+version = "0.1.0"
+dependencies = [
+ "omorfos-config",
+ "omorfos-i18n",
+ "omorfos-icons",
+ "omorfos-ipc",
+ "omorfos-shell",
+ "omorfos-ui",
+ "rustix 1.1.6",
+ "tempfile",
+ "unicode-width",
+ "wayland-client",
+ "wayland-protocols",
+]
 
 [[package]]
 name = "omorfos-ui"
