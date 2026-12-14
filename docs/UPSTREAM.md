@@ -754,8 +754,10 @@ W=$(ls -d ~/.cargo/registry/src/*/wayland-backend-$(awk '/^name = "wayland-backe
 - **Meanwhile:** nothing. Two things to try on real hardware would say
   more: whether it still ends with `gfx.webrender.software` true in
   `about:config`, and whether ending the portal after the change (its
-  role starts it again) does; so would logging which kind of buffer the
-  portal hands out, which its log does not say; reproducing it in a
+  role starts it again) does; so would the session's log, where the
+  portal notes which kind of memory it agreed to hand out each time it
+  agrees a format (`agreed with what reads the stream`, in
+  `crates/xdg-desktop-portal-omorfos/src/stream.rs`); reproducing it in a
   nested session under `omorfos-hold`, which perhaps needs only a card;
   and reading what the relay passes on of `zwp_linux_dmabuf_v1` and its
   feedback to a program bound before the change, against what the next
