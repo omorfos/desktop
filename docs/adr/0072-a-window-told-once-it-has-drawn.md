@@ -82,6 +82,25 @@ where there is nothing.
   while its frame was held is the program's own once it has drawn, as
   it is on the way to where a frame was sent, until the program has
   caught up after it is let go.
+- **Not stretched while resized by hand.** Proposed on 14 December
+  2026 (#373), for the maintainer to accept: a frame whose edge is held
+  by hand follows the pointer at once, and its program a little behind,
+  so a stretched picture is seen at every step, squeezed and pulled,
+  its ratio changing with the pointer, and reads as a picture of the
+  window being resized rather than the window. Its last picture is
+  drawn as it was, at the frame's top left corner, where a program
+  draws from, and cut to the window in its frame, so as not to reach
+  past it over the frame or what is beside it; where the frame is
+  larger, what is behind shows until the program draws, as with
+  `transition: none`. So it stays, once the edge is let go, until the
+  program has caught up, and is not faded, as above. What the
+  compositor eases, the line between two windows held by hand, whose
+  windows are waited for before it moves, and a window that draws past
+  itself, as a program that draws its own shadow does, whose shadow
+  would be lost cut to it, are stretched as before. Left to be settled: whether what shows past the picture
+  should be filled, with the window's own colour or the theme's, and
+  whether the picture should keep to the corner opposite the edge held
+  rather than the top left.
 - **The pointer is not stretched.** For as long as the picture is, the
   pointer is in the window where it would be in the picture
   unstretched: the program is given where it is in what it drew, and a
@@ -140,7 +159,9 @@ The titlebar is painted again at each width it passes through, for the
   pointer and the program draws as fast as it can, at the size the
   window is each time it is ready, rather than every size in turn.
 - A program behind no longer leaves a gap in its frame, or reaches past
-  it: its last picture fills it, stretched, until it draws.
+  it: its last picture fills it, stretched, until it draws; but for one
+  whose frame is resized by hand, which leaves a gap where the frame is
+  larger, and is cut where it is smaller.
 - A test's program has to draw between two changes to be told the
   second, as a real one does.
 - A window maximized, tiled or given the room of one that closed goes

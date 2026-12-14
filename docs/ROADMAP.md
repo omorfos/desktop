@@ -33,6 +33,18 @@ a known gap.
   is ready, and Ctrl+C then says how long that took: ten seconds is
   meant to be well above it. Without the load, nothing is different
   from before.
+- **A window resized by hand drawn as it was until it draws (#373).**
+  Under load (`stress-ng --cpu 0` in a terminal), drag the right edge of
+  a `foot` window larger and then smaller, and its bottom left corner. Its picture is never stretched or squeezed: it stays the
+  size it was, at the window's top left, with what is behind it showing
+  where the frame has grown, and cut at the frame where it has shrunk,
+  until the program draws the new size, which shows at once, with no
+  fade. Maximizing and tiling still ease the window there, its picture
+  stretched to the frame on the way, though maximized straight after a
+  drag. A GTK program that draws its own shadow is stretched as before.
+  Say whether the gap should be
+  filled, and whether the picture should keep to the corner opposite
+  the edge held.
 - **Buttons, a menu's rows, the bar, the calendar and the titlebar as
   tall as their words (ADR 136).** In
   `~/.config/omorfos/theme.css` write `* { font-size: 30pt; }`. Lock the
@@ -3193,24 +3205,25 @@ the first than on the last.
           stretched, nor told in a way that is answered; and a window's
           pop-ups are stretched with it where its frame is square and not
           where its corners are round.
-    - [ ] A window resized by hand stretched or squashed while its
+    - [x] A window resized by hand not stretched or squashed while its
           program catches up
           ([#373](https://github.com/omorfos/desktop/issues/373)), found
-          on the laptop under load on 8 December 2026: the frame follows
-          the pointer at once and the program lags, so the stretch of ADR
-          72 is seen at every move, its ratio changing with the pointer,
-          and the window reads as a screenshot being resized. Proposed,
-          for the maintainer to accept as a change to ADR 72: while an
-          edge is held (`Stretched::held`), the last picture drawn at its
-          own size, anchored at the corner opposite the edge held, cut
-          where the frame is smaller and the rest filled with the window's
-          ground (the colour at the picture's edge, or the theme's
-          `--surface`); the stretch and the fade kept for what the
-          compositor eases, ADR 72 saying which is drawn when. Both tested
-          through a client that holds its next frame back, the edge held,
-          then let go; and how long the task manager takes
-          to draw at 900 by 650 and at full screen measured on the laptop
-          under load.
+          on the laptop under load on 8 December 2026: its last picture
+          drawn as it was, at the frame's top left, cut to the window in
+          its frame, while its edge is held and after, until its program
+          has drawn; the stretch and the fade kept for what the
+          compositor eases, for the line between windows and for a window
+          that draws its own shadow. Proposed in
+          ADR 72, for the maintainer to accept.
+    - [ ] What is left of #373: a window that draws its own shadow, as
+          most GTK programs do, is still stretched while resized by hand,
+          as cutting it to the window would lose the shadow; whether what
+          shows past the picture
+          where the frame is larger is filled (the colour at the
+          picture's edge, or the theme's `--surface`), and whether the
+          picture keeps to the corner opposite the edge held; and how
+          long the task manager takes to draw at 900 by 650 and at full
+          screen, measured on the laptop under load.
     - [x] Tiling, maximizing and filling the room of a window that closed
           easing the frame there over 240 ms, its program told only where
           it goes, and what is dragged following the hand at once.

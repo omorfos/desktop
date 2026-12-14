@@ -3150,7 +3150,7 @@ impl Compositor {
         // along, and does not come in afresh.
         let sliding = self.desktop.slid() != 0;
         let changes = config.theme.style(Part::Window, States::NONE).transition;
-        let (moves, held) = self.moving(changes, sliding);
+        let (moves, held, resized) = self.moving(changes, sliding);
         let text = &mut self.text;
         let icons = &mut self.switch.icons;
         let motion = &mut self.animation.motion;
@@ -3183,8 +3183,9 @@ impl Compositor {
                     let clock = self.animation.clock;
                     let (way, sizes) = frame.travel(before.as_deref(), shows, (clock, moves));
                     let noted = (&self.animation.drawn, surface);
+                    let hand = (held, resized == Some(*id) && bare(window));
                     let (stretch, giving) =
-                        stretching(role, sizes, before, noted, (changes, clock, held));
+                        stretching(role, sizes, before, noted, (changes, clock, hand));
                     let chrome = frame.decoration.map(|decoration| {
                         let cached = painted(&mut previous, &frame.tabs);
                         let tools = ((&mut *text, &mut *icons), &mut *motion, &mut *shades);
@@ -3225,19 +3226,7 @@ impl Compositor {
         self.sync_room.frames = frames;
         self.order_scene(scene);
         self.lay_lines(moves);
-        // Mapping a window searches what the space holds and sorts it, so
-        // mapping each is as the square of the windows: where the space
-        // holds the scene's windows already, in its order and where they
-        // were mapped, as in a turn with nothing changing, it is left so.
-        if !self.mapped_as_shown() {
-            for shown in &self.scene {
-                self.space
-                    .map_element(shown.window.clone(), shown.origin, false);
-            }
-            let mapped = &mut self.sync_room.mapped;
-            mapped.clear();
-            mapped.extend(self.scene.iter().map(|shown| shown.origin));
-        }
+        self.map_scene();
         self.animation.leave(&mut previous, &self.scene);
         self.sync_room.spare = previous;
         self.portray(&config.theme);
@@ -3250,6 +3239,23 @@ impl Compositor {
         self.update_pointer();
         self.announce_scale();
         self.update_idle_inhibition();
+    }
+
+    /// Maps the scene's windows in the space, where they are shown.
+    /// Mapping a window searches what the space holds and sorts it, so
+    /// mapping each is as the square of the windows: where the space
+    /// holds the scene's windows already, in its order and where they
+    /// were mapped, as in a turn with nothing changing, it is left so.
+    fn map_scene(&mut self) {
+        if !self.mapped_as_shown() {
+            for shown in &self.scene {
+                self.space
+                    .map_element(shown.window.clone(), shown.origin, false);
+            }
+            let mapped = &mut self.sync_room.mapped;
+            mapped.clear();
+            mapped.extend(self.scene.iter().map(|shown| shown.origin));
+        }
     }
 
     /// Whether the space holds the windows of the scene, and nothing else,
@@ -3270,15 +3276,24 @@ impl Compositor {
     /// there: whether they were sent there, to be drawn easing there,
     /// where windows change over a time, `changes`, motion is not to be
     /// reduced, and nothing slides, what slides with its workspace being
-    /// carried, not sent; and whether one is held by hand, by its edge or
-    /// by the line between it and another.
-    fn moving(&mut self, changes: omorfos_config::Transition, sliding: bool) -> (bool, bool) {
+    /// carried, not sent; whether one is held by hand, by its edge or by
+    /// the line between it and another; and which, if one is held by its
+    /// edge.
+    fn moving(
+        &mut self,
+        changes: omorfos_config::Transition,
+        sliding: bool,
+    ) -> (bool, bool, Option<WindowId>) {
         let sent = self.desktop.sent() != self.animation.sent;
         self.animation.sent = self.desktop.sent();
         let reduced = self.config().general.appearance.reduce_motion;
         let held = matches!(self.drag, Some(Drag::Resize { .. } | Drag::Line { .. }));
+        let resized = match self.drag {
+            Some(Drag::Resize { window, .. }) => Some(window),
+            _ => None,
+        };
         let eased = sent && !sliding && !changes.lasts().is_zero() && !reduced;
-        (eased, held)
+        (eased, held, resized)
     }
 
     /// Paints the frames the windows pictures are taken of by themselves
@@ -5221,15 +5236,21 @@ impl Compositor {
         let first = elements.len();
         let Some(chrome) = rounded else {
             let at = view.pixel(location.to_f64());
-            if alone {
-                // Cut to its frame, the glass over which blurs it, as it
-                // lands once stretched: a part of its own placed beyond
-                // would be in the picture sharp.
+            // Cut, drawn as it was while its frame is resized by hand, to
+            // the window in its frame, so as not to reach past it over the
+            // frame and what is beside it.
+            let kept = shown.stretch.and_then(|stretched| stretched.kept);
+            let kept = kept.map(|size| view.pixels(Rectangle::new(shown.origin, size)));
+            // Drawn alone, cut to its frame, the glass over which blurs it,
+            // as it lands once stretched: a part of its own placed beyond
+            // would be in the picture sharp.
+            let by = shown.stretch.map_or((1.0, 1.0), |stretched| stretched.by);
+            let framed = alone.then(|| view.pixels(logical(shown.outer)));
+            let framed = framed.map(|outer| scaling::unstretched(outer, about, by));
+            if let Some(frame) = kept.or(framed) {
                 let kind = Kind::Unspecified;
                 let tree: Vec<WaylandSurfaceRenderElement<R>> =
                     surfaces::tree(renderer, &shown.surface, at, scale, opacity, kind);
-                let by = shown.stretch.map_or((1.0, 1.0), |stretched| stretched.by);
-                let frame = scaling::unstretched(view.pixels(logical(shown.outer)), about, by);
                 for surface in tree {
                     let paint = noting.paint(surface.texture());
                     if let Some(cut) = CropRenderElement::from_element(surface, scale, frame) {
@@ -6949,26 +6970,37 @@ fn presence(
 /// while it was stretched, which it is said to have been until it has
 /// caught up: then the program draws at each step, and each picture
 /// fading would leave the one before it over the next, which over a
-/// window that can be seen through shows as one that cannot.
+/// window that can be seen through shows as one that cannot. And a frame
+/// `resized` by its edge, by hand, is not stretched at all, then or after
+/// it is let go until its program has caught up: its picture is drawn as
+/// it was, cut to the frame, as the frame follows the pointer at once and
+/// the program a little behind, and stretched the picture would be seen
+/// squeezed and pulled at every step; unless it has been sent somewhere
+/// since, when it is stretched on its way there.
 fn stretching(
     role: &Role,
     (told, wanted, drawn): Sizes,
     before: Option<&mut Shown>,
     noted: (&RefCell<Vec<(WlSurface, Noted)>>, &WlSurface),
-    (changes, now, held): (omorfos_config::Transition, Duration, bool),
+    (changes, now, (held, resized)): (omorfos_config::Transition, Duration, (bool, bool)),
 ) -> (Option<Stretched>, Option<Giving>) {
     // A picture that was stretched only on its way, or while it was held,
     // is the new one already.
     let before = before.map(|before| (before.stretch, before.giving.take(), before.going()));
     let (was, giving, going) = before.unwrap_or_default();
     let was_held = was.is_some_and(|was| was.held);
+    let was_kept = was.is_some_and(|was| was.kept.is_some());
     let behind = wanted != told || role.behind(told, drawn);
     let stretch = (behind && !changes.lasts().is_zero()).then(|| {
+        // Sent somewhere since, as maximized, it is stretched on its way
+        // as any frame is.
+        let kept = (resized || was_kept && wanted == told).then_some(wanted);
         let across = f64::from(wanted.w) / f64::from(drawn.w.max(1));
         let by = (across, f64::from(wanted.h) / f64::from(drawn.h.max(1)));
         Stretched {
-            by,
+            by: kept.map_or(by, |_| (1.0, 1.0)),
             held: held || was_held,
+            kept,
         }
     });
     let caught_up = was.is_some() && stretch.is_none() && !going && !was_held;
@@ -6976,6 +7008,13 @@ fn stretching(
     let begun = begun.map(|pieces| Giving { pieces, since: now });
     let lasting = |giving: &Giving| now.saturating_sub(giving.since) < changes.lasts();
     (stretch, begun.or(giving).filter(lasting))
+}
+
+/// Whether a window draws nothing past itself. One that does, as a
+/// program drawing its own shadow does, is stretched while it is resized
+/// by hand: its picture cut to it would lose the shadow while it is held.
+fn bare(window: &Window) -> bool {
+    window.bbox() == surfaces::proper(window)
 }
 
 /// Takes the decoration painted for a frame of `tabs` out of what was
@@ -7055,6 +7094,10 @@ pub(crate) struct Shown {
 struct Stretched {
     by: Stretch,
     held: bool,
+    /// While its frame is resized by its edge, by hand, or was until its
+    /// program has caught up, the size of the window in its frame: its
+    /// picture is drawn as it was, not stretched, and cut to that.
+    kept: Option<Size<i32, Logical>>,
 }
 
 /// A window's last picture before its program drew the size its frame

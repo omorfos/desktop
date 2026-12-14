@@ -1763,11 +1763,15 @@ that it is not in the picture of the screen it leads to.
 
 **A window that changes size fills its frame at once.** Until its
 program has drawn it at the size it has been given, by being maximized,
-tiled or dragged larger or smaller by its edge, its last picture is
-stretched to fill the frame; once the program has drawn, that picture
-fades into the new one over `window`'s `transition`, unless you were
-dragging it, or the line beside it, when the new one is shown at once.
-A program that has
+tiled or moved by the line beside it, its last picture is stretched to
+fill the frame; once the program has drawn, that picture fades into the
+new one over `window`'s `transition`, unless you were dragging the line,
+when the new one is shown at once. A window you drag larger or smaller
+by its edge is not stretched: its last picture stays as it was, at its
+top left, cut where the window is smaller and with what is behind it
+showing where it is larger, until the program draws the new size,
+which is shown at once; but one whose program draws its own shadow is
+stretched, shadow and all. A program that has
 drawn and chosen another size, as a terminal may to fit its lines, is
 shown as it draws. `window { transition: none; }` leaves the picture as
 it is, short of the frame or past it, until the program draws.

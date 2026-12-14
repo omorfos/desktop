@@ -132,20 +132,147 @@ fn dragging_a_border_resizes_the_frame_and_the_window_is_told() {
 }
 
 #[test]
-fn a_window_dragged_larger_fills_its_frame_until_it_draws_and_keeps_its_corners_round() {
-    let moving = ("theme.css", "window { transition: 180ms ease-out; }\n");
-    let mut session = Session::with_config(&[moving]);
+fn a_window_dragged_larger_by_its_edge_is_drawn_as_it_was_until_it_draws_and_then_at_once() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "foot", (200, 100), RED);
+    session.advance(std::time::Duration::from_secs(1));
+
+    // Held, the frame follows the pointer and the picture stays the size
+    // it was drawn, rather than being stretched across the frame.
+    move_to(&mut session, 201, 60);
+    press(&mut session, LEFT);
+    move_to(&mut session, 301, 60);
+    session.step();
+    assert_eq!(frames(&session), [rect(0, 0, 302, 149)]);
+    let picture = session.draw();
+    assert_eq!(picture.at(150, 60), RED, "where it was drawn");
+    assert_ne!(picture.at(250, 60), RED, "not stretched across the frame");
+    let outside = picture.at(301, 148);
+    assert!(shaded(outside, BACKGROUND), "outside it: {outside:#x}");
+
+    // Let go before its program has drawn, it is not stretched either.
+    release(&mut session, LEFT);
+    session.step();
+    assert_ne!(session.draw().at(250, 60), RED, "let go");
+
+    // Drawn, its new picture is there at once, with nothing fading over it.
+    session.roundtrip(&mut client);
+    let size = client.last_configure().0;
+    assert_eq!(size, (300, 100));
+    client.fill(&window.surface, size, BLUE);
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    let picture = session.draw();
+    assert_eq!((picture.at(150, 60), picture.at(250, 60)), (BLUE, BLUE));
+    assert_eq!(picture.at(295, 142), BLUE, "down to its rounded corner");
+}
+
+#[test]
+fn a_window_resized_by_hand_and_then_maximized_before_it_draws_is_stretched_on_its_way() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    session.advance(std::time::Duration::from_secs(1));
+    move_to(&mut session, 201, 60);
+    press(&mut session, LEFT);
+    move_to(&mut session, 301, 60);
+    session.step();
+    release(&mut session, LEFT);
+    session.step();
+    assert_ne!(session.draw().at(250, 60), RED, "drawn as it was");
+
+    // Sent somewhere before its program has drawn, it is eased there as
+    // any window is, its picture stretched to fill its frame.
+    session
+        .compositor_mut()
+        .perform(&omorfos_config::Action::Maximize);
+    session.roundtrip(&mut client);
+    session.advance(crate::windows::SENT);
+    let picture = session.draw();
+    assert_eq!((picture.at(250, 60), picture.at(600, 400)), (RED, RED));
+}
+
+#[test]
+fn a_window_dragged_smaller_by_its_edge_is_cut_to_its_frame_until_it_draws() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
     let mut client = session.connect();
     decorated(&mut session, &mut client, "foot");
     session.advance(std::time::Duration::from_secs(1));
 
-    drag(&mut session, LEFT, (201, 60), (301, 60));
-    assert_eq!(frames(&session), [rect(0, 0, 302, 149)]);
+    move_to(&mut session, 201, 60);
+    press(&mut session, LEFT);
+    move_to(&mut session, 101, 60);
+    session.step();
+    assert_eq!(frames(&session), [rect(0, 0, 102, 149)]);
     let picture = session.draw();
-    assert_eq!(picture.at(295, 60), RED, "the window across the frame");
-    assert_eq!(picture.at(295, 142), RED, "down to its rounded corner");
-    let outside = picture.at(301, 148);
-    assert!(shaded(outside, BACKGROUND), "outside it: {outside:#x}");
+    assert_eq!(picture.at(50, 60), RED, "where it was drawn");
+    assert_eq!(picture.at(150, 60), BACKGROUND, "nothing past its frame");
+    release(&mut session, LEFT);
+}
+
+#[test]
+fn a_window_with_no_frame_resized_by_its_edge_is_cut_to_it_not_stretched_until_it_draws() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    let window = session.open(&mut client, "own-titlebar", (200, 100), RED);
+    session.advance(std::time::Duration::from_secs(1));
+
+    // Its program draws its own edges, and asks to be resized by one.
+    move_to(&mut session, 199, 50);
+    press(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    window
+        .role
+        .resize(client.seat(), client.state.serial, ResizeEdge::Right);
+    session.roundtrip(&mut client);
+    move_to(&mut session, 99, 50);
+    session.step();
+    assert_eq!(frames(&session), [rect(0, 0, 100, 100)]);
+    let picture = session.draw();
+    assert_eq!(picture.at(50, 50), RED, "where it was drawn");
+    assert_eq!(picture.at(150, 50), BACKGROUND, "nothing past its size");
+
+    // Larger than it was drawn, still held, it is not stretched either.
+    move_to(&mut session, 299, 50);
+    session.step();
+    assert_eq!(frames(&session), [rect(0, 0, 300, 100)]);
+    let picture = session.draw();
+    assert_eq!(picture.at(150, 50), RED, "where it was drawn");
+    assert_ne!(picture.at(250, 50), RED, "not stretched across its size");
+    release(&mut session, LEFT);
+}
+
+#[test]
+fn a_window_that_draws_its_own_shadow_resized_by_its_edge_is_stretched_shadow_and_all() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    // The window proper is the middle of a larger surface, the rest its
+    // shadow, which cut to the window would be lost while it is held.
+    let window = client.toplevel("shadowed", "shadowed");
+    session.roundtrip(&mut client);
+    window.xdg_surface.set_window_geometry(30, 20, 200, 100);
+    client.fill(&window.surface, (260, 160), RED);
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    session.advance(std::time::Duration::from_secs(1));
+    assert_eq!(frames(&session), [rect(0, 0, 200, 100)]);
+    assert_eq!(session.draw().at(210, 50), RED, "its shadow");
+
+    move_to(&mut session, 199, 50);
+    press(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    window
+        .role
+        .resize(client.seat(), client.state.serial, ResizeEdge::Right);
+    session.roundtrip(&mut client);
+    move_to(&mut session, 299, 50);
+    session.step();
+    assert_eq!(frames(&session), [rect(0, 0, 300, 100)]);
+    let picture = session.draw();
+    assert_eq!(picture.at(250, 50), RED, "stretched across the frame");
+    assert_eq!(picture.at(310, 50), RED, "its shadow past it");
+    release(&mut session, LEFT);
 }
 
 #[test]
