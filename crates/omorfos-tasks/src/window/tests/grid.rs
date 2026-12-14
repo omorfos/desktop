@@ -423,22 +423,32 @@ fn in_a_grid_each_graph_shown_as_a_table_is_its_tiles_width_and_its_keys_scroll_
 
 #[test]
 fn a_graphs_figure_takes_the_room_its_name_leaves_and_is_drawn_whole_where_it_fits() {
-    let mut pane = machined(WIDE, View::Resources);
-    pane.choose_in_menu(1, WIDE);
-    let canvas = pane.paint(WIDE, Scale::ONE);
-    let places = pane.places().unwrap().clone();
-    let charts = &pane.resources.charts;
-    let swap = charts.iter().position(|chart| chart.kind == Kind::Swap);
-    let swap = swap.unwrap();
-    let at = places.charts.iter().position(|(place, _)| *place == swap);
-    let (left, top, wide, _) = places.tiles[at.unwrap()];
-    let theme = Theme::default();
+    // The swap's figure made a little longer than half its graph's head,
+    // as it is 900 wide in the fonts it was first drawn in, whatever the
+    // monospaced font installed: its size in points found from what it
+    // measures at the built-in 14.
+    let built_in = Theme::default();
+    let pad = built_in.style(Part::TasksTile, States::NONE).inset();
+    let figured = built_in.font(Part::TasksFigure, States::NONE);
+    let at_14 = Text::new().measure("1.0 GiB of 2.0 GiB", figured);
+    let inner = swap_tile(&machined(WIDE, View::Resources)).2 - pad.across();
+    let points = 14 * inner * 11 / (at_14 * 20) + 1;
+    let larger = format!("tasks > tile > figure {{ font-size: {points}pt }}");
+    let theme = Theme::parse(&larger).unwrap();
     let figure = theme.style(Part::TasksFigure, States::NONE).color;
     let font = theme.font(Part::TasksFigure, States::NONE);
-    let newest = &charts[swap].newest;
-    assert_eq!(newest, "1.0 GiB of 2.0 GiB");
-    let needs = Text::new().measure(newest, font);
-    let pad = theme.style(Part::TasksTile, States::NONE).inset();
+    let needs = Text::new().measure("1.0 GiB of 2.0 GiB", font);
+    let mut pane = machined_in(theme.clone(), WIDE, View::Resources);
+    pane.choose_in_menu(1, WIDE);
+    let canvas = pane.paint(WIDE, Scale::ONE);
+    assert_eq!(first_row(&pane), 2, "two side by side");
+    let (left, top, wide, _) = swap_tile(&pane);
+    let swap = pane
+        .resources
+        .charts
+        .iter()
+        .find(|chart| chart.kind == Kind::Swap);
+    assert_eq!(swap.unwrap().newest, "1.0 GiB of 2.0 GiB");
     let inner = wide - pad.across();
     assert!(
         needs > inner / 2,
@@ -450,6 +460,18 @@ fn a_graphs_figure_takes_the_room_its_name_leaves_and_is_drawn_whole_where_it_fi
     let line = font.line();
     let last = (right - 10, top + pad.top.cast_signed() + 2, 10, line / 2);
     assert!(any_of(&canvas, last, figure), "drawn whole");
+}
+
+/// Where the swap's graph is, in `pane` as it was last painted.
+fn swap_tile(pane: &Pane) -> (i32, i32, u32, u32) {
+    let places = pane.places().unwrap();
+    let charts = &pane.resources.charts;
+    let swap = charts.iter().position(|chart| chart.kind == Kind::Swap);
+    let at = places
+        .charts
+        .iter()
+        .position(|(place, _)| Some(*place) == swap);
+    places.tiles[at.unwrap()]
 }
 
 #[test]

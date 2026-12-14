@@ -289,18 +289,24 @@ fn hold_has_its_sign_and_held_is_filled_with_the_accent_and_heavier_its_words_th
     assert!(pane.watch.held.is_some());
     let canvas = pane.paint(WIDE, Scale::ONE);
     assert_eq!(pane.places().unwrap().hold, hold, "as wide either way");
-    // Wide enough for its heavier words whole beside its sign; as a
-    // button of longer words is, where the heavier are the wider.
+    // Wide enough for its words whole beside its sign, plain or heavier,
+    // whichever the font makes the wider (in DejaVu Sans, "Hold" is a
+    // pixel wider plain); as a button of longer words is.
     let theme = Theme::default();
     let heavy = theme.font(Part::TasksButton, States::NONE.with(State::Active));
+    let plain = theme.font(Part::TasksButton, States::NONE);
+    let widest = Text::new()
+        .measure(&words, heavy)
+        .max(Text::new().measure(&words, plain));
     // Its sign 4 from its words, as an icon is from its label (DESIGN.md).
-    let needs = Text::new().measure(&words, heavy) + inside.across() + 16 + 4;
+    let needs = widest + inside.across() + 16 + 4;
     assert_eq!(wide, needs, "{wide} for {needs}");
     let long = "Show as tables, Hold, Processes";
-    let plain = theme.font(Part::TasksButton, States::NONE);
-    assert!(Text::new().measure(long, heavy) > Text::new().measure(long, plain));
     let (long_wide, _) = pane.button_size(long, false);
-    let needs = Text::new().measure(long, heavy) + inside.across();
+    let widest = Text::new()
+        .measure(long, heavy)
+        .max(Text::new().measure(long, plain));
+    let needs = widest + inside.across();
     assert!(long_wide >= needs, "{long_wide} for {needs}");
     let filled = count_of(&canvas, hold, on.background);
     assert!(filled > (wide * tall / 2) as usize, "filled: {filled}");
