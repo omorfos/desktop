@@ -27,6 +27,7 @@ use smithay::desktop::Window;
 use smithay::input::Seat;
 use smithay::input::keyboard::{KeyboardTarget, KeysymHandle, ModifiersState};
 use smithay::reexports::calloop::RegistrationToken;
+use smithay::reexports::calloop::ping::{Ping, make_ping};
 use smithay::reexports::rustix::event::{self, PollFd, PollFlags, Timespec};
 use smithay::reexports::rustix::io::{Errno, retry_on_intr};
 use smithay::reexports::rustix::net::{
@@ -62,8 +63,12 @@ use x11rb::wrapper::ConnectionExt as _;
 use crate::compositor::{Compositor, Mapped, logical_size, set};
 use crate::handlers::{self, Offer};
 use crate::input::Wanted;
-use crate::restarts::Restarts;
+use crate::restarts::{Cuts, LATELY, Restarts};
 use crate::tiles;
+
+mod watchdog;
+
+use watchdog::{Heartbeat, Turn, Watch};
 
 /// What a window is to the program it belongs to.
 #[derive(Debug, Clone, PartialEq)]
@@ -311,6 +316,12 @@ struct Server {
     waking: Option<RegistrationToken>,
     /// How far it has got with saying it is ready.
     readiness: Readiness,
+    /// When its window manager was started, to know whether it went on
+    /// long enough to forgive the cuts before it.
+    managed: Option<Instant>,
+    /// Whether the watch on the turn cut it off, once its window manager
+    /// is let go of: then, stopped, it did not answer.
+    cut_off: bool,
 }
 
 /// How far an X server has got with saying it is ready for a window
@@ -604,6 +615,20 @@ pub(crate) struct X11 {
     /// Smithay gives it, and after it: set only by what embeds the
     /// compositor, through [`Compositor::x11_environment`].
     environment: Vec<(OsString, OsString)>,
+    /// The compositor's turn, as the watch on it sees it (#349).
+    turn: Arc<Turn>,
+    /// What wakes the loop once the watch cuts an X server off, once the
+    /// turn is marked for the watch: as the first window manager starts.
+    woken: Option<Ping>,
+    /// The watch on the turn for the window manager there is, or being
+    /// started, which ends as it is dropped.
+    watching: Option<Watch>,
+    /// How many times in a row an X server has been cut off.
+    cuts: Cuts,
+    /// How long the turn is let wait on the X server before it is cut off:
+    /// [`READY_WITHIN`] but where what embeds the compositor says, through
+    /// [`Compositor::x11_answered_within`].
+    answered_within: Duration,
 }
 
 /// Whether a program written for X11 holds a selection, and what is
@@ -668,6 +693,11 @@ impl X11 {
             clipboard: Holding::default(),
             primary: Holding::default(),
             environment: Vec::new(),
+            turn: Arc::default(),
+            woken: None,
+            watching: None,
+            cuts: Cuts::default(),
+            answered_within: READY_WITHIN,
         }
     }
 
@@ -775,6 +805,44 @@ impl Compositor {
         self.x11.environment = environment;
     }
 
+    /// Sets how long the compositor's turn is let wait on the X server
+    /// before the X server is cut off and started again (#349, ADR 140):
+    /// ten seconds, as long as one is given to be ready, but where this
+    /// says, for each window manager started after.
+    ///
+    /// It is for the program that embeds the compositor alone, as its
+    /// tests do, so that a test of an X server that stops answering does
+    /// not wait ten seconds, twice. A session never sets it, and nothing
+    /// the compositor reads can.
+    pub fn x11_answered_within(&mut self, within: Duration) {
+        self.x11.answered_within = within;
+    }
+
+    /// Keeps a watch on the turn for the window manager about to be
+    /// started, with a copy of its connection to the X server numbered as
+    /// said (`:N`): the first time, the loop marks the turn for it from
+    /// then on. Without a thread for it, or what wakes the loop, which
+    /// fail only where the compositor has as many files open as it may,
+    /// the turn is not watched, as before there was a watch, and they are
+    /// tried again as the next window manager is started.
+    fn watch_turn(&mut self, (copy, display): (UnixStream, String)) -> Option<Watch> {
+        let woken = self.x11.woken.clone().or_else(|| {
+            let made = make_ping().ok();
+            let marked = made.and_then(|(woken, source)| {
+                let heartbeat = Heartbeat::new(Arc::clone(&self.x11.turn), source);
+                // Heard only to wake the loop, as the cut is dealt with as
+                // the turn goes on.
+                let inserted = self.event_loop.insert_source(heartbeat, |(), (), _| ());
+                inserted.ok().map(|_| woken)
+            });
+            self.x11.woken.clone_from(&marked);
+            marked
+        });
+        let turn = Arc::clone(&self.x11.turn);
+        let within = self.x11.answered_within;
+        woken.and_then(|woken| watchdog::watch(turn, (copy, display), within, woken))
+    }
+
     /// Starts an X server with the number `display`, or the first that is
     /// free.
     fn spawn_x11(&self, display: Option<u32>) -> io::Result<(XWayland, Client)> {
@@ -809,6 +877,8 @@ impl Compositor {
             process,
             client,
             readiness: Readiness::Started,
+            managed: None,
+            cut_off: false,
         });
         // It is to know how many of its pixels there are to a unit of
         // layout before any program draws with it.
@@ -967,7 +1037,18 @@ impl Compositor {
         let display = self.display.clone();
         let stopped = |server: &mut Server| server.client.get_credentials(&display).is_err();
         if let Some(server) = self.x11.server.take_if(stopped) {
-            self.x11.stopped = self.recover_x11(server, now, "x11-restarted");
+            // Stopped as the watch on the turn cut it off, it did not
+            // answer; and one cut off time after time is given up on,
+            // unless one went on a while between.
+            let since = server.managed;
+            let lasted = since.is_some_and(|since| now.saturating_duration_since(since) >= LATELY);
+            let again = self.x11.cuts.allow(server.cut_off, lasted);
+            let why = if server.cut_off {
+                ("x11-not-answering", self.x11.answered_within)
+            } else {
+                ("x11-restarted", READY_WITHIN)
+            };
+            self.x11.stopped = self.recover_x11(server, now, why, again);
         }
         let x11 = &mut self.x11;
         let starting = x11.server.as_mut().filter(|_| x11.wm.is_none());
@@ -975,14 +1056,40 @@ impl Compositor {
             // An X server that is not ready yet has nothing to take.
             let socket = server.process.take_socket().ok().flatten()?;
             server.readiness = Readiness::Ready;
-            Some((socket, server.client.clone(), server.waking.take()))
+            let display = format!(":{}", server.process.display_number());
+            Some((socket, display, server.client.clone(), server.waking.take()))
         });
-        if let Some((socket, client, waking)) = ready {
+        if let Some((socket, display, client, waking)) = ready {
             // It has said what it had to say, and would wake the loop for
             // ever after if it were still listened to.
             self.stop_waking(waking);
+            // The turn is watched from before the window manager is
+            // started, as starting it waits on the X server too, with a
+            // copy of its connection to cut it off by. Without a copy, as
+            // where the compositor has as many files open as it may, it
+            // is not watched, as without a thread for the watch.
+            let copy = socket.try_clone().ok();
+            let watch = copy.and_then(|copy| self.watch_turn((copy, display)));
             let manager = X11Wm::start_wm(self.event_loop.clone(), socket, client);
-            self.x11.wm = self.or_problem("x11-cannot-manage", manager);
+            let cut = watch.as_ref().is_some_and(Watch::cut);
+            match manager {
+                // It did not answer as it was being managed: it is ended,
+                // and started again, as one whose manager it cut off. One
+                // started all the same, cut as it was, is kept with its
+                // watch, and its X server dealt with as it lets go of it.
+                Err(_) if cut => {
+                    let server = self.x11.server.iter_mut();
+                    server.for_each(|server| server.cut_off = true);
+                    self.end_x11();
+                }
+                manager => {
+                    self.x11.wm = self.or_problem("x11-cannot-manage", manager);
+                    let started = self.x11.wm.is_some();
+                    let server = self.x11.server.iter_mut();
+                    server.for_each(|server| server.managed = started.then_some(now));
+                    self.x11.watching = watch.filter(|_| started);
+                }
+            }
         }
         // One that has not said it is ready in time, what it said in this
         // turn heard first, is ended, and started again as one that stops
@@ -995,7 +1102,7 @@ impl Compositor {
         // then ends.
         if let Some(server) = self.x11.server.take_if(|server| server.late(now)) {
             let client = server.client.id();
-            let again = self.recover_x11(server, now, "x11-not-ready");
+            let again = self.recover_x11(server, now, ("x11-not-ready", READY_WITHIN), true);
             let number = again.map(|server| server.process.display_number());
             self.x11.cut = Some(client);
             self.x11.again = number.map(|number| (number, now + TAKING_AGAIN, now));
@@ -1045,12 +1152,20 @@ impl Compositor {
     /// Clears up after an X server that has stopped, and starts another in
     /// its place, with the same number so that programs already told where
     /// it is can still find it. One that keeps stopping is given up on.
-    /// The user is told so, or `why` it was started again, as a message
-    /// that takes how long an X server is given to be ready. One to be
-    /// replaced is given back, to be let go of once its number can be
-    /// taken; one given up on has been let go of.
+    /// The user is told so, or why it was started again, as a message
+    /// that takes how long it was given, to be ready or to answer. One to
+    /// be replaced is given back, to be let go of once its number can be
+    /// taken; one given up on has been let go of. It is given up on where
+    /// it has stopped too often lately, or where it is not `again` to be
+    /// started.
     #[must_use]
-    fn recover_x11(&mut self, mut server: Server, now: Instant, why: &str) -> Option<Server> {
+    fn recover_x11(
+        &mut self,
+        mut server: Server,
+        now: Instant,
+        (why, within): (&str, Duration),
+        again: bool,
+    ) -> Option<Server> {
         self.stop_waking(server.waking.take());
         // Every window it had has gone with it.
         let gone = self.windows.iter();
@@ -1072,8 +1187,8 @@ impl Compositor {
         self.display.remove_global::<Self>(self.x11.shell.global());
         self.x11.shell = XWaylandShellState::new::<Self>(&self.display);
 
-        if self.x11.restarts.allow(now) {
-            let within = i64::try_from(READY_WITHIN.as_secs()).unwrap_or(i64::MAX);
+        if again && self.x11.restarts.allow(now) {
+            let within = i64::try_from(within.as_secs()).unwrap_or(i64::MAX);
             let within = omorfos_i18n::Value::Number(within);
             let said = self.words.say(why, &[("seconds", within)]);
             self.happened(&said, now);
@@ -1436,6 +1551,12 @@ impl XwmHandler for Compositor {
         // The X server it was for has no more to say to it. It is kept for
         // what Smithay may still ask of it, and there is room for another.
         self.x11.lost = self.x11.wm.take().or(self.x11.lost.take());
+        // Nor is the turn watched for it any longer: what its X server
+        // does next is told by whether the watch cut it off.
+        let watch = self.x11.watching.take();
+        let cut = watch.is_some_and(|watch| watch.cut());
+        let server = self.x11.server.iter_mut();
+        server.for_each(|server| server.cut_off |= cut);
         // An X server can go on without it, where a program closed the
         // manager's connection, as X11 lets any program do to any other.
         // Its windows would be shown unmanaged, and nothing would ever
@@ -1446,6 +1567,14 @@ impl XwmHandler for Compositor {
         // said something, which an idle X server need never do. So the
         // session lets go of it by name before the turn is out
         // (`docs/UPSTREAM.md`).
+        self.end_x11();
+    }
+}
+
+impl Compositor {
+    /// Ends the X server there is, by cutting its connection to the
+    /// compositor, for the session to let go of before the turn is out.
+    fn end_x11(&mut self) {
         let backend = self.display.backend_handle();
         let ended = |server: &Server| {
             let client = server.client.id();
@@ -1543,7 +1672,7 @@ mod tests {
     /// socket, listening with a queue of `queue`, where an X server of a
     /// number none has would have its abstract socket, with that number and
     /// the address.
-    fn a_stand_in_x_server(queue: i32) -> (String, SocketAddrUnix, OwnedFd) {
+    pub(super) fn a_stand_in_x_server(queue: i32) -> (String, SocketAddrUnix, OwnedFd) {
         // Past the numbers `no_x_server_but_its_port` tries: its test
         // connects to each, and would wait on one whose queue is full.
         (2000..3000)

@@ -1481,6 +1481,27 @@ fn an_x_server_that_dies_before_it_is_ready_is_started_again_too() {
 /// tests need already, run without its files: dash cannot read from a
 /// descriptor past 9.
 fn never_ready(directory: &std::path::Path) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    stand_in(directory, "exec cat <&\"$WAYLAND_SOCKET\" > /dev/null")
+}
+
+/// A program put in Xwayland's place, as [`never_ready`] is, that says it
+/// is ready and then answers nothing, not even to its window manager. It
+/// ends as its connection to the compositor is closed, or thirty seconds
+/// on, so that a compositor left waiting on it fails the test rather than
+/// holding up the run.
+fn ready_and_silent(directory: &std::path::Path) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    let ready = "for ((i = 1; i < $#; i++)); do \
+        [[ $argv[i] == -displayfd ]] && print -u $argv[i+1] 1; done";
+    let silent = "exec timeout 30 cat <&\"$WAYLAND_SOCKET\" > /dev/null";
+    stand_in(directory, &format!("{ready}\n{silent}"))
+}
+
+/// A program put in Xwayland's place, as [`never_ready`] says, that does
+/// what `script` says once it has written that it was started.
+fn stand_in(
+    directory: &std::path::Path,
+    script: &str,
+) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     use std::os::unix::fs::PermissionsExt;
     let rest = std::env::var_os("PATH").unwrap_or_default();
     let mut rest: Vec<_> = std::env::split_paths(&rest).collect();
@@ -1490,7 +1511,7 @@ fn never_ready(directory: &std::path::Path) -> Vec<(std::ffi::OsString, std::ffi
         .find(|zsh| zsh.exists());
     let started = directory.join("started");
     let script = format!(
-        "#!{} -f\necho started >> '{}'\nexec cat <&\"$WAYLAND_SOCKET\" > /dev/null\n",
+        "#!{} -f\necho started >> '{}'\n{script}\n",
         zsh.unwrap().display(),
         started.display()
     );
@@ -1559,6 +1580,186 @@ fn an_x_server_that_never_says_it_is_ready_is_started_again_and_then_given_up_on
     let problems = session.compositor().problems().join("\n");
     assert!(problems.contains("keeps stopping"), "{problems}");
     assert_eq!(starts(directory), 4);
+}
+
+/// Sends the process numbered `process` the signal named `signal`.
+fn signal(process: u32, signal: &str) {
+    let sent = std::process::Command::new("kill")
+        .args([&format!("-{signal}"), &process.to_string()])
+        .status();
+    assert!(sent.unwrap().success());
+}
+
+/// Lets `process`, stopped, go on as what is returned is dropped, or
+/// thirty seconds on if that is never: on a thread of its own, as a
+/// compositor left waiting on it would hold the test's, so that the test
+/// then fails rather than holding up the run.
+fn let_go_on(process: u32) -> std::sync::mpsc::Sender<()> {
+    let (going, gone) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let _ = gone.recv_timeout(Duration::from_secs(30));
+        signal(process, "CONT");
+    });
+    going
+}
+
+#[test]
+fn an_x_server_that_stops_answering_as_it_is_waited_on_is_cut_off_and_started_again() {
+    let _alone = alone();
+    let mut session = Session::new();
+    // A second rather than ten, as only what embeds the compositor can say.
+    session
+        .compositor_mut()
+        .x11_answered_within(Duration::from_secs(1));
+    session.compositor_mut().start_xwayland(None);
+    let program = connect(&mut session);
+    open(&mut session, &program, "xapp", (200, 100), 0x00ff_0000);
+    let mut client = session.connect();
+    session.open(&mut client, "app", (50, 50), GREEN);
+    let process = server(&session).unwrap();
+    // Stopped, the X server answers nothing, and reads nothing the
+    // compositor writes to it.
+    signal(process, "STOP");
+    let going = let_go_on(process);
+    // What a program written for Wayland copies is offered to those
+    // written for X11, and the compositor asks the X server for a name for
+    // each kind, waiting for each answer in its turn (`docs/UPSTREAM.md`).
+    let began = std::time::Instant::now();
+    client.copy("from wayland");
+    session.roundtrip(&mut client);
+    wait(&mut session, |session| {
+        session
+            .compositor()
+            .events()
+            .any(|said| said.contains("did not answer for 1 seconds"))
+    });
+    let waited = began.elapsed();
+    drop(going);
+    // Under way at two looks a second apart: at least a second, and at
+    // most two, then at most another asking the X server itself, and some
+    // time for a loaded machine besides; the X server let go on, by the
+    // test, at thirty.
+    assert!(waited >= Duration::from_secs(1), "{waited:?}");
+    assert!(waited < Duration::from_secs(20), "{waited:?}");
+    // Let go on, the X server that was cut off reads that it was, and ends,
+    // and another is started in its place, with its number.
+    wait(&mut session, |session| {
+        server(session).is_some_and(|now| now != process)
+    });
+    drop(connect(&mut session));
+    assert_eq!(
+        windows(&session).len(),
+        1,
+        "the program written for X11 closed with it"
+    );
+}
+
+/// How many times the user has been told that the X server did not
+/// answer for a second.
+fn not_answering(session: &Session) -> usize {
+    let events = session.compositor().events();
+    events
+        .filter(|said| said.contains("did not answer for 1 seconds"))
+        .count()
+}
+
+/// Has the X server of `session`, managed, stop answering as the
+/// compositor waits on it for what `client` copies, and waits until it has
+/// been cut off and another started in its place.
+fn cut_off(session: &mut Session, client: &mut Client) {
+    drop(connect(session));
+    let process = server(session).unwrap();
+    let told = not_answering(session);
+    signal(process, "STOP");
+    let going = let_go_on(process);
+    client.copy("from wayland");
+    session.roundtrip(client);
+    wait(session, |session| not_answering(session) > told);
+    drop(going);
+    wait(session, |session| {
+        server(session).is_some_and(|now| now != process)
+    });
+}
+
+#[test]
+fn an_x_server_that_went_on_a_minute_forgives_the_cuts_before_it() {
+    let _alone = alone();
+    let mut session = Session::new();
+    session
+        .compositor_mut()
+        .x11_answered_within(Duration::from_secs(1));
+    session.compositor_mut().start_xwayland(None);
+    let mut client = session.connect();
+    session.open(&mut client, "app", (50, 50), GREEN);
+    cut_off(&mut session, &mut client);
+    cut_off(&mut session, &mut client);
+    // The third in a row would be given up on; one that went on a minute
+    // first is started again.
+    drop(connect(&mut session));
+    session.advance(Duration::from_secs(60));
+    cut_off(&mut session, &mut client);
+    drop(connect(&mut session));
+    let problems = session.compositor().problems().join("\n");
+    assert!(!problems.contains("keeps stopping"), "{problems}");
+}
+
+#[test]
+fn a_turn_held_up_by_anything_but_the_x_server_leaves_the_x_server_be() {
+    let _alone = alone();
+    let mut session = Session::new();
+    // A second for the X server to answer each time it is asked, which
+    // it does well within even on a loaded machine.
+    let within = Duration::from_secs(1);
+    session.compositor_mut().x11_answered_within(within);
+    session.compositor_mut().start_xwayland(None);
+    let program = connect(&mut session);
+    open(&mut session, &program, "xapp", (200, 100), 0x00ff_0000);
+    let process = server(&session).unwrap();
+    // A turn taken and not followed by another, as the loop would sleep
+    // between them, is a turn still under way for the watch: held up here
+    // by the test, for long enough for the watch to look many times. The
+    // X server answers it each time, and is not what the turn waits on.
+    session.step();
+    std::thread::sleep(within * 5);
+    session.settle();
+    assert_eq!(server(&session), Some(process), "the same X server");
+    assert_eq!(session.compositor().events().count(), 0);
+    assert_eq!(windows(&session).len(), 1);
+    drop(connect(&mut session));
+}
+
+#[test]
+fn an_x_server_that_answers_nothing_as_it_is_managed_is_cut_off_and_given_up_on_the_third_time() {
+    let _alone = alone();
+    let mut session = Session::new();
+    let directory = tempfile::TempDir::new().unwrap();
+    let directory = directory.path();
+    session
+        .compositor_mut()
+        .x11_environment(ready_and_silent(directory));
+    session
+        .compositor_mut()
+        .x11_answered_within(Duration::from_secs(1));
+    let began = std::time::Instant::now();
+    session.compositor_mut().start_xwayland(None);
+    // Ready, it is managed, which waits on it in the turn; cut off, it
+    // is started again, and again, and the third time given up on,
+    // however far apart: by the clock, which stands, the three are no
+    // further apart than three that stop as soon as they start, and
+    // those would be started again a third time.
+    wait(&mut session, |session| display(session).is_none());
+    let waited = began.elapsed();
+    let problems = session.compositor().problems().join("\n");
+    assert!(problems.contains("keeps stopping"), "{problems}");
+    let happened: Vec<String> = session.compositor().events().map(str::to_owned).collect();
+    let cut = happened
+        .iter()
+        .filter(|said| said.contains("did not answer for 1 seconds"));
+    assert_eq!(cut.count(), 2, "{happened:?}");
+    assert_eq!(starts(directory), 3);
+    // Each cut after at most three seconds, and some time for a loaded
+    // machine besides; each left waiting thirty.
+    assert!(waited < Duration::from_secs(30), "{waited:?}");
 }
 
 #[test]

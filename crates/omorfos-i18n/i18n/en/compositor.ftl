@@ -96,6 +96,10 @@ x11-restarted = the X server stopped and has been started again; programs writte
 # An X server that never said it was ready for programs to use it, within
 # $seconds seconds of being started, is ended and started again (#349).
 x11-not-ready = the X server did not get ready within { $seconds } seconds and has been started again
+# An X server that left the compositor waiting on its answer for at
+# least $seconds seconds, and answered nothing else for as long either,
+# is cut off and started again (#349).
+x11-not-answering = the X server did not answer for { $seconds } seconds and has been started again; programs written for X11 that were running have closed
 x11-keeps-stopping = the X server keeps stopping; programs written for X11 will not run until you log in again
 # Glass is drawn solid, the blur of the graphics card being one of these:
 # one that could not be made, for $why, in the words of what failed; one

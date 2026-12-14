@@ -33,6 +33,19 @@ a known gap.
   is ready, and Ctrl+C then says how long that took: ten seconds is
   meant to be well above it. Without the load, nothing is different
   from before.
+- **An X server that stops answering is cut off (ADR 140, #349).** With
+  `xterm` open, in one `foot` window run `pid=$(pgrep Xwayland)` and
+  type `kill -CONT $pid` without pressing Enter; in another, run
+  `kill -STOP $(pgrep Xwayland)`, then copy some text in `foot`. The
+  desktop is stuck for at most half a minute, then goes on, with a
+  notice that the X server did not answer for 10 seconds, and `xterm`
+  gone. Press Enter on the waiting `kill -CONT` at once: a new X server
+  starts on the same number, and `xterm` runs again when started again.
+  Let go on more than five seconds after the notice, the stopped X
+  server keeps its number, and the next is said not to start (ADR 140,
+  Consequences). Without the stop, nothing is different from before,
+  and an idle desktop does no more than before but for a thread that
+  wakes every ten seconds.
 - **A window resized by hand drawn as it was until it draws (#373).**
   Under load (`stress-ng --cpu 0` in a terminal), drag the right edge of
   a `foot` window larger and then smaller, then its left edge and its
@@ -5162,7 +5175,7 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       can be started (ADR 95), so the compositor ends where its X server
       alone has (`docs/UPSTREAM.md`, "What Xwayland's process is waited
       on with may not start"). To be raised upstream.
-- [ ] The compositor waits without bound on an X server that stops
+- [x] The compositor waits without bound on an X server that stops
       answering ([#349](https://github.com/omorfos/desktop/issues/349)),
       found with #321: Smithay's `X11Wm::start_wm` (`x11.rs`) and the
       window manager's replies (`.reply()`) are waited for in the
@@ -5183,11 +5196,31 @@ The review of pull requests 44 to 48, of 20 November 2026, found in
       ([ADR 140](adr/0140-ten-seconds-for-an-x-server.md)), and
       `set_resources`' thread gives up after ten seconds, so an X server
       that answers nothing ends it rather than keeping it;
-      left are the window manager's waits in the turn, with what is to be
-      settled before they are built in the ADR.
+      and the window manager's waits in the turn, starting it among them,
+      are watched from a thread of its own: a turn under way at two looks
+      ten seconds apart, with an X server that does not answer a
+      connection of the watch's own either, has the window manager's
+      connection shut down, so that the turn goes on, and the X server is
+      started again, the user told it did not answer, and given up on the
+      third time in a row (ADR 140, decided by the maintainer on 14
+      December 2026).
+      - [ ] Smithay's `unwrap` of which screen is primary, as the screens
+            change (`docs/UPSTREAM.md`, "A screen changed while the X
+            server goes ends it"): a cut in just that wait ends the
+            compositor, which is started again, rather than freezing it.
+            To be raised upstream, and the note in ADR 140 taken out once
+            it is mended.
+      - [ ] An Xwayland that reads nothing once cut off, as one stopped
+            does, keeps its number, as one never ready does (ADR 140,
+            Consequences).
 - [ ] To be looked at: any program written for X11 may freeze the
       compositor with `GrabServer`, as asking which screen is primary
-      did; Xwayland listens on the abstract socket with no `-auth`, so a
+      did: a wait it holds up is now cut off after half a minute, and
+      every program written for X11 closes, but not where the program
+      has first filled the X server's table of programs, which turns the
+      watch's question away, nor where it lets the X server go on just
+      before each look, which holds the desktop to a turn every ten
+      seconds (ADR 140, Consequences); Xwayland listens on the abstract socket with no `-auth`, so a
       sandbox with the network may reach every program written for X11
       ([seen in passing](reviews/2026-11-20-pull-requests-44-to-48.md#seen-in-passing-for-later)).
 - [x] Low: the welcome card says `Super+C` copies whatever

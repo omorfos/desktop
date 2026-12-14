@@ -257,9 +257,10 @@ S=$(ls -d ~/.cargo/registry/src/*/smithay-$(awk '/^name = "smithay"/{getline; pr
   answer there is handed back as an error, which Smithay logs. Handing
   this one back with `?` too would mend it.
 - **Meanwhile:** nothing: the window is three answers wide, and the
-  session starts the compositor again (ADR 60). It stands in the way of
-  a watchdog that cuts an X server the turn is stuck waiting on (#349,
-  case 2), which would cut it in just that wait.
+  session starts the compositor again (ADR 60). The watch on the turn
+  (#349, ADR 140) cuts off an X server the turn is stuck waiting on, and
+  so may cut it in just this wait: the compositor is then started again
+  rather than frozen, as the maintainer chose.
 - **Check:** `grep -n 'get_randr_primary_output()' "$S"/src/xwayland/xwm/mod.rs`
   shows whether it is still `unwrap`ped.
 

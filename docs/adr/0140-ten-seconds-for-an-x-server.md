@@ -1,7 +1,6 @@
 # 140. Ten seconds for an X server
 
-- Status: accepted for an X server that is never ready and for
-  `set_resources`; proposed for the window manager's waits in the turn
+- Status: accepted
 - Date: 2026-12-14
 - Issue: [#349](https://github.com/omorfos/desktop/issues/349)
 
@@ -96,19 +95,79 @@ answers nothing.
   socket is not tried after the first's queue stayed full is shown by no
   test, as the tests have no socket in `/tmp/.X11-unix` of their own.
 
-**To come: the window manager's waits**, by the plan the issue's item
-on the roadmap asks for, with its own test.
+**Built: the window manager's waits in the turn** (case 2), decided by
+the maintainer on 14 December 2026. They cannot be bounded inside the
+turn, as the turn is what waits: Smithay reads the X server's events on
+a thread of its own, but waits for its answers (`.reply()`) on the
+compositor's, in what omorfos asks of the window manager and in what
+Smithay does by itself as it hears the X server, where omorfos cannot
+mark them. So the turn as a whole is watched, from a thread of its own
+(`x11/watchdog.rs`).
 
-- **Case 2** cannot be bounded inside the turn: the turn is what is
-  blocked. The plan is a watchdog on a thread of its own, which marks
-  when the turn began to wait on the X server and, past ten seconds,
-  shuts down a copy of the window manager's connection, so that the
-  blocked read returns an error and the turn goes on to the way a cut X
-  server is dealt with already. What has still to be settled before it
-  is built: which of Smithay's waits happen inside its own source of
-  events, where omorfos cannot mark them; whether Smithay, failing a
-  read there, ends the compositor (`unwrap`); and how a test stops an X
-  server's answers without stopping the whole run.
+- The event loop marks each turn as it wakes and clears the mark as it
+  goes to sleep again (`Heartbeat`, through calloop's hooks for both),
+  so an idle desktop, asleep in the loop, is never taken for stuck, and
+  nothing wakes the loop to say it is alive: the mark costs a lock taken
+  twice a turn. What marks it is put in the loop as the first window
+  manager is to be started, in a turn, and marks that turn as it is.
+- The turn is watched from before a window manager is started, as
+  starting it waits on the X server too (`X11Wm::start_wm`), until it is
+  let go of.
+- The watch looks every ten seconds. The same turn under way at two
+  looks in a row has been under way at least that long. Seen twice, a
+  turn under way as the whole session was stopped, as by a debugger or
+  the machine sleeping, is not taken for stuck as it goes on.
+- A turn stuck so is not always waiting on the X server: a graphics card
+  can stall one too. So the X server is asked first, on a connection of
+  the watch's own, bounded as `set_resources`' is. One that answers is
+  not what the turn waits on, and is left be; turning the connection
+  away is answering, as one with as many programs as it takes does, or
+  one that asks for authorisation would. One that does not answer,
+  stopped or waiting itself on the compositor, has a copy of the window
+  manager's connection shut down, made as the window manager is started,
+  if the turn is still the one that was stuck once it has been asked:
+  the wait fails, the turn goes on, and the X server is dealt with as
+  one that stops is, started again, the user told that it did not
+  answer (`x11-not-answering`). Cut as its window manager was being
+  started, which then fails, it is ended for that, as one never ready
+  is; one started all the same as it was cut is kept with its watch,
+  and dealt with as it lets go of it, as any cut after is. The watch then ends, as it does as its window manager is let go of
+  for any reason, and a window manager let go of while its X server is
+  being asked is not cut; each has its own watch, its own copy and its
+  own word of a cut, so a late cut reaches no other X server's and is
+  not told of another.
+- A cut comes only after twice the time the X server is given, a cut a
+  third of a minute at the least, so cuts never come as close together
+  as `Restarts` counts stops in. They are counted apart: the third cut
+  in a row, however far apart, gives the X server up, as a fourth stop
+  in a minute does (`x11-keeps-stopping`), unless one between went on
+  for a minute, which forgives those before it (`Cuts`, decided by the
+  maintainer on 14 December 2026). An X server that answers nothing
+  each time it is started costs the user three freezes of the desktop,
+  and not one every twenty seconds for good.
+- Smithay hands every failed answer in what it does by itself back as an
+  error, which it logs, but one: as the screens change, it unwraps which
+  is primary (`docs/UPSTREAM.md`, "A screen changed while the X server
+  goes ends it"). A cut in just that wait ends the compositor, which the
+  session starts again (ADR 60), where without the watch it froze for
+  good. Built all the same, as the maintainer chose; the note goes once
+  Smithay mends it.
+- The ten seconds are the session's always. What embeds the compositor
+  may give fewer, through `Compositor::x11_answered_within`, as the tests
+  do so as not to wait twenty; nothing the compositor reads can, as
+  `x11_environment` cannot be set either. An environment variable was
+  not used, as the tests share one process and would all have had it.
+- Tried through a real Xwayland, stopped (`SIGSTOP`) as the compositor
+  waits on it after a copy: cut off within the time, the user told, and
+  another started in its place once it is let go on. Through one that
+  answers, with a turn held up by the test past many looks: left be.
+  Through a stand-in that says it is ready and answers nothing as it is
+  managed: cut off, started again, and given up on the third time.
+  Through a stand-in X server, the watch alone: a turn that goes on and
+  a window manager let go of while it is asked have nothing cut, and
+  one that turns the connection away has answered. Each test fails with
+  its part taken out. That a turn must be seen at two looks, and not
+  one, is shown by no test.
 
 ## Alternatives
 
@@ -154,6 +213,31 @@ on the roadmap asks for, with its own test.
   starts and is not told that it gave up; before, it was given them late.
   Programs started meanwhile that read them once draw small. Asking again
   is left for later.
+- Any turn stuck from one look to the next, ten seconds or a little
+  more, while the X server answers nothing for ten seconds more, for
+  whatever reason each, costs the programs written for X11, which close
+  as the X server is started again: so does any X server that stops
+  answering, where before the desktop froze. A turn that waited that
+  long on the X server's answer, under load, has it cut off where before
+  it went on. A program written for X11 that holds the X server to
+  itself (`GrabServer`) while the turn waits on it has the X server cut
+  off, where before it froze the desktop for as long as it held it; any
+  program written for X11 could end the window manager's connection
+  already, and so have the X server started again.
+- What the watch asks the X server is a connection of its own, made anew
+  each look. A program written for X11 that fills the X server's table
+  of programs and then holds the X server to itself has the question
+  turned away, which is answering, and freezes the desktop for as long
+  as it holds it, as before; one that lets the X server go on just
+  before each look holds the desktop to a turn every ten seconds, and is
+  never cut. Asking on a connection the watch keeps, which a full table
+  cannot turn away, is left for the maintainer to decide.
+- A turn that begins as the loop's wait is broken into by a signal once
+  its time is up, as after the compositor is stopped and let go on, is
+  not marked (calloop hears nothing then): that one turn is not watched.
+- An idle desktop with an X server has a thread that wakes every ten
+  seconds to look, and a turn stuck, a connection to the X server each
+  look while it is.
 - Tests that let the compositor's clock run past ten seconds while an X
   server is starting see it ended. `kill_and_recover`, in the tests of
   `x11.rs`, now waits until the new one is ready.
