@@ -14,8 +14,10 @@ pub enum Part {
     /// background is used.
     Desktop,
     /// A window's frame: the border around it and how far its corners are
-    /// rounded; and how far what is behind a program that asks for it is
-    /// blurred, its `backdrop-filter`. It can be [`State::Focused`] and
+    /// rounded; its background, which fills the frame where its program
+    /// has not drawn yet while the frame is resized by hand; and how far
+    /// what is behind a program that asks for it is blurred, its
+    /// `backdrop-filter`. It can be [`State::Focused`] and
     /// [`State::Fullscreen`].
     Window,
     /// The line between windows that share a workspace, drawn a hair wide

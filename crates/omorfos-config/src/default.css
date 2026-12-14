@@ -173,6 +173,9 @@ window {
   border: var(--edge);
   border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  /* What fills a frame where its program has not drawn yet, while the
+   * frame is dragged larger by its edge. */
+  background: var(--surface);
   /* What is behind a program, blurred where it asks to be see-through, as
    * far as behind its titlebar, so that the two are one sheet (ADR 138).
    * `backdrop-filter: none` gives programs no blur. */

@@ -193,6 +193,9 @@ window {
   border: var(--edge);
   border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  /* What fills a frame where its program has not drawn yet, while the
+   * frame is dragged larger by its edge. */
+  background: var(--surface);
   /* What is behind a program, blurred where it asks to be see-through, as
    * far as behind its titlebar, so that the two are one sheet (ADR 138).
    * `backdrop-filter: none` gives programs no blur. */
@@ -1686,7 +1689,7 @@ is measured to the outside of its border.
 
 | Property | Value | Notes |
 |---|---|---|
-| `background` | a colour, a gradient, or a colour and a gradient over it | what the part is filled with; what it leaves out is none, as in CSS, so a gradient alone has no colour under it. `background-color` gives the colour alone and `background-image` the gradient alone, or `none` |
+| `background` | a colour, a gradient, or a colour and a gradient over it | what the part is filled with; what it leaves out is none, as in CSS, so a gradient alone has no colour under it. `background-color` gives the colour alone and `background-image` the gradient alone, or `none`. On `window`, its colour alone fills the frame where its program has not drawn yet, while the frame is dragged larger by its edge; with none, what is behind shows there |
 | `color` | a color | text; for `menu > separator` and `desktop > separator`, the line |
 | `opacity` | `0` to `1`, or a percentage | of everything the part draws |
 | `display` | `none`, `block` or `inline` | `none` leaves the part out, and the room it took; `block` and `inline` put it back. Read by `launcher > modes > button > kbd` only |
@@ -1767,10 +1770,10 @@ tiled or moved by the line beside it, its last picture is stretched to
 fill the frame; once the program has drawn, that picture fades into the
 new one over `window`'s `transition`, unless you were dragging the line,
 when the new one is shown at once. A window you drag larger or smaller
-by its edge is not stretched: its last picture stays as it was, at its
-top left, cut where the window is smaller and with what is behind it
-showing where it is larger, until the program draws the new size,
-which is shown at once; but one whose program draws its own shadow is
+by its edge is not stretched: its last picture stays as it was, kept to
+the corner opposite the edge you hold, cut where the window is smaller
+and with `window`'s `background` round it where it is larger, until the
+program draws the new size, which is shown at once; but one whose program draws its own shadow is
 stretched, shadow and all. A program that has
 drawn and chosen another size, as a terminal may to fit its lines, is
 shown as it draws. `window { transition: none; }` leaves the picture as

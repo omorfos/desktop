@@ -35,16 +35,16 @@ a known gap.
   from before.
 - **A window resized by hand drawn as it was until it draws (#373).**
   Under load (`stress-ng --cpu 0` in a terminal), drag the right edge of
-  a `foot` window larger and then smaller, and its bottom left corner. Its picture is never stretched or squeezed: it stays the
-  size it was, at the window's top left, with what is behind it showing
-  where the frame has grown, and cut at the frame where it has shrunk,
-  until the program draws the new size, which shows at once, with no
-  fade. Maximizing and tiling still ease the window there, its picture
-  stretched to the frame on the way, though maximized straight after a
-  drag. A GTK program that draws its own shadow is stretched as before.
-  Say whether the gap should be
-  filled, and whether the picture should keep to the corner opposite
-  the edge held.
+  a `foot` window larger and then smaller, then its left edge and its
+  top left corner. Its picture is never stretched or squeezed: it stays
+  the size it was, kept to the corner opposite the edge held (the top
+  left for the right edge, the bottom right for the top left corner),
+  with the theme's `--surface` round it where the frame has grown, and
+  cut at the frame where it has shrunk, until the program draws the new
+  size, which shows at once, with no fade. Maximizing and tiling still
+  ease the window there, its picture stretched to the frame on the way,
+  though maximized straight after a drag. A GTK program that draws its
+  own shadow is stretched as before.
 - **Buttons, a menu's rows, the bar, the calendar and the titlebar as
   tall as their words (ADR 136).** In
   `~/.config/omorfos/theme.css` write `* { font-size: 30pt; }`. Lock the
@@ -3209,21 +3209,21 @@ the first than on the last.
           program catches up
           ([#373](https://github.com/omorfos/desktop/issues/373)), found
           on the laptop under load on 8 December 2026: its last picture
-          drawn as it was, at the frame's top left, cut to the window in
-          its frame, while its edge is held and after, until its program
-          has drawn; the stretch and the fade kept for what the
-          compositor eases, for the line between windows and for a window
-          that draws its own shadow. Proposed in
-          ADR 72, for the maintainer to accept.
+          drawn as it was, kept to the corner opposite the edge held, cut
+          to the window in its frame and with `window`'s `background`
+          round it where the frame is larger, while its edge is held and
+          after, until its program has drawn; the stretch and the fade
+          kept for what the compositor eases, for the line between
+          windows and for a window that draws its own shadow. Decided in
+          ADR 72 on 14 December 2026.
     - [ ] What is left of #373: a window that draws its own shadow, as
           most GTK programs do, is still stretched while resized by hand,
-          as cutting it to the window would lose the shadow; whether what
-          shows past the picture
-          where the frame is larger is filled (the colour at the
-          picture's edge, or the theme's `--surface`), and whether the
-          picture keeps to the corner opposite the edge held; and how
-          long the task manager takes to draw at 900 by 650 and at full
-          screen, measured on the laptop under load.
+          as cutting it to the window would lose the shadow; a picture
+          kept to the right or the bottom is not where the pointer is
+          given to its program, after the edge is let go and before the
+          program has drawn; and how long the task manager takes to draw
+          at 900 by 650 and at full screen, measured on the laptop under
+          load.
     - [x] Tiling, maximizing and filling the room of a window that closed
           easing the frame there over 240 ms, its program told only where
           it goes, and what is dragged following the hand at once.

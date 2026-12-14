@@ -3459,7 +3459,10 @@ mod tests {
         let focused = theme.style(Part::Window, FOCUSED);
         assert_eq!(focused.border, Edges::all(line(EDGE, 1)));
         assert_eq!(focused.radius, 12);
-        assert_eq!(focused.background, CLEAR, "the window fills it itself");
+        assert_eq!(
+            focused.background, SURFACE,
+            "what fills the frame where the window has not drawn yet"
+        );
         let other = theme.style(Part::Window, States::NONE);
         assert_eq!(other.border, Edges::all(line(EDGE, 1)));
         assert_eq!(other.radius, 12);

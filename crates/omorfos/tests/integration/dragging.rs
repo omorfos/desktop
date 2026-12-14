@@ -10,6 +10,8 @@ use crate::windows::{BACKGROUND, BLUE, RED, shaded};
 const LEFT: u32 = 0x110;
 const RIGHT: u32 = 0x111;
 pub(crate) const MIDDLE: u32 = 0x112;
+/// The built-in theme's `--surface`, `window`'s `background`.
+const SURFACE: u32 = 0xff14_1c38;
 
 fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
     Rect::new(Point::new(x, y), Size::new(width, height))
@@ -147,14 +149,18 @@ fn a_window_dragged_larger_by_its_edge_is_drawn_as_it_was_until_it_draws_and_the
     assert_eq!(frames(&session), [rect(0, 0, 302, 149)]);
     let picture = session.draw();
     assert_eq!(picture.at(150, 60), RED, "where it was drawn");
-    assert_ne!(picture.at(250, 60), RED, "not stretched across the frame");
+    assert_eq!(
+        picture.at(250, 60),
+        SURFACE,
+        "not stretched across the frame, which is filled round it"
+    );
     let outside = picture.at(301, 148);
     assert!(shaded(outside, BACKGROUND), "outside it: {outside:#x}");
 
     // Let go before its program has drawn, it is not stretched either.
     release(&mut session, LEFT);
     session.step();
-    assert_ne!(session.draw().at(250, 60), RED, "let go");
+    assert_eq!(session.draw().at(250, 60), SURFACE, "let go");
 
     // Drawn, its new picture is there at once, with nothing fading over it.
     session.roundtrip(&mut client);
@@ -166,6 +172,126 @@ fn a_window_dragged_larger_by_its_edge_is_drawn_as_it_was_until_it_draws_and_the
     let picture = session.draw();
     assert_eq!((picture.at(150, 60), picture.at(250, 60)), (BLUE, BLUE));
     assert_eq!(picture.at(295, 142), BLUE, "down to its rounded corner");
+}
+
+#[test]
+fn a_see_through_window_dragged_by_its_left_edge_has_its_blur_kept_with_its_picture() {
+    // A red window 320 across, and over it, from 32 across and down, one
+    // that cannot be seen at all and asks for all of it to be blurred.
+    let theme = format!(
+        "{}window {{ transition: 180ms ease-out; }}\n",
+        crate::backdrops::BLURRED
+    );
+    let mut session = Session::with_config(&[("theme.css", theme.as_str())]);
+    session.blurring();
+    let mut under = session.connect();
+    session.open(&mut under, "red", (320, 400), RED);
+    let mut client = session.connect();
+    let window = session.open(&mut client, "clear", (300, 200), 0);
+    let _effect = client.blur_behind(&window.surface, &[(0, 0, 300, 200)]);
+    window.surface.commit();
+    session.roundtrip(&mut client);
+    session.advance(std::time::Duration::from_secs(1));
+    let edge = |picture: &crate::common::Picture| picture.at(316, 100);
+    assert_ne!(edge(&session.draw()), RED, "blurred over the red edge");
+
+    // It asks to be resized by its left edge, which is dragged left.
+    move_to(&mut session, 33, 100);
+    press(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    window
+        .role
+        .resize(client.seat(), client.state.serial, ResizeEdge::Left);
+    session.roundtrip(&mut client);
+    move_to(&mut session, 1, 100);
+    session.step();
+    assert_eq!(frames(&session)[1], rect(0, 32, 332, 200));
+    let picture = session.draw();
+    assert_ne!(edge(&picture), RED, "still blurred where its picture is");
+    assert_eq!(picture.at(16, 100), RED, "and not where it has not drawn");
+    release(&mut session, LEFT);
+}
+
+#[test]
+fn a_window_dragged_larger_in_a_theme_that_gives_it_no_background_shows_what_is_behind() {
+    let theme = (
+        "theme.css",
+        "window { transition: 180ms ease-out; background: rgba(0, 0, 0, 0); }\n",
+    );
+    let mut session = Session::with_config(&[theme]);
+    let mut client = session.connect();
+    decorated(&mut session, &mut client, "foot");
+    session.advance(std::time::Duration::from_secs(1));
+
+    move_to(&mut session, 201, 60);
+    press(&mut session, LEFT);
+    move_to(&mut session, 301, 60);
+    session.step();
+    assert_eq!(frames(&session), [rect(0, 0, 302, 149)]);
+    let picture = session.draw();
+    assert_eq!(picture.at(150, 60), RED, "where it was drawn");
+    let beside = picture.at(250, 60);
+    assert!(shaded(beside, BACKGROUND), "what is behind: {beside:#x}");
+    release(&mut session, LEFT);
+}
+
+#[test]
+fn a_window_dragged_larger_by_its_left_edge_is_kept_to_its_right_until_it_draws() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "foot", (200, 100), RED);
+    drag(&mut session, LEFT, (100, 10), (200, 110));
+    session.roundtrip(&mut client);
+    assert_eq!(frames(&session), [rect(100, 100, 202, 149)]);
+    session.advance(std::time::Duration::from_secs(1));
+
+    // The edge not held stays where it was, and with it the picture.
+    move_to(&mut session, 100, 200);
+    press(&mut session, LEFT);
+    move_to(&mut session, 0, 200);
+    session.step();
+    assert_eq!(frames(&session), [rect(0, 100, 302, 149)]);
+    let picture = session.draw();
+    assert_eq!(picture.at(250, 200), RED, "where it was drawn");
+    assert_eq!(picture.at(50, 200), SURFACE, "the frame grown round it");
+
+    // Let go before its program has drawn, it stays so.
+    release(&mut session, LEFT);
+    session.step();
+    let picture = session.draw();
+    assert_eq!((picture.at(50, 200), picture.at(250, 200)), (SURFACE, RED));
+
+    // Drawn, it fills the frame from its left.
+    session.roundtrip(&mut client);
+    let size = client.last_configure().0;
+    assert_eq!(size, (300, 100));
+    client.fill(&window.surface, size, BLUE);
+    session.roundtrip(&mut client);
+    session.roundtrip(&mut client);
+    let picture = session.draw();
+    assert_eq!((picture.at(50, 200), picture.at(250, 200)), (BLUE, BLUE));
+}
+
+#[test]
+fn a_window_dragged_larger_by_its_top_edge_is_kept_to_its_bottom_until_it_draws() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    session.open_decorated(&mut client, "foot", (200, 100), RED);
+    drag(&mut session, LEFT, (100, 10), (200, 110));
+    session.roundtrip(&mut client);
+    assert_eq!(frames(&session), [rect(100, 100, 202, 149)]);
+    session.advance(std::time::Duration::from_secs(1));
+
+    // Just above the frame, where its top edge is taken.
+    move_to(&mut session, 200, 97);
+    press(&mut session, LEFT);
+    move_to(&mut session, 200, 47);
+    session.step();
+    assert_eq!(frames(&session), [rect(100, 50, 202, 199)]);
+    let picture = session.draw();
+    assert_eq!(picture.at(200, 200), RED, "where it was drawn");
+    assert_eq!(picture.at(200, 120), SURFACE, "the frame grown above it");
+    release(&mut session, LEFT);
 }
 
 #[test]

@@ -25,7 +25,7 @@ use omorfos_config::{
 };
 use omorfos_core::geometry::{Point as DomainPoint, Rect, Size as DomainSize};
 use omorfos_core::{
-    Button, Decoration, Desktop, Frame, Home, Item, Mark, Menu, MenuMetrics, Monitor, Place,
+    Button, Decoration, Desktop, Edges, Frame, Home, Item, Mark, Menu, MenuMetrics, Monitor, Place,
     Private, Screen, Showing, Sign, Standing, System, WindowId, WorkspaceId,
 };
 use omorfos_ipc::handing::Handing;
@@ -3183,7 +3183,8 @@ impl Compositor {
                     let clock = self.animation.clock;
                     let (way, sizes) = frame.travel(before.as_deref(), shows, (clock, moves));
                     let noted = (&self.animation.drawn, surface);
-                    let hand = (held, resized == Some(*id) && bare(window));
+                    let edge = resized.filter(|(held, _)| held == id && bare(window));
+                    let hand = (held, edge.map(|(_, edges)| edges));
                     let (stretch, giving) =
                         stretching(role, sizes, before, noted, (changes, clock, hand));
                     let chrome = frame.decoration.map(|decoration| {
@@ -3278,18 +3279,18 @@ impl Compositor {
     /// reduced, and nothing slides, what slides with its workspace being
     /// carried, not sent; whether one is held by hand, by its edge or by
     /// the line between it and another; and which, if one is held by its
-    /// edge.
+    /// edge, and by which edges.
     fn moving(
         &mut self,
         changes: omorfos_config::Transition,
         sliding: bool,
-    ) -> (bool, bool, Option<WindowId>) {
+    ) -> (bool, bool, Option<(WindowId, Edges)>) {
         let sent = self.desktop.sent() != self.animation.sent;
         self.animation.sent = self.desktop.sent();
         let reduced = self.config().general.appearance.reduce_motion;
         let held = matches!(self.drag, Some(Drag::Resize { .. } | Drag::Line { .. }));
         let resized = match self.drag {
-            Some(Drag::Resize { window, .. }) => Some(window),
+            Some(Drag::Resize { window, edges, .. }) => Some((window, edges)),
             _ => None,
         };
         let eased = sent && !sliding && !changes.lasts().is_zero() && !reduced;
@@ -5223,8 +5224,12 @@ impl Compositor {
             elements.extend(pieces.map(Element::Ghost));
         }
         // A window's surface may start above and left of its visible
-        // geometry, where it draws its own shadows.
-        let location = shown.origin - surfaces::proper(&shown.window).loc;
+        // geometry, where it draws its own shadows; and drawn as it was
+        // while its frame is resized by hand, it is kept to the corner
+        // opposite the edge held.
+        let kept = shown.stretch.and_then(|stretched| stretched.kept);
+        let shift = kept.map_or_else(Point::default, |kept| kept.shift);
+        let location = shown.origin + shift - surfaces::proper(&shown.window).loc;
         let rounded = shown.chrome.as_ref().filter(|chrome| chrome.radius > 0);
         // Pop-ups reach beyond the frame and are not cut to it, nor
         // stretched with the window, as they are placed by where it is.
@@ -5239,8 +5244,7 @@ impl Compositor {
             // Cut, drawn as it was while its frame is resized by hand, to
             // the window in its frame, so as not to reach past it over the
             // frame and what is beside it.
-            let kept = shown.stretch.and_then(|stretched| stretched.kept);
-            let kept = kept.map(|size| view.pixels(Rectangle::new(shown.origin, size)));
+            let kept = kept.map(|kept| view.pixels(Rectangle::new(shown.origin, kept.size)));
             // Drawn alone, cut to its frame, the glass over which blurs it,
             // as it lands once stretched: a part of its own placed beyond
             // would be in the picture sharp.
@@ -5270,6 +5274,7 @@ impl Compositor {
             if let Some(Stretched { by, .. }) = shown.stretch {
                 scaling::stretch(elements, first, about, by);
             }
+            gap_elements(view, shown, opacity, elements);
             self.animation.note(&shown.surface, noting.done());
             return;
         };
@@ -5297,9 +5302,12 @@ impl Compositor {
                 }
             }
         }
+        // The strips are worked out again for what is round the picture.
+        drop(strips);
         if let Some(Stretched { by, .. }) = shown.stretch {
             scaling::stretch(elements, first, about, by);
         }
+        gap_elements(view, shown, opacity, elements);
         self.animation.note(&shown.surface, noting.done());
     }
 
@@ -5309,9 +5317,17 @@ impl Compositor {
     /// it has them, to go at `at` in what is drawn.
     fn window_backdrop(&self, view: View, shown: &Shown, at: usize) -> Option<Pane> {
         let geometry = surfaces::proper(&shown.window);
-        let origin = shown.origin - geometry.loc;
+        // Drawn as it was while its frame is resized by hand, its glass
+        // goes where its picture is, kept to the corner opposite the edge
+        // held, and no further than the window in its frame.
+        let kept = shown.stretch.and_then(|stretched| stretched.kept);
+        let shift = kept.map_or_else(Point::default, |kept| kept.shift);
+        let origin = shown.origin + shift - geometry.loc;
         let rounded = shown.chrome.as_ref().filter(|chrome| chrome.radius > 0);
-        let proper = [view.pixels(Rectangle::new(shown.origin, geometry.size))];
+        let picture = view.pixels(Rectangle::new(shown.origin + shift, geometry.size));
+        let framed = kept.map(|kept| view.pixels(Rectangle::new(shown.origin, kept.size)));
+        let within = framed.and_then(|framed| framed.intersection(picture));
+        let proper = [within.unwrap_or(picture)];
         let cut = rounded.map(|chrome| chrome.cut(view));
         let bounds = cut.as_deref().unwrap_or(&proper);
         self.backdrop(
@@ -6982,19 +6998,25 @@ fn stretching(
     (told, wanted, drawn): Sizes,
     before: Option<&mut Shown>,
     noted: (&RefCell<Vec<(WlSurface, Noted)>>, &WlSurface),
-    (changes, now, (held, resized)): (omorfos_config::Transition, Duration, (bool, bool)),
+    (changes, now, (held, resized)): (omorfos_config::Transition, Duration, (bool, Option<Edges>)),
 ) -> (Option<Stretched>, Option<Giving>) {
     // A picture that was stretched only on its way, or while it was held,
     // is the new one already.
     let before = before.map(|before| (before.stretch, before.giving.take(), before.going()));
     let (was, giving, going) = before.unwrap_or_default();
     let was_held = was.is_some_and(|was| was.held);
-    let was_kept = was.is_some_and(|was| was.kept.is_some());
+    let was_kept = was.and_then(|was| was.kept);
     let behind = wanted != told || role.behind(told, drawn);
     let stretch = (behind && !changes.lasts().is_zero()).then(|| {
-        // Sent somewhere since, as maximized, it is stretched on its way
-        // as any frame is.
-        let kept = (resized || was_kept && wanted == told).then_some(wanted);
+        // Kept to the corner opposite the edge held, as it was held; sent
+        // somewhere since, as maximized, it is stretched on its way as any
+        // frame is.
+        let held_by =
+            resized.map(|edges| (edges.contains(Edges::LEFT), edges.contains(Edges::TOP)));
+        let carried = was_kept.filter(|_| wanted == told).map(|was| was.from);
+        let kept = held_by
+            .or(carried)
+            .map(|from| Kept::at(from, wanted, drawn));
         let across = f64::from(wanted.w) / f64::from(drawn.w.max(1));
         let by = (across, f64::from(wanted.h) / f64::from(drawn.h.max(1)));
         Stretched {
@@ -7008,6 +7030,46 @@ fn stretching(
     let begun = begun.map(|pieces| Giving { pieces, since: now });
     let lasting = |giving: &Giving| now.saturating_sub(giving.since) < changes.lasts();
     (stretch, begun.or(giving).filter(lasting))
+}
+
+/// Fills what of a window's frame its picture does not reach, drawn as it
+/// was while the frame is resized by hand, with the window's `background`,
+/// under the picture and as see-through as `opacity` says: a frame that is
+/// larger than the picture is not left with a hole in it. A window with no
+/// frame drawn round it has nothing to fill, and what is behind shows.
+fn gap_elements<R>(view: View, shown: &Shown, opacity: f32, elements: &mut Vec<Element<R>>)
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let Some(kept) = shown.stretch.and_then(|stretched| stretched.kept) else {
+        return;
+    };
+    let Some(chrome) = shown.chrome.as_ref() else {
+        return;
+    };
+    if chrome.appearance.looks.window.background.alpha == 0 {
+        return;
+    }
+    let drawn = surfaces::proper(&shown.window).size;
+    let picture = view.pixels(Rectangle::new(shown.origin + kept.shift, drawn));
+    let outer = chrome.decoration.outer();
+    let corner = Point::<i32, Logical>::from((outer.origin.x, outer.origin.y));
+    let at = view
+        .pixels(Rectangle::new(corner, logical_size(outer.size)))
+        .loc;
+    let scale = view.scale.factor();
+    let pieces = chrome
+        .cut(view)
+        .iter()
+        .flat_map(|strip| strip.subtract_rect(picture))
+        .collect::<Vec<_>>();
+    let pieces = pieces.into_iter().enumerate().filter_map(|(index, piece)| {
+        let kind = Kind::Unspecified;
+        let whole = SolidColorRenderElement::from_buffer(&chrome.gap, at, scale, opacity, kind);
+        Strip::of(whole, scale, piece, index, &chrome.strips)
+    });
+    elements.extend(pieces.map(Element::Tinted));
 }
 
 /// Whether a window draws nothing past itself. One that does, as a
@@ -7095,9 +7157,44 @@ struct Stretched {
     by: Stretch,
     held: bool,
     /// While its frame is resized by its edge, by hand, or was until its
-    /// program has caught up, the size of the window in its frame: its
-    /// picture is drawn as it was, not stretched, and cut to that.
-    kept: Option<Size<i32, Logical>>,
+    /// program has caught up: its picture is drawn as it was, not
+    /// stretched, kept to the corner opposite the edge held, and cut to
+    /// the window in its frame.
+    kept: Option<Kept>,
+}
+
+/// Where a window's picture is drawn as it was while its frame is resized
+/// by hand, and what it is cut to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Kept {
+    /// The size of the window in its frame.
+    size: Size<i32, Logical>,
+    /// Whether it is kept to the right of the frame, its left edge held,
+    /// and to the bottom, its top edge held, rather than to the top left.
+    from: (bool, bool),
+    /// How far the picture is drawn from the frame's top left corner, to
+    /// be kept so.
+    shift: Point<i32, Logical>,
+}
+
+impl Kept {
+    /// A picture `drawn` at its program's size, kept `from` the right or
+    /// the bottom of a window `size` large, or both.
+    fn at(
+        (right, below): (bool, bool),
+        size: Size<i32, Logical>,
+        drawn: Size<i32, Logical>,
+    ) -> Self {
+        let along = |kept: bool, window: i32, picture: i32| {
+            if kept { window - picture } else { 0 }
+        };
+        let shift = (along(right, size.w, drawn.w), along(below, size.h, drawn.h));
+        Self {
+            size,
+            from: (right, below),
+            shift: shift.into(),
+        }
+    }
 }
 
 /// A window's last picture before its program drew the size its frame
@@ -7192,6 +7289,10 @@ struct Chrome {
     /// The titlebar's ground, solid, for where its glass has nothing
     /// behind it: in a picture of the window by itself.
     ground: SolidColorBuffer,
+    /// The window's `background`, the size of the frame, for what of the
+    /// frame its picture does not reach while the frame is resized by
+    /// hand.
+    gap: SolidColorBuffer,
     borders: [SolidColorBuffer; 3],
     /// How far the bottom corners are rounded, in units of layout.
     radius: u32,
@@ -7241,6 +7342,18 @@ struct Appearance {
 }
 
 impl Chrome {
+    /// Makes the titlebar's ground, solid, the titlebar's `size`, and what
+    /// fills the frame round a picture drawn as it was, `outer` large.
+    fn grounds(&mut self, size: DomainSize, outer: DomainSize) {
+        let ground = omorfos_config::Color {
+            alpha: u8::MAX,
+            ..self.appearance.looks.titlebar.ground()
+        };
+        self.ground.update(logical_size(size), color(ground));
+        let background = color(self.appearance.looks.window.background);
+        self.gap.update(logical_size(outer), background);
+    }
+
     /// Adds the titlebar's ground, solid, under it and rounded above as it
     /// is, as seen through `view`: for a picture of the window by itself,
     /// where a titlebar that is glass has nothing behind it.
@@ -7369,6 +7482,7 @@ impl Chrome {
                 decoration,
                 titlebar: Painted::new(&titlebar),
                 ground: SolidColorBuffer::default(),
+                gap: SolidColorBuffer::default(),
                 borders: <[SolidColorBuffer; 3]>::default(),
                 radius,
                 corners: [corner(false), corner(true)],
@@ -7382,11 +7496,7 @@ impl Chrome {
             // Updating with an unchanged size and colour is not damage.
             buffer.update(logical_size(border.size), color(outline));
         }
-        let ground = omorfos_config::Color {
-            alpha: u8::MAX,
-            ..chrome.appearance.looks.titlebar.ground()
-        };
-        chrome.ground.update(logical_size(size), color(ground));
+        chrome.grounds(size, decoration.outer().size);
         chrome.tabs.clone_from(&frame.tabs);
         chrome.decoration = decoration;
         chrome.radius = radius;
