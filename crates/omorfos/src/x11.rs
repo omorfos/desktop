@@ -1291,6 +1291,7 @@ impl Compositor {
             role: Role::X11(x11),
             listed,
             kept_by: None,
+            reply: None,
         });
         // How small it said it can be before it was shown.
         let least = self.windows.last().map_or_default(tiles::least);

@@ -10,7 +10,7 @@ use smithay::input::pointer::{AxisFrame, ButtonEvent, CursorIcon, CursorImageSta
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial};
 use smithay::wayland::shell::wlr_layer::Layer;
 use smithay::wayland::shell::xdg::PopupSurface;
 
@@ -1035,6 +1035,13 @@ impl Compositor {
                     let least = self.minimum_frame_size(window);
                     let resized = resize(initial, edges, dx, dy, least);
                     self.desktop.set_geometry(window, resized);
+                    // A press alone must not take over an earlier
+                    // resize, and the release can precede the next sync.
+                    for mapped in self.windows.iter_mut().filter(|mapped| mapped.id == window) {
+                        if mapped.reply.is_none_or(|(at, _)| at != resized) {
+                            mapped.reply = Some((resized, edges));
+                        }
+                    }
                 }
                 Drag::Tab { .. } | Drag::Tile { .. } => {}
                 Drag::Line { line, across, .. } => {
@@ -1635,13 +1642,30 @@ impl Compositor {
                 // A window may draw outside what it calls its geometry, for
                 // a shadow say, so its surface can begin above and left of
                 // where the window is placed.
-                let surface_origin = shown.origin - surfaces::proper(&shown.window).loc;
-                let within = self.pointer_location - surface_origin.to_f64();
-                window
-                    .surface_under(within, WindowSurfaceType::ALL)
-                    .map(|(surface, offset)| {
-                        Hit::Surface(surface, (offset + surface_origin).to_f64())
-                    })
+                let geometry = surfaces::proper(window);
+                let at = |origin: Point<i32, Logical>, kinds| {
+                    let start = origin - geometry.loc;
+                    let within = self.pointer_location - start.to_f64();
+                    window
+                        .surface_under(within, kinds)
+                        .map(|(surface, at)| Hit::Surface(surface, (at + start).to_f64()))
+                };
+                let all = WindowSurfaceType::ALL;
+                let Some((cut, picture)) = shown.kept_picture() else {
+                    return at(shown.origin, all);
+                };
+                at(shown.origin, all - WindowSurfaceType::TOPLEVEL).or_else(|| {
+                    if !cut.to_f64().contains(self.pointer_location) {
+                        return None;
+                    }
+                    // The gap filled by the frame is not a way to click
+                    // through to a window behind it.
+                    let drawn = Rectangle::new(picture, geometry.size);
+                    if !drawn.to_f64().contains(self.pointer_location) {
+                        return shown.decoration().map(|_| Hit::Part(Part::Client));
+                    }
+                    at(picture, all - WindowSurfaceType::POPUP)
+                })
             });
             hit.map(|hit| (shown.id, hit))
         })

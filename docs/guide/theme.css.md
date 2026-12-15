@@ -1775,8 +1775,9 @@ the corner opposite the edge you hold, cut where the window is smaller
 and with `window`'s `background` round it where it is larger, until the
 program draws the new size, which is shown at once; but one whose program draws its own shadow is
 stretched, shadow and all. A program that has
-drawn and chosen another size, as a terminal may to fit its lines, is
-shown as it draws. `window { transition: none; }` leaves the picture as
+drawn and chosen another size, as a terminal may to fit its lines, keeps
+the corner opposite the edge you dragged. While it catches up, you can
+click where the picture is. `window { transition: none; }` leaves the picture as
 it is, short of the frame or past it, until the program draws.
 
 **A window sent somewhere eases there.** Maximized or restored, tiled,

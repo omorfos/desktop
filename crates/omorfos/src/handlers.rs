@@ -99,7 +99,11 @@ impl CompositorHandler for Compositor {
         while let Some(parent) = get_parent(&root) {
             root = parent;
         }
-        if let Some(mapped) = self.windows.iter().find(|mapped| mapped.surface == root) {
+        if let Some(mapped) = self
+            .windows
+            .iter_mut()
+            .find(|mapped| mapped.surface == root)
+        {
             mapped.window.on_commit();
             // A window may say anew how small it can be, which a part it
             // fills is made room for.
@@ -107,19 +111,27 @@ impl CompositorHandler for Compositor {
             // A window may resize itself. Believe its size only once it has
             // acknowledged the size we last asked for; before that, a
             // differing size is just the old one still in flight.
-            let asked = self
+            let frame = self
                 .desktop
                 .frames()
-                .find(|frame| frame.window().id == mapped.id)
-                .map(|frame| frame.client().size);
+                .find(|frame| frame.window().id == mapped.id);
+            let asked = frame.as_ref().map(|frame| frame.client().size);
             // A program written for X11 asks before it changes size.
             let acknowledged = match &mapped.role {
                 Role::Xdg(toplevel) => toplevel.current_state().size.map(domain_size),
                 Role::X11(_) => None,
             };
             let actual = domain_size(surfaces::proper(&mapped.window).size);
-            if asked.is_some() && acknowledged == asked && asked != Some(actual) {
-                self.desktop.set_client_size(mapped.id, actual);
+            if asked.is_some() && acknowledged == asked {
+                let edges = mapped
+                    .reply
+                    .take()
+                    .filter(|(at, _)| frame.as_ref().is_some_and(|frame| frame.geometry == *at))
+                    .map(|(_, edges)| edges)
+                    .unwrap_or_default();
+                if asked != Some(actual) {
+                    self.desktop.answer_resize(mapped.id, actual, edges);
+                }
             }
             // A line dragged ahead of the windows goes on once they have
             // drawn themselves.
@@ -251,6 +263,7 @@ impl Compositor {
             role: Role::Xdg(toplevel),
             listed,
             kept_by,
+            reply: None,
         });
         // How small it said it can be before it was shown.
         let least = self.windows.last().map_or_default(tiles::least);

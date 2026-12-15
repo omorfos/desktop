@@ -58,6 +58,10 @@ a known gap.
   ease the window there, its picture stretched to the frame on the way,
   though maximized straight after a drag. A GTK program that draws its
   own shadow is stretched as before.
+  With foot, also drag the top left corner a little less than a whole
+  cell and let go. The bottom right should stay still even when foot
+  draws its window a little smaller than asked. While it catches up,
+  clicks should land where the text is, never on what was cut off.
 - **Buttons, a menu's rows, the bar, the calendar and the titlebar as
   tall as their words (ADR 136).** In
   `~/.config/omorfos/theme.css` write `* { font-size: 30pt; }`. Lock the
@@ -3229,14 +3233,18 @@ the first than on the last.
           kept for what the compositor eases, for the line between
           windows and for a window that draws its own shadow. Decided in
           ADR 72 on 14 December 2026.
+    - [x] After a drag, the opposite edges stay still when a terminal
+          draws a size of its own. Until it does, the pointer follows
+          the picture where it is drawn and cut (#373).
+    - [ ] Decide how far a program replying with a much larger size
+          than asked may take its titlebar off the screen after a top
+          or left drag. It can still be moved with the keyboard.
     - [ ] What is left of #373: a window that draws its own shadow, as
           most GTK programs do, is still stretched while resized by hand,
-          as cutting it to the window would lose the shadow; a picture
-          kept to the right or the bottom is not where the pointer is
-          given to its program, after the edge is let go and before the
-          program has drawn; and how long the task manager takes to draw
-          at 900 by 650 and at full screen, measured on the laptop under
-          load.
+          as cutting it to the window would lose the shadow.
+    - [x] Timed on the laptop under load at scale two on 15 December:
+          the task manager painted a frame in a median 29.84 ms at
+          900 by 650, 52.51 ms at full screen (1920 by 1080 units).
     - [x] Tiling, maximizing and filling the room of a window that closed
           easing the frame there over 240 ms, its program told only where
           it goes, and what is dragged following the hand at once.

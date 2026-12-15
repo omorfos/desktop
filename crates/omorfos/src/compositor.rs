@@ -311,6 +311,9 @@ pub(crate) struct Mapped {
     /// keeps (ADR 61, 3c): the number it gave the program, and the
     /// program's number for the window's toplevel.
     pub(crate) kept_by: Option<(u32, u32)>,
+    /// The frame the hand last dragged this window to, and by which
+    /// edges. Kept until the reply or a different placement.
+    pub(crate) reply: Option<(Rect, Edges)>,
 }
 
 /// The compositor, minus the event loop and the screen.
@@ -3140,17 +3143,31 @@ impl Compositor {
             layer_map_for_output(&head.output).cleanup();
         }
         self.update_screens();
+        let config = Arc::clone(self.store.current());
+        self.sync_frames(&config.theme);
+        self.fade_layers(&config.theme);
+        self.repaint_overlays();
+        self.repoint();
+        self.note_mark();
+        self.note_about_row();
+        self.update_pointer();
+        self.announce_scale();
+        self.update_idle_inhibition();
+    }
+
+    /// Places each window and its decoration, keeping the last picture
+    /// while its program is behind with a change of size.
+    fn sync_frames(&mut self, theme: &Theme) {
         let focused = self.desktop.focused();
         let mut frames = std::mem::take(&mut self.sync_room.frames);
         self.know_frames(&mut frames);
-        let config = Arc::clone(self.store.current());
         let mut previous = std::mem::take(&mut self.scene);
-        let mut veils = Veils::kept(&mut previous, &config.theme);
+        let mut veils = Veils::kept(&mut previous, theme);
         // What slides into view with the workspace it is on was there all
         // along, and does not come in afresh.
         let sliding = self.desktop.slid() != 0;
-        let changes = config.theme.style(Part::Window, States::NONE).transition;
-        let (moves, held, resized) = self.moving(changes, sliding);
+        let changes = theme.style(Part::Window, States::NONE).transition;
+        let (moves, held) = self.moving(changes, sliding);
         let text = &mut self.text;
         let icons = &mut self.switch.icons;
         let motion = &mut self.animation.motion;
@@ -3163,9 +3180,11 @@ impl Compositor {
             window,
             surface,
             role,
+            reply,
             ..
-        } in &self.windows
+        } in &mut self.windows
         {
+            let dragged = reply.take();
             let frame = frames
                 .iter_mut()
                 .enumerate()
@@ -3182,22 +3201,33 @@ impl Compositor {
                     let shows = surfaces::proper(window).size;
                     let clock = self.animation.clock;
                     let (way, sizes) = frame.travel(before.as_deref(), shows, (clock, moves));
-                    let noted = (&self.animation.drawn, surface);
-                    let edge = resized.filter(|(held, _)| held == id && bare(window));
-                    let hand = (held, edge.map(|(_, edges)| edges));
-                    let (stretch, giving) =
-                        stretching(role, sizes, before, noted, (changes, clock, hand));
+                    let noted = (&self.animation.drawn, &*surface);
+                    // The reply may arrive after release, even with animations
+                    // off. A different placement supersedes the drag.
+                    let (told, wanted, drawn) = sizes;
+                    let behind = wanted != told || role.behind(told, drawn);
+                    *reply =
+                        dragged.filter(|(at, _)| behind && wanted == told && *at == frame.geometry);
+                    let edges = reply.map(|(_, edges)| edges).filter(|_| bare(window));
+                    let hand = (held || edges.is_some(), edges);
+                    let (stretch, giving) = stretching(
+                        behind,
+                        (wanted, drawn),
+                        before,
+                        noted,
+                        (changes, clock, hand),
+                    );
                     let chrome = frame.decoration.map(|decoration| {
                         let cached = painted(&mut previous, &frame.tabs);
                         let tools = ((&mut *text, &mut *icons), &mut *motion, &mut *shades);
-                        Chrome::paint(tools, &config.theme, cached, frame, decoration)
+                        Chrome::paint(tools, theme, cached, frame, decoration)
                     });
                     let origin = (frame.client.origin.x, frame.client.origin.y).into();
                     // As the frame is hidden: looked for again by each
                     // window's id, it is as the square of the windows.
                     let private = frame.hidden != Private::Not;
                     let blurred = frame.hidden == Private::Blur;
-                    let seen = presence(motion, &config.theme, (&frame.tabs, *id), sliding);
+                    let seen = presence(motion, theme, (&frame.tabs, *id), sliding);
                     scene.push((
                         order,
                         Shown {
@@ -3230,16 +3260,7 @@ impl Compositor {
         self.map_scene();
         self.animation.leave(&mut previous, &self.scene);
         self.sync_room.spare = previous;
-        self.portray(&config.theme);
-
-        self.fade_layers(&config.theme);
-        self.repaint_overlays();
-        self.repoint();
-        self.note_mark();
-        self.note_about_row();
-        self.update_pointer();
-        self.announce_scale();
-        self.update_idle_inhibition();
+        self.portray(theme);
     }
 
     /// Maps the scene's windows in the space, where they are shown.
@@ -3278,23 +3299,14 @@ impl Compositor {
     /// where windows change over a time, `changes`, motion is not to be
     /// reduced, and nothing slides, what slides with its workspace being
     /// carried, not sent; whether one is held by hand, by its edge or by
-    /// the line between it and another; and which, if one is held by its
-    /// edge, and by which edges.
-    fn moving(
-        &mut self,
-        changes: omorfos_config::Transition,
-        sliding: bool,
-    ) -> (bool, bool, Option<(WindowId, Edges)>) {
+    /// the line between it and another.
+    fn moving(&mut self, changes: omorfos_config::Transition, sliding: bool) -> (bool, bool) {
         let sent = self.desktop.sent() != self.animation.sent;
         self.animation.sent = self.desktop.sent();
         let reduced = self.config().general.appearance.reduce_motion;
         let held = matches!(self.drag, Some(Drag::Resize { .. } | Drag::Line { .. }));
-        let resized = match self.drag {
-            Some(Drag::Resize { window, edges, .. }) => Some((window, edges)),
-            _ => None,
-        };
         let eased = sent && !sliding && !changes.lasts().is_zero() && !reduced;
-        (eased, held, resized)
+        (eased, held)
     }
 
     /// Paints the frames the windows pictures are taken of by themselves
@@ -6975,9 +6987,8 @@ fn presence(
     seen
 }
 
-/// How a window's picture is drawn, its program having been told the
-/// first of `sizes`, its frame being drawn the second and what its program
-/// shows the third, as `before` it was drawn last: stretched to fill the
+/// How a window's picture is drawn, its frame `wanted` and what its program
+/// has `drawn`, as `before` it was drawn last: stretched to fill the
 /// frame while the frame is on its way somewhere or the program is behind
 /// with it, where windows change over a time, `changes`; and, once the
 /// program has caught up with a frame that is still, with the picture it
@@ -6994,8 +7005,8 @@ fn presence(
 /// squeezed and pulled at every step; unless it has been sent somewhere
 /// since, when it is stretched on its way there.
 fn stretching(
-    role: &Role,
-    (told, wanted, drawn): Sizes,
+    behind: bool,
+    (wanted, drawn): (Size<i32, Logical>, Size<i32, Logical>),
     before: Option<&mut Shown>,
     noted: (&RefCell<Vec<(WlSurface, Noted)>>, &WlSurface),
     (changes, now, (held, resized)): (omorfos_config::Transition, Duration, (bool, Option<Edges>)),
@@ -7005,17 +7016,12 @@ fn stretching(
     let before = before.map(|before| (before.stretch, before.giving.take(), before.going()));
     let (was, giving, going) = before.unwrap_or_default();
     let was_held = was.is_some_and(|was| was.held);
-    let was_kept = was.and_then(|was| was.kept);
-    let behind = wanted != told || role.behind(told, drawn);
     let stretch = (behind && !changes.lasts().is_zero()).then(|| {
         // Kept to the corner opposite the edge held, as it was held; sent
         // somewhere since, as maximized, it is stretched on its way as any
         // frame is.
-        let held_by =
-            resized.map(|edges| (edges.contains(Edges::LEFT), edges.contains(Edges::TOP)));
-        let carried = was_kept.filter(|_| wanted == told).map(|was| was.from);
-        let kept = held_by
-            .or(carried)
+        let kept = resized
+            .map(|edges| (edges.contains(Edges::LEFT), edges.contains(Edges::TOP)))
             .map(|from| Kept::at(from, wanted, drawn));
         let across = f64::from(wanted.w) / f64::from(drawn.w.max(1));
         let by = (across, f64::from(wanted.h) / f64::from(drawn.h.max(1)));
@@ -7169,9 +7175,6 @@ struct Stretched {
 struct Kept {
     /// The size of the window in its frame.
     size: Size<i32, Logical>,
-    /// Whether it is kept to the right of the frame, its left edge held,
-    /// and to the bottom, its top edge held, rather than to the top left.
-    from: (bool, bool),
     /// How far the picture is drawn from the frame's top left corner, to
     /// be kept so.
     shift: Point<i32, Logical>,
@@ -7191,7 +7194,6 @@ impl Kept {
         let shift = (along(right, size.w, drawn.w), along(below, size.h, drawn.h));
         Self {
             size,
-            from: (right, below),
             shift: shift.into(),
         }
     }
@@ -7259,6 +7261,16 @@ enum Veil {
 pub(crate) const PRIVATE_BLUR: u32 = 32;
 
 impl Shown {
+    /// The frame's client area and the origin of the picture cut to it
+    /// while waiting for a resize. Pop-ups keep their own placement.
+    pub(crate) fn kept_picture(&self) -> Option<(Rectangle<i32, Logical>, Point<i32, Logical>)> {
+        let kept = self.stretch.and_then(|stretch| stretch.kept)?;
+        Some((
+            Rectangle::new(self.origin, kept.size),
+            self.origin + kept.shift,
+        ))
+    }
+
     /// Whether it is drawn on the output `view` looks at: on any it
     /// reaches, but while its workspace slides only on its own, which is
     /// the one whose corner is where the view's is.
