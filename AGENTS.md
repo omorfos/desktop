@@ -38,7 +38,8 @@ It is a fresh implementation, not a port: see
   ([ADR 99](docs/adr/0099-standards-before-inventions.md)).
 - Routines, step by step, in [.agents/skills/](.agents/skills/): handing a
   change over (`handover`), a failed pipeline (`ci-failure`),
-  Dependabot's updates (`dependencies`), and a review of any kind
+  Dependabot's updates (`dependencies`), the session's log on the
+  machine it runs on (`session-log`), and a review of any kind
   (`review`), which starts the read-only reviewers in
   [.agents/agents/](.agents/agents/), one for each dimension, at once.
   Which model reads each dimension is chosen in the agent tool's own

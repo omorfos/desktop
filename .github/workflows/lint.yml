@@ -115,6 +115,8 @@ jobs:
       - run: tools/gate.test.sh
       - run: tools/merge-branch.test.sh
       - run: tools/mutate.test.sh
+      # What reads the session's log on the machine it runs on.
+      - run: tools/review-log.test.sh
       # What runs a test binary many times over, for the gates' stress tier.
       - run: tools/stress.test.sh
       # What a push checks commit by commit: not what main has already.
