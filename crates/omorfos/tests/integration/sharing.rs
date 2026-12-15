@@ -1322,6 +1322,59 @@ fn a_call_is_refused_the_screen_when_the_user_says_no() {
 }
 
 #[test]
+fn a_session_closed_while_its_question_is_up_takes_it_down_and_shares_nothing() {
+    let daemon = Daemon::start();
+    let pipewire = Pipewire::start();
+    let mut session = Session::new();
+    let remote = pipewire.socket();
+    let _running = start(&mut session, &daemon, ITS_OWN, remote.to_str().unwrap());
+    let peer = daemon.peer();
+    let call_session = "/org/freedesktop/portal/desktop/session/1_1/gone";
+    make(&peer, call_session, HIDDEN);
+    let starting = begin(&daemon, call_session);
+    asked(&mut session);
+    // The application goes while the user is still being asked.
+    peer.call_method(Some(NAME), call_session, Some(SESSION), "Close", &())
+        .unwrap();
+    // Its question is taken down, and the call refused, as a question
+    // withdrawn is: there is no session left to share a screen for.
+    assert_eq!(answered(&mut session, starting), (1, HashMap::new()));
+    unasked(&mut session);
+    assert!(
+        !session.compositor().captured(&session.output()),
+        "nothing was shared"
+    );
+}
+
+#[test]
+fn another_session_closed_while_one_is_asked_about_leaves_the_question_to_the_user() {
+    let daemon = Daemon::start();
+    let pipewire = Pipewire::start();
+    let mut session = Session::new();
+    let remote = pipewire.socket();
+    let _running = start(&mut session, &daemon, ITS_OWN, remote.to_str().unwrap());
+    let peer = daemon.peer();
+    let asked_about = "/org/freedesktop/portal/desktop/session/1_1/asked";
+    let other = "/org/freedesktop/portal/desktop/session/1_2/other";
+    make(&peer, asked_about, HIDDEN);
+    make(&peer, other, HIDDEN);
+    let starting = begin(&daemon, asked_about);
+    asked(&mut session);
+    // Another application's session goes while this one is asked about. Its
+    // end is with the portal before the call returns, and taken in at once.
+    peer.call_method(Some(NAME), other, Some(SESSION), "Close", &())
+        .unwrap();
+    wait(&mut session, Duration::from_millis(300), || {});
+    assert!(drawn_up(&mut session), "the question is still up");
+    assert!(!starting.is_finished(), "and its call is not answered");
+    // The yes is still the user's to give, and shares for the session asked
+    // about.
+    yes(&mut session);
+    assert_eq!(answered(&mut session, starting).0, 0);
+    assert!(session.compositor().captured(&session.output()));
+}
+
+#[test]
 fn what_is_asked_of_a_session_that_was_never_made_fails() {
     let daemon = Daemon::start();
     let mut session = Session::new();

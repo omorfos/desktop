@@ -773,6 +773,17 @@ impl Backend<'_> {
                 if ended.count() > 0 {
                     note("the screen is no longer shared");
                 }
+                // A session that ends while the user is asked about it has
+                // nothing left to share a screen for: its question goes, as
+                // one withdrawn does, so that a yes cannot share for it.
+                let asked = self.pending.take_if(
+                    |pending| matches!(&pending.wants, Wants::Share(of, ..) if *of == session),
+                );
+                if let Some(pending) = asked {
+                    note("the session ended while it was being asked about");
+                    self.desk.dismiss();
+                    self.portal.respond(&pending.call, Response::Refused, None);
+                }
                 // A session that ends while its screen is picked wants it no
                 // more; the picker stays until the user is done with it.
                 let picking = self.picking.iter_mut().filter(|picking| {
