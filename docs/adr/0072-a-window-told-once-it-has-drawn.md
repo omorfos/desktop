@@ -167,14 +167,16 @@ The titlebar is painted again at each width it passes through, for the
   whose frame is resized by hand, whose picture is cut where the frame
   is smaller and has the window's `background` round it where it is
   larger.
-- Kept to the right or the bottom, a picture is not where the pointer
-  is given to the program, which is where it would be at the top left:
-  after the edge is let go and before the program has drawn, a click
-  lands as far from what is under it as the frame has moved, and on the
-  part of the picture furthest from the top left, as far across as the
-  frame has moved, it lands on nothing of the window at all. Its
-  pop-ups, and an input method's, are placed from the top left too. While the
-  edge is held, the pointer is the resize's, and nothing is given.
+- A window may draw a size of its own, as foot does to fit whole
+  cells. On 15 December 2026 an edge dragged 83 units on the laptop
+  grew the window by 78 and moved the opposite edge by five (#373).
+  Keep the opposite edges still through the reply too, whether or not
+  there is a transition. Only that reply counts: the window resizing
+  itself again keeps its top left as usual.
+- While an edge is held the pointer is the resize's. Once let go, the
+  pointer follows the picture where it is drawn, cut to the frame.
+  The background in the gap belongs to the frame. Pop-ups still stand
+  where the window is placed and can be pointed at outside the cut.
 - A test's program has to draw between two changes to be told the
   second, as a real one does.
 - A window maximized, tiled or given the room of one that closed goes

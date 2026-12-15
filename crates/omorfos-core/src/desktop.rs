@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::decoration::{Decoration, Metrics};
+use crate::decoration::{Decoration, Edges, Metrics};
 use crate::geometry::{Point, Rect, Size};
 use crate::names::{is_number, renamed};
 use crate::placement::{CASCADE_STEP, Placement, place};
@@ -2642,15 +2642,34 @@ impl Desktop {
     /// to fit. Ignored while the frame is maximized or fullscreen, when its
     /// size is not the window's to choose, and for a tab that is not shown.
     pub fn set_client_size(&mut self, id: WindowId, size: Size) {
+        self.answer_resize(id, size, Edges::NONE);
+    }
+
+    /// Fits the frame to the size drawn in reply to a resize, keeping
+    /// the edges opposite those dragged still, even when a program fits
+    /// only whole cells in its window.
+    pub fn answer_resize(&mut self, id: WindowId, size: Size, dragged: Edges) {
         let Some(at) = self.locate(id) else { return };
         let metrics = self.settings.decoration;
         let group = &mut self.sets[at.set].workspaces[at.workspace].groups[at.group];
         if group.active == at.tab && !group.maximized && !group.fullscreen {
-            group.geometry.size = Self::held(if group.decorated() {
+            let size = Self::held(if group.decorated() {
                 metrics.outer_size(size)
             } else {
                 size
             });
+            // Both sizes are bounded by MOST_SIDE before taking a difference.
+            let before = group.geometry;
+            let shift = |edge, was: u32, now: u32| {
+                if dragged.contains(edge) {
+                    was.cast_signed() - now.cast_signed()
+                } else {
+                    0
+                }
+            };
+            let dx = shift(Edges::LEFT, before.size.width, size.width);
+            let dy = shift(Edges::TOP, before.size.height, size.height);
+            group.geometry = Rect::new(before.origin.offset(dx, dy), size);
         }
     }
 
@@ -4964,6 +4983,20 @@ mod tests {
         desktop.set_fullscreen(id, true);
         assert_eq!(frame(&desktop, id).decoration, None);
         assert_eq!(frame(&desktop, id).client(), SCREEN);
+    }
+
+    #[test]
+    fn a_size_rounded_up_by_the_program_keeps_the_corner_opposite_the_one_dragged() {
+        let mut desktop = decorated_desktop();
+        let id = open(&mut desktop, "terminal");
+        let before = frame(&desktop, id).geometry;
+        desktop.answer_resize(id, Size::new(641, 483), Edges::LEFT.with(Edges::TOP));
+        let after = frame(&desktop, id).geometry;
+        assert_eq!(after.size, Size::new(645, 505));
+        assert_eq!(
+            (after.right(), after.bottom()),
+            (before.right(), before.bottom())
+        );
     }
 
     #[test]

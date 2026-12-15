@@ -134,6 +134,116 @@ fn dragging_a_border_resizes_the_frame_and_the_window_is_told() {
 }
 
 #[test]
+fn a_reply_in_whole_cells_keeps_the_edges_opposite_the_drag_until_the_window_resizes_itself() {
+    for (grab, origin, answer) in [
+        ((100, 180), (145, 100), (155, 100)),
+        ((190, 98), (100, 145), (100, 155)),
+        ((100, 98), (145, 145), (155, 155)),
+    ] {
+        let mut session = Session::new();
+        let mut client = session.connect();
+        let window = session.open_decorated(&mut client, "terminal", (200, 100), RED);
+        drag(&mut session, LEFT, (100, 10), (200, 110));
+        session.roundtrip(&mut client);
+        move_to(&mut session, grab.0, grab.1);
+        press(&mut session, LEFT);
+        move_to(&mut session, grab.0 + 45, grab.1 + 45);
+        session.step();
+        release(&mut session, LEFT);
+        session.roundtrip(&mut client);
+        assert_eq!(frames(&session)[0].origin, Point::new(origin.0, origin.1));
+        let (w, h) = client.last_configure().0;
+        client.fill(&window.surface, (w - 10, h - 10), BLUE);
+        session.roundtrip(&mut client);
+        let after = frames(&session)[0];
+        assert_eq!(after.origin, Point::new(answer.0, answer.1));
+        assert_eq!(
+            after.size,
+            Size::new((w - 8).cast_unsigned(), (h + 39).cast_unsigned())
+        );
+        session.roundtrip(&mut client);
+        client.fill(&window.surface, (100, 50), RED);
+        session.roundtrip(&mut client);
+        assert_eq!(frames(&session), [rect(answer.0, answer.1, 102, 99)]);
+    }
+}
+
+#[test]
+fn a_new_grab_does_not_change_which_edges_the_last_resize_keeps_still() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "terminal", (200, 100), RED);
+    drag(&mut session, LEFT, (100, 10), (200, 110));
+    session.roundtrip(&mut client);
+    move_to(&mut session, 100, 180);
+    press(&mut session, LEFT);
+    move_to(&mut session, 120, 180);
+    session.step();
+    release(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    assert_eq!(client.last_configure().0, (180, 100));
+    move_to(&mut session, 190, 98);
+    press(&mut session, LEFT);
+    session.step();
+    move_to(&mut session, 195, 98);
+    session.step();
+    client.fill(&window.surface, (178, 98), BLUE);
+    session.roundtrip(&mut client);
+    assert_eq!(frames(&session), [rect(122, 100, 180, 147)]);
+}
+
+#[test]
+fn a_corner_released_in_the_same_turn_as_it_moved_keeps_the_opposite_corner() {
+    let mut session = Session::new();
+    let mut client = session.connect();
+    let window = session.open_decorated(&mut client, "terminal", (200, 100), RED);
+    drag(&mut session, LEFT, (100, 10), (200, 110));
+    session.roundtrip(&mut client);
+    drag(&mut session, LEFT, (100, 98), (17, 15));
+    session.roundtrip(&mut client);
+    assert_eq!(client.last_configure().0, (283, 183));
+    client.fill(&window.surface, (278, 178), BLUE);
+    session.roundtrip(&mut client);
+    assert_eq!(frames(&session), [rect(22, 22, 280, 227)]);
+}
+
+#[test]
+fn after_a_corner_drag_the_pointer_reaches_only_the_picture_where_it_is_drawn() {
+    let mut session = Session::with_config(&[crate::windows::MOVING]);
+    let mut client = session.connect();
+    session.open_decorated(&mut client, "terminal", (200, 100), RED);
+    drag(&mut session, LEFT, (100, 10), (200, 110));
+    session.roundtrip(&mut client);
+    session.advance(std::time::Duration::from_secs(1));
+    move_to(&mut session, 100, 98);
+    press(&mut session, LEFT);
+    move_to(&mut session, 50, 48);
+    session.step();
+    release(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    client.take_events();
+    move_to(&mut session, 80, 125);
+    session.roundtrip(&mut client);
+    assert_eq!(session.draw().at(80, 125), SURFACE);
+    assert!(
+        !client
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, Event::PointerEnter { .. }))
+    );
+    move_to(&mut session, 280, 220);
+    press(&mut session, LEFT);
+    release(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    let events = client.take_events();
+    assert!(
+        events.contains(&Event::PointerEnter { x: 179.0, y: 72.0 }),
+        "{events:?}"
+    );
+    assert_eq!(buttons(&events), 2);
+}
+
+#[test]
 fn a_window_dragged_larger_by_its_edge_is_drawn_as_it_was_until_it_draws_and_then_at_once() {
     let mut session = Session::with_config(&[crate::windows::MOVING]);
     let mut client = session.connect();
@@ -335,6 +445,17 @@ fn a_window_dragged_smaller_by_its_edge_is_cut_to_its_frame_until_it_draws() {
     assert_eq!(picture.at(50, 60), RED, "where it was drawn");
     assert_eq!(picture.at(150, 60), BACKGROUND, "nothing past its frame");
     release(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    client.take_events();
+    move_to(&mut session, 150, 60);
+    press(&mut session, LEFT);
+    release(&mut session, LEFT);
+    session.roundtrip(&mut client);
+    assert_eq!(
+        buttons(&client.take_events()),
+        0,
+        "the cut part takes no clicks"
+    );
 }
 
 #[test]
