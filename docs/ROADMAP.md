@@ -2573,6 +2573,90 @@ what only games and touchpads need last.
       and passes it on where it is not; a feedback that changed, as after
       the driver is updated, still reaches the program, and a GTK older
       than 4.24 may end on it.
+- [ ] What is tried by hand, tried by an agent the user lets drive the
+      desktop for a while (#412, ADR 141): the RemoteDesktop
+      portal with libei, asked each time, held by the compositor. In
+      steps, each a change of its own:
+      - [ ] `reis` read first: what it buffers, whether what a program
+            sends can make it panic, whether it can be held to a budget
+            from outside, whether what it has read from the socket and
+            not yet handed on can be asked about, so that a turn left
+            with some asks for another, and whether its client end can
+            be driven without blocking, as the integration tests need.
+      - [ ] The keyboard and the pointer counted by who holds what: the
+            physical devices' set apart from each grant's, a key passed
+            on at the first press and the last release, a grant letting
+            go only of its own, and a keyboard state of the physical
+            keys alone to match `Super+Escape` against; in a small type
+            tested alone.
+      - [ ] The compositor's grants: `omorfos_grant_manager_v1`, for the
+            portal backend alone, known again after a change of
+            compositor by its name `portal` in the desk, with no falling
+            back to roles; each grant an object
+            with an `ended` event, which the relay lists among what ends
+            with the compositor and sends itself, as for a menu, never
+            asking the next compositor again; one grant at
+            a time, made only while `portals.remote_desktop` is on and
+            for no longer than its `minutes`; libei served on a socket
+            made for each, within a budget; keys through the bindings,
+            presses to what is under the pointer, the keyboard not moved
+            while the user types, nothing of any kind to a private
+            window, no change of virtual terminal, positions checked and
+            held to the regions; what only the user's hands may answer
+            known by whose connection a surface is on; `Super+Escape`
+            matched first from the physical keys; a mark that says who
+            and how long without the pointer, and stops the grant when
+            the user presses it; ended by each
+            condition ADR 141 lists, cancelled before what it held is let
+            go; counted as use by updates and not as the user being
+            there. Tested refused before it is given, and after each end,
+            through a real client of libei.
+      - [ ] The portal's RemoteDesktop, version 2: listed in
+            `omorfos.portal` and `omorfos-portals.conf`; every interface
+            but those open to all today (the settings, Inhibit, the
+            screen saver, D-Bus's own), each tested from another caller,
+            refused to any caller but `xdg-desktop-portal`; refused while
+            off; the question, saying that a program in a sandbox is let
+            out of it while the grant lasts, and naming a program outside
+            a sandbox by its file, as it is, decided by `.flatpak-info`
+            of the caller's process held by its descriptor (that the
+            session's handle names the caller on the bus, and how
+            `xdg-desktop-portal` decides, checked first); the grant
+            asked for last, with
+            an id of the backend's own; ScreenCast on the same session,
+            in memory, with each stream's `mapping_id`; no clipboard; the
+            older calls refused; every session with a grant closed as
+            the compositor goes or the backend is replaced.
+      - [ ] `omorfos-test`, a local MCP server over standard input and
+            output with `screenshot`, `mouse` and `keyboard`, a client of
+            the portal like any other, and how to register it with an
+            agent, how to run it in a session of its own on the machine
+            for building, and how to stop a run, in `docs/TESTING.md`.
+      - [ ] The first thing it is for: from an agent, a `foot` window's
+            top left corner dragged a fraction of a cell, pictures before
+            and after with the coordinates measured, and the bottom right
+            shown not to move (#373), a call that succeeds being no
+            evidence by itself; shown with the real programs' tests and
+            `crates/omorfos/tests/integration/{common,dragging,real}.rs`;
+            coordinates checked against the pictures at more than one
+            scale, the keyboard where it was meant to go, and nothing
+            left held as the program goes. Then on real hardware, under
+            load, with the task manager's menus and shortcuts, the stop
+            and the ends; and with a profile of Firefox made for it, a
+            window shared, the share stopped, the compositor started
+            anew, and the window shared again, both previews looked at
+            (#139, #263). Each trial recorded on #412 as passed or
+            failed, with the build and what shows it; a pass in a
+            session of its own does not clear a check on hardware. What
+            only a person can do or judge stays under "To be tried by
+            hand".
+- [ ] A screen shared for a session already closed: the portal backend's
+      `Ended` withdraws what is being picked of that session, but not a
+      question still up, so that the user's yes then shares a screen for
+      a session nobody has (`xdg-desktop-portal-omorfos`, `heard`; found
+      by the reliability review of ADR 141). Withdraw it as `picking` is.
+      Test first: asked to share, the session ended, then yes: refused,
+      and nothing shared.
 
 ## 4. The look
 
@@ -3692,7 +3776,9 @@ What both need first:
       the session, what it may do while locked and while the prompt is
       sealed, and its three parts in their order: programs that speak
       AT-SPI read by Orca, what omorfos draws said aloud, and tools that
-      drive the pointer and the keys.
+      drive the pointer and the keys. ADR 141 (#412) gives the last a way
+      in, by the portal and for a while, and leaves the role, the lock and
+      the sealed prompt to this.
 - [ ] A decision, as an ADR, on the marks and the bar, before the bar
       lays out its items (asked by the maintainer on 29 November 2026):
       what the compositor draws over everything stays its own, as ADR 37
