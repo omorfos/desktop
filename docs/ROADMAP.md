@@ -2650,13 +2650,13 @@ what only games and touchpads need last.
             session of its own does not clear a check on hardware. What
             only a person can do or judge stays under "To be tried by
             hand".
-- [ ] A screen shared for a session already closed: the portal backend's
-      `Ended` withdraws what is being picked of that session, but not a
-      question still up, so that the user's yes then shares a screen for
-      a session nobody has (`xdg-desktop-portal-omorfos`, `heard`; found
-      by the reliability review of ADR 141). Withdraw it as `picking` is.
-      Test first: asked to share, the session ended, then yes: refused,
-      and nothing shared.
+- [x] A screen shared for a session already closed: the portal backend's
+      `Ended` withdrew what was being picked of that session, but not a
+      question still up, so that the user's yes then shared a screen for
+      a session nobody had (`xdg-desktop-portal-omorfos`, `heard`; found
+      by the reliability review of ADR 141). The question now goes as the
+      session ends, as one withdrawn does, and the call is refused
+      (`sharing::a_session_closed_while_its_question_is_up_takes_it_down_and_shares_nothing`).
 
 ## 4. The look
 
