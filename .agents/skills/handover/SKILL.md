@@ -51,8 +51,9 @@ is the order things are done in, and what the maintainer expects to be told.
   after the last in `docs/adr/`, or a paragraph added to the ADR it
   belongs to.
 - A test that passes the first time it runs is shown to fail with the
-  fault it is about put in for one run (`docs/TESTING.md`, "A test that
-  passes at once"); `docs/TESTING.md` lists what else catches tests out.
+  fault it is about put in for one run, with `tools/mutate.sh`
+  (`docs/TESTING.md`, "A test that passes at once"); `docs/TESTING.md`
+  lists what else catches tests out.
 - A change to how a part looks or moves, beyond a colour or a size, goes
   by "How a part is redesigned" in `docs/DESIGN.md`: what was asked
   written down first, what it does settled before how it looks, built
@@ -82,10 +83,13 @@ is the order things are done in, and what the maintainer expects to be told.
 
 ## 3. Gates
 
-Before running the `handover` tier, run the read-only `verify` subagent,
-giving it the base and head of this unit of work and identifying any
-uncommitted and untracked changes. Keep unrelated work out of the unit.
-On the first pass it reads the full unit and checks that no errors were
+Before running the `handover` tier, have the unit read by an independent
+reviewer that changes nothing: the agent tool's `verify` agent where it
+has one, or else an agent on a model other than the one that wrote the
+change, given this section. Give it the base and head of this unit of
+work and identify any uncommitted and untracked changes. Keep unrelated
+work out of the unit. On the first pass it reads the full unit and
+checks that no errors were
 swallowed (`let _ =`, `.ok()`), no coverage was left unasserted, no logic
 was added to excluded files, no scope was silently dropped, and no referee
 files were altered
@@ -101,12 +105,12 @@ git diff --stat <base> -- $paths
 git status --porcelain -uall -- $paths
 ```
 
-After a fix, give the next verifier the earlier findings and the delta
-between the reviewed trees. Have it read the full unit if the base, scope,
-shared test helpers or referee files changed materially. After two passes,
-bring remaining blockers to the maintainer before continuing.
+A second pass is given the first's findings and what changed between the
+trees it read, and reads the full unit again if the base, the scope,
+shared test helpers or referee files changed. After two passes, what is
+still open goes to the maintainer before going on.
 
-With `verify`, and at once with it, start the reviewers the change calls
+With that reviewer, and at once with it, start the reviewers the change calls
 for, over the same range, each as the `review` skill says under "Start
 the reviewers":
 
@@ -140,8 +144,16 @@ In tiers, each of which `docs/TESTING.md` says the steps of under
 `handover` tier, on the tree as it will be committed.
 
 ```sh
-tools/gates.sh handover
+tools/gate.sh handover
 ```
+
+Run every tier but `area`, which takes seconds, through `tools/gate.sh`,
+in the background: it runs
+`tools/gates.sh <tier>`, records the verdict with the tree it ran on,
+which `tools/merge-branch.sh` reads, and says only what failed, or on a
+pass of `handover`, the size of `target/nightly/omorfos`. A verdict marked
+`STALE` is of a tree that changed while it ran, and proves nothing: run
+it again. `tools/gate.sh status` says the last verdict of each tier.
 
 The `rest` tier is started in the background as the build is handed
 over (step 5). Before a commit,
@@ -154,7 +166,7 @@ The tools are in `~/.cargo/bin`, but for `gh actions-lock`, an extension
 of `gh`, at the version CI installs. Each tier keeps its whole output in
 `target/gates/<tier>.log`: read that, not a filtered copy, when a step
 fails. When the coverage gate fails, the tier lists each line it did not
-reach, with the file, the line and the column; `gates.sh uncovered` lists
+reach, with the file, the line and the column; `tools/gates.sh uncovered` lists
 them again from the last run. Mark a line put in only to find something
 out with the word `DBG`, as `eprintln!("DBG ...")`: the `handover` tier
 and the commit hook refuse a change that still has one. The agent's
@@ -197,11 +209,9 @@ the tests; say so when a change depends on it.
 
 ## 6. On "commit and merge"
 
-`tools/gate.sh <tier>`, run in the background, runs a tier and records
-its verdict with the tree it ran on, saying only what failed; and
-`tools/merge-branch.sh` refuses to merge a branch unless `commit` passed
-on what it holds, checks its messages, and fast-forwards `main`. They do
-what the steps below say.
+`tools/merge-branch.sh` does what the steps below say of merging: it
+refuses unless `commit` passed on what the branch holds, checks its
+messages, fast-forwards `main` and deletes the branch.
 
 - The `commit` tier has to have passed on the tree as it is committed. If
   anything changed since it ran, run it again, as the last thing before
@@ -223,7 +233,7 @@ what the steps below say.
   why and what and the trade-off, wrapped at 100 columns. Check it:
   `committed --config committed.toml main..HEAD`.
 - Merge into `main` by fast-forward only, and delete the branch.
-- Then, on `main`, run `gates.sh push` in the background: every gate on
+- Then, on `main`, run `tools/gate.sh push` in the background: every gate on
   the last commit, and each other commit not yet pushed that did not pass
   `commit` as it was made, each in a worktree of its own (ADR 96). The
   working copy is not what it checks, so take up the next item on a
