@@ -66,7 +66,9 @@ not-held = the compositor cannot be started again here: nothing would start it, 
 older = omorfos was updated, but the new version would not start, so the one before it is running: whatever the update was to fix is not fixed yet
 updated = omorfos has been updated to its new version, which waited as long as it may for a moment the session was not in use
 log-in-again = omorfos has been updated, and the new version is used once you log in again
-waits-for-x11 = omorfos has been updated, and the new version is taken up once the programs written for X11 have closed, or once you log in again
+waits-for-x11 = omorfos has been updated, and the new version is taken up once programs stop using X11, or once you log in again
+restart-uses-x11 = Close programs using X11 before restarting omorfos. A program on Wayland can also use X11.
+x11-check-failed = omorfos cannot check which programs use X11. Restarting could close them. Log in again to take up the new version.
 # Its own new version, the file $program, does not start, for $why, in
 # the words of what failed.
 not-starting = the new version of omorfos, `{ $program }`, does not start ({ $why }), so the one running stays until another is installed

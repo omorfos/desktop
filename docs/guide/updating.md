@@ -27,9 +27,25 @@ update:
   wait: 0
 ```
 
-While a program written for X11 has a window open it is not taken up at
-all, as that program would close with its X server: a notice says it
-waits for them to close, or for you to log in again. Where nothing keeps
+While a program uses X11, even without an X11 window, the update waits
+and `restart_compositor` is refused. A notice says why. Close the
+program and try again; an update tries again by itself. If omorfos
+cannot check the connections, log in again to take up the new version.
+One exception: a sandbox with its own network can hide a connection
+when it has no X11 windows. Such a program can still close on restart.
+
+Firefox can use X11 to share a window even when all its windows are
+on Wayland. Losing that connection can close the browser when you
+next share. In a session kept by the relay, omorfos starts `firefox`
+and `firefox-esr` directly on Wayland without `DISPLAY`, unless you
+have asked for X11 in `GDK_BACKEND` or disabled Wayland for Firefox.
+From a terminal,
+use `env -u DISPLAY firefox-esr` for the same effect. Quit all instances
+first: an existing browser keeps the environment it started with.
+Starting it through a wrapper such as `env firefox-esr` keeps X11
+available to the browser and its children.
+
+Where nothing keeps
 the programs through it, as where omorfos is not the whole session, run by
 `omorfos-hold` and its relay, a notice says the new version is used once
 you log in again.

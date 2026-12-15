@@ -21,6 +21,7 @@ use smithay::output::Output;
 
 use crate::compositor::{Compositor, Drawn};
 use crate::presentation::Feedback;
+use crate::x11::Wait;
 
 /// How long a compositor under a relay waits, at most, to be told that
 /// what the relay kept for it is ready before it shows the session. The
@@ -233,6 +234,12 @@ impl Compositor {
     /// session's, which goes on. With no holder there is nothing to start
     /// it again, and it is refused.
     pub(crate) fn restart_compositor(&mut self) {
+        let window = self.has_x11_window().then_some(Wait::Connected);
+        if let Some(wait) = window.or_else(|| self.x11.wait()) {
+            let said = self.words.say(wait.message(false), &[]);
+            self.refused.say(&said);
+            return;
+        }
         self.step_down(false);
     }
 

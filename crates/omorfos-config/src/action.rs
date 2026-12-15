@@ -292,8 +292,8 @@ pub enum Action {
     ReloadConfig,
     /// Start the compositor again, keeping the login, as `omorfos-hold`
     /// does when it ends: the newest version installed. Programs stay open
-    /// through it, their windows where they were, but for programs written
-    /// for X11, which close with their X server.
+    /// through it, their windows where they were. Close programs using
+    /// X11 first, as they would lose their connection to the X server.
     RestartCompositor,
     /// End the session.
     Quit,

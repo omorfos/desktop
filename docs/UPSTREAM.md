@@ -770,20 +770,24 @@ W=$(ls -d ~/.cargo/registry/src/*/wayland-backend-$(awk '/^name = "wayland-backe
   for the microphone was closed with Escape, with no second share: that
   is the crash its reporter sent, so the trigger may be any drawing
   after the change, not sharing alone.
-- **Meanwhile:** nothing. Two things to try on real hardware would say
-  more: whether it still ends with `gfx.webrender.software` true in
-  `about:config`, and whether ending the portal after the change (its
-  role starts it again) does; so would the session's log, where the
-  portal notes which kind of memory it agreed to hand out each time it
-  agrees a format (`agreed with what reads the stream`, in
-  `crates/xdg-desktop-portal-omorfos/src/stream.rs`); reproducing it in a
-  nested session under `omorfos-hold`, which perhaps needs only a card;
-  and reading what the relay passes on of `zwp_linux_dmabuf_v1` and its
-  feedback to a program bound before the change, against what the next
-  compositor offers. How to name a crash on that machine is in the issue.
+- **The other thread:** [on 15 December](reviews/2026-12-15-firefox-and-resizing.md#firefox-loses-x-when-it-shares-again),
+  Firefox 153.9.0esr on Mesa 26.2.8 held two X connections after
+  stopping a window share, neither on a blank page. Replacing Xwayland
+  broke both. On sharing again `XCloseDisplay` called `XSync`, which
+  led to `_XDefaultIOError` calling `exit` while another thread faulted
+  in Mesa. Three dumps of 29 November show both stacks too. Whether
+  exit handlers freed the table under the drawing thread is not known.
+  Software WebRender still ended with XIO. Replacing the portal still
+  gave XIO and SIGBUS. No new request reached it in either trial.
+- **Meanwhile:** with `DISPLAY` unset for Firefox alone, both shares
+  worked with the same portal and BGRx buffers in graphics memory,
+  modifier zero. See [updating](guide/updating.md) for the precaution
+  taken on starting Firefox and before replacing Xwayland.
 - **To report:** to Mozilla, with the sequence, the six crashes and
   `bp-7b4bbc0a-5f41-44eb-a1b7-13b040261129`, the one Firefox's own
-  reporter sent.
+  reporter sent. Include both stacks, the two connections and the
+  control without `DISPLAY`. Reproduce with a fresh profile and
+  `DISPLAY` set explicitly, replacing Xwayland under the browser.
 - **Check:** the sequence, on each new Firefox and Mesa the laptop is
   given; and Mozilla's crash statistics for the signature.
 

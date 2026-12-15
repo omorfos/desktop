@@ -66,8 +66,10 @@ use crate::input::Wanted;
 use crate::restarts::{Cuts, LATELY, Restarts};
 use crate::tiles;
 
+mod connections;
 mod watchdog;
 
+pub(crate) use connections::Wait;
 use watchdog::{Heartbeat, Turn, Watch};
 
 /// What a window is to the program it belongs to.

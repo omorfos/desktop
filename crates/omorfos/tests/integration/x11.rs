@@ -29,7 +29,7 @@ use x11rb::protocol::xproto::{
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
-use crate::common::{Client, HEIGHT, Session, WIDTH, key, wait};
+use crate::common::{Client, HEIGHT, Session, WIDTH, key, runnable, wait};
 use crate::relayed::relayed;
 use crate::versions::updated;
 use crate::windows::{BACKGROUND, BLUE, GREEN, RED, shaded};
@@ -42,7 +42,7 @@ const FOCUSED_TITLEBAR: u32 = 0xff14_1c38;
 /// Runs `work`, which talks to the X server, while the compositor carries
 /// on, for half a minute at most.
 #[track_caller]
-fn meanwhile<T: Send>(session: &mut Session, work: impl FnOnce() -> T + Send) -> T {
+pub(crate) fn meanwhile<T: Send>(session: &mut Session, work: impl FnOnce() -> T + Send) -> T {
     let at = std::panic::Location::caller();
     std::thread::scope(|scope| {
         let working = scope.spawn(work);
@@ -79,7 +79,7 @@ pub(crate) fn display(session: &Session) -> Option<String> {
 /// another's. Where a port with nothing on it does not refuse, as on WSL
 /// sharing the network of Windows, that connect never returned (#296),
 /// and the test waited until the run was stopped instead of failing.
-fn connect(session: &mut Session) -> RustConnection {
+pub(crate) fn connect(session: &mut Session) -> RustConnection {
     let Some(display) = display(session) else {
         let problems = session.compositor().problems().join("\n");
         unreachable!("the session has no X server: {problems}");
@@ -2826,6 +2826,8 @@ fn the_compositors_new_version_waits_for_the_windows_of_programs_written_for_x11
     let window = open(&mut session, &program, "game", (200, 100), BLUE);
     let (_holder, relays, _, _socket) = relayed(&mut session);
     relay::send(relays.as_fd(), &Hand::Kept, &[]).unwrap();
+    session.compositor_mut().perform(&Action::RestartCompositor);
+    assert!(!session.compositor().stepping_down(), "the game is open");
     let _own = updated(&mut session);
     session.advance(Duration::from_secs(10));
     assert!(
@@ -2841,5 +2843,95 @@ fn the_compositors_new_version_waits_for_the_windows_of_programs_written_for_x11
     session.advance(Duration::from_secs(10));
     assert_eq!(waits(&session), 1, "said once");
     show(&mut session, &program, window, false);
+    session.advance(Duration::from_secs(10));
+    assert!(!session.compositor().stepping_down(), "still connected");
+    drop(program);
     session.eventually(|session| session.compositor().stepping_down());
+}
+
+#[test]
+fn a_wayland_programs_x_connection_survives_a_request_to_restart_and_an_update() {
+    let (mut session, program) = session();
+    let (_holder, relays, _, _socket) = relayed(&mut session);
+    relay::send(relays.as_fd(), &Hand::Kept, &[]).unwrap();
+    let mut client = session.connect();
+    let _window = session.open_decorated(&mut client, "browser", (200, 100), BLUE);
+    let reply = |session: &mut Session| {
+        meanwhile(session, || {
+            program.get_input_focus().unwrap().reply().unwrap()
+        });
+    };
+    reply(&mut session);
+    session.compositor_mut().perform(&Action::RestartCompositor);
+    assert!(!session.compositor().stepping_down(), "X is still in use");
+    reply(&mut session);
+    let _own = updated(&mut session);
+    session.advance(Duration::from_secs(7200));
+    assert!(
+        !session.compositor().stepping_down(),
+        "even after the deadline"
+    );
+    reply(&mut session);
+    drop(program);
+    session.advance(Duration::from_secs(10));
+    session.eventually(|session| session.compositor().stepping_down());
+}
+
+#[test]
+fn a_wayland_firefox_started_by_the_compositor_has_no_x_server_to_lose() {
+    // Test both policies in processes of their own. The session's choice
+    // of backend is inherited and cannot be set on a single thread.
+    let Ok(mode) = std::env::var("OMORFOS_TEST_BROWSER") else {
+        for (key, value, mode) in [
+            ("XDG_SESSION_TYPE", "wayland", "wayland"),
+            ("GDK_BACKEND", "x11", "x11"),
+            ("MOZ_ENABLE_WAYLAND", "0", "x11"),
+            ("MOZ_DISABLE_WAYLAND", "1", "x11"),
+            ("GDK_BACKEND", "wayland", "wayland"),
+        ] {
+            let ran = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "x11::a_wayland_firefox_started_by_the_compositor_has_no_x_server_to_lose",
+                ])
+                .env_remove("GDK_BACKEND")
+                .env_remove("MOZ_ENABLE_WAYLAND")
+                .env_remove("MOZ_DISABLE_WAYLAND")
+                .env(key, value)
+                .env("OMORFOS_TEST_BROWSER", mode)
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout);
+            assert!(
+                ran.status.success() && said.contains("1 passed"),
+                "{key}={value}: {said}"
+            );
+        }
+        return;
+    };
+    let mut session = Session::new();
+    start(&mut session);
+    let (_holder, _relays, _, _socket) = relayed(&mut session);
+    let x = display(&session).unwrap();
+    session.compositor_mut().set_socket_name("wayland-relayed");
+    let browser = if mode == "wayland" { "" } else { x.as_str() };
+    for (name, wanted) in [
+        ("firefox-esr", browser),
+        ("firefox", browser),
+        ("editor", x.as_str()),
+    ] {
+        let program = session.config.path().join(name);
+        let marker = program.with_extension("environment");
+        runnable(
+            &program,
+            "#!/bin/sh\nprintf '%s %s' \"$WAYLAND_DISPLAY\" \"${DISPLAY-}\" > \"$0.new\" && mv \"$0.new\" \"$0.environment\"",
+        );
+        let spawn = serde_json::json!({ "spawn": [program] });
+        session
+            .compositor_mut()
+            .perform(&serde_json::from_value(spawn).unwrap());
+        let expected = format!("wayland-relayed {wanted}");
+        session.eventually(|_| std::fs::metadata(&marker).is_ok_and(|meta| meta.len() > 0));
+        assert_eq!(std::fs::read_to_string(marker).unwrap(), expected);
+    }
 }

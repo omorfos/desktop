@@ -2355,18 +2355,17 @@ what only games and touchpads need last.
       compositor goes, as when the window closes, and a call sharing one stops sharing it, where
       pictures of a screen go on; a program a key starts with the role to lock that holds the
       lock is made again, but the next compositor, not knowing it for the locker, may start its
-      own beside it, the second to lock being refused; a program sharing the screen that holds
-      the X server for it, as Firefox does, closes as the share ends, its X server having gone with the compositor
-      before; a program on Wayland that holds a connection to the X server all the same, as
-      Firefox ESR did in a session, where `DISPLAY` is always set, closes as the
-      compositor goes, Xlib ending it as the X server goes with it (#124). The check of real
+      own beside it, the second to lock being refused; if the compositor crashes, a Wayland
+      program can still close when it next uses a connection to the old X server (#124),
+      as [Firefox did when sharing again](reviews/2026-12-15-firefox-and-resizing.md#firefox-loses-x-when-it-shares-again).
+      The check of real
       programs gives each the X server as `DISPLAY`, as in a session, and waits for each
       compositor's X server to be running
       ([#139](https://github.com/omorfos/desktop/issues/139), decided on 24 November 2026), and
       fails where a program is lost. On the machine for building, on 14 December 2026, Firefox
       ESR 153 opened no connection to it there, with `DISPLAY` set and without `GDK_BACKEND` and
-      `MOZ_ENABLE_WAYLAND` alike, and was kept: what made it connect in a session is not known.
-      To do: find that, so that the check shows the loss. For the maintainer to choose, before
+      `MOZ_ENABLE_WAYLAND` alike, and was kept. On the laptop on 15 December, Firefox held
+      two X connections after a share and none on a blank page. For the maintainer to choose, before
       #139 is closed: said decided on the issue on 5 December, with no name to it, the check
       fails until the X server is kept; the check of Firefox ESR is run only by the nightly
       stress run, with `OMORFOS_REAL=required` (each push runs `real::foot` and `real::a_gtk`
@@ -2538,6 +2537,14 @@ what only games and touchpads need last.
       were thrown away: foot, Firefox ESR, a GTK program and a Qt program in
       a Flatpak, through three changes one after another, each checked to
       be kept, running, and drawing again at a new size.
+- [x] [Give foot options it accepts](reviews/2026-12-15-firefox-and-resizing.md#the-foot-check-passes-with-an-invalid-option)
+      in the check of real programs. Have foot check the empty configuration first.
+- [x] Start Firefox directly on Wayland under the relay. Keep the blank
+      page check with `DISPLAY` set too. Beside it check a reply on the
+      same X connection after asking for a restart and after an update
+      has waited its hour (#139, #263).
+- [ ] Once the X server is kept, ask for that reply through actual
+      replacement too. Send Mozilla [both stacks](UPSTREAM.md#firefox-ends-sharing-the-screen-again-after-a-change-of-compositor).
 - [x] Real programs in CI: foot and the GTK program on every push, from
       Ubuntu's archive, and Firefox ESR, from Mozilla's repository, and
       Telegram, from Flathub, with them every night.
@@ -6292,31 +6299,21 @@ Programs written for X11:
 - [ ] The X server kept when the compositor is started again, and the
       windows written for X11 with it (ADR 60), an item of its own as
       the maintainer decided on 24 November 2026 (#124): the X server is
-      the compositor's today and goes with it, as the gap below says, so
-      every program written for X11 goes, and every program on Wayland
-      that holds a connection to it, as Firefox ESR does wherever
-      `DISPLAY` is set. To keep it, it would be held as the socket of
+      the compositor's today and goes with it. A Wayland program too may
+      lose its connection, even without an X window. To keep the X server,
+      it would be held as the socket of
       Wayland is, and taken up by each compositor as its window manager;
       but Smithay's window manager takes up only windows made after it
       starts. Waits on: Smithay. Weighed against the rest before it is
       begun.
-- [ ] Known gap in what goes with the X server, found on 18 November
-      2026: the X server is the compositor's and is started anew with
-      each (ADR 61 has a program written for X11 close with it, and a
-      new version wait for such a program's windows to be closed). A
-      program that only holds a connection to it goes when it does,
-      though its windows are Wayland's and the relay keeps them. Visual
-      Studio Code is one, and says "X connection to :0 broken" as it
-      goes. Such a program has no window written for X11, so the wait
-      for a quiet moment before a new version is taken up does not see
-      it. To count what is connected to the X server, not its windows
-      alone: the X server says who is connected, and whose process each
-      is, through its X-Resource extension, but the compositor cannot
-      ask and wait for the answer, as the server may be waiting on the
-      compositor at the time (as asking which screen is primary froze,
-      above). So it is to be asked from a thread of its own, as any
-      program would ask, while a new version waits, and what it last
-      said is what the wait goes by.
+- [x] A new version waits for connections to the X server, not just
+      windows. A restart by hand is refused while they are in use.
+      Ask the kernel before stepping down, without waiting on the X
+      server (ADR 60). A connection made after that check can still
+      be lost, as can one held through a crash.
+- [ ] Count connections from another network namespace too when
+      there is no X window. A short connection of our own to set
+      resources can also delay an update or refuse a restart by hand.
 - [ ] Known gap, found on 20 November 2026 and not yet seen happen: a
       paste from a program written for X11 into one written for Wayland
       that is under way as its X server ends. Smithay leaves the

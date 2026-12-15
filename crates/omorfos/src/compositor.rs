@@ -153,7 +153,7 @@ use crate::tips::Tip;
 use crate::typing::Typing;
 use crate::versions::{InUse, Own, Versions};
 use crate::withheld;
-use crate::x11::{Focus, Placed, Role, X11};
+use crate::x11::{Focus, Placed, Role, Wait, X11};
 
 /// What the desktop calls itself to programs that behave differently from
 /// one desktop to another. The same name is in the login session entry,
@@ -2461,6 +2461,16 @@ impl Compositor {
             .envs(self.session_environment())
             .env("XDG_ACTIVATION_TOKEN", &ticket)
             .env("DESKTOP_STARTUP_ID", &ticket);
+        // A Wayland Firefox can open X connections for a share and
+        // end much later when it next uses them (#263, ADR 60).
+        let name = Path::new(program).file_name().and_then(OsStr::to_str);
+        if matches!(name, Some("firefox" | "firefox-esr"))
+            && self.socket_name.is_some()
+            && self.autostarted.parts.relay.is_some()
+            && !x11_requested()
+        {
+            process.env_remove("DISPLAY");
+        }
         let trusted = (roles != Roles::NONE).then(UnixStream::pair);
         let relayed = kept != Relaying::No && self.autostarted.parts.relay.is_some();
         let mut relaying = None;
@@ -2825,7 +2835,7 @@ impl Compositor {
     /// the programs through it, once it has handed over all it kept, at a
     /// moment the session is not in use, or regardless once it has waited
     /// as long as the configuration lets it; but never while a program
-    /// written for X11, which would close, has a window, nor while the
+    /// still uses the X server, even without a window, nor while the
     /// screens are off, which the next would turn on. Where nothing
     /// keeps the programs they would close, and the user is told it is used
     /// once they log in again (ADR 60).
@@ -2864,7 +2874,7 @@ impl Compositor {
                 || self.capture.recording.playing,
             open: self.sealed().is_some() || self.on_demand.launcher.1.is_some(),
             input: self.last_active(),
-            x11: (self.windows.iter()).any(|mapped| matches!(mapped.role, Role::X11(_))),
+            x11: self.has_x11_window(),
             dark: !self.screens_on(),
         };
         // The user back, it waits as long again, so as not to be taken up
@@ -2874,18 +2884,32 @@ impl Compositor {
         let wait = self.config().general.update.wait.get();
         let wait = (wait > 0).then(|| Duration::from_secs(u64::from(wait)));
         self.updates.next = in_use.next(since, wait, now);
-        match in_use.own(since, wait, now) {
-            Own::Waits => {}
-            Own::WaitsForX11 => {
-                if !std::mem::replace(&mut self.updates.told, true) {
-                    let said = self.words.say("waits-for-x11", &[]);
-                    self.problems.found(said);
-                }
-            }
+        let reason = match in_use.own(since, wait, now) {
+            Own::Waits => return,
+            Own::WaitsForX11 => Wait::Connected,
             Own::TakenUp { regardless } => {
-                self.updates.newer = None;
-                self.step_down(regardless);
+                // Losing a connection need not wake us as losing a
+                // window does. Look again in five seconds, not every
+                // frame, only when otherwise ready to step down.
+                if let Some(due) = self.updates.probe.filter(|due| *due > now) {
+                    self.updates.next = Some(self.updates.next.unwrap_or(due).min(due));
+                    return;
+                }
+                let Some(reason) = self.x11.wait() else {
+                    self.updates.probe = None;
+                    self.updates.newer = None;
+                    self.step_down(regardless);
+                    return;
+                };
+                let due = now + Duration::from_secs(5);
+                self.updates.probe = Some(due);
+                self.updates.next = Some(self.updates.next.unwrap_or(due).min(due));
+                reason
             }
+        };
+        if !std::mem::replace(&mut self.updates.told, true) {
+            let said = self.words.say(reason.message(true), &[]);
+            self.problems.found(said);
         }
     }
 
@@ -6281,6 +6305,15 @@ enum Relaying {
     Users,
 }
 
+/// Respect a choice of X11 for Firefox, including a list of backends
+/// which asks GTK to fall back to X11.
+fn x11_requested() -> bool {
+    let backend = std::env::var_os("GDK_BACKEND");
+    backend.is_some_and(|value| value != "wayland")
+        || std::env::var_os("MOZ_ENABLE_WAYLAND").as_deref() == Some(OsStr::new("0"))
+        || std::env::var_os("MOZ_DISABLE_WAYLAND").as_deref() == Some(OsStr::new("1"))
+}
+
 /// Whether the process `opened` stands for has ended: what stands for it is
 /// readable from then on.
 fn has_ended(opened: &OwnedFd) -> bool {
@@ -6328,6 +6361,8 @@ struct Updates {
     told: bool,
     /// When what is to become of it may next change by the time alone.
     next: Option<Instant>,
+    /// When to check again for X connections without windows.
+    probe: Option<Instant>,
     /// The processes of versions before that are to be asked to end, and
     /// when.
     retiring: Vec<(u32, Instant)>,
@@ -6344,6 +6379,7 @@ impl Default for Updates {
             newer: None,
             told: false,
             next: None,
+            probe: None,
             retiring: Vec::new(),
             checking: None,
         }

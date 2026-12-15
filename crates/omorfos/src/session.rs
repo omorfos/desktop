@@ -505,7 +505,8 @@ fn take_relayed(relay: BorrowedFd<'_>, compositor: &mut Compositor) -> PostActio
             Ok(Some(_)) => {}
             Ok(None) => return PostAction::Continue,
             Err(_) => {
-                compositor.restart_compositor();
+                // A broken relay must be replaced even with X clients.
+                compositor.step_down(false);
                 return PostAction::Remove;
             }
         }

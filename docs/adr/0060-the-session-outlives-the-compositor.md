@@ -220,13 +220,39 @@ in, and one should not lose an afternoon to it.
 
 ### What follows the two
 
-- **Programs written for X11** share one X server, which is a program
-  like the others and so is kept by the relay. But the compositor is its
+- **Programs written for X11** share one X server, which would have to
+  be kept by the relay too. But the compositor is its
   window manager, and Smithay's window manager takes up only the windows
   made after it starts. Until that is changed, which is asked of it now
   (`docs/UPSTREAM.md`), the X server is started again with the compositor
   and its programs close, as ADR 27 has it when the X server stops. Games
   are the programs most affected, since many run through it.
+- **Before replacing the X server** (15 December 2026, #139, #263).
+  [Firefox after sharing](../reviews/2026-12-15-firefox-and-resizing.md#firefox-loses-x-when-it-shares-again)
+  can have two connections and no X windows. An update waits for
+  connections too, even after its deadline. Refuse a restart by hand
+  with a notice. This cannot protect a client connecting just after
+  the check, or one held through a crash or a broken relay: recovery
+  takes precedence.
+
+  Look at the kernel's Unix sockets only when otherwise ready to step
+  down. The accepted ends carry the listener's name, in the filesystem
+  or abstract, unlike the private pair of the window manager. This
+  avoids waiting on Xwayland, which can be waiting on us. If the list
+  cannot be read, reaches 512 KiB or does not show the listener, wait
+  too. A connection closing need not wake the compositor; while waiting
+  on connections alone, try again every five seconds. This can include
+  a short connection to set the X server's resources. Check mapped X
+  windows too: a sandbox in another network namespace can connect
+  through the filesystem without either end appearing in our list.
+  Without an X window such a connection can still be lost.
+
+  When launched directly by the compositor under the relay, `firefox`
+  and `firefox-esr` get Wayland alone unless the session requests X11.
+  This lets a restart go ahead
+  even after a share. The browser's children also lose `DISPLAY`;
+  a wrapper remains a way to ask for X11. Keep giving other programs
+  both displays and testing Firefox on a blank page with both.
 - **The screen stays lit.** The holder can hold the screen's device open
   too, so that the last frame stays on the glass while the next
   compositor comes up and the next draws over it, with no black moment.

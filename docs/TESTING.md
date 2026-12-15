@@ -428,7 +428,12 @@ is given it as `DISPLAY`, as in a session; each change waits for the new
 X server to be running, so that a check that passes had one for its
 programs to lose. So one on Wayland that
 connects to it all the same loses it as the compositor goes, as Firefox
-ESR did in a session (#124). They are `#[ignore]`d, as
+ESR did in a session (#124). Firefox on a blank page need not connect.
+The ordinary tests also open a real X connection beside a Wayland
+window. A requested restart and a pending update must leave it answering;
+after a simulated crash the Wayland window draws again but only a new
+X connection answers, even with the same `DISPLAY` (#139, #263).
+The tests of installed programs are `#[ignore]`d, as
 they need the programs and depend on how each behaves; run them by hand
 after a change to the relay or to how the compositor is started anew:
 

@@ -15,6 +15,7 @@
 
 use std::fs;
 use std::io::{Write, stderr};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -24,13 +25,14 @@ use omorfos_config::Action;
 use omorfos_ipc::hold::Told;
 use omorfos_ipc::{Client, Reply, Request};
 use rustix::process::{Pid, Signal, kill_process};
+use x11rb::protocol::xproto::ConnectionExt;
 
 use crate::common::{Session, runnable};
 use crate::hold::Holder;
 use crate::panel::{BAR, plain};
 use crate::relayed::Relayed;
-use crate::windows::BACKGROUND;
-use crate::x11::{Claim, display, number_of_its_own, server};
+use crate::windows::{BACKGROUND, BLUE, RED};
+use crate::x11::{Claim, connect, display, meanwhile, number_of_its_own, server};
 
 /// How many times the compositor is started anew under each program.
 const CHANGES: usize = 3;
@@ -67,9 +69,9 @@ fn installed(program: &str) -> bool {
 /// A compositor started under `relayed`, with the screen as large as
 /// [`SCREEN`], an X server numbered `number`, and something that asks it
 /// what it has. The `first` is given the number; each after has it from
-/// its holder, as a compositor started anew in a session does, so that a
-/// program holding a connection to the X server, as one does in a
-/// session, is seen to lose it or not (#124, #139).
+/// its holder, as a compositor started anew in a session does. A program
+/// given DISPLAY need not use it: the check in x11.rs also makes a real
+/// connection and asks for a reply on it (#124, #139).
 fn compositor(relayed: &Relayed, number: u32, first: bool) -> (Session, Holder, Client) {
     let told = Told {
         display: (!first).then_some(number),
@@ -264,9 +266,47 @@ fn kept_through_changes(program: &str, script: &str) {
 }
 
 #[test]
+fn after_a_crash_the_wayland_connection_works_but_the_same_x_number_is_not_the_same_connection() {
+    let relayed = Relayed::new();
+    let (number, lock) = number_of_its_own();
+    let _claim = Claim(number, lock);
+    let (mut first, holder, peer) = compositor(&relayed, number, true);
+    let mut client = first.adopt(UnixStream::connect(&relayed.path).unwrap());
+    let window = first.open(&mut client, "browser", (200, 100), RED);
+    let before = x_server(&mut first, None);
+    let old = connect(&mut first);
+    meanwhile(&mut first, || {
+        old.get_input_focus().unwrap().reply().unwrap()
+    });
+
+    // A crash, bypassing the precaution taken on a planned restart.
+    drop((first, holder, peer));
+    relayed.step();
+    relayed.step();
+    let (mut second, _holder, _peer) = compositor(&relayed, number, false);
+    x_server(&mut second, Some(before));
+    second.eventually(|session| session.draw().at(10, 10) == RED);
+    client.fill(&window.surface, (200, 100), BLUE);
+    second.roundtrip(&mut client);
+    second.eventually(|session| session.draw().at(10, 10) == BLUE);
+    let new = connect(&mut second);
+    meanwhile(&mut second, || {
+        new.get_input_focus().unwrap().reply().unwrap()
+    });
+    // Wait for the last copy of the old server's descriptors to
+    // close. Turn this round when Xwayland too is kept (#124).
+    second.eventually(|session| {
+        meanwhile(session, || {
+            !old.get_input_focus()
+                .is_ok_and(|request| request.reply().is_ok())
+        })
+    });
+}
+
+#[test]
 #[ignore = "runs a real program; run by hand, as docs/TESTING.md says"]
 fn foot_is_kept_through_changes_of_compositor() {
-    kept_through_changes("foot", "exec foot --override=colors.alpha=1.0");
+    kept_through_changes("foot", "foot -C -c /dev/null && exec foot -c /dev/null");
 }
 
 #[test]
