@@ -195,16 +195,32 @@ impl Canvas {
     /// Makes it transparent wherever it may be drawn on: all of it, or as
     /// much as it is kept to.
     pub fn clear(&mut self) {
+        self.clear_to(Color::rgba(0, 0, 0, 0));
+    }
+
+    /// Makes it `color` wherever it may be drawn on, all of it or as much
+    /// as it is kept to, each pixel as clearing it and then filling it
+    /// with `color` would: what a window stands on, painted under all of
+    /// it. Each pixel is set at once rather than cleared and then mixed,
+    /// which at twice the scale took a large window most of a frame.
+    pub fn clear_to(&mut self, color: Color) {
+        let pixel = premultiplied(color, u8::MAX);
         let Some(clip) = self.clip.take() else {
-            self.pixels.fill(0);
+            self.pixels_mut().fill(pixel);
             return;
         };
         for &(left, top, right, bottom) in &clip {
             for row in top..bottom {
-                self.cover_span(row, left..right, None);
+                self.span_mut(row, left..right).fill(pixel);
             }
         }
         self.clip = Some(clip);
+    }
+
+    /// The pixels of a canvas just made, row by row, to be set however it
+    /// is kept to: what is worked out for each of its pixels at once.
+    pub(crate) fn pixels_mut(&mut self) -> &mut [[u8; 4]] {
+        self.pixels.as_chunks_mut::<4>().0
     }
 
     /// The pixels of a rectangle from `start`, `length` across and down,
@@ -354,28 +370,28 @@ impl Canvas {
     /// it goes. Only as much of them as it may be drawn on is.
     pub(crate) fn cover(&mut self, row: u32, columns: Range<u32>, color: Color) {
         let Some(clip) = self.clip.take() else {
-            return self.cover_span(row, columns, Some(color));
+            return self.cover_span(row, columns, color);
         };
         for kept in within(&clip, row, columns) {
-            self.cover_span(row, kept, Some(color));
+            self.cover_span(row, kept, color);
         }
         self.clip = Some(clip);
     }
 
-    /// Draws `color` over every pixel of `row` in `columns`, as
-    /// [`Canvas::cover`] does, wherever it is kept to; or makes them
-    /// transparent, with no colour.
-    fn cover_span(&mut self, row: u32, columns: Range<u32>, color: Option<Color>) {
+    /// The pixels of `row` in `columns`, whatever it is kept to.
+    fn span_mut(&mut self, row: u32, columns: Range<u32>) -> &mut [[u8; 4]] {
         let (start, end) = (
             self.offset(columns.start, row),
             self.offset(columns.end, row),
         );
         let pixels = self.pixels.get_mut(start..end);
-        let pixels = pixels.unwrap_or_default().as_chunks_mut::<4>().0;
-        let Some(color) = color else {
-            pixels.fill([0; 4]);
-            return;
-        };
+        pixels.unwrap_or_default().as_chunks_mut::<4>().0
+    }
+
+    /// Draws `color` over every pixel of `row` in `columns`, as
+    /// [`Canvas::cover`] does, wherever it is kept to.
+    fn cover_span(&mut self, row: u32, columns: Range<u32>, color: Color) {
+        let pixels = self.span_mut(row, columns);
         let alpha = u32::from(color.alpha);
         let source = [color.blue, color.green, color.red, 255];
         // Opaque, each pixel comes out the colour, and is set to it; of no
@@ -694,6 +710,11 @@ impl Canvas {
         columns: u32,
         share: u32,
     ) {
+        // Drawn not at all, each pixel comes out as it was, as mixing it
+        // would leave it: as a shade is where a list is not scrolled.
+        if share == 0 {
+            return;
+        }
         let Some(clip) = self.clip.take() else {
             return self.blend_span(at, other, from, columns, share);
         };
@@ -1914,6 +1935,14 @@ fn visible(start: i32, length: u32, limit: u32) -> Range<i32> {
     let clamp = |position: i64| i32::try_from(position.clamp(0, i64::from(limit))).unwrap_or(0);
     let start = i64::from(start);
     clamp(start)..clamp(start + i64::from(length))
+}
+
+/// The pixel `color` comes out as, drawn as opaque as `coverage` says over
+/// one that is transparent, as [`Canvas::blend`] draws it.
+pub(crate) fn premultiplied(color: Color, coverage: u8) -> [u8; 4] {
+    let alpha = u32::from(color.alpha) * u32::from(coverage) / 255;
+    [color.blue, color.green, color.red, 255]
+        .map(|channel| u8::try_from((u32::from(channel) * alpha + 127) / 255).unwrap_or(u8::MAX))
 }
 
 /// Draws the pixels of `source` over those of `under`, as many as both
@@ -4163,6 +4192,51 @@ mod tests {
         kept.unclip();
         assert_eq!(kept, before);
         assert_eq!(on.bytes().iter().max(), Some(&0));
+    }
+
+    #[test]
+    fn a_canvas_cleared_to_a_colour_is_to_the_byte_as_one_cleared_and_filled_with_it() {
+        let odd = Color {
+            alpha: 3,
+            ..Color::rgb(255, 128, 1)
+        };
+        for scale in [Scale::ONE, Scale::new(1.5), Scale::new(2.0)] {
+            let mut before = Canvas::scaled(40, 24, scale);
+            before.draw_over_at((3, 2), &patchwork(scale), 1.0);
+            for color in SHADES.into_iter().chain([odd]) {
+                for kept_to in [None, Some(&KEPT_TO[..])] {
+                    let (mut set, mut filled) = (before.clone(), before.clone());
+                    for canvas in [&mut set, &mut filled] {
+                        if let Some(areas) = kept_to {
+                            canvas.clip_to(areas);
+                        }
+                    }
+                    set.clear_to(color);
+                    filled.clear();
+                    filled.fill((0, 0, 40, 24), color);
+                    assert!(set == filled, "{color:?} at {scale:?}, kept to {kept_to:?}");
+                    set.unclip();
+                    assert!(set != before, "{color:?} at {scale:?}: painted");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_canvas_drawn_over_at_no_opacity_is_left_as_it_was() {
+        let scale = Scale::new(1.5);
+        let mut canvas = patchwork(scale);
+        let before = canvas.clone();
+        let over = Canvas::from_fill(20, 12, SHADES[2]);
+        canvas.draw_over(&over, 0.0);
+        canvas.draw_over_at((-3, 2), &over, 0.0);
+        canvas.clip_to(&[(0, 0, 10, 10)]);
+        canvas.draw_over_at((1, 1), &over, 0.0);
+        canvas.unclip();
+        assert_eq!(canvas, before);
+        // Any opacity at all is drawn, though only just.
+        canvas.draw_over_at((0, 0), &Canvas::from_fill(20, 12, RED), 0.01);
+        assert!(canvas != before, "faintly drawn");
     }
 
     #[test]

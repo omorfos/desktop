@@ -6,6 +6,7 @@
 
 use omorfos_config::Color;
 
+use crate::canvas::premultiplied;
 use crate::{Area, Canvas, Scale};
 
 /// How short the bar that says where in a list one is may be, in units of
@@ -125,7 +126,15 @@ pub fn shade(width: u32, depth: u32, color: Color, scale: Scale) -> (Canvas, Can
     // being the same: worked out for the left half, and the right the same
     // the other way round.
     let mut coverages = vec![0; usize::try_from(wide).unwrap_or(0)];
-    for y in 0..deep {
+    // What each of the 256 coverages comes to, worked out once rather than
+    // for each pixel: a shade as wide as a large window is made again each
+    // time the window is a unit wider, and drawn a pixel at a time making
+    // it took a few milliseconds of each frame.
+    let inks: [[u8; 4]; 256] = std::array::from_fn(|coverage| {
+        premultiplied(color, u8::try_from(coverage).unwrap_or(u8::MAX))
+    });
+    let rows = top.pixels_mut().chunks_exact_mut(coverages.len().max(1));
+    for (y, row) in (0..deep).zip(rows) {
         let down = (f64::from(y) + 0.5) / deep_f;
         let middle = coverages.len().div_ceil(2);
         let (left, right) = coverages.split_at_mut(middle);
@@ -144,8 +153,8 @@ pub fn shade(width: u32, depth: u32, color: Color, scale: Scale) -> (Canvas, Can
         for (to, from) in right.iter_mut().zip(mirrored) {
             *to = *from;
         }
-        for (x, coverage) in (0..).zip(&coverages) {
-            top.blend(x, y.cast_signed(), color, *coverage);
+        for (pixel, coverage) in row.iter_mut().zip(&coverages) {
+            *pixel = inks[usize::from(*coverage)];
         }
     }
     // The foot is the top the other way up.
@@ -253,12 +262,18 @@ mod tests {
 
     #[test]
     fn a_shade_is_made_to_the_byte_as_it_was_when_every_pixel_was_measured() {
-        let color = Color::rgba(0, 0, 0, 41);
-        for scale in [1.0, 1.25, 1.5, 2.0].map(Scale::new) {
-            for (width, depth) in [(1, 1), (2, 3), (7, 5), (40, 24), (301, 24)] {
-                let made = shade(width, depth, color, scale);
-                let before = shade_as_before(width, depth, color, scale);
-                assert!(made == before, "{width} by {depth} at {scale:?}");
+        let colors = [
+            Color::rgba(0, 0, 0, 41),
+            Color::rgba(30, 200, 90, 140),
+            Color::rgb(255, 128, 1),
+        ];
+        for color in colors {
+            for scale in [1.0, 1.25, 1.5, 2.0].map(Scale::new) {
+                for (width, depth) in [(0, 4), (1, 1), (2, 3), (7, 5), (40, 24), (301, 24)] {
+                    let made = shade(width, depth, color, scale);
+                    let before = shade_as_before(width, depth, color, scale);
+                    assert!(made == before, "{color:?}, {width} by {depth} at {scale:?}");
+                }
             }
         }
     }

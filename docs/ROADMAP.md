@@ -3252,6 +3252,25 @@ the first than on the last.
     - [x] Timed on the laptop under load at scale two on 15 December:
           the task manager painted a frame in a median 29.84 ms at
           900 by 650, 52.51 ms at full screen (1920 by 1080 units).
+    - [x] The task manager painting whole in about two thirds of the time
+          at scale two (#413), with no pixel changed: its glass set
+          under all of it at once rather than cleared and then drawn
+          over (`Canvas::clear_to`), the table's shades made from the 256
+          colours a coverage can come to rather than drawn a pixel at a
+          time, and nothing drawn of a shade at no opacity at all. Timed
+          as before on the laptop, before and after in turn, 120 draws
+          each: 900 by 650 from a median 19.80 ms to 13.30 ms, one draw
+          of 120 over a refresh at 60 Hz rather than all; 1920 by 1080
+          from 46.84 ms to 27.62 ms. With every core busy, from 80.10 ms
+          to 56.32 ms and from 187.46 ms to 103.74 ms, about half of
+          each the window waiting for a core. Tried by hand on the
+          laptop on 16 December, and found good.
+    - [ ] The task manager maximised at scale two still takes about
+          27 ms to paint whole. Measured and left: its table's shades,
+          made again for each width it is dragged through (about 5 ms),
+          could be drawn straight onto the window; its words, about
+          7.5 ms of each draw while only the width changes, are to be
+          looked into for what they set again that they need not.
     - [x] Tiling, maximizing and filling the room of a window that closed
           easing the frame there over 240 ms, its program told only where
           it goes, and what is dragged following the hand at once.

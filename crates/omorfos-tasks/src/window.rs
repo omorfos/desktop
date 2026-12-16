@@ -1464,7 +1464,6 @@ impl Pane {
             Some(picture) => (picture, Vec::new()),
             None => (Canvas::scaled(size.0, size.1, scale), Vec::new()),
         };
-        canvas.clear();
         let before = self.laid.as_ref().map(|(places, _)| places.clone());
         self.paint_on(&mut canvas, size, scale);
         canvas.unclip();
@@ -1473,7 +1472,6 @@ impl Pane {
         // in part is painted again whole.
         let now = self.laid.as_ref().map(|(places, _)| places);
         let parts = if read && !parts.is_empty() && before.as_ref() != now {
-            canvas.clear();
             self.paint_on(&mut canvas, size, scale);
             Vec::new()
         } else {
@@ -1549,8 +1547,8 @@ impl Pane {
             .collect()
     }
 
-    /// Paints it on `canvas`, `size` large at `scale`, clear where it is
-    /// to be painted.
+    /// Paints it on `canvas`, `size` large at `scale`, wherever it may be
+    /// painted, whatever was there before.
     fn paint_on(&mut self, canvas: &mut Canvas, size: (u32, u32), scale: Scale) {
         self.sync();
         self.painted.clear();
@@ -1562,9 +1560,11 @@ impl Pane {
         self.width = width;
         self.glide_sidebar(self.laid.is_none());
         // Its titlebar's glass under everything, one sheet with it, and the
-        // window's own ground over that, if a theme gives it one.
+        // window's own ground over that, if a theme gives it one. The glass
+        // is all there is under it, so it is set rather than drawn over
+        // what was there, which would first have to be cleared.
         let whole = (0, 0, width, height);
-        canvas.fill(whole, self.ground.color(&self.theme));
+        canvas.clear_to(self.ground.color(&self.theme));
         let ground = self.theme.style(Part::Tasks, States::NONE);
         canvas.draw_box(whole, &ground);
         let mut places = self.lay_out(size);
