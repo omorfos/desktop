@@ -1100,6 +1100,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "granit-parser"
+version = "3.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5881e6505660c4aed7f51996c1de13aa09c1e9a61a09ab30132ed870bb26368"
+dependencies = [
+ "arraydeque",
+ "smallvec",
+]
+
+[[package]]
 name = "harfrust"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1969,7 +1979,7 @@ dependencies = [
 name = "omorfos-config"
 version = "0.1.0"
 dependencies = [
- "granit-parser",
+ "granit-parser 3.0.1",
  "inotify",
  "jiff",
  "omorfos-ipc",
@@ -2836,7 +2846,7 @@ checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
 dependencies = [
  "annotate-snippets 0.12.16",
  "encoding_rs_io",
- "granit-parser",
+ "granit-parser 2.2.0",
  "num-traits",
  "serde_core",
  "smallvec",
