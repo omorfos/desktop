@@ -32,7 +32,7 @@ serde-saphyr = { version = "2.0.0", default-features = false, features = ["deser
 # What serde-saphyr reads YAML with, and already in the tree under it: its
 # events say where in the file each key and value is written, so that one
 # can be changed with the rest of the file left as it is (ADR 81).
-granit-parser = { version = "2.1.0", default-features = false, features = ["std", "error_messages"] }
+granit-parser = { version = "3.0.1", default-features = false, features = ["std", "error_messages"] }
 
 [dev-dependencies]
 # Already in the tree; reads the coverage gate's regular expression in a test.
